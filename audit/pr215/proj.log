@@ -1,0 +1,10 @@
+axis     projections   1: face div of exact cells 0.00e+00 / 0.00e+00 | change of the cells L2 0.000e+00 / 0.000e+00 (ratio 0.00)  max 0.000e+00 / 0.000e+00
+axis     projections  20: face div of exact cells 0.00e+00 / 0.00e+00 | change of the cells L2 0.000e+00 / 0.000e+00 (ratio 0.00)  max 0.000e+00 / 0.000e+00
+axis     projections 200: face div of exact cells 0.00e+00 / 0.00e+00 | change of the cells L2 0.000e+00 / 0.000e+00 (ratio 0.00)  max 0.000e+00 / 0.000e+00
+oblique  projections   1: face div of exact cells 2.69e-02 / 6.76e-03 | change of the cells L2 1.353e-03 / 3.402e-04 (ratio 3.98)  max 1.912e-03 / 4.809e-04
+oblique  projections  20: face div of exact cells 2.69e-02 / 6.76e-03 | change of the cells L2 1.364e-03 / 3.409e-04 (ratio 4.00)  max 1.927e-03 / 4.819e-04
+oblique  projections 200: face div of exact cells 2.69e-02 / 6.76e-03 | change of the cells L2 1.364e-03 / 3.409e-04 (ratio 4.00)  max 1.927e-03 / 4.819e-04
+run axis     N  64: error L2 1.277e-05 | at t = 0.5: |g| max 5.56e-14
+run axis     N 128: error L2 1.603e-06 | at t = 0.5: |g| max 1.08e-13
+run oblique  N  64: error L2 4.354e-03 | at t = 0.5: |g| max 5.58e-02
+run oblique  N 128: error L2 1.107e-03 | at t = 0.5: |g| max 1.52e-02
