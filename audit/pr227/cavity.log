@@ -1,0 +1,6 @@
+nu 4 N=32 steady (t = 0.5): the two schemes at CFL 1/64 differ by 1.01e-01 (max)
+   v2i  max |u - ref| at CFL 0.5/0.25/0.125/0.0625: 2.12e-01 1.58e-01 1.08e-01 6.38e-02  | du/dt left 8.2e-01
+   d1   max |u - ref| at CFL 0.5/0.25/0.125/0.0625: 2.55e-01 2.19e-01 1.76e-01 1.37e-01  | du/dt left 3.5e-01
+nu 0.1 N=32 steady (t = 3): the two schemes at CFL 1/64 differ by 1.77e-02 (max)
+   v2i  max |u - ref| at CFL 0.5/0.25/0.125/0.0625: 1.05e-01 9.36e-02 7.32e-02 4.83e-02  | du/dt left 4.5e-02
+   d1   max |u - ref| at CFL 0.5/0.25/0.125/0.0625: 1.18e-01 1.15e-01 9.83e-02 7.16e-02  | du/dt left 2.3e-02
