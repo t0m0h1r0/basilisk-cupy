@@ -1,0 +1,27 @@
+uniform force (Poiseuille), light phase nu = 0.18, dt = 0.5/N (CFL 0.5, U = 1)
+N   32 nu 0.01 kappa   0.2 | BE max err/umax 4.7e-14 | V2-S max err/umax 2.07e-05  near wall u/exact 1.000
+N   32 nu 0.18 kappa   2.9 | BE max err/umax 4.3e-15 | V2-S max err/umax 4.17e-03  near wall u/exact 0.933
+N   64 nu 0.01 kappa   0.3 | BE max err/umax 1.9e-13 | V2-S max err/umax 2.06e-05  near wall u/exact 0.999
+N   64 nu 0.18 kappa   5.8 | BE max err/umax 3.2e-14 | V2-S max err/umax 2.34e-03  near wall u/exact 0.925
+N  128 nu 0.01 kappa   0.6 | BE max err/umax 9.7e-13 | V2-S max err/umax 2.01e-05  near wall u/exact 0.999
+N  128 nu 0.18 kappa  11.5 | BE max err/umax 2.4e-14 | V2-S max err/umax 1.07e-03  near wall u/exact 0.931
+N  256 nu 0.01 kappa   1.3 | BE max err/umax 1.4e-12 | V2-S max err/umax 1.82e-05  near wall u/exact 0.998
+N  256 nu 0.18 kappa  23.0 | BE max err/umax 1.3e-12 | V2-S max err/umax 5.52e-04  near wall u/exact 0.945
+force in one cell next to the wall (a sharp structure: interface force, wall layer), N = 64, nu = 0.18
+dtN 0.50 kappa   5.8 | at the forced cell: V2-S / exact 0.925, BE / exact 1.000; max|V2-S - exact| / max exact 0.07
+dtN 0.10 kappa   1.2 | at the forced cell: V2-S / exact 0.992, BE / exact 1.000; max|V2-S - exact| / max exact 0.01
+dtN 0.02 kappa   0.2 | at the forced cell: V2-S / exact 1.000, BE / exact 1.000; max|V2-S - exact| / max exact 0.00
+single stiff mode: V2-S steady / exact =  R z / (1 - R^2),  z = lambda dt
+  z    0.10  0.999
+  z    1.00  0.948
+  z    3.00  0.567
+  z    4.83  -0.001
+  z   10.00  -1.820
+  z   30.00  -5.555
+  z  100.00  -8.106
+  z 1000.00  -9.481
+E-5 reading (fixed N = 32, dt halved), and fixed CFL up to N = 1024
+nu 0.01 N=32 dt halving: errors 2.07e-05 5.18e-06 1.30e-06 3.24e-07 ratios 4.00 4.00 4.00
+nu 0.18 N=32 dt halving: errors 4.17e-03 1.43e-03 4.03e-04 1.04e-04 ratios 2.92 3.55 3.87
+nu 0.01 CFL 0.5 N=64..1024: errors 2.06e-05 2.01e-05 1.82e-05 1.38e-05 8.11e-06 ratios 1.03 1.10 1.32 1.70
+nu 0.18 CFL 0.5 N=64..1024: errors 2.34e-03 1.07e-03 5.52e-04 2.69e-04 1.36e-04 ratios 2.19 1.94 2.05 1.97
