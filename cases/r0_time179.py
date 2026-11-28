@@ -557,6 +557,9 @@ def main() -> None:
         t5_main(nosrc=True)
     elif which == "g215":
         g215_main()
+    elif which == "t4":
+        t4_main(tuple(sys.argv[2].split(",")) if len(sys.argv) > 2 else
+                ("free", "budget", "events", "kappa", "gravity", "bubble"))
     elif which == "checks":                                       # after the results: note 125's checks
         J = [("static_drop", dict(name=nm, n=32, steps=4000, dt_factor=0.5)) for nm in ("c", "d1")]
         J += [("static_drop", dict(name="c", n=32, steps=2000, mu_scale=1.0))]
@@ -807,6 +810,94 @@ def g215_main(path=os.path.join("docs", "figures", "r0_time179_g215.json")):
         json.dump(res, fh, indent=1, default=float)
     for r in res:
         print(r["scheme"], r["n"], r["cfl"], r["gradient"], r["failed"], *("%.3e" % r.get(k, float("nan")) for k in ("L1", "L2", "max")), round(r["seconds"]))
+
+
+# --- T4: two-phase robustness of d1 (+ the band-cut source + backward Euler), row by row --------------------------------
+def _t4_one(a):
+    """One run of a T4 row inside ``scheme(name)`` (the library's options of c plus d1's hooks)."""
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    import warnings
+
+    warnings.filterwarnings("ignore")
+    row, name, kw = a
+    rec = {}
+    t0 = time.time()
+    try:
+        with scheme(name, rec):
+            if row == "free":
+                from cases.r0_aligned_free_stream import free_stream
+
+                out = free_stream.__wrapped__(sch="base", **kw)
+            elif row == "budget":
+                from cases.r0_d2_forms import vortex_budget
+
+                out = vortex_budget.__wrapped__("base", **kw)
+            elif row == "events":
+                from cases.r0_trials import events
+
+                out = events("base-lib", **kw)
+            elif row == "kappa":
+                from cases.r0_trials import kappa_drop
+
+                out = kappa_drop("base-lib", **kw)
+            elif row == "gravity":
+                from cases.r0_trials import gravity_wave
+
+                out = gravity_wave("base-lib", **kw)
+            elif row == "bubble":
+                from cases.r0_parts import bubble
+
+                out = bubble(conf={"tolerance": 1e-6}, **kw)
+                out.pop("history", None)
+            else:
+                raise ValueError(row)
+    except Exception as exc:  # noqa: BLE001
+        out = {"failed": repr(exc)[:300]}
+    rec.pop("_tp", None)
+    out = {k: v for k, v in out.items() if k != "record"}
+    out.update({"row": row, "scheme": name, "args": kw, "t4_record": rec, "seconds": time.time() - t0})
+    return out
+
+
+T4_SHAPES = ("column", "column+0.3", "square", "band2", "drop")
+
+
+def t4_jobs(row, quick=False):
+    J = []
+    if row == "free":                       # notes 117 / 118 shapes, ratio 1e3, CFL bound, inviscid and viscous
+        for nm in ("c", "d1"):
+            for shp in T4_SHAPES:
+                for U in ((1.0, 0.0), (0.0, 1.0), (1.0, 0.37)):
+                    for mu in ((0.0, 0.0), (1e-2, 1e-2 / 55.0)):
+                        J.append((row, nm, dict(name=shp, ratio=1e3, U=U, n=32, cfl=0.5, steps=600, mu=mu)))
+    elif row == "budget":                   # the drop in a vortex, ratio 1000 (note 114): momentum, mass, bounds
+        J = [(row, nm, dict(n=n, t_end=0.5)) for nm in ("c", "d1") for n in (32, 64)]
+    elif row == "events":                   # nearly coincident events (audit C-5)
+        J = [(row, nm, dict(case=c, gap=g, n=64)) for nm in ("c", "d1") for c in ("tg", "drop") for g in (None, 1e-7)]
+    elif row == "kappa":                    # the light phase's viscous stiffness
+        J = [(row, nm, dict(kappa=k)) for nm in ("c", "d1") for k in (0.3, 1, 3, 10, 20)]
+    elif row == "gravity":
+        J = [(row, nm, dict(n=32)) for nm in ("c", "d1")]
+    elif row == "bubble":                   # Hysing's case 2; gravity switched on at t = 0 (the start)
+        J = [(row, nm, dict(case=2, n=32)) for nm in ("c", "d1")]
+    return J
+
+
+def t4_main(rows=("free", "budget", "events", "kappa", "gravity", "bubble"),
+            path=os.path.join("docs", "figures", "r0_time179_t4.json")):
+    import multiprocessing as mp
+
+    res = json.load(open(path)) if os.path.exists(path) else []
+    done = {r["row"] for r in res}
+    with mp.get_context("spawn").Pool(int(os.environ.get("NP", "12"))) as pool:
+        for row in rows:
+            if row in done:
+                continue
+            out = pool.map(_t4_one, t4_jobs(row))
+            res += out
+            with open(path, "w") as fh:
+                json.dump(res, fh, indent=1, default=float)
+            print(row, "done", flush=True)
 
 
 if __name__ == "__main__":
