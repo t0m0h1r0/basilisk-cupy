@@ -1,0 +1,64 @@
+d1  gap None   steps 76  err_max 1.36726e-03 (x 1.0000 of no-event) at step 75 t 0.2463 | end: max 1.34374e-03 rms 5.58423e-04
+d1  gap 0.001  steps 76  err_max 1.45340e-03 (x 1.0630 of no-event) at step 76 t 0.2500 | end: max 1.45340e-03 rms 5.80088e-04
+d1  gap 1e-07  steps 77  err_max 1.45121e-03 (x 1.0614 of no-event) at step 76 t 0.2463 | end: max 1.37307e-03 rms 5.69513e-04
+  d1 gap 0.001 around the short step: (step, t, dt, max err, rms err, mg p, mg pf)
+     34 t 0.09292 dt 3.54e-03 max 6.4419e-04 rms 2.5108e-04 mg 8 10
+     35 t 0.09646 dt 3.54e-03 max 6.8818e-04 rms 2.6145e-04 mg 7 10
+     36 t 0.10000 dt 3.54e-03 max 6.7978e-04 rms 2.6548e-04 mg 8 10
+     37 t 0.10100 dt 1.00e-03 max 5.7743e-04 rms 2.4594e-04 mg 6 7
+     38 t 0.10473 dt 3.73e-03 max 8.1186e-04 rms 3.0800e-04 mg 8 10
+     39 t 0.10845 dt 3.72e-03 max 7.1928e-04 rms 2.8456e-04 mg 7 10
+     40 t 0.11218 dt 3.72e-03 max 8.4678e-04 rms 3.2230e-04 mg 8 10
+     41 t 0.11600 dt 3.83e-03 max 7.5772e-04 rms 3.0101e-04 mg 8 10
+     42 t 0.11983 dt 3.83e-03 max 8.8933e-04 rms 3.3783e-04 mg 8 10
+  d1 gap 1e-07 around the short step: (step, t, dt, max err, rms err, mg p, mg pf)
+     34 t 0.09292 dt 3.54e-03 max 6.4419e-04 rms 2.5108e-04 mg 8 10
+     35 t 0.09646 dt 3.54e-03 max 6.8818e-04 rms 2.6145e-04 mg 7 10
+     36 t 0.10000 dt 3.54e-03 max 6.7978e-04 rms 2.6548e-04 mg 8 10
+     37 t 0.10000 dt 1.00e-07 max 5.5466e-04 rms 2.4286e-04 mg 1 2
+     38 t 0.10375 dt 3.75e-03 max 8.1878e-04 rms 3.1052e-04 mg 17 17
+     39 t 0.10750 dt 3.75e-03 max 7.2146e-04 rms 2.8372e-04 mg 10 10
+     40 t 0.11125 dt 3.75e-03 max 8.5431e-04 rms 3.2479e-04 mg 11 10
+     41 t 0.11500 dt 3.75e-03 max 7.6059e-04 rms 2.9944e-04 mg 10 10
+     42 t 0.11875 dt 3.75e-03 max 8.9095e-04 rms 3.3884e-04 mg 11 10
+  d1 no event, around t = 0.1:
+     34 t 0.09292 dt 3.54e-03 max 6.4419e-04 rms 2.5108e-04 mg 8 10
+     35 t 0.09646 dt 3.54e-03 max 6.8818e-04 rms 2.6145e-04 mg 7 10
+     36 t 0.10000 dt 3.54e-03 max 6.7978e-04 rms 2.6548e-04 mg 8 10
+     37 t 0.10375 dt 3.75e-03 max 7.4333e-04 rms 2.8133e-04 mg 8 10
+     38 t 0.10750 dt 3.75e-03 max 7.2216e-04 rms 2.8317e-04 mg 8 10
+     39 t 0.11125 dt 3.75e-03 max 7.7872e-04 rms 2.9626e-04 mg 8 10
+     40 t 0.11500 dt 3.75e-03 max 7.5868e-04 rms 2.9832e-04 mg 8 10
+     41 t 0.11875 dt 3.75e-03 max 8.1482e-04 rms 3.1128e-04 mg 8 10
+c   gap None   steps 76  err_max 1.55734e-02 (x 1.0000 of no-event) at step 76 t 0.2500 | end: max 1.55734e-02 rms 9.09924e-03
+c   gap 0.001  steps 76  err_max 1.55563e-02 (x 0.9989 of no-event) at step 76 t 0.2500 | end: max 1.55563e-02 rms 9.12592e-03
+c   gap 1e-07  steps 76  err_max 1.56603e-02 (x 1.0056 of no-event) at step 76 t 0.2500 | end: max 1.56603e-02 rms 9.19024e-03
+  c gap 0.001 around the short step: (step, t, dt, max err, rms err, mg p, mg pf)
+     34 t 0.09292 dt 3.54e-03 max 5.0769e-03 rms 2.9632e-03 mg 8 0
+     35 t 0.09646 dt 3.54e-03 max 5.4605e-03 rms 3.1435e-03 mg 7 0
+     36 t 0.10000 dt 3.54e-03 max 5.5302e-03 rms 3.2258e-03 mg 8 0
+     37 t 0.10100 dt 1.00e-03 max 5.5655e-03 rms 3.2390e-03 mg 6 0
+     38 t 0.10473 dt 3.73e-03 max 5.6344e-03 rms 3.3328e-03 mg 8 0
+     39 t 0.10855 dt 3.82e-03 max 6.0785e-03 rms 3.5402e-03 mg 7 0
+     40 t 0.11237 dt 3.82e-03 max 6.1595e-03 rms 3.6380e-03 mg 8 0
+     41 t 0.11619 dt 3.82e-03 max 6.5933e-03 rms 3.8452e-03 mg 8 0
+     42 t 0.12002 dt 3.82e-03 max 6.6803e-03 rms 3.9429e-03 mg 8 0
+  c gap 1e-07 around the short step: (step, t, dt, max err, rms err, mg p, mg pf)
+     34 t 0.09292 dt 3.54e-03 max 5.0769e-03 rms 2.9632e-03 mg 8 0
+     35 t 0.09646 dt 3.54e-03 max 5.4605e-03 rms 3.1435e-03 mg 7 0
+     36 t 0.10000 dt 3.54e-03 max 5.5302e-03 rms 3.2258e-03 mg 8 0
+     37 t 0.10000 dt 1.00e-07 max 5.5368e-03 rms 3.2240e-03 mg 1 0
+     38 t 0.10375 dt 3.75e-03 max 5.6021e-03 rms 3.3192e-03 mg 13 0
+     39 t 0.10750 dt 3.75e-03 max 6.0310e-03 rms 3.5185e-03 mg 7 0
+     40 t 0.11125 dt 3.75e-03 max 6.1106e-03 rms 3.6128e-03 mg 8 0
+     41 t 0.11500 dt 3.75e-03 max 6.5279e-03 rms 3.8121e-03 mg 8 0
+     42 t 0.11875 dt 3.75e-03 max 6.6101e-03 rms 3.9063e-03 mg 8 0
+  c no event, around t = 0.1:
+     34 t 0.09292 dt 3.54e-03 max 5.0769e-03 rms 2.9632e-03 mg 8 0
+     35 t 0.09646 dt 3.54e-03 max 5.4605e-03 rms 3.1435e-03 mg 7 0
+     36 t 0.10000 dt 3.54e-03 max 5.5302e-03 rms 3.2258e-03 mg 8 0
+     37 t 0.10375 dt 3.75e-03 max 5.9537e-03 rms 3.4279e-03 mg 7 0
+     38 t 0.10750 dt 3.75e-03 max 6.0374e-03 rms 3.5199e-03 mg 8 0
+     39 t 0.11125 dt 3.75e-03 max 6.4618e-03 rms 3.7216e-03 mg 8 0
+     40 t 0.11500 dt 3.75e-03 max 6.5340e-03 rms 3.8137e-03 mg 8 0
+     41 t 0.11875 dt 3.75e-03 max 6.9607e-03 rms 4.0152e-03 mg 8 0
