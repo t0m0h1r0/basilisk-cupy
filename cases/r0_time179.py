@@ -371,6 +371,15 @@ def scheme(name, record=None, external=None, f_init=None, gradient=None):
                 k["conserving_predict"] = True
         init(self, ns, f, **k)
         rec["_tp"] = self
+
+        def count(sv):                                             # the solvers' iterations per step (cost record)
+            it = rec.setdefault("iters", {"steps": 0, "mgp": 0, "mgpf": 0, "mgu": 0})
+            it["steps"] += 1
+            it["mgp"] += int(getattr(sv.mgp, "i", 0) or 0)
+            it["mgpf"] += int(getattr(sv.mgpf, "i", 0) or 0)
+            it["mgu"] += int(getattr(sv.mgu, "i", 0) or 0)
+
+        ns.on("end_timestep", count, after=True)
         if k.get("conserving") and name != "c-lib":
             ns.project_start = True
             if name in ("d0", "d1", "b2", "d1-nosrc", "v2i"):
@@ -614,6 +623,8 @@ def main() -> None:
         t5_main(nosrc=True)
     elif which == "g215":
         g215_main()
+    elif which == "cost":
+        cost_main()
     elif which == "w215":
         w215_main()
     elif which == "E-6":
@@ -1245,6 +1256,68 @@ def w215_main(path=os.path.join("docs", "figures", "r0_time179_g215_stage2.json"
     for r in res:
         print(r["kind"], r["n"], r["cfl"], r["gradient"], "%.3e %.3e %.3e" % (r["L1"], r["L2"], r["max"]),
               round(r["seconds"]))
+
+
+# --- #214 cost record: CPU (N = 256, the three runs at once) and GPU (small grid, against the CPU) -------------------
+def cost_run(name, n, backend="numpy", nu=0.05, cfl=0.5):
+    import basilisk_cupy
+    from basilisk_cupy.grid import cartesian
+
+    orig = basilisk_cupy.CartesianGrid
+    if backend != "numpy":
+        class G(orig):
+            def __init__(self, *a, **k):
+                k.setdefault("backend", backend)
+                super().__init__(*a, **k)
+        basilisk_cupy.CartesianGrid = G
+        cartesian.CartesianGrid = G
+    from basilisk_cupy import fields as _fields
+    fi = _fields.CellField.from_interior.__func__
+
+    def from_interior(cls, grid, values, *a, **k):              # numpy arrays from the cases -> the grid's backend
+        return fi(cls, grid, grid.xp.asarray(values), *a, **k)
+
+    if backend != "numpy":
+        _fields.CellField.from_interior = classmethod(from_interior)
+    try:
+        path = "/tmp/cost214_%s_%d_%s.npy" % (name, n, backend)
+        t0 = time.time()
+        out = t3_run(name, n, cfl, "mix", nu, save=path)
+        out["wall"] = time.time() - t0
+        out["field"] = path
+    finally:
+        basilisk_cupy.CartesianGrid = orig
+        cartesian.CartesianGrid = orig
+        _fields.CellField.from_interior = classmethod(fi)
+    return {k: out[k] for k in ("scheme", "record", "wall", "field", "errors")} | {"n": n, "backend": backend}
+
+
+def _cost_job(a):
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    return cost_run(*a)
+
+
+def cost_main(path=os.path.join("docs", "figures", "r0_v2i_cost.json")):
+    import multiprocessing as mp
+
+    with mp.get_context("spawn").Pool(3) as pool:
+        cpu = pool.map(_cost_job, [(nm, 256) for nm in ("c", "d1", "v2i")])
+    gpu = []
+    for nm in ("c", "d1", "v2i"):
+        a = cost_run(nm, 64, "numpy")
+        b = cost_run(nm, 64, "cupy")
+        b["max_diff_vs_cpu"] = float(np.abs(np.load(a["field"]) - np.load(b["field"])).max())
+        b["cpu_iters"] = a["record"].get("iters")
+        gpu.append(b)
+    res = {"cpu_n256": cpu, "gpu_n64": gpu}
+    with open(path, "w") as fh:
+        json.dump(res, fh, indent=1, default=float)
+    for r in cpu:
+        it = r["record"].get("iters", {})
+        print("cpu", r["scheme"], "wall %.0f" % r["wall"], it, "visc(V2-I extra)", r["record"].get("visc_iters"))
+    for r in gpu:
+        print("gpu", r["scheme"], "wall %.1f" % r["wall"], r["record"].get("iters"), "cpu", r["cpu_iters"],
+              "diff %.2e" % r["max_diff_vs_cpu"])
 
 
 if __name__ == "__main__":
