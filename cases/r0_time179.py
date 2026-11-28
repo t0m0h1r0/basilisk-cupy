@@ -41,7 +41,7 @@ import numpy as np
 RHO = (1.0, 1e-3)
 MU = (1e-2, 1e-2 / 55.0)
 EXACT_PERIOD, EXACT_DAMPING = 0.4025716727004185, 0.7146625675736967   # audit C-2 (docs/figures/capwave_exact_audit.json)
-SCHEMES = ("c-lib", "c", "d0", "d0-lib", "d1", "b2")
+SCHEMES = ("c-lib", "c", "d0", "d0-lib", "d1", "d1-nosrc", "b2")
 # B's reading beta (#179): interface positions fixed before the measurement, (x phase, mean height) in cells
 OFFSETS = ((0.0, 0.0), (0.5, 0.0), (0.0, 0.5), (0.25, 0.25), (0.5, 0.5), (0.37, 0.13))
 # the spread of the base position: the solver tolerance and a small perturbation of the phase (1e-3 cell)
@@ -114,7 +114,7 @@ def _band_mask(tp):
     return 1.0 - _band_cells(tp.f.interior, tp, BAND)
 
 
-def _setup(ns, tp, name, record):
+def _setup(ns, tp, name, record, external=None):
     from basilisk_cupy.fields import FaceField
     from basilisk_cupy.interface.heights import NODATA
     from basilisk_cupy.linear.viscosity import viscosity
@@ -148,12 +148,17 @@ def _setup(ns, tp, name, record):
             tp.potentials[:] = [mid] if st["orig"] else []
 
     def a_now():
-        """a^n = a_f[phi^n, f^n; alpha^n] (+ no constant force in these tests)."""
+        """a^n = a_f[phi^n, f^n; alpha^n] + the external force at t^n (``external(ns, t)``: face arrays)."""
         if not st["orig"]:
-            return [xp.zeros_like(ns.alpha[ax]) for ax in range(2)]
-        if st["phi_n"] is None:
-            st["phi_n"] = _combine(st["orig"], tp)
-        return _force(tp, st["phi_n"], ns.alpha, tp.f.interior)
+            out = [xp.zeros_like(ns.alpha[ax]) for ax in range(2)]
+        else:
+            if st["phi_n"] is None:
+                st["phi_n"] = _combine(st["orig"], tp)
+            out = _force(tp, st["phi_n"], ns.alpha, tp.f.interior)
+        if external is not None:
+            ext = external(ns, ns.clock.t)
+            out = [o + e for o, e in zip(out, ext)]
+        return out
 
     def walls(uf):
         """The normal face velocity on the walls from u's boundary conditions (the interpolation's value: 0 on a
@@ -244,7 +249,7 @@ def _setup(ns, tp, name, record):
         while True:
             orig_stability()
             dt = ns.clock.dt
-            uf, g = {"d1": predict_d1, "b2": predict_b2, "d0": predict_d0}[name](dt)
+            uf, g = {"d1": predict_d1, "d1-nosrc": predict_d1, "b2": predict_b2, "d0": predict_d0}[name](dt)
             cfl = max(float(xp.abs(uf[ax]).max()) for ax in range(2)) * dt / h
             record["cfl_max"] = max(record.get("cfl_max", 0.0), cfl)
             if name == "d0" or cfl <= ns.cfl * (1 + 1e-12) or redo >= CFL_REDO:
@@ -263,13 +268,16 @@ def _setup(ns, tp, name, record):
         solver.uf = st["uf_half"]
         if name == "d0":
             return
+        if name == "d1-nosrc":                                   # #179 (B): no face-value source anywhere
+            tp.conserving_source = False
+            return
         tp.conserving_source = True
         w = _band_mask(tp)
         for c, g in zip(solver.g.components, st["g"]):
             c.interior = g * w
         solver.g.fill_ghosts()
 
-    def after(solver):                                            # "tracer_advection": V-BE's dt g is g_P (g~)
+    def after(solver):                                            # "viscous_term" (last): V-BE's dt g is g_P (g~)
         if name == "d0":
             return
         for c, g in zip(solver.g.components, st["g"]):
@@ -281,12 +289,12 @@ def _setup(ns, tp, name, record):
             st["phi_n"] = st["phi_next"]
 
     ns.on("vof", before)
-    ns.on("tracer_advection", after)
+    ns.on("viscous_term", after, after=True)
     ns.on("end_timestep", end, after=True)
 
 
 @contextlib.contextmanager
-def scheme(name, record=None):
+def scheme(name, record=None, external=None, f_init=None, gradient=None):
     from basilisk_cupy.interface import two_phase
 
     if name not in SCHEMES:
@@ -295,15 +303,21 @@ def scheme(name, record=None):
     init = two_phase.TwoPhase.__init__
 
     def patched(self, ns, f, **k):
+        k.pop("conserving_stale_ghosts", None)                     # the library's ghosts (#154), always
+        if gradient is not None:                                   # #215: the face value's gradient
+            k["conserving_gradient"] = gradient
+        if f_init is not None:                                     # T5: a passive interface in a single-phase run
+            f.interior = f.grid.xp.asarray(f_init(f.grid))
         if k.get("conserving") and name != "c-lib":
             k.update(conserving_consistent=True, conserving_slope_limit=3.0)
             if name == "d0-lib":
                 k["conserving_predict"] = True
         init(self, ns, f, **k)
+        rec["_tp"] = self
         if k.get("conserving") and name != "c-lib":
             ns.project_start = True
-            if name in ("d0", "d1", "b2"):
-                _setup(ns, self, name, rec)
+            if name in ("d0", "d1", "b2", "d1-nosrc"):
+                _setup(ns, self, name, rec, external)
 
     two_phase.TwoPhase.__init__ = patched
     try:
@@ -535,6 +549,14 @@ def main() -> None:
         run(t1_jobs(), os.path.join("docs", "figures", "r0_time179_t1.json"))
     elif which == "t2":
         run(t2_jobs(), os.path.join("docs", "figures", "r0_time179_t2.json"))
+    elif which == "t3":
+        t3_main()
+    elif which == "t5":
+        t5_main()
+    elif which == "t5-nosrc":
+        t5_main(nosrc=True)
+    elif which == "g215":
+        g215_main()
     elif which == "checks":                                       # after the results: note 125's checks
         J = [("static_drop", dict(name=nm, n=32, steps=4000, dt_factor=0.5)) for nm in ("c", "d1")]
         J += [("static_drop", dict(name="c", n=32, steps=2000, mu_scale=1.0))]
@@ -544,9 +566,6 @@ def main() -> None:
     else:
         raise SystemExit("t1 | t2 | checks")
 
-
-if __name__ == "__main__":
-    main()
 
 
 # --- reading (fixed before the results: design/179 section 6 and B's reading beta) ------------------------------------
@@ -588,3 +607,207 @@ def summary_t2(path=os.path.join("docs", "figures", "r0_time179_t2.json")):
     res = json.load(open(path))
     return [{k: r[k] for k in ("case", "scheme", "n", "failed", "steps", "t", "umax_first", "umax_last", "growth",
                                "record", "seconds")} for r in res]
+
+
+# --- T3: single-phase time accuracy, d1 with backward Euler (V-BE) against c ------------------------------------------
+def _mix_external(n, nu):
+    """The mix flow's body force on the faces at time t (cases.r0p1_unsteady_viscous.mix, as its own hook)."""
+    from cases.r0p1_unsteady_viscous import BOOST, mix
+
+    _, _, _, fax, fay = mix(nu, BOOST)
+    hh = 1.0 / n
+    Xx, Yx = np.meshgrid(np.arange(n + 1) * hh, (np.arange(n) + 0.5) * hh, indexing="ij")
+    Xy, Yy = np.meshgrid((np.arange(n) + 0.5) * hh, np.arange(n + 1) * hh, indexing="ij")
+    return lambda ns, t: [ns.grid.xp.asarray(fax(Xx, Yx, t)), ns.grid.xp.asarray(fay(Xy, Yy, t))]
+
+
+def t3_run(name, n, cfl, flow, nu, save=None):
+    """design/179 T3 with V-BE (the V-CN part is on hold, #179): cases.r0p1_unsteady_viscous.run's conserving
+    variant (the library's transport, no source, backward Euler) inside ``scheme(name)``."""
+    import warnings
+
+    warnings.filterwarnings("ignore")
+    from cases.r0p1_unsteady_viscous import run
+
+    rec = {}
+    t0 = time.time()
+    ext = _mix_external(n, nu) if (flow == "mix" and name == "d1") else None
+    with scheme(name, rec, external=ext):
+        out = run(n, cfl, flow=flow, nu=nu, boost=True, variant="conserving", level="n", source="none", visc="be",
+                  ghost_fix=False, save=save)
+    rec.pop("_tp", None)
+    out.update({"scheme": name, "record": rec, "seconds": time.time() - t0})
+    return out
+
+
+T3_FLOWS = (("tg", 0.0), ("asym", 0.0), ("mix", 0.0), ("tg", 0.01), ("asym", 0.01), ("mix", 0.01), ("tg", 0.05),
+            ("asym", 0.05), ("mix", 0.05))
+T3_DIR = os.path.join("docs", "figures", "r0_time179_t3_fields")
+
+
+def _t3_job(a):
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    name, n, cfl, flow, nu = a
+    save = os.path.join(T3_DIR, "%s_%s_%g_%d_%g.npy" % (name, flow, nu, n, cfl)) if flow == "mix" else None
+    out = t3_run(name, n, cfl, flow, nu, save=save)
+    out["args"] = list(a)
+    return out
+
+
+def t3_jobs():
+    J = [(nm, n, 0.5, f, nu) for nm in ("c", "d1") for f, nu in T3_FLOWS for n in (64, 128, 256)]
+    J += [(nm, n, cfl, "mix", nu) for nm in ("c", "d1") for nu in (0.0, 0.01, 0.05) for n in (64, 128, 256)
+          for cfl in (0.25, 0.125)]
+    return sorted(J, key=lambda a: -a[1] ** 3 / a[2])
+
+
+def t3_main(path=os.path.join("docs", "figures", "r0_time179_t3.json")):
+    import multiprocessing as mp
+
+    os.makedirs(T3_DIR, exist_ok=True)
+    res = []
+    with mp.get_context("spawn").Pool(int(os.environ.get("NP", "10"))) as pool:
+        for r in pool.imap_unordered(_t3_job, t3_jobs()):
+            res.append(r)
+            print(r["args"], r.get("failed"), ["%.3e" % e["max"] for e in r["errors"]], flush=True)
+            with open(path, "w") as fh:
+                json.dump(res, fh, indent=1, default=float)
+
+
+def summary_t3(path=os.path.join("docs", "figures", "r0_time179_t3.json")):
+    """(a) the max / RMS errors and the 128 -> 256 ratios at CFL 0.5; (b) a1 = max |u(dt) - u(dt/2)| / (dt / 2)
+    (note 113's time_coefficient) for the pairs (0.5, 0.25) and (0.25, 0.125), N = 64, 128, 256."""
+    res = json.load(open(path))
+    by = {tuple(r["args"]): r for r in res}
+    out = {"a": {}, "b": {}}
+    for nm in ("c", "d1"):
+        for f, nu in T3_FLOWS:
+            rows = [by.get((nm, n, 0.5, f, nu)) for n in (64, 128, 256)]
+            if all(r and not r.get("failed") for r in rows):
+                out["a"][(nm, f, nu)] = {
+                    "max": [[e["max"] for e in r["errors"]] for r in rows],
+                    "ratio_128_256_max": [a["max"] / b["max"] for a, b in zip(rows[1]["errors"], rows[2]["errors"])],
+                    "ratio_128_256_rms": [a["rms"] / b["rms"] for a, b in zip(rows[1]["errors"], rows[2]["errors"])]}
+        for nu in (0.0, 0.01, 0.05):
+            co = {}
+            for n in (64, 128, 256):
+                f = [os.path.join(T3_DIR, "%s_mix_%g_%d_%g.npy" % (nm, nu, n, c)) for c in (0.5, 0.25, 0.125)]
+                r = [by.get((nm, n, c, "mix", nu)) for c in (0.5, 0.25, 0.125)]
+                if all(os.path.exists(x) for x in f) and all(r):
+                    u = [np.load(x) for x in f]
+                    dt = [0.5 / x["errors"][-1]["steps"] for x in r]
+                    d = [np.hypot(*(u[k] - u[k + 1])) for k in range(2)]
+                    co[n] = {"max": [float(d[k].max() / (dt[k] - dt[k + 1])) for k in range(2)],
+                             "rms": [float(np.sqrt((d[k] ** 2).mean()) / (dt[k] - dt[k + 1])) for k in range(2)]}
+            out["b"][(nm, nu)] = co
+    return out
+
+
+# --- T5: a passive interface (rho and mu ratios 1, no tension) in the manufactured flows -------------------------------
+def t5_run(name, n, flow, nu, R=0.2, cfl=0.5):
+    """design/179 T5: the single-phase manufactured flow (exact solution unchanged) with a passive circle (R = 0.2 at
+    the centre) in f. The velocity error at t = 0.5, split into the band (cells within 2.5 h of an interfacial cell of
+    the final f) and the interior: L2 and max; the L1 of the whole field."""
+    import warnings
+
+    warnings.filterwarnings("ignore")
+    from basilisk_cupy.backend import to_numpy
+    from basilisk_cupy.interface.fractions import fraction
+    from cases.r0_combined import _band_cells
+    from cases.r0p1_unsteady_viscous import BOOST, exact_cells, run
+
+    rec = {}
+    t0 = time.time()
+    ext = _mix_external(n, nu) if (flow == "mix" and name.startswith("d1")) else None
+    circle = lambda grid: to_numpy(fraction(grid, lambda x, y: R * R - (x - 0.5) ** 2 - (y - 0.5) ** 2, refine=8))  # noqa: E731
+    path = "/tmp/t5_%s_%s_%g_%d.npy" % (name, flow, nu, n)
+    with scheme(name, rec, external=ext, f_init=circle):
+        out = run(n, cfl, flow=flow, nu=nu, boost=True, variant="conserving", level="n", source="none", visc="be",
+                  ghost_fix=False, save=path, t_ends=(0.5,))
+    tp = rec.pop("_tp")
+    band = np.asarray(to_numpy(_band_cells(tp.f.interior, tp, 3))) > 0           # 2.5 h: the cells within 3 of one
+    u = np.load(path)
+    ue, ve = exact_cells(flow, n, 0.5, nu, BOOST)
+    e = np.hypot(u[0] - ue, u[1] - ve)
+    res = {}
+    for key, sel in (("band", band), ("interior", ~band)):
+        x = e[sel]
+        res[key] = {"L2": float(np.sqrt((x * x).mean())), "max": float(x.max()), "cells": int(x.size)}
+    res["L1"] = float(e.mean())
+    os.remove(path)
+    return {"scheme": name, "n": n, "flow": flow, "nu": nu, "failed": out.get("failed"), "errors": res,
+            "record": rec, "seconds": time.time() - t0}
+
+
+def _t5_job(a):
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    out = t5_run(*a)
+    out["args"] = list(a)
+    return out
+
+
+def t5_main(path=os.path.join("docs", "figures", "r0_time179_t5.json"), nosrc=False):
+    import multiprocessing as mp
+
+    J = sorted([(nm, n, f, nu) for nm in ("c", "d1") for f, nu in (("tg", 0.0), ("mix", 0.0), ("tg", 0.01),
+                                                                      ("mix", 0.05)) for n in (64, 128, 256)],
+               key=lambda a: -a[1])
+    if nosrc:                                                    # #179 (B, 2026-11-28): the 6 runs without source
+        J = [("d1-nosrc", n, f, 0.0) for f in ("tg", "mix") for n in (256, 128, 64)]
+        J += [("d1-nosrc", n, "tg", 0.01) for n in (256, 128, 64)]      # #179 (audit): one viscous set
+        path = os.path.join("docs", "figures", "r0_time179_t5_nosrc.json")
+    res = []
+    with mp.get_context("spawn").Pool(int(os.environ.get("NP", "10"))) as pool:
+        for r in pool.imap_unordered(_t5_job, J):
+            res.append(r)
+            print(r["args"], r["failed"], {k: v for k, v in r["errors"].items()}, flush=True)
+            with open(path, "w") as fh:
+                json.dump(res, fh, indent=1, default=float)
+
+
+
+# --- #215: the face value's gradient (None / "ccd" / "ccd2") with d1, single phase (a preliminary diagnosis) ----------
+def g215_run(name, n, cfl, gradient):
+    import warnings
+
+    warnings.filterwarnings("ignore")
+    from cases.r0p1_unsteady_viscous import BOOST, exact_cells, run
+
+    rec = {}
+    t0 = time.time()
+    path = "/tmp/g215_%s_%d_%g_%s.npy" % (name, n, cfl, gradient)
+    with scheme(name, rec, gradient=None if gradient == "centred" else gradient):
+        out = run(n, cfl, flow="asym", nu=0.0, boost=True, variant="conserving", level="n", source="none",
+                  visc="be", ghost_fix=False, save=path, t_ends=(0.5,))
+    rec.pop("_tp", None)
+    res = {"scheme": name, "n": n, "cfl": cfl, "gradient": gradient, "failed": out.get("failed"), "record": rec,
+           "seconds": time.time() - t0, "steps": out["errors"][-1]["steps"] if out.get("errors") else None}
+    if not out.get("failed"):
+        u = np.load(path)
+        ue, ve = exact_cells("asym", n, 0.5, 0.0, BOOST)
+        e = np.hypot(u[0] - ue, u[1] - ve)
+        res.update({"L1": float(e.mean()), "L2": float(np.sqrt((e * e).mean())), "max": float(e.max())})
+        os.remove(path)
+    return res
+
+
+def _g215_job(a):
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    return g215_run(*a)
+
+
+def g215_main(path=os.path.join("docs", "figures", "r0_time179_g215.json")):
+    import multiprocessing as mp
+
+    G = ("centred", "ccd", "ccd2")
+    J = [("d1", n, c, g) for n in (128, 64) for c in (0.5, 0.25) for g in G] + [("c", 64, 0.5, g) for g in G]
+    with mp.get_context("spawn").Pool(int(os.environ.get("NP", "5"))) as pool:
+        res = pool.map(_g215_job, J)
+    with open(path, "w") as fh:
+        json.dump(res, fh, indent=1, default=float)
+    for r in res:
+        print(r["scheme"], r["n"], r["cfl"], r["gradient"], r["failed"], *("%.3e" % r.get(k, float("nan")) for k in ("L1", "L2", "max")), round(r["seconds"]))
+
+
+if __name__ == "__main__":
+    main()
