@@ -50,8 +50,10 @@ def _thomas(a, b, c, d):
 
 
 class Layers:
-    def __init__(self, kind, yi, rho=(1.0, 1e-3), mu=(1e-2, 1e-2 / 55.0), a=1.0, modes=60):
-        self.kind, self.yi, self.rho, self.mu, self.a = kind, float(yi), rho, mu, a
+    def __init__(self, kind, yi, rho=(1.0, 1e-3), mu=(1e-2, 1e-2 / 55.0), a=1.0, modes=60, drive="accel"):
+        """``drive`` (Poiseuille): "accel", a uniform acceleration a (the body force rho a); "force", a uniform
+        force per volume a (a common pressure gradient: the face acceleration a / rho_f, #198)."""
+        self.kind, self.yi, self.rho, self.mu, self.a, self.drive = kind, float(yi), rho, mu, a, drive
         self.L1, self.L2 = self.yi, 1.0 - self.yi
         self.q1, self.q2 = math.sqrt(rho[0] / mu[0]), math.sqrt(rho[1] / mu[1])
         self._steady()
@@ -65,7 +67,7 @@ class Layers:
             tau = 1.0 / (yi / m1 + (1 - yi) / m2)              # u(1) - u(0) = 1
             self.us = lambda y: np.where(y < yi, -0.5 + tau * y / m1, -0.5 + tau * yi / m1 + tau * (y - yi) / m2)
             return
-        g1, g2 = r1 * a, r2 * a
+        g1, g2 = (r1 * a, r2 * a) if self.drive == "accel" else (a, a)
         # u(y<yi) = (C y - g1 y^2/2)/m1 ; u(y>yi) = u(yi) + (C (y-yi) - g1 yi (y-yi) - g2 (y-yi)^2/2)/m2 ; u(1) = 0
         A = yi / m1 + (1 - yi) / m2
         B = g1 * yi * yi / 2 / m1 + (g1 * yi * (1 - yi) + g2 * (1 - yi) ** 2 / 2) / m2
@@ -148,6 +150,8 @@ def fd_solution(L, t, m=2000, nsteps=2000):
     hi_w = L.mu[1] * 2 / h
     ub, ut = (-0.5, 0.5) if L.kind == "couette" else (0.0, 0.0)
     g = np.full(m, L.a if L.kind != "couette" else 0.0)
+    if L.kind != "couette" and L.drive == "force":
+        g = L.a / rho
 
     def Lop(u):
         f = np.zeros(m + 1)

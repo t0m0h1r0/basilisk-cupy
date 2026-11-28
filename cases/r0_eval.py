@@ -77,6 +77,12 @@ def configured(conf):
         k["filtered"] = bool(conf.get("filtered", False))
         init(self, ns, f, **k)
         ns.project_start = bool(conf.get("project_start", False))
+        if not conf["conserving"]:                # B (#168, #142): the walls' normal face velocity fixed to 0
+            from basilisk_cupy.boundary import SIDE_NAMES
+
+            for side_name, (ax, _) in SIDE_NAMES.items():
+                if ax < ns.grid.ndim and ax not in ns.periodic and side_name not in ns.uf_normal:
+                    ns.uf_normal[side_name] = 0.0
         if conf.get("viscosity_mean") == "harmonic" and (k.get("mu1") or k.get("mu2")):
             from cases.r0_shear import harmonic_viscosity
 
@@ -244,7 +250,7 @@ def capwave_reference(n, dy=0.0):
 
 # --- two layers between walls (R10) -----------------------------------------------------------------------------------
 def layers(kind="couette", n=16, ratio=(1000.0, 55.0), position="face", fractions=(0.25, 0.5, 1.0), tolerance=1e-10,
-           mu1=1e-2):
+           mu1=1e-2, drive="accel"):
     """design/168 R10: x periodic, no-slip walls at y = 0 and 1 (moving at -1/2 / +1/2 for Couette), phase 1 (rho 1,
     mu 1e-2) below y_i, phase 2 (rho 1 / ratio[0], mu 1e-2 / ratio[1]); Poiseuille: the acceleration (1, 0). The
     interface on a face (y_i = 1/2), at a cell centre (1/2 + h/2) or 0.3 h off a face. At rest at t = 0; the error of
@@ -262,7 +268,7 @@ def layers(kind="couette", n=16, ratio=(1000.0, 55.0), position="face", fraction
     h = 1.0 / n
     yi = 0.5 + {"face": 0.0, "centre": 0.5, "0.3h": 0.3}[position] * h
     rho, mu = (1.0, 1.0 / ratio[0]), (mu1, mu1 / ratio[1])
-    ex = Layers(kind, yi, rho=rho, mu=mu)
+    ex = Layers(kind, yi, rho=rho, mu=mu, drive=drive)
     times = [f * ex.slowest_time() for f in fractions]
     grid = CartesianGrid((n, n))
     ub, ut = (-0.5, 0.5) if kind == "couette" else (0.0, 0.0)
@@ -280,7 +286,7 @@ def layers(kind="couette", n=16, ratio=(1000.0, 55.0), position="face", fraction
         ns.a_is_constant = False
 
         def force(s):
-            s.a[0] = s.a[0] + 1.0
+            s.a[0] = s.a[0] + (1.0 if drive == "accel" else s.alpha[0])     # "force": F / rho_f (F = 1)
 
         ns.on("acceleration", force)
     yc = (np.arange(n) + 0.5) * h
@@ -299,6 +305,7 @@ def layers(kind="couette", n=16, ratio=(1000.0, 55.0), position="face", fraction
     except Exception as exc:  # noqa: BLE001
         failed = repr(exc)[:200]
     return {"kind": kind, "n": n, "ratio": list(ratio), "position": position, "yi": yi, "tau": ex.slowest_time(),
+            "mu1": mu1, "drive": drive,
             "rows": rows, "divergence": div, "steps": ns.clock.i, "failed": failed}
 
 
@@ -435,11 +442,12 @@ def r3_judge(conf, res, quick):
 # R4 ---------------------------------------------------------------------------------------------------------------
 def r4_judge(conf, res, quick):
     vals = {k: r.get("divergence") for k, r in res.items() if r.get("divergence") is not None
-            and not k.startswith(("R11|",))}
+            and not k.startswith(("R11|",)) and "|tol|" not in k}
     w = max(vals.values(), default=None)
     worst = max(vals, key=vals.get) if vals else None
     return {"kind": "必", "values": {"worst": w, "where": worst, "runs": len(vals),
-                                     "note": "R11 (tolerance 1e-6) and the rows without the output are left out"},
+                                     "note": "R11 (tolerance 1e-6), the spread runs at other tolerances and the rows without the output are "
+                                             "left out"},
             "pass": None if quick or w is None else bool(w <= TOL_LEVEL)}
 
 
@@ -576,7 +584,7 @@ def r9_jobs(conf, quick):
             for off in ((WAVE_OFFSETS[0],) if quick else WAVE_OFFSETS):
                 J.append((_K("R9", c["name"], n, off), c, "capwave",
                           dict(n=n, dx=off[0], dy=off[1], t_end=0.4 if quick else 4.03)))
-            if not quick:
+            if not quick and n in (32, 64):                  # B (#168): plan b, the spread at N = 32, 64 only
                 J += _spread_jobs(_K("R9s", n), c, "capwave", dict(n=n, t_end=4.03))
     return J
 
@@ -735,16 +743,28 @@ R10_RATIOS = ((1.0, 1.0), (1.0, 55.0), (1000.0, 55.0), (1000.0, 1.0))
 R10_POS = ("face", "centre", "0.3h")
 
 
+R10_MU1 = 1.0          # B (#168, 2026-11-28): provisional, the time and speed scales / 100 (checked by D, #229)
+R10_KINDS = (("couette", "accel"), ("poiseuille", "accel"), ("poiseuille", "force"))
+
+
 def r10_jobs(conf, quick):
     J = []
     for mean in ("arithmetic", "harmonic"):
         c = dict(conf, viscosity_mean=mean, name=conf["name"] + ("" if mean == "arithmetic" else "+harmonic"))
-        for kind in ("couette", "poiseuille"):
+        for kind, drive in R10_KINDS:
             for ratio in (((1000.0, 55.0),) if quick else R10_RATIOS):
                 for pos in (("face",) if quick else R10_POS):
                     for n in ((16,) if quick else (16, 32, 64, 128)):
-                        J.append((_K("R10", mean, kind, ratio, pos, n), c, "layers",
-                                  dict(kind=kind, n=n, ratio=ratio, position=pos, tolerance=conf["tolerance"])))
+                        J.append((_K("R10", mean, kind + "/" + drive, ratio, pos, n), c, "layers",
+                                  dict(kind=kind, n=n, ratio=ratio, position=pos, tolerance=conf["tolerance"],
+                                       mu1=R10_MU1, drive=drive)))
+    if not quick:                # the design's properties (mu1 = 1e-2), one set: (1000, 55), N = 32, 64 (B)
+        for kind, drive in R10_KINDS:
+            for pos in R10_POS:
+                for n in (32, 64):
+                    J.append((_K("R10d", kind + "/" + drive, pos, n), conf, "layers",
+                              dict(kind=kind, n=n, ratio=(1000.0, 55.0), position=pos, tolerance=conf["tolerance"],
+                                   mu1=1e-2, drive=drive)))
     return J
 
 
@@ -756,7 +776,8 @@ def r10_judge(conf, res, quick):
     grids = (16, 32, 64, 128)
     v, ok = {}, True
     for mean in ("arithmetic", "harmonic"):
-        for kind in ("couette", "poiseuille"):
+        for kind, drive in R10_KINDS:
+            kind = kind + "/" + drive
             for ratio in R10_RATIOS:
                 for pos in R10_POS:
                     runs = [res.get(_K("R10", mean, kind, ratio, pos, n)) or {} for n in grids]
@@ -766,12 +787,19 @@ def r10_judge(conf, res, quick):
                         e = [[r["rows"][k]["error"]["all"]["L2"] for r in runs] for k in range(3)]
                         good = all(all(b < a for a, b in zip(x[:-1], x[1:])) for x in e)
                     order = [_slope(grids, x) for x in e] if e and all(min(x) > 0 for x in e) else None
-                    record_only = kind == "poiseuille" and pos == "face"
+                    record_only = kind.startswith("poiseuille") and pos == "face"
                     v[_K(mean, kind, ratio, pos)] = {"L2": e, "order": order, "converges": good,
                                                      "record_only": record_only}
                     if not record_only:
                         ok = ok and good
-    return {"kind": "必", "pass": bool(ok), "values": v}
+    design = {}
+    for kind, drive in R10_KINDS:
+        for pos in R10_POS:
+            r = [res.get(_K("R10d", kind + "/" + drive, pos, n)) or {} for n in (32, 64)]
+            design[_K(kind + "/" + drive, pos)] = [[x["error"]["all"]["L2"] for x in q.get("rows", [])] for q in r]
+    return {"kind": "必", "pass": bool(ok), "values": v, "provisional": "mu1 = 1 (B, #168; D checks it, #229)",
+            "design_properties_mu1_1e-2": design,
+            "not_runnable": "the design's properties (mu1 = 1e-2) for the Poiseuille at (1, 55): over 5e5 steps at N = 16"}
 
 
 def a5_jobs(conf, quick):
@@ -845,6 +873,23 @@ def evaluate(conf, rows, quick=False, procs=24, out=None):
     return doc
 
 
+def rejudge(path, out=None):
+    """The verdicts again from a written JSON's runs (no new run; rows whose judge needs data that the JSON does not
+    keep, e.g. R9's amplitudes, are left as they were)."""
+    doc = json.load(open(path))
+    conf, res = doc["config"], doc["runs"]
+    for r in list(doc["rows"]):
+        if r in ROWS and r not in ("R5", "R9"):        # their judges need the histories the JSON drops
+            try:
+                doc["rows"][r] = ROWS[r][1](conf, res, doc.get("quick", False))
+            except Exception as exc:  # noqa: BLE001
+                doc["rows"][r] = {"error": repr(exc)[:300]}
+    doc["rejudged"] = True
+    with open(out or path, "w") as fh:
+        json.dump(doc, fh, indent=1, default=lambda x: x.tolist() if hasattr(x, "tolist") else str(x))
+    return doc
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", default="r0")
@@ -853,7 +898,13 @@ def main(argv=None) -> None:
     ap.add_argument("--stress", action="store_true")
     ap.add_argument("--np", type=int, default=int(os.environ.get("NP", "24")))
     ap.add_argument("--out", default=None)
+    ap.add_argument("--rejudge", default=None, help="a written JSON: recompute the verdicts from its runs")
     a = ap.parse_args(argv)
+    if a.rejudge:
+        doc = rejudge(a.rejudge, a.out)
+        for r, v in doc["rows"].items():
+            print(r, {k: v.get(k) for k in ("kind", "pass", "missing", "error") if k in v})
+        return
     conf = config(a.config)
     rows = list(ROWS) + list(MISSING) if a.rows == "all" else a.rows.split(",")
     out = a.out or os.path.join("docs", "figures", "r0_eval_%s%s.json" % (conf["name"], "_quick" if a.quick else ""))
