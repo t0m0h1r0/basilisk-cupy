@@ -124,6 +124,12 @@ def run_one(conf, fn, kw):
                 out = run(**kw)
             elif fn == "capwave":
                 out = capillary_wave(**kw)
+            elif fn == "layers":
+                out = layers(**kw)
+            elif fn == "events":
+                from cases.r0_trials import events
+
+                out = events("base-lib", **kw)
             else:
                 kw = dict(kw)
                 pc = {"conserving": conf["conserving"], "fixes": conf.get("fixes"),
@@ -234,6 +240,66 @@ def capwave_reference(n, dy=0.0):
         series = [(round(t, 6), x) for t, x in zip(d["t"], a)]
         _REF[key] = (dict(series), read_wave(series))
     return _REF[key]
+
+
+# --- two layers between walls (R10) -----------------------------------------------------------------------------------
+def layers(kind="couette", n=16, ratio=(1000.0, 55.0), position="face", fractions=(0.25, 0.5, 1.0), tolerance=1e-10,
+           mu1=1e-2):
+    """design/168 R10: x periodic, no-slip walls at y = 0 and 1 (moving at -1/2 / +1/2 for Couette), phase 1 (rho 1,
+    mu 1e-2) below y_i, phase 2 (rho 1 / ratio[0], mu 1e-2 / ratio[1]); Poiseuille: the acceleration (1, 0). The
+    interface on a face (y_i = 1/2), at a cell centre (1/2 + h/2) or 0.3 h off a face. At rest at t = 0; the error of
+    u_x against the exact cell averages (cases.r0_layers_exact) at the given fractions of the slowest decay time.
+    ``mu1``: phase 1's viscosity (design/168 section 1: 1e-2; the time scale and the Poiseuille speed scale with
+    1 / mu1, see #168)."""
+    from basilisk_cupy import BoundaryConditions, CartesianGrid, CellField
+    from basilisk_cupy.backend import to_numpy
+    from basilisk_cupy.boundary import Dirichlet, Neumann, Periodic
+    from basilisk_cupy.interface.two_phase import TwoPhase
+    from basilisk_cupy.time.basilisk_centered import CenteredNS
+    from cases.r0_layers_exact import Layers
+    from cases.r0_parts import band_from_distance, divergence, split
+
+    h = 1.0 / n
+    yi = 0.5 + {"face": 0.0, "centre": 0.5, "0.3h": 0.3}[position] * h
+    rho, mu = (1.0, 1.0 / ratio[0]), (mu1, mu1 / ratio[1])
+    ex = Layers(kind, yi, rho=rho, mu=mu)
+    times = [f * ex.slowest_time() for f in fractions]
+    grid = CartesianGrid((n, n))
+    ub, ut = (-0.5, 0.5) if kind == "couette" else (0.0, 0.0)
+    ns = CenteredNS(grid, periodic=(0,), uf_normal={"bottom": 0.0, "top": 0.0},
+                    tangential={"bottom": Dirichlet(ub), "top": Dirichlet(ut)}, tolerance=tolerance, mu=mu[0])
+    ns.DT = 0.5 * h
+    bc = BoundaryConditions()
+    for side in (0, 1):
+        bc.set((0, side), Periodic())
+        bc.set((1, side), Neumann(0.0))
+    f0 = np.tile(np.clip((yi - np.arange(n) * h) / h, 0.0, 1.0), (n, 1))
+    tp = TwoPhase(ns, CellField.from_interior(grid, grid.xp.asarray(f0), bc), rho1=rho[0], rho2=rho[1], mu1=mu[0],
+                  mu2=mu[1], conserving=True)
+    if kind == "poiseuille":
+        ns.a_is_constant = False
+
+        def force(s):
+            s.a[0] = s.a[0] + 1.0
+
+        ns.on("acceleration", force)
+    yc = (np.arange(n) + 0.5) * h
+    band = band_from_distance(np.tile(yc - yi, (n, 1)), h)
+    ns.start(events=times)
+    rows, div, failed = [], divergence(ns), None
+    try:
+        for t in times:
+            while ns.clock.t < t - 1e-12:
+                ns.step()
+                div = max(div, divergence(ns))
+            ue = np.tile(ex.cell_averages(n, t), (n, 1))
+            rows.append({"t": t, "error": split(to_numpy(ns.u[0].interior) - ue, band),
+                         "uy_max": float(np.abs(to_numpy(ns.u[1].interior)).max()),
+                         "f_change": float(np.abs(to_numpy(tp.f.interior) - f0).max())})
+    except Exception as exc:  # noqa: BLE001
+        failed = repr(exc)[:200]
+    return {"kind": kind, "n": n, "ratio": list(ratio), "position": position, "yi": yi, "tau": ex.slowest_time(),
+            "rows": rows, "divergence": div, "steps": ns.clock.i, "failed": failed}
 
 
 # --- the rows --------------------------------------------------------------------------------------------------------
@@ -610,17 +676,39 @@ def s3_jobs(conf, quick):
 
 
 def s3_judge(conf, res, quick):
+    """design/168 section 3: (i) mass <= 1e-10, total momentum <= 1e-9, divergence <= 1e-8 in every sample; (ii) the
+    tangential velocity's L2 error decreases with N at T/4, T/2, T; (iii) max |u_f - I_f u| at T decreases with N and
+    its maximum over [2T, 4T] is at most 1.1 x that over [0, 2T] (N = 64, 128). The normal velocity's error is
+    recorded. The momentum is cases.r0_shear.run's (the clamped density)."""
+    grids = (32,) if quick else (32, 64, 128, 256)
     out, ok = {}, True
     for nv in SHEAR_N:
         for boost in (False, True):
-            rows = [(N, res.get(_K("S3", nv, boost, N)) or {}) for N in (32, 64, 128, 256)]
-            rows = [(N, r) for N, r in rows if r.get("rows")]
-            v = {"rows": {N: r["rows"] for N, r in rows}, "failed": [N for N, r in rows if r.get("failed")]}
+            runs = {N: res.get(_K("S3", nv, boost, N)) or {} for N in grids}
+            failed = [N for N, r in runs.items() if r.get("failed") or not r.get("rows")]
+            v = {"failed": failed}
+            rows = [x for r in runs.values() for x in r.get("rows", [])]
+            v["i"] = {q: max((x[q] for x in rows), default=None) for q in ("mass", "momentum", "divergence")}
+            ok_i = not failed and v["i"]["mass"] <= 1e-10 and v["i"]["momentum"] <= 1e-9 and \
+                v["i"]["divergence"] <= TOL_LEVEL
+            l2 = {N: [x["all"]["L2"] for x in r.get("rows", [])] for N, r in runs.items()}
+            v["ii"] = l2
+            ok_ii = all(all(l2[b][k] < l2[a][k] for a, b in zip(grids[:-1], grids[1:])) for k in range(3)) \
+                if not failed else False
+            v["normal"] = {N: [x.get("normal") for x in r.get("rows", [])] for N, r in runs.items()}
+            gapT = {N: r["rows"][-1]["gap"] for N, r in runs.items() if r.get("rows")}
+            long = {}
+            for N in (64, 128):
+                rr = (res.get(_K("S3long", nv, boost, N)) or {}).get("rows", [])
+                if len(rr) == 5:
+                    long[N] = (max(x["gap_max_since_last"] for x in rr[:3]), max(x["gap_max_since_last"] for x in rr[3:]))
+            v["iii"] = {"gap_T": gapT, "long": long}
+            ok_iii = (len(gapT) == len(grids) and all(gapT[b] < gapT[a] for a, b in zip(grids[:-1], grids[1:]))
+                      and len(long) == 2 and all(b <= 1.1 * a for a, b in long.values()))
+            v["pass"] = {"i": bool(ok_i), "ii": bool(ok_ii), "iii": bool(ok_iii)}
+            ok = ok and ok_i and ok_ii and ok_iii
             out[_K(nv, boost)] = v
-        if quick:
-            continue
-    return {"kind": "必", "pass": None, "values": out,
-            "missing": "the verdict (i)-(iii) is not wired yet: the numbers are recorded (rows of cases.r0_shear.run)"}
+    return {"kind": "必", "pass": None if quick else bool(ok), "values": out}
 
 
 # A1 ---------------------------------------------------------------------------------------------------------------
@@ -643,20 +731,74 @@ def a1_judge(conf, res, quick):
     return {"kind": "必", "pass": None if quick else bool(ok), "values": v}
 
 
+R10_RATIOS = ((1.0, 1.0), (1.0, 55.0), (1000.0, 55.0), (1000.0, 1.0))
+R10_POS = ("face", "centre", "0.3h")
+
+
+def r10_jobs(conf, quick):
+    J = []
+    for mean in ("arithmetic", "harmonic"):
+        c = dict(conf, viscosity_mean=mean, name=conf["name"] + ("" if mean == "arithmetic" else "+harmonic"))
+        for kind in ("couette", "poiseuille"):
+            for ratio in (((1000.0, 55.0),) if quick else R10_RATIOS):
+                for pos in (("face",) if quick else R10_POS):
+                    for n in ((16,) if quick else (16, 32, 64, 128)):
+                        J.append((_K("R10", mean, kind, ratio, pos, n), c, "layers",
+                                  dict(kind=kind, n=n, ratio=ratio, position=pos, tolerance=conf["tolerance"])))
+    return J
+
+
+def r10_judge(conf, res, quick):
+    """"Converges" (the L2 error decreases with N at the three times) for both face viscosities; the Poiseuille with
+    the interface on a face is recorded only (#198). The order (least squares) is recorded."""
+    if quick:
+        return {"kind": "必", "pass": None, "values": {}}
+    grids = (16, 32, 64, 128)
+    v, ok = {}, True
+    for mean in ("arithmetic", "harmonic"):
+        for kind in ("couette", "poiseuille"):
+            for ratio in R10_RATIOS:
+                for pos in R10_POS:
+                    runs = [res.get(_K("R10", mean, kind, ratio, pos, n)) or {} for n in grids]
+                    if any(r.get("failed") or len(r.get("rows", [])) != 3 for r in runs):
+                        good, e = False, None
+                    else:
+                        e = [[r["rows"][k]["error"]["all"]["L2"] for r in runs] for k in range(3)]
+                        good = all(all(b < a for a, b in zip(x[:-1], x[1:])) for x in e)
+                    order = [_slope(grids, x) for x in e] if e and all(min(x) > 0 for x in e) else None
+                    record_only = kind == "poiseuille" and pos == "face"
+                    v[_K(mean, kind, ratio, pos)] = {"L2": e, "order": order, "converges": good,
+                                                     "record_only": record_only}
+                    if not record_only:
+                        ok = ok and good
+    return {"kind": "必", "pass": bool(ok), "values": v}
+
+
+def a5_jobs(conf, quick):
+    return [(_K("A5", gap), conf, "events", dict(case="tg", gap=gap, n=32 if quick else 64)) for gap in (None, 1e-7)]
+
+
+def a5_judge(conf, res, quick):
+    a, b = res.get(_K("A5", None)) or {}, res.get(_K("A5", 1e-7)) or {}
+    if not a.get("err_max") or b.get("err_max") is None:
+        return {"kind": "必", "pass": None, "values": {"without": a, "with": b}}
+    jump = abs(b["err_max"] / a["err_max"] - 1)
+    return {"kind": "必", "pass": None if quick else bool(jump <= 0.01),
+            "values": {"err_max_without": a["err_max"], "err_max_with": b["err_max"], "relative_change": jump},
+            "missing": "the second set-up (section 3, n = (0, 1) with the boost, events at 0.1, 0.1 + 1e-7, 0.25): "
+                       "cases.r0_shear.run takes no events yet"}
+
+
 ROWS = {
     "R1": (r1_jobs, r1_judge), "R2": (r2_jobs, r2_judge), "R3": (r3_jobs, r3_judge), "R4": (None, r4_judge),
     "R5": (r5_jobs, r5_judge), "R6": (r6_jobs, r6_judge), "R7": (r7_jobs, r7_judge), "R8": (r8_jobs, r8_judge),
     "R9": (r9_jobs, r9_judge), "R11": (r11_jobs, r11_judge), "S3": (s3_jobs, s3_judge), "A1": (a1_jobs, a1_judge),
-    "A7": (a7_jobs, a7_judge),
+    "A7": (a7_jobs, a7_judge), "R10": (r10_jobs, r10_judge), "A5": (a5_jobs, a5_judge),
 }
 MISSING = {
-    "R10": "the unsteady exact reference of the two layers between walls (eigenmode expansion) is not written yet; "
-           "cases.r0_parts.couette_poiseuille gives the steady error only (and the Poiseuille with the interface on a "
-           "face is unsteady, #198)",
     "A2": "the c = 1/2 test with a non-uniform carrying velocity is in tests/ (#160), not wired to the entry yet",
     "A3": "the wall / mirrored-periodic transport test (note 112) is not wired to the entry yet",
     "A4": "the local budget (cases.r0_local_budget) is not wired to the entry yet",
-    "A5": "the nearly coincident events (audit C-5 / cases.r0_trials.events) are not wired to the entry yet",
     "A6": "not applicable: the library's time integration carries with the projected face velocity (no prediction)",
 }
 
