@@ -1,0 +1,2 @@
+vortex N=256 cand     step 164.35 ms, curvature 45.43 ms/step (10 calls)  cells: heights 419, host fits 0, host averages 0
+vortex N=256 cand     step 168.33 ms, curvature 45.00 ms/step (10 calls)  cells: heights 419, host fits 0, host averages 0

@@ -1,0 +1,24 @@
+   3.0/step  backend.py:48  return array.get()
+   6.0/step  backend.py:54  return float(value)
+   2.0/step  interface/cls.py:74  return float(grid.h[ax])
+   4.0/step  interface/cls.py:98  return min(float(xp.min(xp.asarray(cell_widths(grid, ax)))) for ax in range(grid.ndim))
+   1.0/step  interface/curvature.py:298  delta = float(grid.h[0])
+   1.0/step  interface/curvature.py:303  n_h = int(((k != NODATA) & inter).sum())
+   1.0/step  interface/curvature.py:305  cph = to_numpy(cp)
+   1.0/step  interface/curvature.py:306  kh = to_numpy(k).copy()
+   1.0/step  interface/curvature.py:307  interh = to_numpy(inter)
+   2.0/step  interface/two_phase.py:214  kw = {} if self.conserving_ccd_cmin is None else {"ccd_cmin": float(self.conserving_ccd_cmin)}
+   1.0/step  interface/two_phase.py:296  h = float(self.f.grid.h[0])
+   4.0/step  interface/two_phase.py:332  amin = min(float(xp.min(a)) for a in ns.alpha.components)
+   4.0/step  interface/two_phase.py:333  amax = max(float(xp.max(a)) for a in ns.alpha.components)
+   2.0/step  interface/vof.py:162  h = float(grid.h[axis])
+   2.0/step  interface/vof.py:183  cfl = float(xp.max(un * s)) if u.size else 0.0
+  22.3/step  linear/cycle_graph.py:173  return float(self.norm.view(self.cp.float64)[0])
+   4.0/step  linear/multigrid.py:213  stats = MGStats(sum=to_float(xp.sum(b[0])), nrelax=nrelax if nrelax > 0 else 4,
+   1.0/step  linear/poisson.py:56  if lam is None or (not hasattr(lam, "shape") and float(lam) == 0.0):
+   1.0/step  linear/poisson.py:123  return to_float(norm.view(xp.float64)[0])
+   1.0/step  linear/viscosity.py:131  return to_float(norm.view(xp.float64)[0])
+   2.0/step  time/stepping.py:37  speed = to_float(xp.max(xp.abs(uf[ax])))
+   1.0/step  time/stepping.py:50  tnext = min(upcoming) if upcoming else float("inf")
+   1.0/step  time/stepping.py:51  if tnext != float("inf") and tnext > clock.t:
+   1.0/step  time/stepping.py:52  n = int((tnext - clock.t) / dt)
