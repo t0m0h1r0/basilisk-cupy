@@ -1,0 +1,233 @@
+[
+ {
+  "conf": "base-lib",
+  "case": "tg",
+  "gap": null,
+  "err_before": 0.003356930379145444,
+  "err_max": 0.00936488137645853,
+  "coef_max": null,
+  "row": "events",
+  "scheme": "d1-nosrc",
+  "args": {
+   "case": "tg",
+   "gap": null,
+   "n": 64
+  },
+  "t4_record": {
+   "mgpf_max": 10,
+   "cfl_max": 0.4792049725352753
+  },
+  "seconds": 9.368896961212158
+ },
+ {
+  "conf": "base-lib",
+  "case": "tg",
+  "gap": 0.001,
+  "err_before": 0.003356930379145444,
+  "err_max": 0.009429146458045852,
+  "coef_max": null,
+  "row": "events",
+  "scheme": "d1-nosrc",
+  "args": {
+   "case": "tg",
+   "gap": 0.001,
+   "n": 64
+  },
+  "t4_record": {
+   "mgpf_max": 10,
+   "cfl_max": 0.4888568666609122
+  },
+  "seconds": 8.001606225967407
+ },
+ {
+  "conf": "base-lib",
+  "case": "tg",
+  "gap": 1e-07,
+  "err_before": 0.003356930379145444,
+  "err_max": 0.009345549281069078,
+  "coef_max": null,
+  "row": "events",
+  "scheme": "d1-nosrc",
+  "args": {
+   "case": "tg",
+   "gap": 1e-07,
+   "n": 64
+  },
+  "t4_record": {
+   "mgpf_max": 17,
+   "cfl_max": 0.47921796992925497
+  },
+  "seconds": 9.561619997024536
+ },
+ {
+  "conf": "base-lib",
+  "case": "tg",
+  "gap": null,
+  "err_before": 0.0006881848940338797,
+  "err_max": 0.0013672603391743283,
+  "coef_max": null,
+  "row": "events",
+  "scheme": "d1-p0",
+  "args": {
+   "case": "tg",
+   "gap": null,
+   "n": 64
+  },
+  "t4_record": {
+   "mgpf_max": 9,
+   "cfl_max": 0.4798425222376924
+  },
+  "seconds": 9.91335129737854
+ },
+ {
+  "conf": "base-lib",
+  "case": "tg",
+  "gap": 0.001,
+  "err_before": 0.0006881848940338797,
+  "err_max": 0.001453401963006611,
+  "coef_max": null,
+  "row": "events",
+  "scheme": "d1-p0",
+  "args": {
+   "case": "tg",
+   "gap": 0.001,
+   "n": 64
+  },
+  "t4_record": {
+   "mgpf_max": 9,
+   "cfl_max": 0.4899251785001866
+  },
+  "seconds": 8.18087387084961
+ },
+ {
+  "conf": "base-lib",
+  "case": "tg",
+  "gap": 1e-07,
+  "err_before": 0.0006881848940338797,
+  "err_max": 0.001451212439468923,
+  "coef_max": null,
+  "row": "events",
+  "scheme": "d1-p0",
+  "args": {
+   "case": "tg",
+   "gap": 1e-07,
+   "n": 64
+  },
+  "t4_record": {
+   "mgpf_max": 9,
+   "cfl_max": 0.47991833634958214
+  },
+  "seconds": 7.449387073516846
+ },
+ {
+  "conf": "base-lib",
+  "case": "tg",
+  "gap": null,
+  "err_before": 0.005530246397856272,
+  "err_max": 0.01557338498279102,
+  "coef_max": null,
+  "row": "events",
+  "scheme": "c-p0",
+  "args": {
+   "case": "tg",
+   "gap": null,
+   "n": 64
+  },
+  "t4_record": {},
+  "seconds": 4.692269563674927
+ },
+ {
+  "conf": "base-lib",
+  "case": "tg",
+  "gap": 0.001,
+  "err_before": 0.005530246397856272,
+  "err_max": 0.015556283541249664,
+  "coef_max": null,
+  "row": "events",
+  "scheme": "c-p0",
+  "args": {
+   "case": "tg",
+   "gap": 0.001,
+   "n": 64
+  },
+  "t4_record": {},
+  "seconds": 8.05358338356018
+ },
+ {
+  "conf": "base-lib",
+  "case": "tg",
+  "gap": 1e-07,
+  "err_before": 0.005530246397856272,
+  "err_max": 0.015660300840797906,
+  "coef_max": null,
+  "row": "events",
+  "scheme": "c-p0",
+  "args": {
+   "case": "tg",
+   "gap": 1e-07,
+   "n": 64
+  },
+  "t4_record": {},
+  "seconds": 6.927601337432861
+ },
+ {
+  "conf": "base-lib",
+  "case": "tg",
+  "gap": null,
+  "err_before": 0.0006881848367011732,
+  "err_max": 0.0013672598042554504,
+  "coef_max": null,
+  "row": "events",
+  "scheme": "d1",
+  "args": {
+   "case": "tg",
+   "gap": null,
+   "n": 64
+  },
+  "t4_record": {
+   "mgpf_max": 10,
+   "cfl_max": 0.47984252217991313
+  },
+  "seconds": 8.945430040359497
+ },
+ {
+  "conf": "base-lib",
+  "case": "tg",
+  "gap": 0.001,
+  "err_before": 0.0006881848367011732,
+  "err_max": 0.0014534018432856058,
+  "coef_max": null,
+  "row": "events",
+  "scheme": "d1",
+  "args": {
+   "case": "tg",
+   "gap": 0.001,
+   "n": 64
+  },
+  "t4_record": {
+   "mgpf_max": 10,
+   "cfl_max": 0.4899251784396412
+  },
+  "seconds": 6.3415367603302
+ },
+ {
+  "conf": "base-lib",
+  "case": "tg",
+  "gap": 1e-07,
+  "err_before": 0.0006881848367011732,
+  "err_max": 0.0014512125410780425,
+  "coef_max": null,
+  "row": "events",
+  "scheme": "d1",
+  "args": {
+   "case": "tg",
+   "gap": 1e-07,
+   "n": 64
+  },
+  "t4_record": {
+   "mgpf_max": 17,
+   "cfl_max": 0.47991833660237937
+  },
+  "seconds": 8.2218656539917
+ }
+]
