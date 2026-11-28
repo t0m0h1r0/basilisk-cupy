@@ -17,6 +17,7 @@
   sharp_face   : 界面の面の速度の補間を、質量加重 (rho_H v_H + rho_L v_L)/(rho_H + rho_L) にする（診断用）
   cell_force   : セルの力の加速度を、面の平均 C(F/rho_face) ではなくセルの密度 F/rho_cell で作る（診断用）
   no_mass_term : 粘性の段の drho g0（新しい密度 × 古い加速度の不整合）を落とす（模型の中だけ）
+  mass_faces   : 全ての y の面の速度の補間を、両側のセルの密度で加重する（6 節の候補 (a)。`198_fix_candidates.py` が使う）
 
 実行：python design/checks/198_linear_mode.py        （numpy。空いた計算機で約 2 分）
 """
@@ -25,7 +26,7 @@ import numpy as np
 
 
 def step_matrix(n, m, dtn, ratio=1000.0, mu=(1.0, 1.0 / 55.0), F=1.0, f_int=0.0, frozen_force=False,
-                sharp_face=False, viscous=True, cell_force=False, no_mass_term=False):
+                sharp_face=False, viscous=True, cell_force=False, no_mass_term=False, mass_faces=False):
     """The one-step map of the perturbation for the x-mode m on an n x n grid (dt = dtn / n).
     f_int: the base volume fraction of the row just above the heavy rows (0: the interface on a face)."""
     h = 1.0 / n
@@ -102,6 +103,8 @@ def step_matrix(n, m, dtn, ratio=1000.0, mu=(1.0, 1.0 / 55.0), F=1.0, f_int=0.0,
         ufy[1:n] = 0.5 * (v[:-1] + v[1:])
         if sharp_face:
             ufy[j0] = (rho0[j0 - 1] * v[j0 - 1] + rho0[j0] * v[j0]) / (rho0[j0 - 1] + rho0[j0])
+        if mass_faces:                              # 6 節の候補 (a)：全ての y の面で、セルの密度で加重（運動量の補間）
+            ufy[1:n] = (rho0[:-1] * v[:-1] + rho0[1:] * v[1:]) / (rho0[:-1] + rho0[1:])
         div = dx * ufx + (ufy[1:] - ufy[:-1]) / h
         p = Ainv @ (div / dt)
         gxf = da - ax * dx * p                      # x-faces
