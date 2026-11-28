@@ -1,0 +1,12 @@
+wave c     N=32  (dx, dy)=(0.25, 0): damping 0.73658 period 0.40779
+wave c     N=32  (dx, dy)=(0, 0.3): damping 0.71577 period 0.40709
+wave d1    N=32  (dx, dy)=(0.25, 0): damping 0.72459 period 0.40578
+drop c-lib  mu x0.01  steps 2000: first 7.953e-03 last 5.695e-02 growth 7.16  failed None
+drop c      mu x0.01  steps 2000: first 7.952e-03 last 7.598e-02 growth 9.55  failed None
+wave d1    N=32  (dx, dy)=(0, 0.3): damping 0.70330 period 0.40566
+drop d1     mu x0.01  steps 2000: first 1.876e-02 last 9.522e-02 growth 5.08  failed None
+drop c-lib  mu x1     steps 2000: first 6.529e-03 last 3.485e-02 growth 5.34  failed None
+wave c     N=64  (dx, dy)=(0.25, 0): damping 0.72543 period 0.40422
+wave d1    N=64  (dx, dy)=(0.25, 0): damping 0.71624 period 0.40364
+wave c     N=64  (dx, dy)=(0, 0.3): damping 0.72001 period 0.40411
+wave d1    N=64  (dx, dy)=(0, 0.3): damping 0.71209 period 0.40359

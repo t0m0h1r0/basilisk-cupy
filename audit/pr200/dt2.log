@@ -1,0 +1,4 @@
+c   N=16  dt x0.03125 steps  7211: damping(column) 0.74075  excess +0.02609 | fourier 0.74432  excess +0.02966  period 0.42080
+d1  N=16  dt x0.03125 steps  7211: damping(column) 0.75272  excess +0.03806 | fourier 0.75758  excess +0.04292  period 0.41547
+c   N=32  dt x0.0625 steps  9912: damping(column) 0.76329  excess +0.04862 | fourier 0.76007  excess +0.04541  period 0.40725
+d1  N=32  dt x0.0625 steps  9912: damping(column) 0.75702  excess +0.04236 | fourier 0.75372  excess +0.03906  period 0.40598
