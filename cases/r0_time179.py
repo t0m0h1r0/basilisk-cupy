@@ -294,7 +294,7 @@ def _setup(ns, tp, name, record, external=None):
 
 
 @contextlib.contextmanager
-def scheme(name, record=None, external=None, f_init=None):
+def scheme(name, record=None, external=None, f_init=None, gradient=None):
     from basilisk_cupy.interface import two_phase
 
     if name not in SCHEMES:
@@ -304,6 +304,8 @@ def scheme(name, record=None, external=None, f_init=None):
 
     def patched(self, ns, f, **k):
         k.pop("conserving_stale_ghosts", None)                     # the library's ghosts (#154), always
+        if gradient is not None:                                   # #215: the face value's gradient
+            k["conserving_gradient"] = gradient
         if f_init is not None:                                     # T5: a passive interface in a single-phase run
             f.interior = f.grid.xp.asarray(f_init(f.grid))
         if k.get("conserving") and name != "c-lib":
@@ -553,6 +555,8 @@ def main() -> None:
         t5_main()
     elif which == "t5-nosrc":
         t5_main(nosrc=True)
+    elif which == "g215":
+        g215_main()
     elif which == "checks":                                       # after the results: note 125's checks
         J = [("static_drop", dict(name=nm, n=32, steps=4000, dt_factor=0.5)) for nm in ("c", "d1")]
         J += [("static_drop", dict(name="c", n=32, steps=2000, mu_scale=1.0))]
@@ -758,6 +762,50 @@ def t5_main(path=os.path.join("docs", "figures", "r0_time179_t5.json"), nosrc=Fa
             print(r["args"], r["failed"], {k: v for k, v in r["errors"].items()}, flush=True)
             with open(path, "w") as fh:
                 json.dump(res, fh, indent=1, default=float)
+
+
+
+# --- #215: the face value's gradient (None / "ccd" / "ccd2") with d1, single phase (a preliminary diagnosis) ----------
+def g215_run(name, n, cfl, gradient):
+    import warnings
+
+    warnings.filterwarnings("ignore")
+    from cases.r0p1_unsteady_viscous import BOOST, exact_cells, run
+
+    rec = {}
+    t0 = time.time()
+    path = "/tmp/g215_%s_%d_%g_%s.npy" % (name, n, cfl, gradient)
+    with scheme(name, rec, gradient=None if gradient == "centred" else gradient):
+        out = run(n, cfl, flow="asym", nu=0.0, boost=True, variant="conserving", level="n", source="none",
+                  visc="be", ghost_fix=False, save=path, t_ends=(0.5,))
+    rec.pop("_tp", None)
+    res = {"scheme": name, "n": n, "cfl": cfl, "gradient": gradient, "failed": out.get("failed"), "record": rec,
+           "seconds": time.time() - t0, "steps": out["errors"][-1]["steps"] if out.get("errors") else None}
+    if not out.get("failed"):
+        u = np.load(path)
+        ue, ve = exact_cells("asym", n, 0.5, 0.0, BOOST)
+        e = np.hypot(u[0] - ue, u[1] - ve)
+        res.update({"L1": float(e.mean()), "L2": float(np.sqrt((e * e).mean())), "max": float(e.max())})
+        os.remove(path)
+    return res
+
+
+def _g215_job(a):
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    return g215_run(*a)
+
+
+def g215_main(path=os.path.join("docs", "figures", "r0_time179_g215.json")):
+    import multiprocessing as mp
+
+    G = ("centred", "ccd", "ccd2")
+    J = [("d1", n, c, g) for n in (128, 64) for c in (0.5, 0.25) for g in G] + [("c", 64, 0.5, g) for g in G]
+    with mp.get_context("spawn").Pool(int(os.environ.get("NP", "5"))) as pool:
+        res = pool.map(_g215_job, J)
+    with open(path, "w") as fh:
+        json.dump(res, fh, indent=1, default=float)
+    for r in res:
+        print(r["scheme"], r["n"], r["cfl"], r["gradient"], r["failed"], *("%.3e" % r.get(k, float("nan")) for k in ("L1", "L2", "max")), round(r["seconds"]))
 
 
 if __name__ == "__main__":
