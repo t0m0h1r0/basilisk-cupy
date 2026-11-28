@@ -1,0 +1,9 @@
+d1       gap None   err_max 1.36726e-03 (jump +0.00e+00) | |u - u(no event)| at t=0.25: max 0.00e+00 rms 0.00e+00 | zig-zag (rms err, abs) at t=0.095/0.108/0.16/0.24: 3.2e-06 5.6e-06 5.0e-06 5.0e-06
+d1       gap 0.001  err_max 1.45340e-03 (jump +8.61e-05) | |u - u(no event)| at t=0.25: max 1.94e-04 rms 1.03e-04 | zig-zag (rms err, abs) at t=0.095/0.108/0.16/0.24: 3.2e-06 3.1e-05 2.2e-05 1.3e-05
+d1       gap 1e-07  err_max 1.45121e-03 (jump +8.40e-05) | |u - u(no event)| at t=0.25: max 1.22e-04 rms 6.27e-05 | zig-zag (rms err, abs) at t=0.095/0.108/0.16/0.24: 3.2e-06 3.4e-05 2.4e-05 1.5e-05
+d1-nosrc gap None   err_max 9.36488e-03 (jump +0.00e+00) | |u - u(no event)| at t=0.25: max 0.00e+00 rms 0.00e+00 | zig-zag (rms err, abs) at t=0.095/0.108/0.16/0.24: 7.9e-07 1.0e-06 9.0e-07 9.0e-07
+d1-nosrc gap 0.001  err_max 9.42915e-03 (jump +6.43e-05) | |u - u(no event)| at t=0.25: max 2.06e-04 rms 1.21e-04 | zig-zag (rms err, abs) at t=0.095/0.108/0.16/0.24: 7.9e-07 6.1e-06 1.9e-06 7.4e-07
+d1-nosrc gap 1e-07  err_max 9.34555e-03 (jump -1.93e-05) | |u - u(no event)| at t=0.25: max 1.18e-04 rms 6.13e-05 | zig-zag (rms err, abs) at t=0.095/0.108/0.16/0.24: 7.9e-07 3.5e-06 1.9e-06 8.7e-07
+c        gap None   err_max 1.55734e-02 (jump +0.00e+00) | |u - u(no event)| at t=0.25: max 0.00e+00 rms 0.00e+00 | zig-zag (rms err, abs) at t=0.095/0.108/0.16/0.24: 4.9e-05 5.5e-05 5.4e-05 5.2e-05
+c        gap 0.001  err_max 1.55563e-02 (jump -1.71e-05) | |u - u(no event)| at t=0.25: max 1.85e-04 rms 9.28e-05 | zig-zag (rms err, abs) at t=0.095/0.108/0.16/0.24: 4.9e-05 5.5e-05 5.5e-05 5.3e-05
+c        gap 1e-07  err_max 1.56603e-02 (jump +8.69e-05) | |u - u(no event)| at t=0.25: max 2.55e-04 rms 1.32e-04 | zig-zag (rms err, abs) at t=0.095/0.108/0.16/0.24: 4.9e-05 5.2e-05 5.6e-05 5.4e-05
