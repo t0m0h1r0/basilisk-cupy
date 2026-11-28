@@ -1,0 +1,8 @@
+c         N=64   cut width 1 | max error by distance k=0..12: 4.7e-02 4.6e-02 3.8e-02 3.1e-02 3.1e-02 3.1e-02 3.1e-02 3.1e-02 3.1e-02 3.1e-02 3.2e-02 3.4e-02 3.5e-02 | farther: 3.5e-02 | L1 1.92e-02
+d1        N=64   cut width 1 | max error by distance k=0..12: 8.3e-02 7.2e-02 5.8e-02 4.0e-02 3.1e-02 2.2e-02 1.6e-02 1.1e-02 8.6e-03 7.0e-03 6.0e-03 5.0e-03 4.1e-03 | farther: 3.5e-03 | L1 6.20e-03
+d1 nocut  N=64   cut width 1 | max error by distance k=0..12: 3.0e-02 2.1e-02 9.5e-03 7.1e-03 5.6e-03 4.3e-03 3.4e-03 2.9e-03 2.5e-03 2.3e-03 2.1e-03 2.0e-03 2.1e-03 | farther: 2.2e-03 | L1 2.22e-03
+d1 cut6   N=64   cut width 6 | max error by distance k=0..12: 4.0e-02 3.6e-02 2.7e-02 2.4e-02 2.9e-02 3.6e-02 4.0e-02 3.6e-02 3.4e-02 3.2e-02 2.9e-02 2.4e-02 1.9e-02 | farther: 1.4e-02 | L1 9.65e-03
+c         N=128  cut width 1 | max error by distance k=0..12: 2.8e-02 2.7e-02 2.0e-02 1.8e-02 1.7e-02 1.7e-02 1.6e-02 1.6e-02 1.7e-02 1.7e-02 1.7e-02 1.6e-02 1.6e-02 | farther: 1.8e-02 | L1 9.79e-03
+d1        N=128  cut width 1 | max error by distance k=0..12: 7.3e-02 7.1e-02 5.3e-02 4.1e-02 2.3e-02 1.9e-02 1.8e-02 1.4e-02 8.8e-03 5.8e-03 4.6e-03 3.9e-03 3.3e-03 | farther: 2.9e-03 | L1 2.42e-03
+d1 nocut  N=128  cut width 1 | max error by distance k=0..12: 1.8e-02 1.7e-02 7.9e-03 4.3e-03 3.1e-03 3.6e-03 3.0e-03 1.8e-03 1.2e-03 1.1e-03 9.6e-04 8.9e-04 8.2e-04 | farther: 7.7e-04 | L1 6.35e-04
+d1 cut6   N=128  cut width 6 | max error by distance k=0..12: 2.2e-02 2.0e-02 1.7e-02 1.5e-02 2.3e-02 3.2e-02 3.6e-02 3.4e-02 2.9e-02 2.7e-02 2.5e-02 2.2e-02 1.8e-02 | farther: 1.5e-02 | L1 3.93e-03
