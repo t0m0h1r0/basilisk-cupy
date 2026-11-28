@@ -754,6 +754,7 @@ def t5_main(path=os.path.join("docs", "figures", "r0_time179_t5.json"), nosrc=Fa
                key=lambda a: -a[1])
     if nosrc:                                                    # #179 (B, 2026-11-28): the 6 runs without source
         J = [("d1-nosrc", n, f, 0.0) for f in ("tg", "mix") for n in (256, 128, 64)]
+        J += [("d1-nosrc", n, "tg", 0.01) for n in (256, 128, 64)]      # #179 (audit): one viscous set
         path = os.path.join("docs", "figures", "r0_time179_t5_nosrc.json")
     res = []
     with mp.get_context("spawn").Pool(int(os.environ.get("NP", "10"))) as pool:
