@@ -240,10 +240,10 @@ class TwoPhase:
 
             dt = ns.clock.dt
             uf = prediction(ns.u, ns.g, dt)
-            ns._apply_uf_bc(uf)
+            ns._apply_wall_normal(uf)            # #205: BCG leaves O(dt) on the walls' faces
             ns.mgpf = project(uf, ns.pf, ns.alpha, dt / 2.0, ops=ns.ops, nrelax=ns.mgpf.nrelax or 4,
                               tolerance=ns.tolerance, basilisk_tolerance=True)
-            ns._apply_uf_bc(uf)
+            ns._apply_wall_normal(uf)
         saved = self.interface.tracers
         self.interface.tracers = list(saved) + tracers
         try:
