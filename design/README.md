@@ -12,3 +12,4 @@
 | [178_hydrostatic_heights.md](178_hydrostatic_heights.md) | #178 | 斜めの界面の静水圧：薄片は判定用の写しの丸め（B-1）、壁は壁で閉じた列（A-1）。reduced のポテンシャルの位置だけを変える |
 | [198_poiseuille_aligned.md](198_poiseuille_aligned.md) | #198 | 面の上の界面の二層 Poiseuille が崩れる原因の仮説（線形の模型）と、切り分けの実験の仕様 |
 | [207_r1_preliminary.md](207_r1_preliminary.md) | #207 | R1 の予備の診断（暫定）：既存の測定から読めること（界面があると誤差は界面の帯が支配）と言えないこと（単相の内部の CCD の利得）、項を分ける最小の測定 |
+| [217_error_sources_priorities.md](217_error_sources_priorities.md) | #217 | 誤差の支配要因の整理（時間・界面の輸送・界面の粘性応力・曲率・圧力と射影・内部）と、高精度化の課題の優先順位の案、過去の不成立との違い、R1〜R4 への提案 |
