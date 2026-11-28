@@ -41,7 +41,7 @@ import numpy as np
 RHO = (1.0, 1e-3)
 MU = (1e-2, 1e-2 / 55.0)
 EXACT_PERIOD, EXACT_DAMPING = 0.4025716727004185, 0.7146625675736967   # audit C-2 (docs/figures/capwave_exact_audit.json)
-SCHEMES = ("c-lib", "c", "d0", "d0-lib", "d1", "b2")
+SCHEMES = ("c-lib", "c", "d0", "d0-lib", "d1", "d1-nosrc", "b2")
 # B's reading beta (#179): interface positions fixed before the measurement, (x phase, mean height) in cells
 OFFSETS = ((0.0, 0.0), (0.5, 0.0), (0.0, 0.5), (0.25, 0.25), (0.5, 0.5), (0.37, 0.13))
 # the spread of the base position: the solver tolerance and a small perturbation of the phase (1e-3 cell)
@@ -249,7 +249,7 @@ def _setup(ns, tp, name, record, external=None):
         while True:
             orig_stability()
             dt = ns.clock.dt
-            uf, g = {"d1": predict_d1, "b2": predict_b2, "d0": predict_d0}[name](dt)
+            uf, g = {"d1": predict_d1, "d1-nosrc": predict_d1, "b2": predict_b2, "d0": predict_d0}[name](dt)
             cfl = max(float(xp.abs(uf[ax]).max()) for ax in range(2)) * dt / h
             record["cfl_max"] = max(record.get("cfl_max", 0.0), cfl)
             if name == "d0" or cfl <= ns.cfl * (1 + 1e-12) or redo >= CFL_REDO:
@@ -267,6 +267,9 @@ def _setup(ns, tp, name, record, external=None):
     def before(solver):                                           # "vof", before TwoPhase's transport
         solver.uf = st["uf_half"]
         if name == "d0":
+            return
+        if name == "d1-nosrc":                                   # #179 (B): no face-value source anywhere
+            tp.conserving_source = False
             return
         tp.conserving_source = True
         w = _band_mask(tp)
@@ -311,7 +314,7 @@ def scheme(name, record=None, external=None, f_init=None):
         rec["_tp"] = self
         if k.get("conserving") and name != "c-lib":
             ns.project_start = True
-            if name in ("d0", "d1", "b2"):
+            if name in ("d0", "d1", "b2", "d1-nosrc"):
                 _setup(ns, self, name, rec, external)
 
     two_phase.TwoPhase.__init__ = patched
@@ -548,6 +551,8 @@ def main() -> None:
         t3_main()
     elif which == "t5":
         t5_main()
+    elif which == "t5-nosrc":
+        t5_main(nosrc=True)
     elif which == "checks":                                       # after the results: note 125's checks
         J = [("static_drop", dict(name=nm, n=32, steps=4000, dt_factor=0.5)) for nm in ("c", "d1")]
         J += [("static_drop", dict(name="c", n=32, steps=2000, mu_scale=1.0))]
@@ -709,7 +714,7 @@ def t5_run(name, n, flow, nu, R=0.2, cfl=0.5):
 
     rec = {}
     t0 = time.time()
-    ext = _mix_external(n, nu) if (flow == "mix" and name == "d1") else None
+    ext = _mix_external(n, nu) if (flow == "mix" and name.startswith("d1")) else None
     circle = lambda grid: to_numpy(fraction(grid, lambda x, y: R * R - (x - 0.5) ** 2 - (y - 0.5) ** 2, refine=8))  # noqa: E731
     path = "/tmp/t5_%s_%s_%g_%d.npy" % (name, flow, nu, n)
     with scheme(name, rec, external=ext, f_init=circle):
@@ -737,12 +742,15 @@ def _t5_job(a):
     return out
 
 
-def t5_main(path=os.path.join("docs", "figures", "r0_time179_t5.json")):
+def t5_main(path=os.path.join("docs", "figures", "r0_time179_t5.json"), nosrc=False):
     import multiprocessing as mp
 
     J = sorted([(nm, n, f, nu) for nm in ("c", "d1") for f, nu in (("tg", 0.0), ("mix", 0.0), ("tg", 0.01),
                                                                       ("mix", 0.05)) for n in (64, 128, 256)],
                key=lambda a: -a[1])
+    if nosrc:                                                    # #179 (B, 2026-11-28): the 6 runs without source
+        J = [("d1-nosrc", n, f, 0.0) for f in ("tg", "mix") for n in (256, 128, 64)]
+        path = os.path.join("docs", "figures", "r0_time179_t5_nosrc.json")
     res = []
     with mp.get_context("spawn").Pool(int(os.environ.get("NP", "10"))) as pool:
         for r in pool.imap_unordered(_t5_job, J):
