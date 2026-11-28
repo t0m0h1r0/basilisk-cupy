@@ -11,3 +11,4 @@
 | [168_r0_tests.md](168_r0_tests.md) | #168 | R0 の合否の試験の定義：行ごとの配置・格子・時刻・閾値・参照解、「悪化しない」「同等」の読み方、評価の入口の仕様 |
 | [178_hydrostatic_heights.md](178_hydrostatic_heights.md) | #178 | 斜めの界面の静水圧：薄片は判定用の写しの丸め（B-1）、壁は壁で閉じた列（A-1）。reduced のポテンシャルの位置だけを変える |
 | [198_poiseuille_aligned.md](198_poiseuille_aligned.md) | #198 | 面の上の界面の二層 Poiseuille が崩れる原因の仮説（線形の模型）と、切り分けの実験の仕様 |
+| [207_r1_preliminary.md](207_r1_preliminary.md) | #207 | R1 の予備の診断（暫定）：既存の測定から読めること（界面があると誤差は界面の帯が支配）と言えないこと（単相の内部の CCD の利得）、項を分ける最小の測定 |
