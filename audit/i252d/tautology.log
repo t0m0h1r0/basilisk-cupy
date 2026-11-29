@@ -1,0 +1,4 @@
+x = 0                      d 6.266e-02  L = 2 ||M^-1|| ||r|| 1.458e+01  J1 (d <= L): True   independent residual 6.424e+00 (tolerance 1e-10)
+x = random                 d 3.899e+02  L = 2 ||M^-1|| ||r|| 6.318e+06  J1 (d <= L): True   independent residual 2.784e+06 (tolerance 1e-10)
+x = x* x 2 (wrong answer)  d 6.266e-02  L = 2 ||M^-1|| ||r|| 1.458e+01  J1 (d <= L): True   independent residual 6.424e+00 (tolerance 1e-10)
+x = x* + 1                 d 1.000e+00  L = 2 ||M^-1|| ||r|| 8.327e+03  J1 (d <= L): True   independent residual 3.670e+03 (tolerance 1e-10)
