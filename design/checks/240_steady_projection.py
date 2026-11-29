@@ -6,7 +6,8 @@
 滑らかな蓋 16 x²(1-x)²、4 辺が壁）と、周期の箱（滑らかな外力）で、疎行列の直接法で解く。時間発展はしない。
 ライブラリは動かさない（離散の形は basilisk_cupy の fd2・Dirichlet・centered_gradient を読んで合わせた）。
 
-実行：python design/checks/240_steady_projection.py     （numpy・scipy。1 分以内）
+実行：python design/checks/240_steady_projection.py          （numpy・scipy。約 1 分。表 A〜F）
+      python design/checks/240_steady_projection.py walls    （表 G・H：壁のセルの圧力勾配の作り方。約 2 分）
 """
 
 import numpy as np
@@ -14,7 +15,7 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 
-def ops1d(n):
+def ops1d(n, closure="library"):
     h = 1.0 / n
     e = np.ones(n)
     lap = sp.diags([e[:-1], -2 * e, e[:-1]], [-1, 0, 1], (n, n), format="lil")
@@ -28,13 +29,16 @@ def ops1d(n):
     for k in range(n):
         f2c[k, k] = f2c[k, k + 1] = 0.5
         div[k, k + 1], div[k, k] = 1.0 / h, -1.0 / h
+    if closure == "extrapolated":     # wall cells: the face acceleration extrapolated linearly from the two inner faces
+        f2c[0, :] = 0.0; f2c[0, 1], f2c[0, 2] = 1.5, -0.5              # (instead of the average with the wall face's zero)
+        f2c[n - 1, :] = 0.0; f2c[n - 1, n - 1], f2c[n - 1, n - 2] = 1.5, -0.5
     return lap, interp.tocsr(), grad.tocsr(), f2c.tocsr(), div.tocsr()
 
 
-def steady(n, nu, tau, force=None, exact_projection=False, lid=True):
+def steady(n, nu, tau, force=None, exact_projection=False, lid=True, closure="library"):
     """Steady fixed point. Returns (u, v, p) as (n, n) arrays (axis 0 = x)."""
     h = 1.0 / n
-    lap, interp, grad, f2c, div = ops1d(n)
+    lap, interp, grad, f2c, div = ops1d(n, closure)
     eye = sp.identity(n, format="csr")
     kx = lambda a: sp.kron(a, eye, format="csr")  # noqa: E731   operator along x
     ky = lambda a: sp.kron(eye, a, format="csr")  # noqa: E731   operator along y
@@ -154,9 +158,92 @@ def periodic_formula():
         prev = d[0]
 
 
+def periodic_mode(n, s, kx=1, ky=2, a=(1.0, 0.3)):
+    """The steady periodic Stokes response to one Fourier mode of a face acceleration (see periodic_formula). s = nu tau."""
+    h = 1.0 / n
+    th = 2 * np.pi * np.array([kx, ky]) * h
+    sd, cd = 2 * np.sin(th / 2) / h, np.cos(th / 2)
+    S2 = (sd ** 2).sum()
+    w = cd ** 2 / S2 + s * (1 - cd ** 2)
+    a = np.array(a, dtype=complex)
+    p = -1j * (sd * w * a).sum() / (sd ** 2 * w).sum()
+    return cd * (a - 1j * sd * p) / S2
+
+
+def periodic_v02_table(nu=0.1):
+    print("F. 周期の V0-2（V0-2p）の予測：力のモード (1, 2)・振幅 (1, 0.3)、ν = %g、Δt = CFL h。CFL 1/64 の解との相対の差" % nu)
+    out = {}
+    for n in (32, 64):
+        ref = periodic_mode(n, nu * (1.0 / 64) / n)
+        out[n] = [np.abs(periodic_mode(n, nu * c / n) - ref).max() / np.abs(ref).max() for c in (0.5, 0.25, 0.125)]
+        print("  N = %-3d CFL 0.5 / 0.25 / 0.125： " % n + " / ".join("%.3e" % x for x in out[n])
+              + "   比（Δt を半分）%.2f %.2f" % (out[n][0] / out[n][1], out[n][1] / out[n][2]))
+    same_dt = (abs(periodic_mode(32, nu * 0.25 / 32) - periodic_mode(32, nu * 0.125 / 32)).max()
+               / abs(periodic_mode(64, nu * 0.5 / 64) - periodic_mode(64, nu * 0.25 / 64)).max())
+    print("  (ii) Δt を固定（1/128 と 1/256 の差）、N = 32 → 64：比 %.2f   (iii) CFL を固定：比 %s" % (
+        same_dt, " ".join("%.2f" % (a / b) for a, b in zip(out[32], out[64]))))
+    assert 3.8 < same_dt < 4.5 and all(7.5 < a / b < 9.0 for a, b in zip(out[32], out[64]))
+
+
+def manufactured_table():
+    """A steady Stokes solution in the box with walls (u = 0 on the walls, d p / d n != 0 there): the error of the
+    steady fixed point against the exact cell-centre values, for the library's wall closure of the cell pressure
+    gradient (average with the wall face's zero) and for the linear extrapolation from the two inner faces."""
+    print("G. 壁のある箱の製造解（Stokes、ν = 1）：定常の不動点の誤差（u の平均 / 最大）と、壁のセルの圧力勾配の作り方")
+    pi = np.pi
+    def exact(X, Y):
+        u = np.sin(pi * X) ** 2 * np.sin(2 * pi * Y)            # psi = sin^2(pi x) sin^2(pi y) / pi
+        v = -np.sin(2 * pi * X) * np.sin(pi * Y) ** 2
+        return u, v
+    def force(X, Y):                                              # f = -lap u + grad p, p = cos(pi x) cos(pi y) + x y
+        lu = 2 * pi ** 2 * np.cos(2 * pi * X) * np.sin(2 * pi * Y) - 4 * pi ** 2 * np.sin(pi * X) ** 2 * np.sin(2 * pi * Y)
+        lv = 4 * pi ** 2 * np.sin(2 * pi * X) * np.sin(pi * Y) ** 2 - 2 * pi ** 2 * np.sin(2 * pi * X) * np.cos(2 * pi * Y)
+        px = -pi * np.sin(pi * X) * np.cos(pi * Y) + Y
+        py = -pi * np.cos(pi * X) * np.sin(pi * Y) + X
+        return -lu + px, -lv + py
+    res = {}
+    for closure in ("library", "extrapolated"):
+        for label, cfl in (("Δt → 0", None), ("νΔt = 0.5 h", 0.5)):
+            row = []
+            for n in (16, 32, 64, 128):
+                x = (np.arange(n) + 0.5) / n
+                X, Y = np.meshgrid(x, x, indexing="ij")
+                ue = exact(X, Y)[0]
+                u = steady(n, 1.0, 0.0 if cfl is None else cfl / n, force=force, lid=False, closure=closure,
+                           exact_projection=cfl is None)[0]
+                d = np.abs(u - ue)
+                row.append((d.mean(), d.max()))
+            res[closure, label] = row
+            print("  %-12s %-12s N = 16 / 32 / 64 / 128： " % (closure, label) + "  ".join("%.1e / %.1e" % r for r in row)
+                  + "   64 → 128 の比 %.2f / %.2f" % (row[2][0] / row[3][0], row[2][1] / row[3][1]))
+    return res
+
+
+def closure_exponents():
+    print("H. 壁のセルの圧力勾配を外挿で作った場合の、Δt への依存（蓋が動く箱。C と同じ読み）")
+    rows = []
+    for n in (16, 32, 64, 128):
+        ref = steady(n, 1.0, 0.0, exact_projection=True, closure="extrapolated")[0]
+        for s_ in 10.0 ** np.arange(-5, 0.01, 0.5):
+            if 0.3 <= s_ * n * n <= 300:
+                d = np.abs(steady(n, 1.0, s_, closure="extrapolated")[0] - ref)
+                rows.append((np.log(s_), np.log(1.0 / n), np.log(d.mean()), np.log(d.max())))
+    R = np.array(rows)
+    A = np.c_[np.ones(len(R)), R[:, 0], R[:, 1]]
+    for j, name in ((2, "平均"), (3, "最大")):
+        c = np.linalg.lstsq(A, R[:, j], rcond=None)[0]
+        print("  %s：差 ∝ (νΔt)^%.2f h^%.2f" % (name, c[1], c[2]))
+
+
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1 and sys.argv[1] == "walls":     # 第 4 版：壁の閉じ方（G・H）。約 2 分
+        manufactured_table()
+        closure_exponents()
+        sys.exit(0)
     cavity_table()
     exponent_table()
     body_force_table()
     periodic_formula()
+    periodic_v02_table()
     print("ok")

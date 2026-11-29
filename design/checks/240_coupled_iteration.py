@@ -120,9 +120,61 @@ def event_sequences(path):
             gap, dt[-2], 100 * ((dt ** 2).sum() / base[2] - 1), amp, amp - base[0], e[-1, 1], e[-1, 1] - base[1]))
 
 
+def gmres_iterations(A, b, tol):
+    """Full GMRES (no restart) on A x = b from x = 0: the number of iterations to |r| <= tol |b| (dense Arnoldi)."""
+    n = len(b)
+    beta = np.linalg.norm(b)
+    Qm = np.zeros((n, 201)); H = np.zeros((202, 201))
+    Qm[:, 0] = b / beta
+    for k in range(200):
+        w = A @ Qm[:, k]
+        for j in range(k + 1):
+            H[j, k] = Qm[:, j] @ w
+            w = w - H[j, k] * Qm[:, j]
+        H[k + 1, k] = np.linalg.norm(w)
+        e1 = np.zeros(k + 2); e1[0] = beta
+        y, res = np.linalg.lstsq(H[:k + 2, :k + 1], e1, rcond=None)[:2]
+        r = np.linalg.norm(H[:k + 2, :k + 1] @ y - e1)
+        if r <= tol * beta or H[k + 1, k] < 1e-14:
+            return k + 1
+        Qm[:, k + 1] = w / H[k + 1, k]
+    return 200
+
+
+def stationary_iterations(T, b, tol):
+    x = np.zeros_like(b); r0 = np.linalg.norm(b)
+    for k in range(1, 3001):
+        x = T @ x + b
+        if np.linalg.norm(b - (x - T @ x)) <= tol * r0:
+            return k
+    return 3000
+
+
+def krylov_table():
+    """The outer iteration is the stationary iteration for (1 - T) p = c. The same operator in GMRES: how many
+    iterations a Krylov method needs with the plain map (the projection as the preconditioner) and with PC-1."""
+    print("D. 反復の回数（残差を 1e-7 倍にするまで。右辺は乱数、平均 0）：素朴な定常反復 / 素朴 + GMRES / PC-1 の定常反復 / PC-1 + GMRES")
+    rng = np.random.default_rng(0)
+    for name, ratio, kappas in (("一様", (1.0, 1.0), (1.6, 20.0, 64.0, 256.0)), ("二層・密度比 1000・粘度比 55", (1000.0, 55.0), (2.9, 20.0, 64.0))):
+        for n in (16, 32):
+            row = []
+            for k in kappas:
+                o = maps(n, k, *ratio)
+                E = np.eye(n * n)
+                Qp = E - 1.0 / (n * n)
+                b = Qp @ rng.standard_normal(n * n)
+                c = [stationary_iterations(o["plain"], b, 1e-7), gmres_iterations(E - o["plain"], b, 1e-7),
+                     stationary_iterations(o["pc1"], b, 1e-7), gmres_iterations(E - o["pc1"], b, 1e-7)]
+                row.append("κ=%-4g %d / %d / %d / %d" % ((k,) + tuple(c)))
+                if name == "一様" and n == 32 and k == 64.0:
+                    assert c[3] <= 20 and c[1] > 20
+            print("  %s N = %-3d " % (name, n) + "   ".join(row))
+
+
 if __name__ == "__main__":
     uniform_table()
     layered_table()
+    krylov_table()
     if len(sys.argv) > 1:
         event_sequences(sys.argv[1])
     print("ok")
