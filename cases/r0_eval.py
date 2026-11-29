@@ -35,6 +35,8 @@ CONFIGS = {
     "basilisk": {"conserving": False, "fixes": False, "project_start": False},
     "conserving-base": {"conserving": True, "fixes": False, "project_start": False},
     "r0": {"conserving": True, "fixes": True, "project_start": True},
+    # #168 / #252: r0 with the viscous multigrid's coarse density the minimum (PR #274; the discrete equations unchanged)
+    "r0-min": {"conserving": True, "fixes": True, "project_start": True, "viscous_rho_coarsening": "min"},
 }
 DEFAULTS = {"face_density": "smooth", "viscosity_mean": "arithmetic", "time": "c", "tolerance": 1e-10}
 MU = (1e-2, 1e-2 / 55.0)                     # design/168 section 1: water / air ratio of the viscosities
@@ -80,6 +82,8 @@ def configured(conf, tolerance=None):
         if tolerance is not None:
             ns.tolerance = tolerance
         ns.project_start = bool(conf.get("project_start", False))
+        if conf.get("viscous_rho_coarsening"):     # #252: the solver's built-in viscous path (PR #274's docstring)
+            ns.viscous_rho_coarsening = conf["viscous_rho_coarsening"]
         if not conf["conserving"]:                # B (#168, #142): the walls' normal face velocity fixed to 0
             from basilisk_cupy.boundary import SIDE_NAMES
 
@@ -100,10 +104,10 @@ def configured(conf, tolerance=None):
 
 # --- the configurations' check (E3) -----------------------------------------------------------------------------------
 CONF_KEYS = {"name", "conserving", "fixes", "project_start", "face_density", "viscosity_mean", "time", "tolerance",
-             "filtered"}
+             "filtered", "viscous_rho_coarsening"}
 CONF_VALUES = {"face_density": ("smooth", "mean"), "viscosity_mean": ("arithmetic", "harmonic"), "time": ("c",),
                "conserving": (True, False), "fixes": (True, False), "project_start": (True, False),
-               "filtered": (True, False)}
+               "filtered": (True, False), "viscous_rho_coarsening": ("mean", "harmonic", "min")}
 # the cases that build the configuration's face density themselves (r0_parts.two_phase; hydrostatic's ``kind``)
 FACE_DENSITY_MEAN = {"drop_translation", "static_drop", "shear_layer", "bubble", "hydrostatic"}
 
