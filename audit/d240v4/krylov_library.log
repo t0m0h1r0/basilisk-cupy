@@ -1,0 +1,16 @@
+N 16 uniform           kappa 1.6  | plain+GMRES  14  PC-1+GMRES   8 | Anderson5: plain  15  PC-1   9 | PC-1 stationary  18
+N 16 uniform           kappa 64   | plain+GMRES  33  PC-1+GMRES  11 | Anderson5: plain  52  PC-1  13 | PC-1 stationary  37
+N 16 flat (on a face)  kappa 5.8  | plain+GMRES  23  PC-1+GMRES  12 | Anderson5: plain  29  PC-1  13 | PC-1 stationary  29
+N 16 flat (on a face)  kappa 64   | plain+GMRES  38  PC-1+GMRES  12 | Anderson5: plain  56  PC-1  13 | PC-1 stationary  56
+N 16 inclined plane    kappa 5.8  | plain+GMRES  24  PC-1+GMRES  13 | Anderson5: plain  29  PC-1  15 | PC-1 stationary  40
+N 16 inclined plane    kappa 64   | plain+GMRES  39  PC-1+GMRES  14 | Anderson5: plain  72  PC-1  15 | PC-1 stationary  65
+N 16 drop R 0.25       kappa 5.8  | plain+GMRES  24  PC-1+GMRES  16 | Anderson5: plain  30  PC-1  17 | PC-1 stationary  58
+N 16 drop R 0.25       kappa 64   | plain+GMRES  45  PC-1+GMRES  15 | Anderson5: plain  80  PC-1  17 | PC-1 stationary 139
+N 32 uniform           kappa 1.6  | plain+GMRES  14  PC-1+GMRES   9 | Anderson5: plain  15  PC-1   9 | PC-1 stationary  18
+N 32 uniform           kappa 64   | plain+GMRES  35  PC-1+GMRES  12 | Anderson5: plain  52  PC-1  14 | PC-1 stationary  36
+N 32 flat (on a face)  kappa 5.8  | plain+GMRES  25  PC-1+GMRES  12 | Anderson5: plain  27  PC-1  13 | PC-1 stationary  29
+N 32 flat (on a face)  kappa 64   | plain+GMRES  42  PC-1+GMRES  13 | Anderson5: plain  49  PC-1  14 | PC-1 stationary  37
+N 32 inclined plane    kappa 5.8  | plain+GMRES  25  PC-1+GMRES  13 | Anderson5: plain  26  PC-1  14 | PC-1 stationary  37
+N 32 inclined plane    kappa 64   | plain+GMRES  41  PC-1+GMRES  14 | Anderson5: plain  51  PC-1  15 | PC-1 stationary  46
+N 32 drop R 0.25       kappa 5.8  | plain+GMRES  24  PC-1+GMRES  12 | Anderson5: plain  26  PC-1  13 | PC-1 stationary  26
+N 32 drop R 0.25       kappa 64   | plain+GMRES  42  PC-1+GMRES  17 | Anderson5: plain  54  PC-1  20 | PC-1 stationary  99
