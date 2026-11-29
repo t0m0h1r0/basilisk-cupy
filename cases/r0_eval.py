@@ -223,6 +223,16 @@ def solves_recorded(rec, clock_of=None):
 
 _CURRENT = {"step": None}
 _PROBE = {"p": None}      # #264: cases.r0_eval_seeded.Probe of the current run (the perturbation after start())
+_UREF = {"v": None}       # #264 (design/264 8.1): the placement's U_ref for a run with a perturbed initial velocity
+
+
+def placement_uref(fn, kw):
+    """design/264 8.1: a run whose initial velocity carries the 1e-12 spread perturbation (``perturb``) uses the
+    U_ref of the same placement without it: the uniform flow's speed |U| (static_drop), else 1 (at rest)."""
+    if not kw.get("perturb"):
+        return None
+    sp = math.hypot(*kw.get("U", (0.0, 0.0)))
+    return sp if sp > 0 else 1.0
 
 
 def _monitor_step(ns, mon):
@@ -258,7 +268,10 @@ def _monitor_step(ns, mon):
         mon["nan"] = True
         mon.setdefault("nan_at", (float(ns.clock.t), ns.clock.i))
     if "P0" not in mon:
-        mon.update(P0=P.tolist(), M=M, mass0=mass, ke0=ke, uref=umax if umax > 0 else 1.0)
+        ov = mon.get("uref_placement")                   # #264 (design/264 8.1): a perturbed run's U_ref
+        mon.update(P0=P.tolist(), M=M, mass0=mass, ke0=ke,
+                   uref=ov if ov is not None else (umax if umax > 0 else 1.0),
+                   uref_source="placement (design/264 8.1)" if ov is not None else "initial speed")
         return
     why = _divergence(ns, mon, umax, ok)
     if why is not None:
@@ -286,9 +299,13 @@ def monitored(mons):
 
     def start(self, *a, **k):
         r = orig_start(self, *a, **k)
-        if _PROBE["p"] is not None:                       # #264: after start(), before the first step
-            _PROBE["p"].start(self)
-        self._mon = {"series": [], "tolerance": self.tolerance,
+        p = _PROBE["p"]
+        if p is not None:                                 # #264: after start(), before the first step
+            p.start(self)
+        ov = _UREF["v"]
+        if p is not None and p.eps > 0 and getattr(p, "uref_placement", None) is not None:
+            ov = p.uref_placement                         # the unperturbed field's (design/264 8.1)
+        self._mon = {"series": [], "tolerance": self.tolerance, "uref_placement": ov,
                      "two_phase": type(_REG[id(self)]).__name__ if id(self) in _REG else None}
         mons.append(self._mon)
         _monitor_step(self, self._mon)                    # the initial state
@@ -359,6 +376,7 @@ def _summary(mons):
                   (min(vals) if k == "dt_min" else max(vals)))
     out["tolerance"] = [m.get("tolerance") for m in mons]
     out["uref"] = [m.get("uref") for m in mons]          # #264 (E's M1): the divergence's normalisation, per run
+    out["uref_source"] = [m.get("uref_source") for m in mons]
     absd = [m["divergence_max"] * m["uref"] for m in mons if m.get("divergence_max") is not None and m.get("uref")]
     if absd:                                             # h max|div u_f| without the normalisation
         out["divergence_abs_max"] = math.nan if any(not math.isfinite(v) for v in absd) else max(absd)
@@ -384,6 +402,7 @@ def run_one(conf, fn, kw):
     out = {}
     solves = {}
     _CURRENT["step"] = 0
+    _UREF["v"] = placement_uref(fn, kw)
     try:
         check_config(conf)
         if conf["face_density"] == "mean" and fn not in FACE_DENSITY_MEAN:
@@ -736,7 +755,7 @@ def r5_jobs(conf, quick):
                            t_end=1.0 if quick else 20.0, samples=(0.5, 1.0) if quick else (0.5, 1.0, 10.0, 20.0))))
     if not quick:                 # #264 (F2): every placement, the window t in [0, 20], max |u|
         J += [(_K("R5z", *k.split("|")[1:]), c, "seeded", dict(row="R5", fn=fn, kw=kw, window=(0.0, 20.0),
-                                                               quantities=("speed",)))
+                                                               quantities=("speed",), abs_quantities=("component",)))
               for k, c, fn, kw in list(J)]
     return J
 
@@ -1049,7 +1068,7 @@ def j_r4(conf, res, quick, keys):
                 continue
             for name, sub in subs:
                 ms[k + "|" + name] = threshold({"r": sub}, "r", ("monitor", "divergence_max"), TOL_LEVEL, record=k,
-                                               run=name, normalisation="the run's own U_ref (D: design/264, pending)")
+                                               run=name, normalisation="the placement's U_ref (design/264 8.1)")
             continue
         ms[k] = threshold(res, k, ("monitor", "divergence_max"), TOL_LEVEL,
                           divergence_is_fail=k.startswith(("R8|", "A1|", "A7|", "A7x|", "R10|")))
@@ -1057,7 +1076,7 @@ def j_r4(conf, res, quick, keys):
 
 
 SEEDED_PREFIXES = ("R5z", "R6z", "R6zx")
-R4_DISCARDED_ATTEMPTS = True     # #264: the attempts discarded by the retries enter R4 too (D's decision pending)
+R4_DISCARDED_ATTEMPTS = True     # design/264 8.2: every run run (the discarded attempts too) enters R4
 
 
 def j_r5(conf, res, quick, keys):

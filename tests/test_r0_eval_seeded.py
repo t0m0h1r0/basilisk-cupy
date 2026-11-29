@@ -146,7 +146,7 @@ def test_noise_above_1e8_does_not_run_the_pair(monkeypatch):
         return out
     monkeypatch.setattr(E, "run_one", noisy)
     r = S.run_seeded(CONF, "R5", "hydrostatic", {}, (0.0, 1.0), ("speed",))
-    assert r["attempts"] == [] and "n0" in r["seeded_not_run"]
+    assert r["attempts"] == [] and "A_U(1)" in r["seeded_not_run"]
     st = S.seeded_state(r)
     assert st["status"] == FAIL and st["seeded"].startswith("NOT RUN")
 
@@ -536,3 +536,74 @@ def test_n0_must_be_us_first_interval():
     rec = fake_seeded()
     rec["n0"]["speed"] *= 2
     assert status(rec) == INVALID
+
+
+# 7. design/264 section 8 (U_ref of a perturbed run, R5's absolute quantity A_U, eps capped)
+def test_a_perturbed_run_uses_the_placements_uref():
+    r = REAL.get("R6") or E.run_one(CONF, "seeded", dict(
+        row="R6", fn="static_drop", kw=dict(n=16, curvature="exact", offset=(0.3, 0.2), t_end=0.5),
+        window=(0.25, 0.5), quantities=("parasitic", "drift")))
+    assert r["U"]["monitor"]["uref"] == [1.0]                            # at rest: 1
+    for a in r["attempts"]:
+        for s in ("S1", "S2"):
+            if a.get(s):
+                assert a[s]["monitor"]["uref"] == [1.0], (a["eps"], s)  # not the seed's size
+                assert a[s]["monitor"]["uref_source"] == ["placement (design/264 8.1)"]
+    sp = E.run_one(CONF, "static_drop", dict(n=16, curvature="numerical", t_end=0.05, perturb=1e-12, seed=1))
+    assert sp["monitor"]["uref"] == [1.0]
+    sp = E.run_one(CONF, "static_drop", dict(n=16, curvature="numerical", t_end=0.05, perturb=1e-12, seed=1,
+                                             U=(1.0, 0.37)))
+    assert sp["monitor"]["uref"] == [pytest.approx(math.hypot(1.0, 0.37))]
+    assert E.placement_uref("static_drop", {"perturb": 0.0}) is None
+
+
+def _with_component(rec, comp_window, comp_first=None):
+    rec["abs_quantities"] = ["component"]
+    p = rec["U"]["probe"]
+    p["intervals"]["component"] = [comp_first if comp_first is not None else comp_window] + [comp_window] * 7
+    p["window_max"]["component"] = max(p["intervals"]["component"])
+    p["run_max"]["component"] = p["window_max"]["component"]
+    return rec
+
+
+def test_r5_absolute_condition_reads_the_component():
+    rec = _with_component(fake_seeded(), 0.9e-8)
+    rec["U"]["probe"]["window_max"]["speed"] = 1.2e-8                    # the speed above, the component not
+    assert status(rec) == PASS
+    rec = _with_component(fake_seeded(), 1.1e-8)                         # the component above in the window: FAIL
+    st = S.seeded_state(rec)
+    assert st["status"] == FAIL and "U above" in st["why"]
+
+
+def test_not_run_reads_a_u1_and_eps_is_capped(monkeypatch):
+    def run(speed_n0, comp1):
+        def run_one(conf, fn, kw):
+            p = E._PROBE["p"]
+            p.nsid, p.first = 1, np.zeros(1)
+            p.t = [k / 8.0 for k in range(1, 9)]
+            p.q = {"speed": [speed_n0 if p.eps == 0 else p.eps] * 8,
+                   "component": [comp1 if p.eps == 0 else p.eps] * 8}
+            p.eps1 = p.eps
+            return fake_sub(dict(p.q))
+        return run_one
+    monkeypatch.setattr(E, "run_one", run(1.2e-8, 0.9e-8))               # speed n0 > 1e-8, A_U(1) not
+    r = S.run_seeded(CONF, "R5", "hydrostatic", {}, (0.0, 1.0), ("speed",), abs_quantities=("component",))
+    assert "seeded_not_run" not in r and r["attempts"][0]["eps"] == 1e-6 and len(r["attempts"]) == 1
+    monkeypatch.setattr(E, "run_one", run(0.9e-8, 1.1e-8))               # A_U(1) > 1e-8: NOT RUN
+    r = S.run_seeded(CONF, "R5", "hydrostatic", {}, (0.0, 1.0), ("speed",), abs_quantities=("component",))
+    assert r["attempts"] == [] and "A_U(1)" in r["seeded_not_run"]
+    assert S.seeded_state(r)["status"] == FAIL
+
+
+def test_breakdown_reads_a_u():
+    mU = [1e-12, 2e-12, 3e-12, 4e-12, 5e-12, 6e-12, 7e-12, 8e-12]
+    rec = fake_seeded(mU=mU, n0=1e-12, eps=1e-10, m1=[1e-10 / (k + 1) for k in range(8)])
+    _with_component(rec, 5e-9)
+    assert S.placement(rec, FAIL)["breakdown"]["class"] == "A"
+    _with_component(rec, 2e-8)
+    assert S.placement(rec, FAIL)["breakdown"]["class"] != "A"
+
+
+def test_r5_jobs_carry_the_component():
+    r5 = [kw for k, c, fn, kw in E.r5_jobs(CONF, False) if fn == "seeded"]
+    assert all(kw["abs_quantities"] == ("component",) and kw["quantities"] == ("speed",) for kw in r5)

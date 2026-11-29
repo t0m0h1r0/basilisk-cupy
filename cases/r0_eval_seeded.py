@@ -19,6 +19,10 @@ The verdicts (``seeded_state``, design/264 section 2.5, in the table's order) an
 section 7.2: I / A / X) are computed from the record only (rejudgeable). R7: the median reading (``median_rows``,
 section 7.3: three runs with the existing 1e-12 spread perturbation, seeds 1, 2, 3, at every position).
 
+design/264 section 8 (decided after E's review of PR #288): U_ref of a perturbed run is the placement's (the
+unperturbed field's speed, 1 at rest; r0_eval's monitor); every run run enters R4; R5's absolute condition, its
+NOT RUN and the breakdown read A_U (the largest velocity COMPONENT, ``abs_quantities``) in the window, the envelope,
+n0, eps, the floor and the checks read the speed; eps is capped at 1e-6.
 Quantities: "speed" = max over cells of |u| (R5; the monitor's largest speed, #168 minor 3), "parasitic" =
 max |u - U_m| and "drift" = |U_m| with U_m the mass-weighted mean velocity (R6; as cases.r0_parts.static_drop).
 """
@@ -66,6 +70,9 @@ class Probe:
         comps = list(ns.u.components)
         shape = (len(comps),) + tuple(to_numpy(comps[0].interior).shape)
         self.drawn_shape = list(shape)
+        u0 = np.stack([to_numpy(c.interior) for c in comps])
+        sp = float(np.sqrt((u0 ** 2).sum(axis=0)).max())
+        self.uref_placement = sp if sp > 0 else 1.0       # design/264 8.1: before the perturbation
         if self.eps > 0:
             d = self.eps * (2.0 * np.random.default_rng(SEED).random(shape) - 1.0)   # once, (component, i, j)
             for k, c in enumerate(comps):
@@ -93,7 +100,8 @@ class Probe:
             elif self.ref_first is None:
                 self.eps1 = float(np.sqrt((u ** 2).sum(axis=0)).max())
         self.t.append(float(ns.clock.t))
-        vals = {"speed": float(np.sqrt((u ** 2).sum(axis=0)).max())}
+        vals = {"speed": float(np.sqrt((u ** 2).sum(axis=0)).max()),
+                "component": float(np.abs(u).max())}       # design/264 8.3: R5's absolute condition (A_U)
         tp = self._tp(ns)
         if tp is not None:
             from cases.r0_parts import momentum
@@ -146,11 +154,12 @@ def _checks(S, eps, n0, quantities):
     return {"eps1": e1, "eps1_ok": ok1, "m1": m1, "m1_ok": ok2, "ok": bool(ok1 and all(ok2.values()))}
 
 
-def run_seeded(conf, row, fn, kw, window, quantities, record_only=False):
+def run_seeded(conf, row, fn, kw, window, quantities, record_only=False, abs_quantities=None):
     from cases import r0_eval
 
     t0 = time.time()
     quantities = list(quantities)
+    absq = list(abs_quantities or quantities)       # design/264 8.3: the absolute condition's quantity (R5: A_U)
 
     def one(eps, ref):
         p = Probe(eps, ref)
@@ -159,11 +168,12 @@ def run_seeded(conf, row, fn, kw, window, quantities, record_only=False):
             out = r0_eval.run_one(conf, fn, dict(kw))
         finally:
             r0_eval._PROBE["p"] = None
-        out["probe"] = p.summary(window, quantities)
+        out["probe"] = p.summary(window, list(dict.fromkeys(quantities + absq)))
         return out, p.first
 
     rec = {"seeded": True, "row": row, "case": fn, "case_args": dict(kw), "window": list(window),
-           "quantities": quantities, "record_only": record_only, "criteria": CRITERIA, "attempts": []}
+           "quantities": quantities, "abs_quantities": absq, "record_only": record_only, "criteria": CRITERIA,
+           "attempts": []}
     U, first = one(0.0, None)
     rec["U"] = U
     if _state(U) is not None:
@@ -177,12 +187,15 @@ def run_seeded(conf, row, fn, kw, window, quantities, record_only=False):
         rec["seconds"] = time.time() - t0
         return rec
     n0max = max(n0.values())
-    if n0max > ABS_LIMIT:
-        rec["seeded_not_run"] = "n0 = %.3g > 1e-8 (U breaks 1e-8 in the window's first interval)" % n0max
+    a1 = {q: (U["probe"]["intervals"].get(q) or [None])[0] for q in absq}     # A_U^(1) (design/264 8.3)
+    rec["A_U1"] = a1
+    if any(v is not None and v > ABS_LIMIT for v in a1.values()):
+        rec["seeded_not_run"] = "A_U(1) = %.3g > 1e-8 (U breaks 1e-8 in the window's first interval)" % max(
+            v for v in a1.values() if v is not None)
         rec["seconds"] = time.time() - t0
         return rec
-    rec["breakdown_only"] = any((U["probe"]["window_max"].get(q) or 0.0) > ABS_LIMIT for q in quantities)
-    eps = max(EPS_MIN, NOISE_FACTOR * n0max)
+    rec["breakdown_only"] = any((U["probe"]["window_max"].get(q) or 0.0) > ABS_LIMIT for q in absq)
+    eps = min(max(EPS_MIN, NOISE_FACTOR * n0max), EPS_MAX)      # 8.3: n0 above 1e-8 with A_U(1) not: eps = 1e-6
     rec["eps0"] = eps
     while True:
         S1, _ = one(eps, first)
@@ -299,6 +312,7 @@ def seeded_state(rec):
         return {"status": MISSING, "note": "no seeded record (a run before #264, or not run)"}
     U = rec["U"]
     qs = rec["quantities"]
+    aq = rec.get("abs_quantities") or qs
     att = rec["attempts"][-1] if rec.get("attempts") else None
     judged = [("U", U)] + ([] if rec.get("breakdown_only") or att is None else
                            [(s, att.get(s)) for s in ("S1", "S2") if att.get(s) is not None])
@@ -317,14 +331,14 @@ def seeded_state(rec):
     uiv = [(up.get("intervals") or {}).get(q) for q in qs]
     wmax = up.get("window_max") or {}
     if any(v is not None and not _fin(v) for x in uiv if x for v in x) or \
-            any(wmax.get(q) is not None and not _fin(wmax[q]) for q in qs):
+            any(wmax.get(q) is not None and not _fin(wmax[q]) for q in qs + aq):
         return dict(base, status=INVALID, why="a non-finite value in U's window")
-    if any(_fin(wmax.get(q)) and wmax[q] > ABS_LIMIT for q in qs):  # 3. U breaks 1e-8 in the window
+    if any(_fin(wmax.get(q)) and wmax[q] > ABS_LIMIT for q in aq):  # 3. U breaks 1e-8 in the window (A_U)
         return dict(base, status=FAIL, why="U above 1e-8 in the window",
                     seeded=("NOT RUN: " + rec["seeded_not_run"]) if rec.get("seeded_not_run") else "breakdown only")
     if any(_state(r) is not None for _, r in judged) or rec.get("seeded_not_run") or att is None:   # 4.
         return dict(base, status=MISSING, why=rec.get("seeded_not_run") or "a run is absent")
-    if any(not _fin(wmax.get(q)) for q in qs) or any(x is None or len(x) != 8 or None in x for x in uiv):
+    if any(not _fin(wmax.get(q)) for q in qs + aq) or any(x is None or len(x) != 8 or None in x for x in uiv):
         return dict(base, status=MISSING, why="U's window not read")
     if any(rec["n0"].get(q) != x[0] for q, x in zip(qs, uiv)):       # n0 is U's first interval (section 2.2)
         return dict(base, status=INVALID, why="n0 is not U's first interval")
@@ -349,6 +363,7 @@ def breakdown(rec, config_status, f2):
     U = (rec or {}).get("U") or {}
     p = U.get("probe") or {}
     qs = (rec or {}).get("quantities") or []
+    aq = (rec or {}).get("abs_quantities") or qs          # design/264 8.3: the absolute condition's quantity
     mu = {q: (p.get("intervals") or {}).get(q) for q in qs}
     r84 = {q: _ratio(m[7], m[3]) if m and None not in m else None for q, m in mu.items()}
     r81 = {q: _ratio(m[7], m[0]) if m and None not in m else None for q, m in mu.items()}
@@ -361,15 +376,15 @@ def breakdown(rec, config_status, f2):
     runs = [U] + [a.get(s) for a in ((rec or {}).get("attempts") or []) for s in ("S1", "S2") if a.get(s)]
     div_clean = any(r.get("diverged") and _solves_clean(r) for r in runs)
     wmax = p.get("window_max") or {}
-    u_fast = (any(_fin(wmax.get(q)) and wmax[q] > ABS_LIMIT for q in qs) and _solves_clean(U)
+    u_fast = (any(_fin(wmax.get(q)) and wmax[q] > ABS_LIMIT for q in aq) and _solves_clean(U)
               and any(v is not None and v > BREAK_84 for v in r84.values()))
     if g_fail or div_clean or u_fast:
         return dict(out, **{"class": "I", "why": "g" if g_fail else "diverged, solves converged" if div_clean
                             else "U above 1e-8, faster than linear"})
     rmax = p.get("run_max") or {}
     if (f2.get("status") == PASS and qs and all(r84[q] is not None and r84[q] <= BREAK_84 and r81[q] is not None
-                                                and r81[q] <= BREAK_81 and _fin(rmax.get(q))
-                                                and rmax[q] <= ABS_LIMIT for q in qs)):
+                                                and r81[q] <= BREAK_81 for q in qs)
+            and all(_fin(rmax.get(q)) and rmax[q] <= ABS_LIMIT for q in aq)):
         return dict(out, **{"class": "A"})
     return dict(out, **{"class": "X"})
 
