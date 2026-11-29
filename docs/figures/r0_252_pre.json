@@ -1,0 +1,29 @@
+{
+ "restrict_constant": 0.0,
+ "prolong_linear_inner": 1.1102230246251565e-16,
+ "one phase": {
+  "cycle_radius": 0.038523403883125217
+ },
+ "two phases (mean)": {
+  "cycle_radius": 41.56812784060749
+ },
+ "two phases (harmonic)": {
+  "cycle_radius": 0.3683058107326978
+ },
+ "two phases (min)": {
+  "cycle_radius": 0.11015582431001893
+ },
+ "smoother_only": {
+  "residual_start": 11157.643636363635,
+  "residual_every_500": [
+   2.551116242699436e-07,
+   7.72626407297139e-12,
+   7.72626407297139e-12,
+   7.72626407297139e-12,
+   7.72626407297139e-12,
+   7.72626407297139e-12,
+   7.72626407297139e-12,
+   7.72626407297139e-12
+  ]
+ }
+}

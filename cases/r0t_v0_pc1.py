@@ -33,7 +33,7 @@ def _operators(ns):
         for ax in range(grid.ndim):
             gf = ns.alpha[ax] * ops.grad_f(q, ax)
             if not ns.p.bc.is_periodic(ax):           # the wall faces' gradient is zero (centered_gradient)
-                gf = np.array(gf, copy=True)
+                gf = gf.copy()
                 idx = [slice(None)] * grid.ndim
                 idx[ax] = 0
                 gf[tuple(idx)] = 0.0
@@ -57,37 +57,40 @@ def _operators(ns):
 
     mu_c = None
     if ns.mu is not None:
-        mu_c = sum(ops.face_to_cell(np.asarray(ns.mu[ax]), ax, periodic=ns.p.bc.is_periodic(ax))
+        mu_c = sum(ops.face_to_cell(ns.mu[ax], ax, periodic=ns.p.bc.is_periodic(ax))
                    for ax in range(grid.ndim)) / grid.ndim
     return L, Lw, mu_c
 
 
 def bicgstab(A, b, x0, rtol, maxiter=1000):
+    from basilisk_cupy.backend import array_module
+
+    xp = array_module(b)
     x = x0.copy()
     r = b - A(x)
-    nb = float(np.linalg.norm(b)) or 1.0
-    if float(np.linalg.norm(r)) <= rtol * nb:
+    nb = float(xp.linalg.norm(b)) or 1.0
+    if float(xp.linalg.norm(r)) <= rtol * nb:
         return x, 0
     rh = r.copy()
     rho = alpha = omega = 1.0
-    v = p = np.zeros_like(b)
+    v = p = xp.zeros_like(b)
     for k in range(1, maxiter + 1):
-        rho1 = float(np.vdot(rh, r))
+        rho1 = float(xp.vdot(rh, r))
         if rho1 == 0.0:
             return x, k
         beta = (rho1 / rho) * (alpha / omega)
         p = r + beta * (p - omega * v)
         v = A(p)
-        alpha = rho1 / float(np.vdot(rh, v))
+        alpha = rho1 / float(xp.vdot(rh, v))
         s = r - alpha * v
-        if float(np.linalg.norm(s)) <= rtol * nb:
+        if float(xp.linalg.norm(s)) <= rtol * nb:
             return x + alpha * p, k
         t = A(s)
-        omega = float(np.vdot(t, s)) / float(np.vdot(t, t))
+        omega = float(xp.vdot(t, s)) / float(xp.vdot(t, t))
         x = x + alpha * p + omega * s
         r = s - omega * t
         rho = rho1
-        if float(np.linalg.norm(r)) <= rtol * nb:
+        if float(xp.linalg.norm(r)) <= rtol * nb:
             return x, k
     return x, maxiter
 
@@ -101,9 +104,9 @@ def pc1(ns, rec, inner_rtol=1e-6):
     def project(uf, p, alpha=None, dt=1.0, **kw):
         if p is not ns.p:
             return orig(uf, p, alpha, dt, **kw)
-        before = np.asarray(p.interior).copy()
+        before = p.interior.copy()
         st = orig(uf, p, alpha, dt, **kw)
-        phi = np.asarray(p.interior) - before
+        phi = p.interior - before
         L, Lw, mu_c = _operators(ns)
         if mu_c is None:
             return st
