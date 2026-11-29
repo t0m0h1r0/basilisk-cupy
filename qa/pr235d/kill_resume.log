@@ -1,0 +1,11 @@
+uninterrupted: 20 runs
+kill 1 (killed while running, runs saved): (True, 4) | final JSON exists: False
+kill 2: (True, 15) | final JSON exists: False
+['resumed 15 runs from <SCRATCH>/kr/cut.json.partial']
+runs: 20 vs 20, differing fields: 0 []
+verdicts differing: []
+meta differing: ['/command', '/resumed']
+partial before refusal: 15 runs
+refused resume (reference edited), stopped after its first save: partial now holds 3 runs
+reference restored, run again -> ['<SCRATCH>/kr/ref.json.partial: another configuration or implementation; not resumed']
+git status of the tree: clean

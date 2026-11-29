@@ -1,0 +1,13 @@
+killed    R11 case 1 1% (previous survivor)
+SURVIVED  resume: program errors kept
+killed    resume: other inputs accepted
+killed    resume: other commit accepted (previous survivor)
+killed    zero pressure solves accepted
+killed    resume: other config accepted
+SURVIVED  dirty ignores design / references
+SURVIVED  resume: nothing reused
+SURVIVED  resume: evaluate() ignores resumable
+killed    resume: dirty tree accepted (previous survivor)
+SURVIVED  diverged + unconverged not noted
+SURVIVED  (control: no-op, must survive)
+survived 6, timeout 0, of 12 (one is the no-op control)
