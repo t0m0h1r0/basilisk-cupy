@@ -261,10 +261,12 @@ def run(n=(1, 1), boost=True, N=64, cfl=0.5, samples=(0.25, 0.5, 1.0), tolerance
     out["exact_uf"] = exact_uf
     try:
         for te in times:
+            gap_max = 0.0
             while ns.clock.t < te - 1e-12:
                 ns.step()
                 ns.u.fill_ghosts()
                 gap = max(float(xp.abs(ns.uf.components[k] - ns.ops.interp_f(ns.u[k], k)).max()) for k in range(2))
+                gap_max = max(gap_max, gap)
                 out["gap_history"].append((float(ns.clock.t), gap))
                 if not math.isfinite(gap) or gap > 1e3:
                     raise FloatingPointError("blow-up at t = %.4f" % ns.clock.t)
@@ -281,6 +283,9 @@ def run(n=(1, 1), boost=True, N=64, cfl=0.5, samples=(0.25, 0.5, 1.0), tolerance
                 x = np.abs(et[sel])
                 row[name] = ({"L1": float(x.mean()), "L2": float(np.sqrt((x * x).mean())), "Linf": float(x.max()),
                               "cells": int(x.size)} if x.size else {"L1": 0.0, "L2": 0.0, "Linf": 0.0, "cells": 0})
+            en = ((u - ue) * ex.n[0] + (v - ve) * ex.n[1]) / r                # the normal velocity's error
+            row["normal"] = {"L2": float(np.sqrt((en * en).mean())), "Linf": float(np.abs(en).max())}
+            row["gap_max_since_last"] = gap_max
             row["speed_Linf"] = float(e.max())
             row["f_L1"] = float(np.abs(f - ex.fraction_cells(N, te)).mean())
             row["mass"] = abs(float(f.sum()) - V0) / V0
