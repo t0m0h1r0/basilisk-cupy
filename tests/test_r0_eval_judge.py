@@ -72,6 +72,8 @@ def _fake(key, kw):
 
 def fake_run(key, kw):
     out = _fake(key, kw)
+    if out.get("seeded"):                    # #264: a compound record as the real one (no top-level completion etc.)
+        return out
     out["completion"] = {"reached": True, "nan": False, "t": 1.0, "t_target": 1.0, "steps": 100, "steps_target": None}
     out["monitor"] = dict(MON)
     out["solves"] = {k: dict(SOLVES) for k in ("viscous", "pressure")}

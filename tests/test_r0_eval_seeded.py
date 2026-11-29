@@ -25,7 +25,7 @@ SOLVES = {"solves": 100, "unconverged": 0, "at_limit": 0, "nonfinite": 0, "max_c
 def fake_sub(intervals, eps=0.0, eps1=None, run_max=None):
     """A sub-run record in the shape of run_one's output with a probe (one entry of ``intervals`` per quantity)."""
     out = {"completion": {"reached": True, "nan": False, "t": 1.0, "t_target": 1.0, "steps": 100},
-           "monitor": {"umax_max": 1e-12}, "solves": {k: dict(SOLVES) for k in ("viscous", "pressure")}}
+           "monitor": {"umax_max": 1e-12, "divergence_max": 1e-12, "uref": [1.0]}, "solves": {k: dict(SOLVES) for k in ("viscous", "pressure")}}
     out["probe"] = {"eps": eps, "eps1": eps1, "intervals": {q: list(v) for q, v in intervals.items()},
                     "window_max": {q: max(v) for q, v in intervals.items()},
                     "run_max": dict(run_max) if run_max else {q: max(v) for q, v in intervals.items()}}
@@ -404,3 +404,135 @@ def test_r7_a_broken_perturbed_run_never_passes():
     v = judge("R7", res)
     assert v["measures"]["median|parasitic|N64"]["status"] == FAIL and v["status"] == FAIL
     assert v["measures"]["parasitic|N64"]["status"] == PASS                # (F1) unchanged: the base runs
+
+
+# 6. E's review of PR #288 (M1: R4 reads the compound records; minor 1: conditions fixed by a test; minor 2: resume)
+def _r4_measures(v, k):
+    return {m: x for m, x in v["measures"].items() if m.startswith(k + "|")}
+
+
+def test_the_synthetic_compound_records_have_the_real_shape():
+    from tests.test_r0_eval_judge import RES
+
+    real = E.run_one(CONF, "seeded", dict(row="R6", fn="static_drop", kw=dict(n=16, curvature="exact",
+                                                                             offset=(0.3, 0.2), t_end=0.5),
+                                          window=(0.25, 0.5), quantities=("parasitic", "drift")))
+    fake = RES[next(k for k in RES if k.startswith("R6z|"))]
+    assert set(fake) <= set(real) and "completion" not in real and "monitor" not in real
+    assert "divergence_abs_max" in real["U"]["monitor"] and real["U"]["monitor"]["uref"]
+    REAL["R6"] = real
+
+
+REAL = {}
+
+
+def test_r4_reads_every_run_of_a_compound_record():
+    from tests.test_r0_eval_judge import RES, judge
+
+    k = next(x for x in RES if x.startswith("R6z|"))
+    v = judge("R4", RES)
+    assert v["status"] == PASS
+    assert set(_r4_measures(v, k)) == {k + "|U", k + "|a0|S1", k + "|a0|S2"}
+    for part in ("S1", "S2"):
+        bad = copy.deepcopy(RES[k])
+        bad["attempts"][-1][part]["monitor"]["divergence_max"] = 1.0
+        assert judge("R4", {**RES, k: bad})["measures"][k + "|a0|" + part]["status"] == FAIL
+    bad = copy.deepcopy(RES[k])                          # a discarded attempt enters R4 too (D's decision pending)
+    bad["attempts"].insert(0, copy.deepcopy(bad["attempts"][0]))
+    bad["attempts"][0]["S1"]["monitor"]["divergence_max"] = 1.0
+    assert judge("R4", {**RES, k: bad})["measures"][k + "|a0|S1"]["status"] == FAIL
+    assert judge("R4", {a: b for a, b in RES.items() if a != k})["status"] != PASS
+
+
+def test_r4_on_a_real_compound_record():
+    from tests.test_r0_eval_judge import RES, judge
+
+    real = REAL.get("R6") or E.run_one(CONF, "seeded", dict(
+        row="R6", fn="static_drop", kw=dict(n=16, curvature="exact", offset=(0.3, 0.2), t_end=0.5),
+        window=(0.25, 0.5), quantities=("parasitic", "drift")))
+    k = next(x for x in RES if x.startswith("R6z|"))
+    v = judge("R4", {**RES, k: real})
+    ms = _r4_measures(v, k)
+    names = {k + "|U"} | {k + "|a%d|%s" % (i, s) for i, a in enumerate(real["attempts"]) for s in ("S1", "S2")
+                          if a.get(s)}
+    assert set(ms) == names and all(m["status"] in (PASS, FAIL) for m in ms.values())
+    assert ms[k + "|U"]["status"] == PASS
+
+
+def test_resume_runs_a_compound_record_with_an_error_inside_again():
+    rec = fake_seeded()
+    assert not E._errored(rec)
+    _att(rec, "S1")["error"] = "MemoryError()"
+    assert E._errored(rec)
+    rec = fake_seeded()
+    rec["U"]["error"] = "x"
+    assert E._errored(rec) and E._errored({"error": "x"}) and not E._errored({"x": 1})
+
+
+def test_r6_f1_reads_the_drift_too():
+    from tests.test_r0_eval_judge import RES, judge
+
+    k = next(x for x in RES if x.startswith("R6|r0|"))
+    bad = copy.deepcopy(RES)
+    bad[k]["drift"]["late_max"] = 2e-8
+    m = judge("R6", bad)["measures"]["placement|" + k]
+    assert m["f1"] == FAIL and m["status"] == FAIL
+
+
+def _n0_run_one(n0s, m1_of=lambda e: e):
+    """U with the given n0 per quantity; S runs answering eps."""
+    def run_one(conf, fn, kw):
+        p = E._PROBE["p"]
+        p.nsid, p.first = 1, np.zeros(1)
+        p.t = [k / 8.0 for k in range(1, 9)]
+        p.q = {q: [(n if p.eps == 0 else m1_of(p.eps))] * 8 for q, n in n0s.items()}
+        p.eps1 = p.eps
+        return fake_sub({q: v for q, v in p.q.items()})
+    return run_one
+
+
+def test_eps_from_the_larger_n0(monkeypatch):
+    monkeypatch.setattr(E, "run_one", _n0_run_one({"parasitic": 1e-13, "drift": 1e-11}))
+    r = S.run_seeded(CONF, "R6", "static_drop", {}, (0.0, 1.0), ("parasitic", "drift"))
+    assert r["eps0"] == pytest.approx(1e-9) and r["attempts"][0]["eps"] == pytest.approx(1e-9)
+    monkeypatch.setattr(E, "run_one", _n0_run_one({"speed": 3e-15}))
+    r = S.run_seeded(CONF, "R5", "hydrostatic", {}, (0.0, 1.0), ("speed",))
+    assert r["eps0"] == 1e-12                                      # max(1e-12, 100 n0)
+
+
+def test_the_m1_check_drives_a_retry(monkeypatch):
+    # S's m_1 = eps / 1000: m_1 >= 30 n0 = 3e-13 needs eps >= 3e-10
+    monkeypatch.setattr(E, "run_one", _n0_run_one({"drift": 1e-14}, m1_of=lambda e: e / 1000))
+    r = S.run_seeded(CONF, "R6", "static_drop", {}, (0.0, 1.0), ("drift",))
+    assert [a["eps"] for a in r["attempts"]] == pytest.approx([1e-12, 1e-11, 1e-10, 1e-9])
+    assert not r["attempts"][0]["checks_S1"]["m1_ok"]["drift"]
+
+
+def test_the_cap_attempt_is_not_skipped(monkeypatch):
+    monkeypatch.setattr(E, "run_one", _n0_run_one({"speed": 3e-14}, m1_of=lambda e: 0.0))
+    r = S.run_seeded(CONF, "R5", "hydrostatic", {}, (0.0, 1.0), ("speed",))
+    eps = [a["eps"] for a in r["attempts"]]
+    assert eps[0] == pytest.approx(3e-12) and eps[-2] == pytest.approx(3e-7) and eps[-1] == pytest.approx(1e-6)
+
+
+def test_s2_checks_are_read():
+    rec = fake_seeded()
+    rec["attempts"][-1]["checks_S2"]["ok"] = False
+    assert status(rec) == INVALID
+
+
+def test_linearity_is_read_beyond_the_first_interval():
+    rec = fake_seeded(m1=[1e-12] * 8)
+    _att(rec, "S2")["probe"]["intervals"]["speed"][4] = 5e-11      # interval 5: ratio 50, interval 1: 10
+    assert status(rec) == INVALID
+
+
+def test_g_reads_the_second_interval():
+    m = [1e-11, 1e-12] + [1.6e-12] * 6                             # only m_k / m_2 exceeds 1.5
+    assert status(fake_seeded(m1=m)) == FAIL
+
+
+def test_n0_must_be_us_first_interval():
+    rec = fake_seeded()
+    rec["n0"]["speed"] *= 2
+    assert status(rec) == INVALID

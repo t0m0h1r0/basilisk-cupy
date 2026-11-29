@@ -201,6 +201,20 @@ def run_seeded(conf, row, fn, kw, window, quantities, record_only=False):
     return rec
 
 
+def sub_runs(rec, discarded=True):
+    """[(name, run)] of a compound record: U, then each attempt's S1 / S2 ("a<i>|S1"); ``discarded=False``: only the
+    last attempt's. None for a record that is not a compound one."""
+    if not isinstance(rec, dict) or not rec.get("seeded") or not isinstance(rec.get("U"), dict):
+        return None
+    out = [("U", rec["U"])]
+    att = rec.get("attempts") or []
+    for i, a in enumerate(att):
+        if not discarded and i != len(att) - 1:
+            continue
+        out += [("a%d|%s" % (i, s), a[s]) for s in ("S1", "S2") if isinstance(a.get(s), dict)]
+    return out
+
+
 # --- the verdicts ---------------------------------------------------------------------------------------------------------
 def _solves_clean(run):
     sol = (run or {}).get("solves") or {}

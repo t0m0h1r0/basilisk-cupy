@@ -358,6 +358,10 @@ def _summary(mons):
         out[k] = (math.nan if any(not math.isfinite(v) for v in vals) else
                   (min(vals) if k == "dt_min" else max(vals)))
     out["tolerance"] = [m.get("tolerance") for m in mons]
+    out["uref"] = [m.get("uref") for m in mons]          # #264 (E's M1): the divergence's normalisation, per run
+    absd = [m["divergence_max"] * m["uref"] for m in mons if m.get("divergence_max") is not None and m.get("uref")]
+    if absd:                                             # h max|div u_f| without the normalisation
+        out["divergence_abs_max"] = math.nan if any(not math.isfinite(v) for v in absd) else max(absd)
     out["two_phase"] = [m.get("two_phase") for m in mons]
     out["series"] = [m["series"][:: max(1, len(m["series"]) // 400)] for m in mons]
     return out
@@ -1036,9 +1040,24 @@ def j_r4(conf, res, quick, keys):
     for k in keys:
         if (k.startswith("R11|") or "|tol|" in k) and not k.startswith("R11t|"):
             continue
+        if k.split("|")[0] in SEEDED_PREFIXES:            # #264 (E's M1): a compound record: its runs, one by one
+            from cases.r0_eval_seeded import sub_runs
+
+            subs = sub_runs(res.get(k), discarded=R4_DISCARDED_ATTEMPTS)
+            if subs is None:
+                ms[k] = measure(None, status=MISSING, key=k, note="no compound record")
+                continue
+            for name, sub in subs:
+                ms[k + "|" + name] = threshold({"r": sub}, "r", ("monitor", "divergence_max"), TOL_LEVEL, record=k,
+                                               run=name, normalisation="the run's own U_ref (D: design/264, pending)")
+            continue
         ms[k] = threshold(res, k, ("monitor", "divergence_max"), TOL_LEVEL,
                           divergence_is_fail=k.startswith(("R8|", "A1|", "A7|", "A7x|", "R10|")))
     return row(ms, quick)
+
+
+SEEDED_PREFIXES = ("R5z", "R6z", "R6zx")
+R4_DISCARDED_ATTEMPTS = True     # #264: the attempts discarded by the retries enter R4 too (D's decision pending)
 
 
 def j_r5(conf, res, quick, keys):
@@ -1644,6 +1663,17 @@ def resumable(old, conf, quick, meta):
             and not meta["implementation"]["dirty"])
 
 
+def _errored(v):
+    """A run to run again on resume: a program error, also inside a compound record (#264, E's minor 2)."""
+    if v.get("error"):
+        return True
+    if v.get("seeded"):
+        from cases.r0_eval_seeded import sub_runs
+
+        return any(sub.get("error") for _, sub in (sub_runs(v, discarded=True) or []))
+    return False
+
+
 class ResumeRefused(SystemExit):
     """A partial file exists that can not be resumed (another configuration, commit, design / reference, environment,
     or a dirty tree): the run is not started and the partial file is left as it is (E's M1). ``refused="aside"``
@@ -1674,7 +1704,7 @@ def evaluate(conf, rows, quick=False, procs=24, out=None, refused="stop", stop_a
         prev = json.load(open(out))
         if resumable(prev, conf, quick, meta):
             other.update({k: v for k, v in prev.get("runs", {}).items() if k not in seen})
-            res.update({k: v for k, v in prev.get("runs", {}).items() if k in seen and not v.get("error")})
+            res.update({k: v for k, v in prev.get("runs", {}).items() if k in seen and not _errored(v)})
             meta["previous_rows"] = {"rows": prev.get("rows"), "meta": prev.get("meta")}   # the old verdicts kept
             history = list(prev.get("history") or []) + [{"rows": prev.get("rows"),
                                                           "judge_version": get(prev, "meta", "judge_version"),
@@ -1691,7 +1721,7 @@ def evaluate(conf, rows, quick=False, procs=24, out=None, refused="stop", stop_a
         old = json.load(open(partial))
         if resumable(old, conf, quick, meta):          # only from the same clean commit with the same design and references (E's M1)
             other.update({k: v for k, v in old["runs"].items() if k not in seen})
-            res.update({k: v for k, v in old["runs"].items() if k in seen and not v.get("error")})   # errors run again
+            res.update({k: v for k, v in old["runs"].items() if k in seen and not _errored(v)})   # errors run again
             meta["resumed"] = {"runs": len(res), "from": os.path.basename(partial)}
             print("resumed %d runs from %s" % (len(res), partial), flush=True)
         elif refused == "aside":                         # E's M1: never overwrite it
