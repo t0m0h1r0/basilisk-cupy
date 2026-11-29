@@ -1,0 +1,2 @@
+base v_max 0.2480 yc 1.1011 | max over cells of |u|: whole run 1.037 (t = 1.96); per 0.5 s: 0.488 0.533 0.543 1.037 0.869 1.023; steps above 0.7: 39 of 306
+a    v_max 0.2458 yc 1.1126 | max over cells of |u|: whole run 1.075 (t = 2.16); per 0.5 s: 0.493 0.539 0.529 0.968 1.075 0.685; steps above 0.7: 26 of 306
