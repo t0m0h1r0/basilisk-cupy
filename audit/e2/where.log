@@ -1,0 +1,6 @@
+max |u| 4.17e-09 at cell (2, 31) of 32; distance to the nearest wall (cells): 0
+  max |u| at distance >= 0 from the walls: 4.17e-09
+  max |u| at distance >= 2 from the walls: 2.48e-09
+  max |u| at distance >= 4 from the walls: 5.11e-10
+  max |u| at distance >= 8 from the walls: 9.99e-11
+cells whose position differs between A-1 and the library at t = 8: [(0, 31), (1, 31), (30, 1), (31, 0), (31, 1)]
