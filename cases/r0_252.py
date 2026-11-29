@@ -36,14 +36,16 @@ import time
 import numpy as np
 
 MODES = ("mean", "harmonic", "min")
+LAST = {}            # the last step's velocity and tolerance (cases that do not return their solver)
 T_END = 0.07
 SPEED_CAP = 1e6
 
 
 @contextlib.contextmanager
-def recording(mode, rec, direct_steps=()):
+def recording(mode, rec, direct_steps=(), visc_scale=1.0):
     """``CenteredNS.viscous_rho_coarsening = mode``; per step the viscous solve's statistics (and at ``direct_steps``
     the direct solution of the same system) appended to ``rec``."""
+    from basilisk_cupy.backend import to_numpy
     from basilisk_cupy.time import basilisk_centered as bcm
 
     orig_visc, orig_step = bcm.viscosity, bcm.CenteredNS.step
@@ -55,10 +57,12 @@ def recording(mode, rec, direct_steps=()):
         if want:
             before = u.copy()
             b = [c.interior.copy() for c in u]
+        if visc_scale != 1.0:                           # the spread check: only the viscous solve's tolerance
+            kw = dict(kw, tolerance=kw["tolerance"] * visc_scale)
         st = orig_visc(u, mu, rho, dt, **kw)
         if want:
             x = direct_solution(before, b, mu, rho, dt)
-            got = np.stack([np.asarray(c.interior) for c in u])
+            got = np.stack([to_numpy(c.interior) for c in u])
             state["direct"] = {"max_diff": float(np.abs(got - x).max()), "max_u": float(np.abs(x).max())}
         state["stats"] = (st.i, st.resb, st.resa, st.nrelax)
         return st
@@ -68,10 +72,11 @@ def recording(mode, rec, direct_steps=()):
         r = orig_step(self, *a, **k)
         state["step"] += 1
         i, resb, resa, nrelax = state["stats"] or (None, None, None, None)
-        umax = max(float(np.abs(np.asarray(c.interior)).max()) for c in self.u.components)
+        umax = max(float(np.abs(to_numpy(c.interior)).max()) for c in self.u.components)
         rec.append({"step": state["step"], "t": float(self.clock.t), "dt": float(self.clock.dt), "cycles": i,
                     "resb": resb, "resa": resa, "nrelax": nrelax, "umax": umax, "direct": state["direct"]})
-        self._last_u = np.stack([np.asarray(c.interior).copy() for c in self.u.components])
+        self._last_u = LAST["u"] = np.stack([to_numpy(c.interior).copy() for c in self.u.components])
+        LAST["tolerance"] = self.tolerance
         return r
 
     bcm.viscosity, bcm.CenteredNS.step = viscosity, step
@@ -114,7 +119,7 @@ def direct_solution(u, b, mu, rho, dt):
 
 # --- R10's set-up (cases/r0_eval.layers of PR #235, without the exact solution) ---------------------------------------
 def layers(kind="poiseuille", drive="force", ratio=(1000.0, 1.0), position="centre", n=16, mode="mean", mu1=1.0,
-           t_end=T_END, tolerance=1e-10, direct_steps=(), backend="numpy"):
+           t_end=T_END, tolerance=1e-10, direct_steps=(), backend="numpy", visc_scale=1.0):
     import warnings
 
     warnings.filterwarnings("ignore")
@@ -128,7 +133,7 @@ def layers(kind="poiseuille", drive="force", ratio=(1000.0, 1.0), position="cent
     rho, mu = (1.0, 1.0 / ratio[0]), (mu1, mu1 / ratio[1])
     rec = []
     t0 = time.time()
-    with recording(mode, rec, direct_steps):
+    with recording(mode, rec, direct_steps, visc_scale=visc_scale):
         grid = CartesianGrid((n, n), backend=backend)
         ub, ut = (-0.5, 0.5) if kind == "couette" else (0.0, 0.0)
         ns = CenteredNS(grid, periodic=(0,), uf_normal={"bottom": 0.0, "top": 0.0},
@@ -173,7 +178,7 @@ def _summary(rec, tol):
 
 
 # --- C3's other cases (small grids), the final velocity kept ---------------------------------------------------------
-def static_drop(mode, n=32, steps=60):
+def static_drop(mode, n=32, visc_scale=1.0, steps=60):
     """A static drop (periodic, R = 0.2, sigma 1, rho 1 / 1e-3, mu 1e-2 / (1e-2 / 55)), off-centre."""
     import warnings
 
@@ -184,7 +189,7 @@ def static_drop(mode, n=32, steps=60):
     from basilisk_cupy.time.basilisk_centered import CenteredNS
 
     rec = []
-    with recording(mode, rec):
+    with recording(mode, rec, visc_scale=visc_scale):
         g = CartesianGrid((n, n))
         ns = CenteredNS(g, periodic=(0, 1), tolerance=1e-10, mu=1e-2)
         c = (0.5 + 0.3 / n, 0.5 + 0.2 / n)
@@ -199,7 +204,7 @@ def static_drop(mode, n=32, steps=60):
             "u": ns._last_u.tolist()}
 
 
-def capwave(mode, n=32, steps=150):
+def capwave(mode, n=32, visc_scale=1.0, steps=150):
     """A small capillary wave: x periodic, slip walls, y = 1/2 + 0.01 cos(2 pi x), sigma 1, rho 1 / 1e-3,
     mu 1e-2 / (1e-2 / 55)."""
     import warnings
@@ -212,7 +217,7 @@ def capwave(mode, n=32, steps=150):
     from basilisk_cupy.time.basilisk_centered import CenteredNS
 
     rec = []
-    with recording(mode, rec):
+    with recording(mode, rec, visc_scale=visc_scale):
         g = CartesianGrid((n, n))
         ns = CenteredNS(g, periodic=(0,), uf_normal={"bottom": 0.0, "top": 0.0}, tolerance=1e-10, mu=1e-2)
         bc = BoundaryConditions()
@@ -230,17 +235,16 @@ def capwave(mode, n=32, steps=150):
             "u": ns._last_u.tolist()}
 
 
-def bubble(mode, n=32, T=0.3):
+def bubble(mode, n=32, T=0.3, visc_scale=1.0):
     """Hysing's rising bubble, case 2 (cases.r0_parts.bubble), to t = 0.3."""
     from cases.r0_parts import bubble as run
 
     rec = []
-    with recording(mode, rec):
+    with recording(mode, rec, visc_scale=visc_scale):
         out = run(case=2, n=n, T=T)
-    import basilisk_cupy.time.basilisk_centered as bcm  # noqa: F401
-
-    return {"case": "bubble", "mode": mode, "n": n, "tolerance": 1e-10, "failed": out.get("failed"),
-            **_summary(rec, 1e-10), "u": None}
+    tol = LAST["tolerance"]                              # cases.r0_parts.bubble's own (1e-6)
+    return {"case": "bubble", "mode": mode, "n": n, "tolerance": tol, "failed": out.get("failed"),
+            **_summary(rec, tol), "u": LAST["u"].tolist()}
 
 
 # --- pre: the transfer operators and the residual ----------------------------------------------------------------------
@@ -309,6 +313,7 @@ def pre():
 
 def _cycle_radius(u, mu, rho, dt, nrelax=4, mode="mean"):
     from basilisk_cupy import CellField
+    from basilisk_cupy.backend import to_numpy
     from basilisk_cupy.linear.multigrid import mg_cycle
     from basilisk_cupy.linear.viscosity import ViscosityProblem
 
@@ -330,7 +335,7 @@ def _cycle_radius(u, mu, rho, dt, nrelax=4, mode="mean"):
         da_levels = [[CellField(g, bc=bc) for bc in bcs] for g in levels]
         pr.residual(list(v), zero, res_levels[-1])
         mg_cycle(list(v), res_levels, da_levels, pr, nrelax)
-        A[:, k] = np.concatenate([np.asarray(c.interior).ravel() for c in v])
+        A[:, k] = np.concatenate([to_numpy(c.interior).ravel() for c in v])
     return float(np.abs(np.linalg.eigvals(A)).max())
 
 
@@ -359,11 +364,25 @@ def c3_jobs():
     return J
 
 
+def spread_jobs():
+    """After C3 (added when C3 missed its bound, not a new criterion): each mode with only the viscous solve's
+    tolerance divided by 10, the sensitivity of the run to the solve's tolerance."""
+    J = []
+    for mode in MODES:
+        J += [("static_drop", dict(mode=mode, visc_scale=0.1)), ("capwave", dict(mode=mode, visc_scale=0.1)),
+              ("bubble", dict(mode=mode, visc_scale=0.1))]
+        J.append(("layers", dict(kind="poiseuille", drive="force", ratio=(1000.0, 55.0), position="face", n=32,
+                                 mode=mode, visc_scale=0.1)))
+    return J
+
+
 def _job(a):
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     fn, kw = a
     try:
-        return {"layers": layers, "static_drop": static_drop, "capwave": capwave, "bubble": bubble}[fn](**kw)
+        out = {"layers": layers, "static_drop": static_drop, "capwave": capwave, "bubble": bubble}[fn](**kw)
+        out["visc_scale"] = kw.get("visc_scale", 1.0)
+        return out
     except Exception as exc:  # noqa: BLE001
         return dict(kw, case=fn, error=repr(exc)[:300])
 
@@ -379,7 +398,7 @@ def main():
         with open(path, "w") as fh:
             json.dump(out, fh, indent=1, default=float)
         return
-    J = {"C1": c1_jobs, "C3": c3_jobs}[which]()
+    J = {"C1": c1_jobs, "C3": c3_jobs, "spread": spread_jobs}[which]()
     res = []
     with mp.get_context("spawn").Pool(int(os.environ.get("NP", "8"))) as pool:
         for r in pool.imap_unordered(_job, J):
