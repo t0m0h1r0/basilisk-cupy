@@ -82,6 +82,11 @@ pytest tests/test_r0_eval.py tests/test_r0_parts.py -n 4
 - 軽微 1：「発散かつ未収束」の注記を固定する試験。軽微 2：再開の条件に実行の環境（Python・NumPy の版、プラットフォーム、CPU / GPU）を足した。**軽微 3**：`meta.command` に内部の絶対パスが入っていた。記録は `python -m cases.r0_eval ...` の相対の形にし（`_command`）、`docs/figures/r0_eval_*_quick.json` の 3 本の `meta.command` を相対の形に書き換えた（本の値は変えていない。`meta.command_note` に記録。枝の履歴は書き換えていない）。
 - 回帰試験 114 件。
 
+### 6 回目の直し（E の再判定 12:43〔Major 1・Minor〕）
+- **E の M1**：同じ出力先で `--rows` を変えると、保存済みの本が消えていた。今回の行に含まれない本も、部分ファイルと最終の JSON に残す（判定には使わない）。最終の JSON が既にあれば、再開の条件を満たすときだけ、その本を引き継ぎ、旧い判定を `meta.previous_rows` に残して、新旧の行を判定し直す。条件を満たさなければ起動を止める（`--fresh` で退避）。
+- 軽微 1：`--out=…` の形と、まだ存在しない絶対パスも相対の形に。`meta.resumed.from` はファイル名だけ。軽微 2：元に戻しても通っていた直し（実行の環境の比較、誤りの本の流し直し、`dirty` の対象、`run_one` が付ける「発散かつ未収束」の印、コマンドの相対化）を、それぞれ試験で固定。
+- 回帰試験 118 件。
+
 ## 定式化と理論的根拠
 ### A. 入口の作り
 - **構成**：`basilisk`（既存の方式 (i)：非保存形、two-phase.h の既定の物性）、`conserving-base`（(ii)：修正の前の保存形、`filtered=False`）、`r0`（保存形 + ライブラリの `conserving_consistent`・`conserving_slope_limit=3`・`project_start`）。JSON で `face_density`・`viscosity_mean`（`harmonic` はノート121 のフック）も渡せる。時間積分は現行のライブラリだけ（#179 の候補はライブラリに無い）。

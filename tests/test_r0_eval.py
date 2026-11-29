@@ -74,6 +74,7 @@ def test_a_diverging_viscous_multigrid_stops_as_fail(monkeypatch, cap):
     assert got["diverged"][0]["step"] <= 3
     assert ("speed" if cap is None else "mgu") in got["diverged"][0]["reason"]
     assert got["completion"]["reached"] is False
+    assert got.get("diverged_with_unconverged_solves") is True      # set by run_one itself (E's minor 2)
     assert run_state({"k": got}, "k")[0] == FAIL
     assert run_state({"k": got}, "k", divergence_is_fail=False)[0] == FAIL
     ok = run_one(config("r0"), "layers", dict(kw, position="face"))
@@ -198,3 +199,80 @@ def test_a_refused_resume_leaves_the_partial_file(tmp_path, monkeypatch, change)
     assert "resumed" not in doc["meta"] and doc["meta"]["refused_partial_moved_to"].startswith("r.json.partial.refused-")
     moved = [p for p in os.listdir(tmp_path) if p.startswith("r.json.partial.refused-")]
     assert len(moved) == 1 and open(tmp_path / moved[0], "rb").read() == before
+
+
+def _fake_rows(ev, monkeypatch):
+    """Two small rows of two R10 quick runs each (the parent builds the job lists; the workers run ``layers``)."""
+    kw = dict(kind="poiseuille", n=16, ratio=(1000.0, 55.0), position="face", tolerance=1e-10, mu1=1.0)
+    monkeypatch.setitem(ev.ROWS, "T1", lambda conf, quick: [("T1|%s" % d, conf, "layers", dict(kw, drive=d))
+                                                             for d in ("accel", "force")])
+    monkeypatch.setitem(ev.ROWS, "T2", lambda conf, quick: [("T2|%s" % k, conf, "layers", dict(kw, kind=k, drive="accel"))
+                                                             for k in ("couette",)])
+
+
+def test_other_rows_runs_are_kept(tmp_path, monkeypatch):
+    """#168 (E's M1, 12:43): running other rows with the same output keeps the saved runs of the first rows, in the
+    partial file and in the final JSON (with the previous verdicts kept)."""
+    ev = _clean_git(monkeypatch)
+    _fake_rows(ev, monkeypatch)
+    conf = config("r0")
+    out = str(tmp_path / "r.json")
+    with pytest.raises(KeyboardInterrupt):
+        ev.evaluate(conf, ["T1"], quick=True, procs=2, out=out, stop_after=1)
+    first = set(json.load(open(out + ".partial"))["runs"])
+    doc = ev.evaluate(conf, ["T2"], quick=True, procs=2, out=out)
+    assert first <= set(json.load(open(out + ".partial"))["runs"]) and first <= set(doc["runs"])
+    full = ev.evaluate(conf, ["T1"], quick=True, procs=2, out=str(tmp_path / "f.json"))
+    doc2 = ev.evaluate(conf, ["T2"], quick=True, procs=2, out=str(tmp_path / "f.json"))
+    assert set(full["runs"]) <= set(doc2["runs"]) and "previous_rows" in doc2["meta"]
+    assert doc2["meta"]["resumed"]["from"] in ("f.json", "f.json.partial")
+
+
+def test_an_error_run_is_run_again(tmp_path, monkeypatch):
+    """#168 (E's minor 2): a run saved with a program error is run again when the evaluation is resumed."""
+    ev = _clean_git(monkeypatch)
+    _fake_rows(ev, monkeypatch)
+    conf = config("r0")
+    out = str(tmp_path / "r.json")
+    with pytest.raises(KeyboardInterrupt):
+        ev.evaluate(conf, ["T1"], quick=True, procs=2, out=out, stop_after=1)
+    d = json.load(open(out + ".partial"))
+    k = next(iter(d["runs"]))
+    d["runs"][k] = {"error": "MemoryError()"}
+    json.dump(d, open(out + ".partial", "w"))
+    doc = ev.evaluate(conf, ["T1"], quick=True, procs=2, out=out)
+    assert "error" not in doc["runs"][k] and doc["runs"][k]["completion"]["reached"]
+
+
+def test_dirty_watches_the_design_and_the_references(monkeypatch):
+    """#168 (E's minor 2): the dirty check asks git about the code AND the design / reference files."""
+    from cases import r0_eval as ev
+
+    seen = []
+    monkeypatch.setattr(ev, "_git", lambda *a: seen.append(a) or "")
+    ev.metadata(config("r0"))
+    status = [a for a in seen if a and a[0] == "status"]
+    assert status and all(f in status[0] for f in ev.INPUT_FILES)
+
+
+def test_the_environment_is_compared_and_the_command_is_relative(monkeypatch):
+    """#168 (E's minor 2 and minor 1): another Python / NumPy / platform / device refuses; the recorded command has
+    no absolute path (also for --out=... and paths that do not exist yet)."""
+    import copy
+    import sys
+
+    from cases import r0_eval as ev
+
+    conf = config("r0")
+    meta = ev.metadata(conf)
+    meta["implementation"]["dirty"] = False
+    old = {"config": json.loads(json.dumps(conf)), "quick": False, "meta": copy.deepcopy(meta)}
+    assert ev.resumable(old, conf, False, meta)
+    for k in ("python", "numpy", "platform", "device"):
+        m = copy.deepcopy(meta)
+        m["environment"][k] = "other"
+        assert not ev.resumable(old, conf, False, m), k
+    monkeypatch.setattr(sys, "argv", ["/abs/tree/cases/r0_eval.py", "--out", "/abs/not/yet.json",
+                                      "--out=/abs/x/y.json", "--config", "r0"])
+    cmd = ev._command()
+    assert cmd.startswith("python -m cases.r0_eval ") and " /abs" not in cmd and "=/abs" not in cmd

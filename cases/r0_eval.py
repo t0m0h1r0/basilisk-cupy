@@ -1433,7 +1433,13 @@ def _command():
             argv[0] = os.path.relpath(argv[0])
         except ValueError:
             argv[0] = os.path.basename(argv[0])
-    argv = [os.path.relpath(x) if os.path.isabs(x) and os.path.exists(x) else x for x in argv]
+    def rel(x):
+        if x.startswith("--") and "=" in x:
+            k, v = x.split("=", 1)
+            return k + "=" + rel(v)
+        return os.path.relpath(x) if os.path.isabs(x) else x
+
+    argv = [rel(x) for x in argv]
     return "python -m cases.r0_eval " + " ".join(argv[1:]) if argv and argv[0].endswith("r0_eval.py") else " ".join(argv)
 
 
@@ -1541,13 +1547,29 @@ def evaluate(conf, rows, quick=False, procs=24, out=None, refused="stop", stop_a
             seen.add(key)
             uniq.append((key, c, fn, kw))
     res = {}
+    other = {}                     # E's M1: saved runs of OTHER rows, kept in the files (not judged now)
     t0 = time.time()
     partial = out + ".partial" if out else None          # every finished run, written at once (resumable)
+    if out and os.path.exists(out):                      # a finished evaluation: never overwritten by a partial one
+        prev = json.load(open(out))
+        if resumable(prev, conf, quick, meta):
+            other.update({k: v for k, v in prev.get("runs", {}).items() if k not in seen})
+            res.update({k: v for k, v in prev.get("runs", {}).items() if k in seen and not v.get("error")})
+            meta["previous_rows"] = {"rows": prev.get("rows"), "meta": prev.get("meta")}   # the old verdicts kept
+            meta["resumed"] = {"runs": len(res), "from": os.path.basename(out)}
+        elif refused == "aside":
+            aside = "%s.refused-%s" % (out, time.strftime("%Y%m%dT%H%M%S"))
+            os.replace(out, aside)
+            meta["refused_output_moved_to"] = os.path.basename(aside)
+        else:
+            raise ResumeRefused("%s exists and can not be extended (another configuration, commit, design / reference, "
+                                "environment or a dirty tree); left untouched. Use --fresh to move it aside." % out)
     if partial and os.path.exists(partial):
         old = json.load(open(partial))
         if resumable(old, conf, quick, meta):          # only from the same clean commit with the same design and references (E's M1)
-            res = {k: v for k, v in old["runs"].items() if k in seen and not v.get("error")}   # errors run again
-            meta["resumed"] = {"runs": len(res), "from": partial}
+            other.update({k: v for k, v in old["runs"].items() if k not in seen})
+            res.update({k: v for k, v in old["runs"].items() if k in seen and not v.get("error")})   # errors run again
+            meta["resumed"] = {"runs": len(res), "from": os.path.basename(partial)}
             print("resumed %d runs from %s" % (len(res), partial), flush=True)
         elif refused == "aside":                         # E's M1: never overwrite it
             aside = "%s.refused-%s" % (partial, time.strftime("%Y%m%dT%H%M%S"))
@@ -1572,15 +1594,18 @@ def evaluate(conf, rows, quick=False, procs=24, out=None, refused="stop", stop_a
                 res[key] = futs.pop(key).get()
                 print("done %s (%d left, %.0f s)" % (key, len(futs), time.time() - t0), flush=True)
                 if partial:
-                    dump(partial, res)
+                    dump(partial, {**other, **res})
                 if stop_after is not None and len(res) >= stop_after:
                     pool.terminate()
                     raise KeyboardInterrupt("stop_after %d (test)" % stop_after)
             time.sleep(0.5)
     res = {key: res[key] for key, *_ in uniq}             # the jobs' order
+    allruns = {**other, **res}                            # the other rows' runs kept (E's M1)
     doc = {"meta": meta, "config": conf, "quick": quick, "seconds": time.time() - t0, "device": "cpu",
-           "runs": res}                                   # the raw series kept (E9)
-    doc["rows"] = judge_rows(conf, rows, doc["runs"], quick)
+           "runs": allruns}                               # the raw series kept (E9)
+    judged = list(dict.fromkeys(list(rows) + [r for r in (meta.get("previous_rows") or {}).get("rows") or {}
+                                              if not r.startswith("_")]))
+    doc["rows"] = judge_rows(conf, judged, allruns, quick)
     if out:
         with open(out, "w") as fh:
             json.dump(doc, fh, indent=1, default=lambda x: x.tolist() if hasattr(x, "tolist") else str(x))
