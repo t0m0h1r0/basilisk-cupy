@@ -127,6 +127,27 @@ def check_config(conf):
 
 # --- the per-step monitor (E2, E7, E8): every case, every step ---------------------------------------------------------
 _REG = {}            # id(ns) -> the TwoPhase built on it (set by ``configured``)
+SPEED_CAP = 1e6      # #252: max|u| > SPEED_CAP max(u_ref, 1) stops the run as diverged
+
+
+class Diverged(Exception):
+    """A run stopped by the monitor (#252: the viscous multigrid diverged, the time step shrinks and the run would not
+    end): non-finite values, max|u| above the cap, or a multigrid solve at its iteration limit with its residual grown.
+    Recorded as ``diverged`` and judged FAIL (never PASS, never an endless wait)."""
+
+
+def _divergence(ns, mon, umax, finite_values):
+    from basilisk_cupy.linear.multigrid import NITERMAX
+
+    if not finite_values:
+        return "non-finite"
+    if umax > SPEED_CAP * max(mon.get("uref", 1.0), 1.0):
+        return "speed %.3g > %.0e max(u_ref, 1)" % (umax, SPEED_CAP)
+    for name in ("mgu", "mgp", "mgpf"):
+        st = getattr(ns, name, None)
+        if st is not None and st.i >= NITERMAX and st.resa > st.resb:
+            return "%s: %d cycles, residual %.3g -> %.3g" % (name, st.i, st.resb, st.resa)
+    return None
 
 
 def _monitor_step(ns, mon):
@@ -157,12 +178,18 @@ def _monitor_step(ns, mon):
     dy = fy[:, 1:ny + 1] - fy[:, :ny]
     div = float(np.abs(dx + dy).max())                    # h div u_f (the face-velocity differences of a cell)
     vals = (umax, ke, div, *P) + ((mass,) if mass is not None else ())
-    if not all(math.isfinite(v) for v in vals):
+    ok = all(math.isfinite(v) for v in vals)
+    if not ok:
         mon["nan"] = True
         mon.setdefault("nan_at", (float(ns.clock.t), ns.clock.i))
     if "P0" not in mon:
         mon.update(P0=P.tolist(), M=M, mass0=mass, ke0=ke, uref=umax if umax > 0 else 1.0)
         return
+    why = _divergence(ns, mon, umax, ok)
+    if why is not None:
+        mon["diverged"] = {"reason": why, "t": float(ns.clock.t), "step": ns.clock.i, "umax": umax}
+        mon["t"], mon["steps"] = float(ns.clock.t), ns.clock.i
+        raise Diverged(why)
     uref = mon["uref"]
     dP = float(np.hypot(*(P - np.array(mon["P0"])))) / (mon["M"] * uref)
     dm = abs(mass - mon["mass0"]) / mon["mass0"] if mass is not None and mon["mass0"] else None
@@ -275,6 +302,8 @@ def run_one(conf, fn, kw):
             out = _dispatch(conf, fn, dict(kw))
     except NotApplicable as exc:
         out = {"not_run": str(exc)}
+    except Diverged as exc:                              # #252: stopped by the monitor, judged FAIL
+        out = {"failed": "diverged: %s" % exc}
     except Exception as exc:  # noqa: BLE001  (a program error: INVALID, never "diverged")
         import traceback
 
@@ -285,6 +314,9 @@ def run_one(conf, fn, kw):
         out["u_t20"] = h.get(20.0, {}).get("cells")
     if fn == "capwave" and out.get("amplitude"):
         out["wave_errors"] = _wave_errors(out)            # against the reference of its height (R9)
+    div = [m["diverged"] for m in mons if m.get("diverged") and m["diverged"]["reason"] != "non-finite"]
+    if div:                                              # also when the case caught the exception as "failed"
+        out["diverged"] = div
     if "not_run" not in out and "error" not in out:
         out["completion"] = _complete(fn, kw, out, mons)
         out["monitor"] = _summary(mons)
@@ -997,8 +1029,9 @@ def j_r7(conf, res, quick, keys):
     m2, _ = compare_rows(conf, res, "R7", grids, DROP_OFFSETS, ("drift", "max"), "R7s", "drift", keys)
     ms.update(m2)
     me = [w[n].get(conf["name"]) for n in grids]
-    if any(v is None for v in me):
-        ms["parasitic|decreasing"] = measure(None, status=MISSING)
+    if any(v is None for v in me):                       # FAIL when every missing N is a FAIL (a diverged run: #252)
+        held = [ms["parasitic|N%d" % n]["status"] for n, v in zip(grids, me) if v is None]
+        ms["parasitic|decreasing"] = measure(None, status=FAIL if all(x == FAIL for x in held) else MISSING)
     else:
         ms["parasitic|decreasing"] = measure(me[-1], status=PASS if all(b < a for a, b in zip(me[:-1], me[1:]))
                                              else FAIL, series=me)
@@ -1028,8 +1061,9 @@ def j_a7(conf, res, quick, keys):
             ms["N%d|%s|grows" % (n, q)] = measure(g, status=st, old=old,
                                                    existing={nm: gs[nm][0] for nm in names if nm != conf["name"]})
             others = {nm: sizes.get(nm) for nm in names if nm != conf["name"]}
-            ms["N%d|%s|size" % (n, q)] = measure(sizes.get(conf["name"]),
-                                                  status=not_worse(sizes.get(conf["name"]), others), others=others)
+            size_st = FAIL if st == FAIL and sizes.get(conf["name"]) is None else not_worse(sizes.get(conf["name"]),
+                                                                                              others)
+            ms["N%d|%s|size" % (n, q)] = measure(sizes.get(conf["name"]), status=size_st, others=others)
     rec = {k: {q: get(res.get(k), q, "intervals") for q in ("drift", "parasitic")} for k in _sel(keys, "A7x")}
     st = row(ms, quick, extended_record=rec)
     if not quick and all(ms["N%d|%s|grows" % (n, q)].get("existing") and
@@ -1363,10 +1397,36 @@ def evaluate(conf, rows, quick=False, procs=24, out=None):
             uniq.append((key, c, fn, kw))
     res = {}
     t0 = time.time()
+    partial = out + ".partial" if out else None          # every finished run, written at once (resumable)
+    if partial and os.path.exists(partial):
+        old = json.load(open(partial))
+        same = (old.get("config") == json.loads(json.dumps(conf)) and old.get("quick") == quick
+                and get(old, "meta", "implementation") == meta["implementation"]
+                and not meta["implementation"]["dirty"])
+        if same:                                         # only from the same clean implementation commit
+            res = {k: v for k, v in old["runs"].items() if k in seen}
+            meta["resumed"] = {"runs": len(res), "from": partial}
+            print("resumed %d runs from %s" % (len(res), partial), flush=True)
+        else:
+            print("%s: another configuration or implementation; not resumed" % partial, flush=True)
+    todo = [(key, c, fn, kw) for key, c, fn, kw in uniq if key not in res]
+
+    def dump(path, runs):
+        with open(path + ".tmp", "w") as fh:
+            json.dump({"meta": meta, "config": conf, "quick": quick, "runs": runs}, fh,
+                      default=lambda x: x.tolist() if hasattr(x, "tolist") else str(x))
+        os.replace(path + ".tmp", path)
+
     with mp.get_context("spawn").Pool(procs) as pool:
-        futs = [(key, pool.apply_async(run_one, (c, fn, kw))) for key, c, fn, kw in uniq]
-        for key, f in futs:
-            res[key] = f.get()
+        futs = {key: pool.apply_async(run_one, (c, fn, kw)) for key, c, fn, kw in todo}
+        while futs:
+            for key in [k for k, f in futs.items() if f.ready()]:
+                res[key] = futs.pop(key).get()
+                print("done %s (%d left, %.0f s)" % (key, len(futs), time.time() - t0), flush=True)
+                if partial:
+                    dump(partial, res)
+            time.sleep(0.5)
+    res = {key: res[key] for key, *_ in uniq}             # the jobs' order
     doc = {"meta": meta, "config": conf, "quick": quick, "seconds": time.time() - t0, "device": "cpu",
            "runs": res}                                   # the raw series kept (E9)
     doc["rows"] = judge_rows(conf, rows, doc["runs"], quick)

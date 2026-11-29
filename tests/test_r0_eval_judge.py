@@ -121,6 +121,7 @@ def _corruptions(row):
     k0 = own[0]
     yield "diverged", {**RES, k0: {**RES[k0], "failed": "blow-up at t = 0.1"}}
     yield "program error", {**RES, k0: {**RES[k0], "error": "ZeroDivisionError()"}}
+    yield "stopped by the monitor", {**RES, k0: {**RES[k0], "diverged": [{"reason": "speed 1e+30", "step": 2}]}}
     bad = copy.deepcopy(RES)
 
     def nanify(x):
@@ -149,6 +150,16 @@ def test_abnormal_data_never_passes(row):
     for what, broken in _corruptions(row):
         st = judge(row, broken)["status"]
         assert st in (FAIL, MISSING, INVALID, NOT_RUN), (row, what, st)
+
+
+@pytest.mark.parametrize("row", ROWS_PASSING)
+def test_stopped_by_the_monitor_is_fail(row):
+    """#252: a run the monitor stopped (multigrid / speed cap) makes its row FAIL (not INVALID, not PASS)."""
+    own = [k for ks in KEYS.values() for k in ks] if row == "R4" else KEYS.get(row, [])
+    k0 = own[0]
+    broken = {**RES, k0: {**RES[k0], "diverged": [{"reason": "mgu: 100 cycles, residual 6.4 -> 4.9e+37", "step": 2}],
+                          "completion": {**RES[k0]["completion"], "reached": False}}}
+    assert judge(row, broken)["status"] == FAIL, row
 
 
 def test_r3_and_r4_read_the_other_rows():

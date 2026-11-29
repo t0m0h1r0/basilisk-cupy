@@ -21,7 +21,7 @@ import math
 PASS, FAIL, MISSING, INVALID, NOT_RUN = "PASS", "FAIL", "MISSING", "INVALID", "NOT RUN"
 ORDER = (INVALID, MISSING, NOT_RUN, FAIL, PASS)
 STATUSES = set(ORDER)
-JUDGE_VERSION = "2026-11-29b"
+JUDGE_VERSION = "2026-11-29c"
 TOL_LEVEL = 1e-8
 G_FLOOR = 1e-8            # design/168 section 1: values below the tolerance's level are read as 1e-8 in g
 G_LIMIT, OLD_LIMIT = 1.5, 1.1
@@ -68,7 +68,8 @@ def row(measures, quick=False, **extra):
 def run_state(res, key, divergence_is_fail=False):
     """(status or None, run). Absent: MISSING. Not applicable to the configuration: NOT RUN. A program error: INVALID.
     Diverged / stopped before its target / NaN in any step (the per-step monitor of cases/r0_eval.run_one): FAIL where
-    not diverging is the row's condition, else INVALID. No completion record: MISSING (E2)."""
+    not diverging is the row's condition, else INVALID. Stopped by the monitor's divergence check (``diverged``, #252):
+    FAIL. No completion record: MISSING (E2)."""
     r = res.get(key)
     if r is None:
         return MISSING, None
@@ -76,6 +77,8 @@ def run_state(res, key, divergence_is_fail=False):
         return NOT_RUN, r
     if r.get("error") or r.get("invalid_reference"):
         return INVALID, r
+    if r.get("diverged"):                               # #252: stopped by the monitor (multigrid / speed cap)
+        return FAIL, r
     bad = FAIL if divergence_is_fail else INVALID
     if r.get("failed") or r.get("blew"):
         return bad, r

@@ -44,3 +44,24 @@ def test_the_d1_floor_count_is_in_every_record():
     assert got["monitor"]["rho_floor_hits"] == 0
     got = run_one(config("basilisk"), fn, kw)
     assert "rho_floor_hits" not in got["monitor"]
+
+
+@pytest.mark.parametrize("cap", [None, 1e300])
+def test_a_diverging_viscous_multigrid_stops_as_fail(monkeypatch, cap):
+    """#252: R10's (1000, 1) with the interface in a cell's centre diverges at step 2 (the viscous multigrid); the
+    monitor stops the run (by the speed cap, or with the cap off by the multigrid at its limit with its residual
+    grown) and the run is judged FAIL; the interface on a face runs to its end."""
+    import cases.r0_eval as ev
+    from cases.r0_eval_judge import FAIL, run_state
+
+    if cap is not None:
+        monkeypatch.setattr(ev, "SPEED_CAP", cap)
+    kw = dict(kind="poiseuille", n=16, ratio=(1000.0, 1.0), tolerance=1e-10, mu1=1.0, drive="force")
+    got = run_one(config("r0"), "layers", dict(kw, position="centre"))
+    assert got["diverged"][0]["step"] <= 3
+    assert ("speed" if cap is None else "mgu") in got["diverged"][0]["reason"]
+    assert got["completion"]["reached"] is False
+    assert run_state({"k": got}, "k")[0] == FAIL
+    assert run_state({"k": got}, "k", divergence_is_fail=False)[0] == FAIL
+    ok = run_one(config("r0"), "layers", dict(kw, position="face"))
+    assert "diverged" not in ok and ok["completion"]["reached"] and run_state({"k": ok}, "k")[0] is None
