@@ -1,0 +1,8 @@
+N 32 nu 0.1  CFL 0.5    (used 0.5; model u(CFL) - u(1/64) max 4.5e-03)  current: |du| 2.2e-02 (from the CFL-1/64 solution: 2.1e-02) | coupled: |du| 2.1e-03 (from the CFL-1/64 solution: 3.1e-03)
+N 32 nu 0.1  CFL 0.125  (used 0.125; model u(CFL) - u(1/64) max 2.0e-03)  current: |du| 4.0e-03 (from the CFL-1/64 solution: 3.6e-03) | coupled: |du| 1.2e-03 (from the CFL-1/64 solution: 1.3e-03)
+N 32 nu 4    CFL 0.5    (used 0.5; model u(CFL) - u(1/64) max 9.3e-03)  current: |du| 2.3e-01 (from the CFL-1/64 solution: 2.3e-01) | coupled: |du| 3.9e-03 (from the CFL-1/64 solution: 6.5e-03)
+N 32 nu 4    CFL 0.125  (used 0.125; model u(CFL) - u(1/64) max 5.7e-03)  current: |du| 1.4e-01 (from the CFL-1/64 solution: 1.3e-01) | coupled: |du| 3.1e-03 (from the CFL-1/64 solution: 3.4e-03)
+N 64 nu 0.1  CFL 0.5    (used 0.5; model u(CFL) - u(1/64) max 2.2e-03)  current: |du| 1.5e-02 (from the CFL-1/64 solution: 1.5e-02) | coupled: |du| 8.4e-04 (from the CFL-1/64 solution: 1.5e-03)
+N 64 nu 0.1  CFL 0.125  (used 0.125; model u(CFL) - u(1/64) max 9.1e-04)  current: |du| 3.0e-03 (from the CFL-1/64 solution: 2.9e-03) | coupled: |du| 5.3e-04 (from the CFL-1/64 solution: 6.9e-04)
+N 64 nu 4    CFL 0.5    (used 0.5; model u(CFL) - u(1/64) max 6.9e-03)  current: |du| 2.1e-01 (from the CFL-1/64 solution: 2.1e-01) | coupled: |du| 2.7e-03 (from the CFL-1/64 solution: 4.6e-03)
+N 64 nu 4    CFL 0.125  (used 0.125; model u(CFL) - u(1/64) max 3.6e-03)  current: |du| 1.0e-01 (from the CFL-1/64 solution: 1.0e-01) | coupled: |du| 1.8e-03 (from the CFL-1/64 solution: 2.3e-03)

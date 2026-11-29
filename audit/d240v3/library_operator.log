@@ -1,0 +1,13 @@
+one library step from the direct solution (N 32):
+  nu 0.1  CFL 0.5: current |du| 2.9e-14   coupled |du| 1.2e-14
+  nu 4    CFL 0.5: current |du| 4.4e-14   coupled |du| 2.1e-14
+model (scalar Laplacian)
+  nu 0.1  mean |u(CFL) - u(1/64)|, CFL .5/.25/.125: N32 2.36e-04 / 1.50e-04 / 9.47e-05   N64 5.35e-05 / 3.26e-05 / 1.90e-05
+           (i) 1.58 1.58 1.64 1.72   (ii) mean 2.86   (iii) mean 4.42 4.60 4.99
+  nu 4    mean |u(CFL) - u(1/64)|, CFL .5/.25/.125: N32 2.15e-03 / 1.32e-03 / 7.82e-04   N64 5.76e-04 / 3.45e-04 / 1.96e-04
+           (i) 1.62 1.69 1.67 1.76   (ii) mean 2.39   (iii) mean 3.73 3.83 3.99
+library viscous operator
+  nu 0.1  mean |u(CFL) - u(1/64)|, CFL .5/.25/.125: N32 1.90e-04 / 1.19e-04 / 7.20e-05   N64 4.41e-05 / 2.70e-05 / 1.59e-05
+           (i) 1.59 1.66 1.63 1.70   (ii) mean 2.79   (iii) mean 4.32 4.42 4.53
+  nu 4    mean |u(CFL) - u(1/64)|, CFL .5/.25/.125: N32 1.82e-03 / 1.08e-03 / 6.25e-04   N64 4.64e-04 / 2.80e-04 / 1.60e-04
+           (i) 1.69 1.72 1.66 1.75   (ii) mean 2.51   (iii) mean 3.92 3.84 3.91

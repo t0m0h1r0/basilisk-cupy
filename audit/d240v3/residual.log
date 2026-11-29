@@ -1,0 +1,6 @@
+cell velocity BC: u.x {(0, 0): 'Dirichlet', (0, 1): 'Dirichlet', (1, 0): 'Dirichlet', (1, 1): 'Dirichlet'}
+cell velocity BC: u.y {(0, 0): 'Dirichlet', (0, 1): 'Dirichlet', (1, 0): 'Dirichlet', (1, 1): 'Dirichlet'}
+g: max |library - model| 0.00e+00 (max |g| 3.33e+00)
+momentum residual u / tau: max 1.50e+00   interior (2 cells from walls) 9.12e-02   |nu lap u| scale 3.33e+00
+momentum residual v / tau: max 1.66e+00   interior (2 cells from walls) 1.94e-01   |nu lap u| scale 3.33e+00
+constraint: max |div| 1.22e-13
