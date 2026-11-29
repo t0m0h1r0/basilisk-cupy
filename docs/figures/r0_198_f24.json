@@ -1,0 +1,306 @@
+[
+ {
+  "damping": 0.7253868734046398,
+  "period": 0.40421175231622863,
+  "damping_column": 0.72910267015786,
+  "failed": null,
+  "row": "wave",
+  "mod": "base",
+  "args": {
+   "n": 64,
+   "dx": 0.0,
+   "dy": 0.0
+  },
+  "seconds": 252.17491698265076
+ },
+ {
+  "damping": 0.7254340763557715,
+  "period": 0.40421586378196234,
+  "damping_column": null,
+  "failed": null,
+  "row": "wave",
+  "mod": "base",
+  "args": {
+   "n": 64,
+   "dx": 0.25,
+   "dy": 0.0
+  },
+  "seconds": 340.4995348453522
+ },
+ {
+  "damping": 0.7254554226077589,
+  "period": 0.4042153092254551,
+  "damping_column": null,
+  "failed": null,
+  "row": "wave",
+  "mod": "base",
+  "args": {
+   "n": 64,
+   "dx": 0.5,
+   "dy": 0.0
+  },
+  "seconds": 317.48547625541687
+ },
+ {
+  "damping": 0.7200091789680226,
+  "period": 0.404105018696038,
+  "damping_column": null,
+  "failed": null,
+  "row": "wave",
+  "mod": "base",
+  "args": {
+   "n": 64,
+   "dx": 0.0,
+   "dy": 0.3
+  },
+  "seconds": 452.0379490852356
+ },
+ {
+  "damping": 0.7221178718778584,
+  "period": 0.4041309846374922,
+  "damping_column": null,
+  "failed": null,
+  "row": "wave",
+  "mod": "base",
+  "args": {
+   "n": 64,
+   "dx": 0.5,
+   "dy": 0.5
+  },
+  "seconds": 453.99314856529236
+ },
+ {
+  "damping": 0.7364830419534211,
+  "period": 0.40777044267692525,
+  "damping_column": 0.7391102559313213,
+  "failed": null,
+  "row": "wave",
+  "mod": "base",
+  "args": {
+   "n": 32,
+   "dx": 0.0,
+   "dy": 0.0
+  },
+  "seconds": 78.7805163860321
+ },
+ {
+  "damping": 0.7365788938309739,
+  "period": 0.40779135705667857,
+  "damping_column": null,
+  "failed": null,
+  "row": "wave",
+  "mod": "base",
+  "args": {
+   "n": 32,
+   "dx": 0.25,
+   "dy": 0.0
+  },
+  "seconds": 76.68413829803467
+ },
+ {
+  "damping": 0.7366551658364072,
+  "period": 0.40778752784396943,
+  "damping_column": null,
+  "failed": null,
+  "row": "wave",
+  "mod": "base",
+  "args": {
+   "n": 32,
+   "dx": 0.5,
+   "dy": 0.0
+  },
+  "seconds": 73.84167957305908
+ },
+ {
+  "damping": 0.7157656923273864,
+  "period": 0.4070928501414201,
+  "damping_column": null,
+  "failed": null,
+  "row": "wave",
+  "mod": "base",
+  "args": {
+   "n": 32,
+   "dx": 0.0,
+   "dy": 0.3
+  },
+  "seconds": 94.1573429107666
+ },
+ {
+  "damping": 0.7160240709921024,
+  "period": 0.4077424131471118,
+  "damping_column": null,
+  "failed": null,
+  "row": "wave",
+  "mod": "base",
+  "args": {
+   "n": 32,
+   "dx": 0.5,
+   "dy": 0.5
+  },
+  "seconds": 89.30224752426147
+ },
+ {
+  "damping": 0.72389312849552,
+  "period": 0.40429930720679436,
+  "damping_column": 0.7279050317421333,
+  "failed": null,
+  "row": "wave",
+  "mod": "a",
+  "args": {
+   "n": 64,
+   "dx": 0.0,
+   "dy": 0.0
+  },
+  "seconds": 348.7937879562378
+ },
+ {
+  "damping": 0.723920166902717,
+  "period": 0.40430279139721526,
+  "damping_column": null,
+  "failed": null,
+  "row": "wave",
+  "mod": "a",
+  "args": {
+   "n": 64,
+   "dx": 0.25,
+   "dy": 0.0
+  },
+  "seconds": 321.21014642715454
+ },
+ {
+  "damping": 0.7239427833510101,
+  "period": 0.4043022073760939,
+  "damping_column": null,
+  "failed": null,
+  "row": "wave",
+  "mod": "a",
+  "args": {
+   "n": 64,
+   "dx": 0.5,
+   "dy": 0.0
+  },
+  "seconds": 323.95111322402954
+ },
+ {
+  "damping": 0.7255537986331675,
+  "period": 0.40433803343869634,
+  "damping_column": null,
+  "failed": null,
+  "row": "wave",
+  "mod": "a",
+  "args": {
+   "n": 64,
+   "dx": 0.0,
+   "dy": 0.3
+  },
+  "seconds": 372.3803074359894
+ },
+ {
+  "damping": 0.7222837048267485,
+  "period": 0.4043044474307454,
+  "damping_column": null,
+  "failed": null,
+  "row": "wave",
+  "mod": "a",
+  "args": {
+   "n": 64,
+   "dx": 0.5,
+   "dy": 0.5
+  },
+  "seconds": 383.56061840057373
+ },
+ {
+  "damping": 0.7325201973442111,
+  "period": 0.40796017874391666,
+  "damping_column": 0.7355432381853542,
+  "failed": null,
+  "row": "wave",
+  "mod": "a",
+  "args": {
+   "n": 32,
+   "dx": 0.0,
+   "dy": 0.0
+  },
+  "seconds": 72.15440535545349
+ },
+ {
+  "damping": 0.7324860750166989,
+  "period": 0.4079800199640113,
+  "damping_column": null,
+  "failed": null,
+  "row": "wave",
+  "mod": "a",
+  "args": {
+   "n": 32,
+   "dx": 0.25,
+   "dy": 0.0
+  },
+  "seconds": 72.68863153457642
+ },
+ {
+  "damping": 0.732618931394867,
+  "period": 0.4079736792553911,
+  "damping_column": null,
+  "failed": null,
+  "row": "wave",
+  "mod": "a",
+  "args": {
+   "n": 32,
+   "dx": 0.5,
+   "dy": 0.0
+  },
+  "seconds": 74.47116422653198
+ },
+ {
+  "damping": 0.7281911073243846,
+  "period": 0.4085544394440988,
+  "damping_column": null,
+  "failed": null,
+  "row": "wave",
+  "mod": "a",
+  "args": {
+   "n": 32,
+   "dx": 0.0,
+   "dy": 0.3
+  },
+  "seconds": 94.38172936439514
+ },
+ {
+  "damping": 0.7151381411018923,
+  "period": 0.4084827501615532,
+  "damping_column": null,
+  "failed": null,
+  "row": "wave",
+  "mod": "a",
+  "args": {
+   "n": 32,
+   "dx": 0.5,
+   "dy": 0.5
+  },
+  "seconds": 111.64649844169617
+ },
+ {
+  "v_max": 0.24800444350256912,
+  "t_v_max": 0.74,
+  "yc_end": 1.101147958061403,
+  "mass": 3.1057258035565547e-07,
+  "failed": null,
+  "steps": 306,
+  "row": "bubble",
+  "mod": "base",
+  "args": {},
+  "seconds": 52.006869077682495
+ },
+ {
+  "v_max": 0.24583546352329155,
+  "t_v_max": 0.74,
+  "yc_end": 1.1125931509426283,
+  "mass": 3.800754001771888e-07,
+  "failed": null,
+  "steps": 306,
+  "row": "bubble",
+  "mod": "a",
+  "args": {},
+  "seconds": 100.2838191986084
+ }
+]
