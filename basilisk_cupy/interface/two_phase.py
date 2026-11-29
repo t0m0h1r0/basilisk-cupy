@@ -25,6 +25,7 @@ ghost values of ``q`` follow the definition (``f rho u`` of the ghost cells), as
 from __future__ import annotations
 
 import math
+import weakref
 
 import numpy as np
 
@@ -83,6 +84,24 @@ class _MomentumField(CellField):
         self.data[...] = full
         self.interior = inner
         return self
+
+
+def _floor_warn(hits, stacklevel):
+    import warnings  # noqa: PLC0415
+
+    warnings.warn("TwoPhase(conserving_consistent=True): rho_lin reached its floor in %d cells "
+                  "(f far outside [0, 1])" % hits, RuntimeWarning, stacklevel=stacklevel)
+
+
+def _floor_left(box):
+    """GPU: a D1 floor count still on the device when its TwoPhase is collected (or at exit) is warned about."""
+    if box[0] is not None:
+        try:
+            hits = int(box[0])
+        except Exception:  # noqa: BLE001 - the device may be gone at interpreter exit
+            return
+        box[0] = None
+        _floor_warn(hits, 2)
 
 
 class TwoPhase:
@@ -145,7 +164,10 @@ class TwoPhase:
         self.conserving_consistent = conserving_consistent
         self.conserving_slope_limit = conserving_slope_limit
         self._rho_floor_hits = 0
-        self._rho_floor_pending = None      # GPU: the count stays on the device until rho_floor_hits is read (#174)
+        self._floor_box = [None]            # GPU: the count stays on the device between reports (#174)
+        if conserving and conserving_consistent and f.grid.xp is not np:
+            ns.on("end_timestep", self._floor_flush)
+            weakref.finalize(self, _floor_left, self._floor_box)
         if conserving:
             if vof_first:
                 raise NotImplementedError("conserving.h advects the momentum in the vof event")
@@ -271,24 +293,40 @@ class TwoPhase:
             below = (r < lo).sum()
             if xp is np:                    # NumPy: counted and warned at once
                 self._floor_report(int(below))
-            else:                           # GPU: no host sync per step; reported when rho_floor_hits is read
-                self._rho_floor_pending = below if self._rho_floor_pending is None else self._rho_floor_pending + below
+            else:                           # GPU: no host sync per step; reported by _floor_flush
+                box = self._floor_box
+                box[0] = below if box[0] is None else box[0] + below
         return xp.maximum(r, lo)
 
-    def _floor_report(self, hits):
-        if hits:
-            import warnings  # noqa: PLC0415
+    #: GPU: steps between two reports of the D1 floor count (one scalar sync each; #174)
+    FLOOR_REPORT_EVERY = 100
 
+    def _floor_flush(self, ns) -> None:
+        """GPU: the device count of the D1 floor is synced and warned about every ``FLOOR_REPORT_EVERY`` steps and on
+        the steps that end at an event time of the clock (``ns.start(events=...)``, and the first step's alignment
+        time of ``basilisk_init_dt``)."""
+        if self._floor_box[0] is None:
+            return
+        c = ns.clock
+        at_event = any(abs(te - c.tnext) <= 1e-12 * max(1.0, abs(te)) for te in c.events)
+        if at_event or (c.i + 1) % self.FLOOR_REPORT_EVERY == 0:
+            pending, self._floor_box[0] = self._floor_box[0], None
+            self._floor_report(int(pending), stacklevel=4)
+
+    def _floor_report(self, hits, stacklevel=3):
+        if hits:
             self._rho_floor_hits += hits
-            warnings.warn("TwoPhase(conserving_consistent=True): rho_lin reached its floor in %d cells "
-                          "(f far outside [0, 1])" % hits, RuntimeWarning, stacklevel=3)
+            _floor_warn(hits, stacklevel + 1)
 
     @property
     def rho_floor_hits(self) -> int:
-        """Cells where rho_lin reached its floor so far (D1). On a GPU the count is kept on the device and the warning
-        is issued when this is read."""
-        if self._rho_floor_pending is not None:
-            pending, self._rho_floor_pending = self._rho_floor_pending, None
+        """Cells where rho_lin reached its floor so far (D1; read-only). With NumPy the warning is issued in the step
+        that reaches the floor. On a GPU the count is kept on the device (no host sync per step) and synced and warned
+        about every ``FLOOR_REPORT_EVERY`` steps, at the steps ending at an event time, when this is read, and for a
+        count still pending when the object is collected or the interpreter exits: the warning can come up to
+        ``FLOOR_REPORT_EVERY - 1`` steps late."""
+        if self._floor_box[0] is not None:
+            pending, self._floor_box[0] = self._floor_box[0], None
             self._floor_report(int(pending))
         return self._rho_floor_hits
 

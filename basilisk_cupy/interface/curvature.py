@@ -292,6 +292,10 @@ def _centroids_fit(cp, mxp, i, j, delta):
     return fit.curvature(2.0) / delta
 
 
+#: #174: return on the device when no cell needs a fit or an average (False: always the host path; for the tests)
+_DEVICE_RETURN = True
+
+
 def curvature(c, bc, grid, sigma: float = 1.0, hs=None, stats: dict | None = None):
     """``sigma * kappa`` in interfacial cells, ``NODATA`` elsewhere (Basilisk ``curvature()``)."""
     xp = array_module(c)
@@ -303,7 +307,7 @@ def curvature(c, bc, grid, sigma: float = 1.0, hs=None, stats: dict | None = Non
     # cells left for the fits / averages: few, on the host. When there are none, nothing goes to the host (one scalar
     # sync instead of three whole arrays per call on a GPU: #174)
     n_todo = int((inter & (k == NODATA)).sum())
-    if n_todo == 0:
+    if n_todo == 0 and _DEVICE_RETURN:
         if stats is not None:
             stats.update(h=int(((k != NODATA) & inter).sum()), f=0, a=0, c=0)
         return xp.where(k == NODATA, NODATA, sigma * k)
