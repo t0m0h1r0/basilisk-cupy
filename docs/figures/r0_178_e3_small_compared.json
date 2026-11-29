@@ -1,0 +1,134 @@
+{
+ "A1|column|(0.0, 1.0)|0.4999|0.0": {
+  "status": "no r0 run"
+ },
+ "A1|column|(0.0, 1.0)|0.4999|0.01": {
+  "status": "no r0 run"
+ },
+ "A1|column|(0.0, 1.0)|0.5|0.0": {
+  "status": "no r0 run"
+ },
+ "A1|column|(0.0, 1.0)|0.5|0.01": {
+  "status": "no r0 run"
+ },
+ "A1|column|(1.0, 0.0)|0.4999|0.0": {
+  "status": "no r0 run"
+ },
+ "A1|column|(1.0, 0.0)|0.4999|0.01": {
+  "status": "no r0 run"
+ },
+ "A1|column|(1.0, 0.0)|0.5|0.0": {
+  "status": "no r0 run"
+ },
+ "A1|column|(1.0, 0.0)|0.5|0.01": {
+  "status": "no r0 run"
+ },
+ "A1|column|(1.0, 0.37)|0.4999|0.0": {
+  "status": "no r0 run"
+ },
+ "A1|column|(1.0, 0.37)|0.4999|0.01": {
+  "status": "no r0 run"
+ },
+ "A1|column|(1.0, 0.37)|0.5|0.0": {
+  "status": "no r0 run"
+ },
+ "A1|column|(1.0, 0.37)|0.5|0.01": {
+  "status": "no r0 run"
+ },
+ "A1|square|(0.0, 1.0)|0.4999|0.0": {
+  "status": "no r0 run"
+ },
+ "A1|square|(0.0, 1.0)|0.4999|0.01": {
+  "status": "no r0 run"
+ },
+ "A1|square|(0.0, 1.0)|0.5|0.0": {
+  "status": "no r0 run"
+ },
+ "A1|square|(0.0, 1.0)|0.5|0.01": {
+  "status": "no r0 run"
+ },
+ "A1|square|(1.0, 0.0)|0.4999|0.0": {
+  "status": "no r0 run"
+ },
+ "A1|square|(1.0, 0.0)|0.4999|0.01": {
+  "status": "no r0 run"
+ },
+ "A1|square|(1.0, 0.0)|0.5|0.0": {
+  "status": "no r0 run"
+ },
+ "A1|square|(1.0, 0.0)|0.5|0.01": {
+  "status": "no r0 run"
+ },
+ "A1|square|(1.0, 0.37)|0.4999|0.0": {
+  "status": "no r0 run"
+ },
+ "A1|square|(1.0, 0.37)|0.4999|0.01": {
+  "status": "no r0 run"
+ },
+ "A1|square|(1.0, 0.37)|0.5|0.0": {
+  "status": "no r0 run"
+ },
+ "A1|square|(1.0, 0.37)|0.5|0.01": {
+  "status": "no r0 run"
+ },
+ "R5|32|0.3h": {
+  "n_numbers": 30,
+  "identical": true,
+  "max_diff": 0.0,
+  "at": "/completion/runs",
+  "values": [
+   1.0,
+   1.0
+  ]
+ },
+ "R5|32|centre": {
+  "n_numbers": 30,
+  "identical": true,
+  "max_diff": 0.0,
+  "at": "/completion/runs",
+  "values": [
+   1.0,
+   1.0
+  ]
+ },
+ "R5|32|face": {
+  "n_numbers": 30,
+  "identical": true,
+  "max_diff": 0.0,
+  "at": "/completion/runs",
+  "values": [
+   1.0,
+   1.0
+  ]
+ },
+ "R5|64|0.3h": {
+  "n_numbers": 30,
+  "identical": true,
+  "max_diff": 0.0,
+  "at": "/completion/runs",
+  "values": [
+   1.0,
+   1.0
+  ]
+ },
+ "R5|64|centre": {
+  "n_numbers": 30,
+  "identical": true,
+  "max_diff": 0.0,
+  "at": "/completion/runs",
+  "values": [
+   1.0,
+   1.0
+  ]
+ },
+ "R5|64|face": {
+  "n_numbers": 30,
+  "identical": true,
+  "max_diff": 0.0,
+  "at": "/completion/runs",
+  "values": [
+   1.0,
+   1.0
+  ]
+ }
+}
