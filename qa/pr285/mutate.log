@@ -1,0 +1,5 @@
+killed    configuration not applied to the solver
+killed    r0-min without the key
+SURVIVED  unknown value not rejected
+SURVIVED  r0-min differs from r0 in another key
+SURVIVED  (control: no-op, must survive)
