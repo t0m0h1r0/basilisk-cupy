@@ -1,0 +1,3 @@
+recorded job: class does not grow
+  S1: failed="MemoryError('injected: out of memory')" diverged=True unconverged=False
+job with the program error: class 'grows', state FAIL, breakdown I (diverged, solves converged)
