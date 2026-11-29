@@ -1,0 +1,167 @@
+"""design/264 の 9.7 節の確認：探りの本 S0 が育つ配置で、(F2) の読みが PASS になる経路があるか。
+
+ソルバーは動かさない。包絡線の模型（下）から区間の最大を作り、design/264 の規則（2.2・2.3・2.5・9 節）を
+そのまま当てて、状態を数える。比べる手順は 3 つ：
+  old    : 第 4 版（判定の版 g）。n0 は擾乱なしの本 U だけから測る
+  new    : 9.2 節。n0 = max(U, S0) の、窓の最初の区間の最大
+  guard  : new に、9.7.5 節の規則（探りの本の読み：S0 の区間 2〜8 の最大が 10 n0 を超えたら PASS にしない）を足す
+
+模型（1 つの不安定なモード + 中立の成分 + 雑音）
+  線形の応答     x(t; s) = s (c + beta exp(sigma t))        s は種、c は中立の成分、beta は不安定なモードへの射影
+  非線形（3 通り）
+    sat   : 種に依らない水準 A で飽和（単調）            r = x / sqrt(1 + (x / A)^2)
+    burst : A に届いた後、率 mu で崩れて静かになる        r = A exp(-mu (t - t*))（t* は x = A の時刻）
+    pow   : A を超えると、種に依る水準（指数 p = 0.6）    r = A (x / A)^p
+  雑音（種に比例しない） nu (t / t1)^gamma + 跳ね
+    gamma = 0：一定、0.5：無相関の蓄積、1：時間に比例。t1 は窓の最初の区間の端。
+    跳ね：区間 4 だけに、高さ spike × nu（ノート143 の「1 区間だけの跳ね」の形）
+  U が厳密な 0 の配置（zero_u）では、U の雑音は 0。擾乱つきの本は、応答 + 雑音。
+
+「見えるはずの不安定」：雑音なし・線形のままの包絡線 c + beta exp(sigma t) の g（区間 2〜8）が 1.5 を超える配置。
+
+実行：python design/checks/264_probe_guard.py      （numpy。1〜2 分）
+"""
+
+import itertools
+
+import numpy as np
+
+EPS0, CAP, M = 1e-12, 1e-6, 33
+
+
+def grid(window):
+    t0, t1 = window
+    edges = np.linspace(t0, t1, 9)
+    return np.array([np.linspace(edges[k], edges[k + 1], M) for k in range(8)])       # (8, M)
+
+
+def response(model, s, t, sigma, beta, c, A, mu, p=0.6):
+    x = s * (c + beta * np.exp(np.minimum(sigma * t, 600.0)))
+    if model == "sat":
+        return x / np.sqrt(1.0 + (x / A) ** 2)
+    if model == "pow":
+        return np.where(x <= A, x, A * (np.maximum(x, A) / A) ** p)
+    arg = (A / s - c) / beta                                                           # burst
+    ts = np.log(arg) / sigma if arg > 1.0 else t[0, 0]
+    r = np.where(t <= ts, np.minimum(x, A), A * np.exp(-mu * np.maximum(t - ts, 0.0)))
+    if t[0, 0] <= ts <= t[-1, -1]:                                                     # the peak itself
+        k = min(int((ts - t[0, 0]) / (t[-1, -1] - t[0, 0]) * 8), 7)
+        r[k, 0] = max(r[k, 0], A)
+    return r
+
+
+def g_index(m, floor):
+    mf = np.maximum(m, floor)
+    return max(mf[k] / mf[j] for j in range(1, 8) for k in range(j + 1, 8))
+
+
+def f2_state(procedure, model, t, sigma, beta, c, A, nu, gamma, zero_u, mu, spike=0.0):
+    """The state of (F2) by the rules of design/264 (all solves converged, no divergence).
+    procedure 'new' also returns whether the rule of section 9.7 (the probe's reading) would fire."""
+    tfirst = t[0, -1]
+    noise = nu * (t / tfirst) ** gamma
+    noise[3] += spike * nu
+    run = lambda s: (response(model, s, t, sigma, beta, c, A, mu) + noise).max(axis=1)  # noqa: E731
+    m_u = np.zeros(8) if zero_u else noise.max(axis=1)
+    m_0 = run(EPS0)
+    n0 = m_u[0] if procedure == "old" else max(m_u[0], m_0[0])
+    fired = n0 > 0 and m_0[1:].max() > 10.0 * n0
+    eps = min(CAP, max(1e-12, 100.0 * n0))
+    while True:
+        m_1, m_2 = run(eps), run(10.0 * eps)
+        if m_1[0] >= 30.0 * n0 and m_2[0] >= 30.0 * n0:
+            break
+        if eps * 10.0 > CAP * (1 + 1e-12):
+            return "INVALID", fired, None
+        eps *= 10.0
+    floor = 3.0 * n0
+    for k in range(8):
+        if k == 0 or (m_1[k] >= 10.0 * floor and m_2[k] >= 10.0 * floor):
+            if not 3.0 <= m_2[k] / m_1[k] <= 30.0:
+                return "INVALID", fired, None
+    g1, g2 = g_index(m_1, floor), g_index(m_2, floor)
+    if (g1 > 1.5) != (g2 > 1.5):
+        return "INVALID", fired, None
+    if g1 > 1.5:
+        return "FAIL", fired, None
+    return "PASS", fired, dict(eps=eps, n0=n0, m0=m_0, m1=m_1, m2=m_2)
+
+
+def scan(window, sigmas, label):
+    t = grid(window)
+    span = window[1] - window[0]
+    print("\n%s：窓 t ∈ [%g, %g]。数は PASS / FAIL / INVALID" % ((label,) + window))
+    print("%-7s%-7s%-34s%-s" % ("模型", "手順", "見えるはずの不安定な配置", "うち、S0 が最初の区間で 2 倍以上に育つ配置"))
+    holes, cnt_all = {}, {}
+    for model in ("sat", "burst", "pow"):
+        mus = (0.0,) if model != "burst" else tuple(x / span for x in (8.0, 80.0, 800.0))
+        cases = [q for q in itertools.product(sigmas, (1.0, 0.1, 0.01), (1.0, 0.1), (1e-7, 1e-5, 1e-3, 1e-1),
+                                              (1e-15, 1e-13, 1e-11, 1e-10, 1e-9), (0.0, 0.5, 1.0), (True, False), mus)
+                 if g_index((q[2] + q[1] * np.exp(np.minimum(q[0] * t, 600.0))).max(axis=1), 0.0) > 1.5]
+        cnt = {p: [dict(PASS=0, FAIL=0, INVALID=0), dict(PASS=0, FAIL=0, INVALID=0)] for p in ("old", "new", "guard")}
+        for q in cases:
+            sg, beta, c, A, nu, gamma, zu, mu = q
+            # does the probe's response grow by 2 or more within the first interval of the window, above the noise?
+            lin0 = EPS0 * (c + beta * np.exp(np.minimum(sg * t[0], 600.0)))
+            raised = lin0[-1] >= 2.0 * lin0[0] and lin0[-1] > nu
+            for proc in ("old", "new"):
+                st, fired, info = f2_state(proc, model, t, *q)
+                cnt[proc][0][st] += 1
+                cnt[proc][1][st] += raised
+                if proc == "new":
+                    sg_ = "INVALID" if (st == "PASS" and fired) else st
+                    cnt["guard"][0][sg_] += 1
+                    cnt["guard"][1][sg_] += raised
+                    if st == "PASS":
+                        holes.setdefault((model, "guard" if not fired else "new"), []).append(q + (info, raised))
+        cnt_all[model] = cnt
+        for proc in ("old", "new", "guard"):
+            a, b = cnt[proc]
+            print("%-7s%-7s%-34s%-s" % (model, proc, "%d / %d / %d" % (a["PASS"], a["FAIL"], a["INVALID"]),
+                                        "%d / %d / %d" % (b["PASS"], b["FAIL"], b["INVALID"])))
+    # stable configurations: what the rule costs
+    stable = list(itertools.product((1.0, 0.1), (1e-15, 1e-13, 1e-11, 1e-10, 1e-9), (0.0, 0.5, 1.0), (True, False),
+                                    (0.0, 5.0, 20.0, 50.0)))
+    for proc in ("old", "new", "guard"):
+        cs = dict(PASS=0, FAIL=0, INVALID=0)
+        for c, nu, gamma, zu, spike in stable:
+            st, fired, _ = f2_state("old" if proc == "old" else "new", "sat", t, 0.0, 1.0, c, 1e-3, nu, gamma, zu, 0.0, spike)
+            cs["INVALID" if (proc == "guard" and st == "PASS" and fired) else st] += 1
+        print("安定（sigma = 0、雑音の形 3 通り × 跳ね 0・5・20・50 倍）  %-6s %d / %d / %d" % (proc, cs["PASS"], cs["FAIL"], cs["INVALID"]))
+    return holes, cnt_all
+
+
+def show(holes, key, n=2):
+    rows = holes.get(key, [])
+    print("  %s・%s：%d 配置（うち S0 が最初の区間で育つ配置 %d）" % (key + (len(rows), sum(r[-1] for r in rows))))
+    for sg, beta, c, A, nu, gamma, zu, mu, info, raised in sorted(rows, key=lambda r: -int(r[-1]))[:n]:
+        print("    sigma = %.3g, beta = %g, c = %g, A = %g, 雑音 = %g (gamma = %g), U が 0 = %s, mu = %.3g → eps = %.1e, n0 = %.1e"
+              % (sg, beta, c, A, nu, gamma, zu, mu, info["eps"], info["n0"]))
+        for name, key2 in (("S0", "m0"), ("S1", "m1"), ("S2", "m2")):
+            print("      %s の区間の最大 / n0: " % name + " ".join("%.2g" % (v / info["n0"]) for v in info[key2]))
+
+
+if __name__ == "__main__":
+    # 床の補題（9.7 節の (L1)）：床が隠す成長は、4.5 n0 以下に限る
+    rng = np.random.default_rng(0)
+    for _ in range(20000):
+        m = 10.0 ** rng.uniform(-3, 3, 8)
+        if g_index(m, 3.0) <= 1.5:
+            assert all(m[j] < 3.0 and m[k] <= 4.5 for j in range(1, 8) for k in range(j + 1, 8) if m[k] / m[j] > 1.5)
+    print("床の補題：床（3 n0）を当てた g が 1.5 以下のとき、1.5 倍を超えた組は、全て「前が 3 n0 未満、後が 4.5 n0 以下」（乱数 2 万通り）")
+
+    r5, c5 = scan((0.0, 20.0), tuple(np.round(np.geomspace(0.03, 12.0, 10), 4)), "R5 にあたる窓")
+    r6, c6 = scan((0.5, 1.0), tuple(np.round(np.geomspace(1.0, 240.0, 10), 4)), "R6 にあたる窓")
+    for cnt in (c5, c6):
+        assert all(cnt["sat"][p][0]["PASS"] == 0 for p in ("old", "new", "guard"))      # 種に依らない飽和：PASS は無い
+        assert all(cnt[m]["guard"][1]["PASS"] == 0 for m in ("sat", "burst", "pow"))    # S0 が育つ配置：規則を足すと PASS は無い
+        assert all(cnt[m]["guard"][0]["FAIL"] == cnt[m]["new"][0]["FAIL"] for m in cnt)  # 規則は FAIL を変えない
+    assert c6["burst"]["new"][1]["PASS"] > 0                                            # 規則が無いと、経路がある
+    for name, holes in (("R5 にあたる窓", r5), ("R6 にあたる窓", r6)):
+        print("\n%s：new（9.2 節のまま）で PASS になり、9.7 節の規則が止める配置" % name)
+        for model in ("sat", "burst", "pow"):
+            show(holes, (model, "new"))
+        print("%s：9.7 節の規則を足しても PASS のままの配置" % name)
+        for model in ("sat", "burst", "pow"):
+            show(holes, (model, "guard"))
+    print("ok")
