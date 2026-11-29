@@ -1,0 +1,41 @@
+killed    R3 ignores R2/R8 (E1)
+killed    R2 velocity threshold
+killed    R2 momentum threshold
+killed    R3 threshold
+killed    R2 mass threshold
+killed    R1(a) order
+killed    R1(b) order
+killed    R6 parasitic
+killed    R7 monotone
+killed    R8 dt floor
+killed    R8 umax
+killed    R8 energy
+killed    R9 damping/amplitude
+killed    R8 mass
+killed    R10 convergence
+killed    S3(i)
+killed    S3(ii)
+killed    A1 threshold
+killed    S3(iii) accumulation
+killed    R5 held part passes (E4)
+killed    g limit
+killed    every threshold
+killed    old reading limit
+killed    diverged flag ignored
+killed    NaN / not reached ignored
+killed    no completion record accepted
+killed    face_density ignored (E3)
+SURVIVED  R5 t=1
+killed    unknown keys accepted (E3)
+SURVIVED  A5 1%
+killed    unusable run not propagated
+killed    _overall any
+SURVIVED  R5 growth
+SURVIVED  R11 1%
+SURVIVED  R7 drift
+SURVIVED  tolerance ignored (E3)
+SURVIVED  R11 case 2 max|u|
+SURVIVED  (control: no-op, must survive)
+SURVIVED  R9 partial reference (E6)
+TIMEOUT   #252 stop removed
+survived 9, timeout 1, of 40 (one is the no-op control)

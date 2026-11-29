@@ -1,0 +1,6 @@
+free_stream config tolerance 1e-7 -> recorded: 1e-07 | solver's: [1e-07] 
+vortex config tolerance 1e-7 -> recorded: 1e-07 | solver's: [1e-07] 
+events config tolerance 1e-7 -> recorded: 1e-07 | solver's: [1e-07] 
+hydrostatic config tolerance 1e-7 -> recorded: 1e-07 | solver's: [1e-07] 
+unknown key: unknown configuration keys: ['fix']
+face_density mean, layers -> face_density = mean is not built by the case layers

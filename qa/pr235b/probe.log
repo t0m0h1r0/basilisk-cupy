@@ -1,0 +1,31 @@
+
+=== 1. unconverged solves (#168, #252): a REAL run through run_one, then the judge's run_state
+viscous solves above tolerance (counted by E): 3 / 13
+run_state: None (None = usable for a PASS)
+solver keys recorded by the entry: []
+
+=== 2. _overall with a subset of rows (--rows)
+--rows R2 -> {'R2': 'PASS', '_overall': 'PASS'}
+--rows R2,A1 -> {'R2': 'PASS', 'A1': 'PASS', '_overall': 'PASS'}
+
+=== 3a. design/168 (#251): R1(b) must hold for BOTH CFL pairs; second pair made to fail (order 0)
+R1: PASS {'b|0.01': 'PASS', 'b|0.05': 'PASS'}
+
+=== 3b. design/168 (#251): R4 needs R11 N = 32 at tolerance 1e-10
+R11 N=32 jobs (tolerances): [1e-06]
+R4 on synthetic data with no such run: PASS | R11 keys inside R4: 0
+
+=== 4. R3 for the non-conserving (i): the drop in the vortex has no job
+R3 (basilisk): PASS | vortex measures: []
+
+=== 5. R11 case 2: both comparison runs stopped early WITHOUT any divergence
+{'case2|32': 'PASS', 'case2|64': 'PASS', 'case2|128': 'PASS'}
+
+=== 6. a FAIL hidden behind NOT RUN (held parts)
+R5 with every run failing the threshold: NOT RUN
+
+=== 7. design file recorded by the entry vs main
+recorded: 5631e81 | origin/main: 1978d05
+
+=== 8. static drop: drift / parasitic recomputed independently
+drift max: entry 0.0034910701719698 E 0.0034910701719698 | parasitic max: entry 0.0121492637502237 E 0.0121492637502237
