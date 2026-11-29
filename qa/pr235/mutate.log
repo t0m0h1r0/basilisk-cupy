@@ -1,0 +1,31 @@
+SURVIVED R2 velocity threshold 1e-8 -> 1e-2
+SURVIVED R2 mass threshold
+SURVIVED R3 vortex threshold
+SURVIVED R1(a) order 1.8 -> 0.5
+SURVIVED R1(b) order 0.8 -> -9
+SURVIVED R5 growth 1.1 -> none
+SURVIVED R5 t=1 threshold
+SURVIVED R6 parasitic threshold
+SURVIVED R7 monotone decrease removed
+SURVIVED R7 drift comparison removed
+SURVIVED R8 max|u| <= 10 removed
+SURVIVED R8 dt floor removed
+SURVIVED R8 energy 1% -> 1000%
+SURVIVED R9 damping/amplitude removed
+SURVIVED R10 convergence removed
+SURVIVED R11 1% removed
+SURVIVED S3(i) removed
+SURVIVED S3(ii) removed
+SURVIVED S3(iii) no-accumulation removed
+SURVIVED S3(iii) gap decrease removed
+SURVIVED A1 threshold
+SURVIVED A5 1% -> 1000%
+killed   A7 size comparison removed
+SURVIVED g limit removed
+SURVIVED old-reading limit removed
+killed   'not worse' always true
+killed   not_worse never FAILs
+SURVIVED every threshold removed
+killed   truncation by t removed
+killed   failed flag ignored
+survived 25 of 30

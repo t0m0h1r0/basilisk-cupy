@@ -1,0 +1,19 @@
+1. all R2/R8 momentum = 1.0 -> {'R2': 'FAIL', 'R3': 'PASS', 'R8': 'PASS'} | R3 measures: ['R3v|128', 'R3v|32', 'R3v|64']
+2. basilisk R3 (vortex not run) -> MISSING
+3. R5 (b) on hold -> PASS | (b) oblique: on hold (#178)
+4. R10, interface-on-face Poiseuille/force all diverged -> PASS
+5. R1 flows: (('tg', 0.0), ('asym', 0.0), ('tg', 0.01), ('asym', 0.01), ('mix', 0.01), ('mix', 0.05)) -> ('mix', 0.0) present: False
+   rows known to the entry: ['A1', 'A2', 'A3', 'A4', 'A5', 'A6', 'A7', 'R1', 'R10', 'R11', 'R2', 'R3', 'R4', 'R5', 'R6', 'R7', 'R8', 'R9', 'S3'] -> A8 present: False
+6. static_drop      returns t_end: True  steps_asked: True
+6. drop_translation returns t_end: False steps_asked: False
+6. shear_layer      returns t_end: False steps_asked: False
+6. bubble           returns t_end: False steps_asked: False
+6. hydrostatic      returns t_end: False steps_asked: False
+6. oblique_shear    returns t_end: False steps_asked: False
+6. capwave          returns t_end: False steps_asked: False
+6. layers           returns t_end: False steps_asked: False
+6. events           returns t_end: False steps_asked: False
+6. r1               returns t_end: False steps_asked: False
+   fake R2 run of the PR's test has keys t/t_end: False (real drop_translation: no)
+7. reference covers 1 of 999 samples (amplitude 5.0 elsewhere) -> errors: {'period': 0.0, 'damping': 0.0, 'amplitude': 0.0}
+8. config accepted: {'face_density': 'mean', 'viscosity_mean': 'arithmetic', 'time': 'd1', 'tolerance': 1e-10, 'conserving': True, 'fix': True, 'name': 'custom'}

@@ -1,0 +1,9 @@
+1. config tolerance 1e-7, free_stream  solver tolerance = [1e-10]
+1. config tolerance 1e-7, vortex       solver tolerance = [1e-10]
+1. config tolerance 1e-7, hydrostatic  solver tolerance = [1e-10]
+1. config tolerance 1e-7, events       solver tolerance = [1e-10]
+1. config tolerance 1e-7, static_drop  solver tolerance = [1e-07]
+2. spread run static_drop tolerance=1e-12: recorded args = {'n': 16} | 'tolerance' in output: False
+3. dropped from the saved runs: if a not in ("amplitude", "history", "gap_history")}
+4. shear_layer (R8) returns a phase-mass value: False
+5. bubble (R11) returns max|u|: False | mass uses the clamped f: True

@@ -1,0 +1,6 @@
+A1 run: {'max_err': 0.0, 'steps': 5, 'failed': None}
+A1 verdict: PASS
+A5 run: {'err_max': 0.0005858673885676574, 'failed': None}
+A5 measure: PASS
+R3v run: {'momentum_change': 9.936400675014034e-15, 'mass_change': nan, 'steps': 7, 'failed': None}
+R3 verdict: PASS
