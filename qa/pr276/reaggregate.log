@@ -1,0 +1,2 @@
+reduced runs 42 | meet max|u|(20) <= 1.1 max|u|(1): 14 | do not: 28 | of those, (20)/(10) <= 2.5: 17, faster: 11 | ratios of the first group 0.7 .. 2.4
+runs whose max|u| exceeds 1e-8 at any recorded time: 6 | of those, above 1e-8 at t = 1: 0

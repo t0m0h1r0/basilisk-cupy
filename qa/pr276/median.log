@@ -1,0 +1,4 @@
+third run normal                             median = 0.0101
+third run blew up (stopped, max|u| = 1e6)    median = 0.0101
+third run NaN                                median = 0.0101
+third run NaN, listed first                  median = 0.01
