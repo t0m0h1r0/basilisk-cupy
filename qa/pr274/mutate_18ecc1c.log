@@ -1,0 +1,10 @@
+killed   min -> max                                       3 failed, 30 passed, 41 deselected, 4 warnings in 21.08s
+killed   harmonic -> mean                                 3 failed, 30 passed, 41 deselected, 4 warnings in 20.62s
+killed   coarse density ignores the option                6 failed, 27 passed, 41 deselected, 3 warnings in 28.75s
+killed   viscosity() drops the option                     8 failed, 25 passed, 41 deselected, 3 warnings in 28.88s
+killed   reuse keeps the old coarsening (GPU path)        1 failed, 32 passed, 41 deselected, 4 warnings in 12.43s
+killed   CenteredNS: 1st call drops the attribute         5 failed, 28 passed, 41 deselected, 4 warnings in 28.81s
+killed   CenteredNS: 2nd call drops the attribute         1 failed, 32 passed, 41 deselected, 4 warnings in 12.46s
+killed   CenteredNS: both calls drop the attribute        6 failed, 27 passed, 41 deselected, 4 warnings in 28.50s
+killed   viscosity(): default changed to min              1 failed, 32 passed, 41 deselected, 4 warnings in 12.24s
+SURVIVED (control)                                        33 passed, 41 deselected, 4 warnings in 12.18s
