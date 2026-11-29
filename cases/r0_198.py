@@ -154,6 +154,8 @@ def main():
         return f3_main()
     if which == "F24":
         return f24_main()
+    if which == "extra":
+        return extra_main()
     if which != "F1":
         raise SystemExit("F1 | F3")
     with mp.get_context("spawn").Pool(int(os.environ.get("NP", "10"))) as pool:
@@ -170,6 +172,9 @@ def main():
 import contextlib  # noqa: E402
 
 
+STORE = []
+
+
 @contextlib.contextmanager
 def configured(mod):
     """Every TwoPhase(conserving=True) built inside: the library's R0 options (D1, D2 limited, project_start) and,
@@ -184,6 +189,7 @@ def configured(mod):
             k.update(conserving_consistent=True, conserving_slope_limit=3.0)
         init(self, ns, f, **k)
         ns.project_start = True
+        STORE[:] = [(ns, self)]
         if mod == "a":
             candidate_a(ns, self)
 
@@ -298,6 +304,106 @@ def f24_main():
     for r in res:
         print(r["row"], r["mod"], r["args"], {k: r.get(k) for k in ("damping", "period", "v_max", "yc_end", "mass")},
               round(r["seconds"]))
+
+
+# --- the audit's requests on PR #234: band / interior split of (a) - base, hydrostatic (reduced), local budget ---------
+def _fields(row, mod, kw):
+    from basilisk_cupy.backend import to_numpy
+
+    with configured(mod):
+        if row == "wave":
+            from cases.r0_time179 import capillary_wave
+
+            capillary_wave("c", **kw)
+        else:
+            from cases.r0_parts import bubble
+
+            bubble(case=2, n=32, conf={"tolerance": 1e-6, "fixes": True, "project_start": True})
+    ns, tp = STORE[0]
+    return (np.stack([to_numpy(c.interior) for c in ns.u.components]), to_numpy(tp.f.interior), tp)
+
+
+def split_one(a):
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    import warnings
+
+    warnings.filterwarnings("ignore")
+    from cases.r0_combined import _band_cells
+
+    row, kw = a
+    ub, fb, tp = _fields(row, "base", kw)
+    ua, fa, _ = _fields(row, "a", kw)
+    band = np.asarray(_band_cells(fb, tp, 3)) > 0          # within 3 cells of the base run's interfacial cells
+    d = np.hypot(*(ua - ub))
+    umax = float(np.hypot(*ub).max())
+    out = {"row": row, "args": kw, "umax": umax}
+    for key, sel in (("band", band), ("interior", ~band)):
+        x = d[sel]
+        out[key] = {"L2": float(np.sqrt((x * x).mean())), "max": float(x.max()), "cells": int(x.size)}
+    out["f_diff_max"] = float(np.abs(fa - fb).max())
+    return out
+
+
+def hydro_one(a):
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    import warnings
+
+    warnings.filterwarnings("ignore")
+    mod, th, off = a
+    from cases.r0p2_pressure_momentum import hydrostatic
+
+    with configured(mod):
+        r = hydrostatic("smooth", th, "reduced", 32, t_end=1.0, offset=off, samples=(0.5, 1.0))
+    h = r["history"][-1] if r["history"] else {}
+    return {"mod": mod, "theta": th, "offset": off, "u_t1": h.get("cells"), "uf_t1": h.get("faces"),
+            "failed": r["failed"]}
+
+
+def budget_one(mod):
+    """cases/r0_local_budget's drop in a vortex with (a) added (TwoPhase's own options as in that check)."""
+    import warnings
+
+    warnings.filterwarnings("ignore")
+    from basilisk_cupy.interface import two_phase
+    from cases import r0_local_budget as B
+    from cases.r0_aligned_free_stream import shape
+
+    init = two_phase.TwoPhase.__init__
+
+    def patched(self, ns, f, **k):
+        init(self, ns, f, **k)
+        if mod == "a":
+            candidate_a(ns, self)
+
+    two_phase.TwoPhase.__init__ = patched
+    try:
+        cap = B._flow(lambda g: shape("drop", g), "base")
+        r = B.summarise(cap, scale_q=2.5)
+    finally:
+        two_phase.TwoPhase.__init__ = init
+    return {"mod": mod, "worst": r["worst"], "zero_momentum_flux_faces": r["zero_momentum_flux_faces"],
+            "sweeps": len(cap)}
+
+
+def extra_main():
+    import multiprocessing as mp
+
+    J = [("wave", dict(n=n, dx=0.0, dy=dy)) for n in (32, 64) for dy in (0.0, 0.3)] + [("bubble", {})]
+    H = [(m, th, off) for m in ("base", "a") for th in (0.0, 26.565, 45.0) for off in (0.0, 0.0137)]
+    with mp.get_context("spawn").Pool(int(os.environ.get("NP", "10"))) as pool:
+        split = pool.map(split_one, J)
+        hydro = pool.map(hydro_one, H)
+        budget = pool.map(budget_one, ["base", "a"])
+    res = {"split": split, "hydrostatic": hydro, "budget": budget}
+    with open(os.path.join("docs", "figures", "r0_198_extra.json"), "w") as fh:
+        json.dump(res, fh, indent=1, default=float)
+    for r in split:
+        print("split", r["row"], r["args"], "umax %.3g" % r["umax"], "band L2 %.2e max %.2e" % (r["band"]["L2"], r["band"]["max"]),
+              "interior L2 %.2e max %.2e" % (r["interior"]["L2"], r["interior"]["max"]))
+    for r in hydro:
+        print("hydro", r)
+    for r in budget:
+        print("budget", r["mod"], {k: "%.1e" % v for k, v in r["worst"].items()}, r["zero_momentum_flux_faces"])
 
 
 if __name__ == "__main__":
