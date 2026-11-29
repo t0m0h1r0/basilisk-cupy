@@ -293,7 +293,7 @@ def _capwave_point(path, t):
 
 # --- the static drop, moved off the grid ----------------------------------------------------------------------------
 def static_drop(n=32, curvature="numerical", offset=(0.0, 0.0), t_end=1.0, R=0.2, conf=None, mu=(1e-2, 1e-2 / 55),
-                U=(0.0, 0.0), steps=None, perturb=0.0, seed=0, late=0.5):
+                U=(0.0, 0.0), steps=None, perturb=0.0, seed=0, late=0.5, rho=RHO):
     """The drop of cases/r0_combined_tension.static_drop (periodic unit square, sigma = 1, rho 1 / 1e-3) with its
     centre at (0.5, 0.5) + offset h. Parasitic currents in time (max |u - U|), the velocity split into the band and
     the pure phases at t_end, the divergence. ``U``: a uniform flow carrying the drop (design/168 A7); ``steps``: run
@@ -314,7 +314,7 @@ def static_drop(n=32, curvature="numerical", offset=(0.0, 0.0), t_end=1.0, R=0.2
     grid = CartesianGrid((n, n))
     ns = CenteredNS(grid, periodic=(0, 1), tolerance=tolerance(conf), mu=mu[0])
     f0 = to_numpy(fraction(grid, lambda x, y: R * R - (x - cx) ** 2 - (y - cy) ** 2, refine=8))
-    tp = two_phase(ns, CellField.from_interior(grid, f0, BoundaryConditions.periodic(2)), RHO, mu, conf)
+    tp = two_phase(ns, CellField.from_interior(grid, f0, BoundaryConditions.periodic(2)), tuple(rho), mu, conf)
     tp.add_surface_tension(1.0)
     rng = np.random.default_rng(seed)
     for k in range(2):

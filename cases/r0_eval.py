@@ -60,8 +60,8 @@ def config(spec):
 
 
 @contextlib.contextmanager
-def configured(conf):
-    """Every TwoPhase (and subclass) built inside gets ``conf``."""
+def configured(conf, tolerance=None):
+    """Every TwoPhase (and subclass) built inside gets ``conf`` (and the solver the run's tolerance: E3)."""
     from basilisk_cupy.interface import two_phase
 
     init = two_phase.TwoPhase.__init__
@@ -76,6 +76,9 @@ def configured(conf):
             k.update(conserving_consistent=True, conserving_slope_limit=3.0)
         k["filtered"] = bool(conf.get("filtered", False))
         init(self, ns, f, **k)
+        _REG[id(ns)] = self
+        if tolerance is not None:
+            ns.tolerance = tolerance
         ns.project_start = bool(conf.get("project_start", False))
         if not conf["conserving"]:                # B (#168, #142): the walls' normal face velocity fixed to 0
             from basilisk_cupy.boundary import SIDE_NAMES
@@ -95,65 +98,265 @@ def configured(conf):
         two_phase.TwoPhase.__init__ = init
 
 
-# --- the runs (each one job; the worker enters ``configured``) ---------------------------------------------------------
-def _parts(name):
-    from cases import r0_parts
+# --- the configurations' check (E3) -----------------------------------------------------------------------------------
+CONF_KEYS = {"name", "conserving", "fixes", "project_start", "face_density", "viscosity_mean", "time", "tolerance",
+             "filtered"}
+CONF_VALUES = {"face_density": ("smooth", "mean"), "viscosity_mean": ("arithmetic", "harmonic"), "time": ("c",),
+               "conserving": (True, False), "fixes": (True, False), "project_start": (True, False),
+               "filtered": (True, False)}
+# the cases that build the configuration's face density themselves (r0_parts.two_phase; hydrostatic's ``kind``)
+FACE_DENSITY_MEAN = {"drop_translation", "static_drop", "shear_layer", "bubble", "hydrostatic"}
 
-    return getattr(r0_parts, name)
+
+class NotApplicable(Exception):
+    """The configuration can not be applied to this case: the run is NOT RUN (never a silent default)."""
 
 
+def check_config(conf):
+    unknown = set(conf) - CONF_KEYS
+    if unknown:
+        raise ValueError("unknown configuration keys: %s" % sorted(unknown))
+    for k, allowed in CONF_VALUES.items():
+        if k in conf and conf[k] not in allowed:
+            raise ValueError("configuration %s = %r is not implemented (allowed: %s)" % (k, conf[k], allowed))
+    t = conf.get("tolerance")
+    if not (isinstance(t, float) and t > 0):
+        raise ValueError("configuration tolerance must be a positive float, got %r" % (t,))
+    return conf
+
+
+# --- the per-step monitor (E2, E7, E8): every case, every step ---------------------------------------------------------
+_REG = {}            # id(ns) -> the TwoPhase built on it (set by ``configured``)
+
+
+def _monitor_step(ns, mon):
+    from basilisk_cupy.backend import to_numpy
+
+    u = [to_numpy(c.interior) for c in ns.u.components]
+    tp = _REG.get(id(ns))
+    h2 = float(np.prod(ns.grid.h))
+    if tp is not None:
+        f = to_numpy(tp.f.interior)
+        lin = bool(getattr(tp, "conserving", False) and getattr(tp, "conserving_consistent", False))
+        c = f if lin else np.clip(f, 0.0, 1.0)
+        rho = c * (tp.rho1 - tp.rho2) + tp.rho2
+        rc = np.clip(f, 0.0, 1.0) * (tp.rho1 - tp.rho2) + tp.rho2
+        mass = float(f.sum())
+    else:
+        rho = rc = np.ones_like(u[0])
+        mass = None
+    P = np.array([float((rho * x).sum()) for x in u]) * h2
+    M = float(rho.sum()) * h2
+    ke = 0.5 * float((rc * sum(x * x for x in u)).sum()) * h2
+    umax = float(max(np.abs(x).max() for x in u))
+    fx, fy = (to_numpy(cc) for cc in ns.uf.components)
+    nx, ny = ns.grid.n
+    dx = fx[1:nx + 1, :] - fx[:nx, :]
+    dy = fy[:, 1:ny + 1] - fy[:, :ny]
+    div = float(np.abs(dx + dy).max())                    # h div u_f (the face-velocity differences of a cell)
+    vals = (umax, ke, div, *P) + ((mass,) if mass is not None else ())
+    if not all(math.isfinite(v) for v in vals):
+        mon["nan"] = True
+        mon.setdefault("nan_at", (float(ns.clock.t), ns.clock.i))
+    if "P0" not in mon:
+        mon.update(P0=P.tolist(), M=M, mass0=mass, ke0=ke, uref=umax if umax > 0 else 1.0)
+        return
+    uref = mon["uref"]
+    dP = float(np.hypot(*(P - np.array(mon["P0"])))) / (mon["M"] * uref)
+    dm = abs(mass - mon["mass0"]) / mon["mass0"] if mass is not None and mon["mass0"] else None
+    ker = ke / mon["ke0"] - 1.0 if mon["ke0"] > 0 else None
+    for k, v in (("momentum", dP), ("mass", dm), ("ke_increase", ker), ("umax", umax), ("divergence", div / uref)):
+        if v is None:
+            continue
+        mon[k + "_max"] = v if not math.isfinite(v) else max(mon.get(k + "_max", -math.inf), v)
+    mon["t"], mon["steps"], mon["dt_last"] = float(ns.clock.t), ns.clock.i, float(ns.clock.dt)
+    mon["dt_min"] = min(mon.get("dt_min", math.inf), float(ns.clock.dt))
+    mon["series"].append((float(ns.clock.t), umax, dP, div / uref, ker, dm))
+
+
+@contextlib.contextmanager
+def monitored(mons):
+    from basilisk_cupy.time import basilisk_centered as bcm
+
+    orig_start, orig_step = bcm.CenteredNS.start, bcm.CenteredNS.step
+
+    def start(self, *a, **k):
+        r = orig_start(self, *a, **k)
+        self._mon = {"series": [], "tolerance": self.tolerance,
+                     "two_phase": type(_REG[id(self)]).__name__ if id(self) in _REG else None}
+        mons.append(self._mon)
+        _monitor_step(self, self._mon)                    # the initial state
+        return r
+
+    def step(self, *a, **k):
+        r = orig_step(self, *a, **k)
+        if getattr(self, "_mon", None) is not None:
+            _monitor_step(self, self._mon)
+        return r
+
+    bcm.CenteredNS.start, bcm.CenteredNS.step = start, step
+    try:
+        yield
+    finally:
+        bcm.CenteredNS.start, bcm.CenteredNS.step = orig_start, orig_step
+
+
+def _target(fn, kw, out):
+    """(t_target, steps_target) of a case (E2: every case reports where it had to arrive)."""
+    if fn in ("r1", "r1b"):
+        return 0.5, None
+    if fn in ("hydrostatic", "vortex", "capwave", "shear_layer"):
+        return kw.get("t_end", {"hydrostatic": 1.0, "vortex": 0.25, "capwave": 4.03, "shear_layer": 2.0}[fn]), None
+    if fn == "free_stream":
+        return None, kw.get("steps", 600)
+    if fn == "oblique_shear":
+        return (out["T"] * max(kw.get("samples", (0.25, 0.5, 1.0)))) if out.get("T") else None, None
+    if fn == "layers":
+        return (out["tau"] * max(kw.get("fractions", (0.25, 0.5, 1.0)))) if out.get("tau") else None, None
+    if fn == "events":
+        return 0.25, None
+    if fn == "static_drop":
+        return (None, kw["steps"]) if kw.get("steps") else (kw.get("t_end", 1.0), None)
+    if fn == "drop_translation":
+        return kw.get("periods", 10) / abs(kw.get("U", (1.0, 0.0))[0]), None
+    if fn == "bubble":
+        return kw.get("T", 3.0), None
+    return None, None
+
+
+def _complete(fn, kw, out, mons):
+    """completion: reached the target, no NaN in any monitored run, no program error."""
+    t_target, s_target = _target(fn, kw, out)
+    last = mons[-1] if mons else {}
+    nan = any(m.get("nan") for m in mons)
+    reached = None
+    if mons and t_target is not None and "t" in last:
+        reached = all(m.get("t", 0.0) >= t_target * (1 - 1e-9) - 1e-12 for m in mons)
+    elif mons and s_target is not None and "steps" in last:
+        reached = all(m.get("steps", 0) >= s_target for m in mons)
+    return {"t_target": t_target, "steps_target": s_target, "t": last.get("t"), "steps": last.get("steps"),
+            "reached": reached, "nan": nan, "runs": len(mons)}
+
+
+def _summary(mons):
+    keys = ("momentum_max", "mass_max", "ke_increase_max", "umax_max", "divergence_max", "dt_min", "dt_last")
+    out = {}
+    for k in keys:
+        vals = [m.get(k) for m in mons if m.get(k) is not None]
+        if not vals:
+            continue
+        out[k] = (math.nan if any(not math.isfinite(v) for v in vals) else
+                  (min(vals) if k == "dt_min" else max(vals)))
+    out["tolerance"] = [m.get("tolerance") for m in mons]
+    out["two_phase"] = [m.get("two_phase") for m in mons]
+    out["series"] = [m["series"][:: max(1, len(m["series"]) // 400)] for m in mons]
+    return out
+
+
+# --- the runs (each one job; the worker enters ``configured`` and ``monitored``) ----------------------------------------
 def run_one(conf, fn, kw):
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     import warnings
 
     warnings.filterwarnings("ignore")
     t0 = time.time()
+    args = {k: (list(v) if isinstance(v, tuple) else v) for k, v in kw.items()}
+    tol = kw.get("tolerance") or conf.get("tolerance")
+    mons = []
+    out = {}
     try:
-        with configured(conf):
-            if fn == "r1":
-                out = _r1(conf, **kw)
-            elif fn == "hydrostatic":
-                from cases.r0p2_pressure_momentum import hydrostatic
+        check_config(conf)
+        if conf["face_density"] == "mean" and fn not in FACE_DENSITY_MEAN:
+            raise NotApplicable("face_density = mean is not built by the case %s" % fn)
+        with configured(conf, tolerance=tol), monitored(mons):
+            out = _dispatch(conf, fn, dict(kw))
+    except NotApplicable as exc:
+        out = {"not_run": str(exc)}
+    except Exception as exc:  # noqa: BLE001  (a program error: INVALID, never "diverged")
+        import traceback
 
-                out = hydrostatic(conserving=conf["conserving"], **kw)
-            elif fn == "vortex":
-                from cases.r0_d2_forms import vortex_budget
-
-                out = vortex_budget.__wrapped__("base", **kw)
-            elif fn == "free_stream":
-                from cases.r0_aligned_free_stream import free_stream
-
-                out = free_stream.__wrapped__(sch="base", **kw)
-            elif fn == "oblique_shear":
-                from cases.r0_shear import run
-
-                out = run(**kw)
-            elif fn == "capwave":
-                out = capillary_wave(**kw)
-            elif fn == "layers":
-                out = layers(**kw)
-            elif fn == "events":
-                from cases.r0_trials import events
-
-                out = events("base-lib", **kw)
-            else:
-                kw = dict(kw)
-                pc = {"conserving": conf["conserving"], "fixes": conf.get("fixes"),
-                      "project_start": conf.get("project_start", False), "face_density": conf["face_density"],
-                      "viscosity_mean": "arithmetic",        # the patch adds the harmonic mean
-                      "tolerance": kw.pop("tolerance", None) or conf.get("tolerance")}
-                out = _parts(fn)(conf=pc, **kw)
-    except Exception as exc:  # noqa: BLE001  (a failed run is a result)
-        out = {"failed": repr(exc)[:300]}
+        out = {"error": repr(exc)[:300], "traceback": traceback.format_exc()[-1500:]}
     if fn == "hydrostatic" and "history" in out:         # R5's values kept with the run (judged again later)
         h = {round(x["t"], 6): x for x in out["history"]}
         out["u_t1"] = h.get(1.0, {}).get("cells")
         out["u_t20"] = h.get(20.0, {}).get("cells")
-    if fn == "capwave" and not out.get("failed") and out.get("amplitude"):
+    if fn == "capwave" and out.get("amplitude"):
         out["wave_errors"] = _wave_errors(out)            # against the reference of its height (R9)
+    if "not_run" not in out and "error" not in out:
+        out["completion"] = _complete(fn, kw, out, mons)
+        out["monitor"] = _summary(mons)
     out["seconds"] = time.time() - t0
-    out["fn"], out["args"] = fn, {k: (list(v) if isinstance(v, tuple) else v) for k, v in kw.items()}
+    out["fn"], out["args"], out["tolerance"] = fn, args, tol
     return out
+
+
+def _parts(name):
+    from cases import r0_parts
+
+    return getattr(r0_parts, name)
+
+
+def _dispatch(conf, fn, kw):
+    if fn == "r1":
+        return _r1(conf, **kw)
+    if fn == "r1b":
+        return _r1b(conf, **kw)
+    if fn == "hydrostatic":
+        from cases.r0p2_pressure_momentum import hydrostatic
+
+        kw.pop("tolerance", None)
+        return hydrostatic(conserving=conf["conserving"], **kw)
+    if fn == "vortex":
+        from cases.r0_d2_forms import vortex_budget
+
+        kw.pop("tolerance", None)
+        return vortex_budget.__wrapped__("base", **kw)
+    if fn == "free_stream":
+        from cases.r0_aligned_free_stream import free_stream
+
+        return free_stream.__wrapped__(sch="base", **kw)
+    if fn == "oblique_shear":
+        from cases.r0_shear import run
+
+        return run(**kw)
+    if fn == "capwave":
+        return capillary_wave(**kw)
+    if fn == "layers":
+        return layers(**kw)
+    if fn == "events":
+        from cases.r0_trials import events
+
+        kw.pop("tolerance", None)
+        return events("base-lib", **kw)
+    pc = {"conserving": conf["conserving"], "fixes": conf.get("fixes"),
+          "project_start": conf.get("project_start", False), "face_density": conf["face_density"],
+          "viscosity_mean": "arithmetic",        # the patch adds the harmonic mean
+          "tolerance": kw.pop("tolerance", None) or conf.get("tolerance")}
+    return _parts(fn)(conf=pc, **kw)
+
+
+def _r1b(conf, n, nu, flow="mix"):
+    """design/168 R1 (b): the same grid at CFL 0.5, 0.25, 0.125 in one job; the field differences (max and RMS of
+    |u(dt) - u(dt/2)|) and the coefficient a1 = |D| / (dt - dt/2) of both pairs are part of the output (no file)."""
+    import tempfile
+
+    fields, steps = [], []
+    with tempfile.TemporaryDirectory() as d:
+        for cfl in (0.5, 0.25, 0.125):
+            path = os.path.join(d, "u.npy")
+            o = _r1(conf, n, cfl, flow, nu, save=path)
+            if o.get("failed"):
+                return {"failed": o["failed"]}
+            fields.append(np.load(path))
+            steps.append(o["errors"][-1]["steps"])
+    dts = [0.5 / s for s in steps]
+    pairs = []
+    for k in range(2):
+        D = np.hypot(*(fields[k] - fields[k + 1]))
+        pairs.append({"cfl": (0.5, 0.25, 0.125)[k], "dt": dts[k], "dt_half": dts[k + 1], "max": float(D.max()),
+                      "rms": float(np.sqrt((D * D).mean())), "a1_max": float(D.max() / (dts[k] - dts[k + 1])),
+                      "a1_rms": float(np.sqrt((D * D).mean()) / (dts[k] - dts[k + 1]))})
+    return {"n": n, "nu": nu, "flow": flow, "steps": steps, "pairs": pairs}
 
 
 def _r1(conf, n, cfl, flow, nu, boost=True, save=None):
@@ -344,7 +547,7 @@ def _spread_jobs(prefix, conf, fn, kw, tol_key="tolerance"):
 
 # R1 ---------------------------------------------------------------------------------------------------------------
 R1_GRIDS = (32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256)
-R1_FLOWS = (("tg", 0.0), ("asym", 0.0), ("tg", 0.01), ("asym", 0.01), ("mix", 0.01), ("mix", 0.05))
+R1_FLOWS = (("tg", 0.0), ("asym", 0.0), ("mix", 0.0), ("tg", 0.01), ("asym", 0.01), ("mix", 0.01), ("mix", 0.05))
 
 
 def r1_jobs(conf, quick):
@@ -352,13 +555,10 @@ def r1_jobs(conf, quick):
     for flow, nu in R1_FLOWS:
         for n in ((32,) if quick else R1_GRIDS):
             J.append((_K("R1a", flow, nu, n), conf, "r1", dict(n=n, cfl=0.5, flow=flow, nu=nu)))
-    if not quick:
+    if not quick:                 # (b): CFL 0.5 / 0.25 / 0.125 on the same grid in one job (the differences kept)
         for nu in (0.01, 0.05):
             for n in (64, 128, 256):
-                for cfl in (0.5, 0.25, 0.125):
-                    J.append((_K("R1b", nu, n, cfl), conf, "r1", dict(n=n, cfl=cfl, flow="mix", nu=nu,
-                                                                     save="/tmp/r0eval_%s_r1b_%s_%d_%s.npy"
-                                                                          % (conf["name"], nu, n, cfl))))
+                J.append((_K("R1b", nu, n), conf, "r1b", dict(n=n, nu=nu)))
     return J
 
 
@@ -410,7 +610,8 @@ def r5_jobs(conf, quick):
 
 # R6 / R7 / A7 ----------------------------------------------------------------------------------------------------
 def r6_jobs(conf, quick):
-    J = [(_K("R6", n, off), conf, "static_drop", dict(n=n, curvature="exact", offset=off))
+    J = [(_K("R6", c["name"], n, off), c, "static_drop", dict(n=n, curvature="exact", offset=off))
+         for c in ([conf] if quick else _cmp_confs(conf))
          for n in ((32,) if quick else (32, 64)) for off in ((0.0, 0.0), (0.3, 0.2))]
     if not quick:                 # the extended record (not a verdict): N = 32, centre, t = 8.8, this and (i), (ii)
         J += [(_K("R6x", c["name"], 32), c, "static_drop", dict(n=32, curvature="exact", t_end=8.8))
@@ -478,14 +679,19 @@ def r9_jobs(conf, quick):
 
 def _wave_errors(r):
     """Relative errors of the period and the damping (t <= 1.2) against the reference of the same height read the
-    same way, and max |a - a_ref| / a0 over the run (10 periods)."""
-    if not r or r.get("failed") or r.get("amplitude") is None:
+    same way, and max |a - a_ref| / a0 over the run (10 periods). Every sample time must have a reference value,
+    else the run is marked ``invalid_reference`` (E6)."""
+    if not r or r.get("failed") or not r.get("amplitude"):
         return None
     ref, read = capwave_reference(r["n"], r.get("dy") or 0.0)
+    times = [round(t, 6) for t, _ in r["amplitude"]]
+    missing = [t for t in times if t not in ref]
+    if missing:
+        r["invalid_reference"] = "%d of %d samples have no reference value" % (len(missing), len(times))
+        return None
     e = {"period": abs(r["period"] / read["period"] - 1) if r.get("period") else None,
-         "damping": abs(r["damping"] / read["damping"] - 1) if r.get("damping") else None}
-    d = [abs(a - ref[round(t, 6)]) for t, a in r["amplitude"] if round(t, 6) in ref]
-    e["amplitude"] = max(d) / 0.01 if d else None
+         "damping": abs(r["damping"] / read["damping"] - 1) if r.get("damping") else None,
+         "amplitude": max(abs(a - ref[round(t, 6)]) for t, a in r["amplitude"]) / 0.01}
     return e
 
 
@@ -570,6 +776,13 @@ def r10_jobs(conf, quick):
 
 
 
+def a8_jobs(conf, quick):
+    """design/168 A8: surface tension holds: R6, R7, R9 (their runs) and the static drop at density ratios 100 and
+    1000 (numerical curvature, N = 32, t = 1) do not diverge."""
+    return [(_K("A8", ratio), conf, "static_drop", dict(n=32, curvature="numerical", rho=(1.0, 1.0 / ratio)))
+            for ratio in ((1000.0,) if quick else (100.0, 1000.0))]
+
+
 def a5_jobs(conf, quick):
     return [(_K("A5", gap), conf, "events", dict(case="tg", gap=gap, n=32 if quick else 64)) for gap in (None, 1e-7)]
 
@@ -612,27 +825,21 @@ def j_r1(conf, res, quick, keys):
     for nu in (0.01, 0.05):
         coef, sts = {}, []
         for n in (64, 128, 256):
-            paths = ["/tmp/r0eval_%s_r1b_%s_%d_%s.npy" % (conf["name"], nu, n, c) for c in (0.5, 0.25)]
-            st, r = run_state(res, _K("R1b", nu, n, 0.5))
-            st2, _ = run_state(res, _K("R1b", nu, n, 0.25))
-            if st or st2:
-                sts.append(st or st2)
-                continue
-            if not all(os.path.exists(p) for p in paths):
-                sts.append(MISSING)
-                continue
-            d = float(np.abs(np.load(paths[0]) - np.load(paths[1])).max())
-            dt = 0.5 / r["errors"][-1]["steps"]
-            coef[n] = d / (dt / 2)
+            st, r = run_state(res, _K("R1b", nu, n))
+            a1 = get(r, "pairs", 0, "a1_max") if not st else None
+            if st or a1 is None:
+                sts.append(st or MISSING)
+            elif not finite(a1) or a1 <= 0:
+                sts.append(INVALID)
+            else:
+                coef[n] = a1
         if sts:
             ms["b|%s" % nu] = measure(None, status=worst(sts))
             continue
-        if not all(finite(c) and c > 0 for c in coef.values()):
-            ms["b|%s" % nu] = measure(None, status=INVALID, coefficient=coef)
-            continue
         orders = [math.log(coef[a] / coef[b]) / math.log(b / a) for a, b in ((64, 128), (128, 256))]
         ms["b|%s" % nu] = measure(min(orders), status=PASS if min(orders) >= 0.8 else FAIL, limit_low=0.8,
-                                  coefficient=coef, orders=orders)
+                                  coefficient=coef, orders=orders, pair="CFL 0.5 / 0.25 (the pair 0.25 / 0.125 is "
+                                  "kept in the run; which pair design/168 reads: D)")
     return row(ms, quick)
 
 
@@ -644,47 +851,35 @@ def get_err(r, i, q):
 
 
 def j_r2(conf, res, quick, keys):
+    """design/168 R2: max|u - U| of every step (the case's own record) <= 1e-8; the phase mass (<= 1e-10), the total
+    momentum (<= 1e-9, R3) and the divergence (<= 1e-8, R4) of every step from the monitor."""
     ms = {}
     for k in _sel(keys, "R2"):
-        for q, lim in (("velocity_error", TOL_LEVEL), ("mass", 1e-10), ("momentum", 1e-9),
-                       ("divergence", TOL_LEVEL)):
-            ms[k + "|" + q] = threshold(res, k, (q,), lim)
+        ms[k + "|velocity_error"] = threshold(res, k, ("velocity_error",), TOL_LEVEL)
+        for q, lim in (("mass", 1e-10), ("momentum", 1e-9), ("divergence", TOL_LEVEL)):
+            ms[k + "|" + q] = threshold(res, k, ("monitor", q + "_max"), lim)
     return row(ms, quick)
 
 
 def j_r3(conf, res, quick, keys):
+    """design/168 R3: the total momentum (every step, the configuration's density, / (M U_ref): the per-step
+    monitor) of every run of R2, R8 and the drop in the vortex <= 1e-9."""
     ms = {}
-    for k in _sel(keys, "R2"):
-        ms[k] = threshold(res, k, ("momentum",), 1e-9)
-    for k in _sel(keys, "R3v"):
-        ms[k] = threshold(res, k, ("momentum_change",), 1e-9)
-    for k in _sel(keys, "R8"):
-        ms[k] = threshold(res, k, ("momentum_max",), 1e-9)
-    if not conf["conserving"]:
-        ms["vortex"] = measure(None, status=NOT_RUN, note="vortex_budget is the conserving transport's only")
-    return row({k: v for k, v in ms.items() if v["status"] != NOT_RUN}, quick,
-               note=None if conf["conserving"] else "the drop in the vortex is not run for the non-conserving scheme")
+    for k in keys:
+        if k.startswith(("R2|", "R3v|", "R8|")):
+            ms[k] = threshold(res, k, ("monitor", "momentum_max"), 1e-9, divergence_is_fail=k.startswith("R8|"))
+    return row(ms, quick)
 
 
 def j_r4(conf, res, quick, keys):
-    """design/168 R4: the discrete divergence of every run of every row (R11 at the tolerance 1e-6 and the spread runs
-    at other tolerances left out). A run whose case does not output the divergence is MISSING: R4 can not PASS until
-    every row's runs output it."""
+    """design/168 R4: h max|div u_f| / U_ref of every step of every run of every row (the per-step monitor; R11 at the
+    tolerance 1e-6 and the spread runs at other tolerances left out: D to write it in design/168)."""
     ms = {}
     for k in keys:
         if k.startswith("R11|") or "|tol|" in k:
             continue
-        st, r = run_state(res, k, divergence_is_fail=k.startswith(("R8|", "A1|", "A7|")))
-        if st:
-            ms[k] = measure(None, status=st)
-            continue
-        if k.startswith("S3"):
-            vals = [x.get("divergence") for x in r.get("rows", [])] or [None]
-            v = None if any(x is None for x in vals) else max(vals)
-        else:
-            v = r.get("divergence")
-        ms[k] = measure(v, TOL_LEVEL) if v is not None else measure(None, status=MISSING,
-                                                                     note="the case does not output it")
+        ms[k] = threshold(res, k, ("monitor", "divergence_max"), TOL_LEVEL,
+                          divergence_is_fail=k.startswith(("R8|", "A1|", "A7|", "A7x|", "R10|")))
     return row(ms, quick)
 
 
@@ -704,17 +899,23 @@ def j_r5(conf, res, quick, keys):
             continue
         ok = u1 <= TOL_LEVEL and (u20 is None or u20 <= 1.1 * u1)
         ms[k] = measure(u1, status=PASS if ok else FAIL, u_t20=u20)
-    return row(ms, quick, pending="(b) oblique: on hold (#178)")
+    ms["(b) oblique"] = measure(None, status=NOT_RUN, note="on hold (#178): the row can not PASS (B, E4)")
+    return row(ms, quick)
 
 
 def j_r6(conf, res, quick, keys):
-    """design/168 R6: t in [0.5, 1]: parasitic max|u - U| <= 1e-8 and drift |U| <= 1e-8 (the old max|u| recorded)."""
-    ms = {}
+    """design/168 R6: t in [0.5, 1]: parasitic max|u - U| <= 1e-8 and drift |U| <= 1e-8 for this configuration;
+    (i) and (ii) and the old max|u| recorded."""
+    ms, rec = {}, {}
+    me = conf["name"]
     for k in _sel(keys, "R6"):
+        if k.split("|")[1] != me:
+            rec[k] = {q: get(res.get(k), q, "late_max") for q in ("parasitic", "drift", "old")}
+            continue
         ms[k + "|parasitic"] = threshold(res, k, ("parasitic", "late_max"), TOL_LEVEL)
         ms[k + "|drift"] = threshold(res, k, ("drift", "late_max"), TOL_LEVEL)
-    rec = {k: {q: get(res.get(k), q, "intervals") for q in ("drift", "parasitic")} for k in _sel(keys, "R6x")}
-    return row(ms, quick, extended_record=rec)
+    ext = {k: {q: get(res.get(k), q, "intervals") for q in ("drift", "parasitic")} for k in _sel(keys, "R6x")}
+    return row(ms, quick, existing_recorded=rec, extended_record=ext)
 
 
 def get(r, *path):
@@ -748,7 +949,7 @@ def _spread_of(res, spread_prefix, n, name, base, path):
     return (max(vals) - min(vals)) if len(vals) > 1 else None
 
 
-def compare_rows(conf, res, prefix, grids, positions, path, spread_prefix=None, label=""):
+def compare_rows(conf, res, prefix, grids, positions, path, spread_prefix=None, label="", keys=()):
     """"Not worse" against (i) and (ii) for every N; MISSING when any value of any configuration is absent."""
     ms = {}
     names = [c["name"] for c in _cmp_confs(conf)]
@@ -765,11 +966,19 @@ def compare_rows(conf, res, prefix, grids, positions, path, spread_prefix=None, 
         if bad:
             ms["%s|N%d" % (label, n)] = measure(None, status=worst(bad), worst=vals)
             continue
-        spreads = {}
+        spreads, sp_bad = {}, []
         if spread_prefix:
             for nm in names:
+                want = [k for k in keys if k.startswith(_K(spread_prefix, n, nm, ""))]
+                for k in want:                              # the expected spread runs must all be there (C's minor 1)
+                    st, _ = value_of(res, k, *path)
+                    if st:
+                        sp_bad.append(st)
                 base = value_of(res, _K(prefix, nm, n, positions[0]), *path)[1]
                 spreads["_mine" if nm == me else nm] = _spread_of(res, spread_prefix, n, nm, base, path)
+        if sp_bad:
+            ms["%s|N%d" % (label, n)] = measure(vals[me], status=worst(sp_bad), worst=vals, note="spread runs")
+            continue
         ms["%s|N%d" % (label, n)] = measure(vals[me], status=not_worse(vals[me], others, spreads), worst=vals,
                                             spread=spreads)
     return ms, worsts
@@ -781,8 +990,8 @@ def j_r7(conf, res, quick, keys):
     if quick:
         return row({}, quick)
     grids = (32, 64, 128)
-    ms, w = compare_rows(conf, res, "R7", grids, DROP_OFFSETS, ("parasitic", "max"), "R7s", "parasitic")
-    m2, _ = compare_rows(conf, res, "R7", grids, DROP_OFFSETS, ("drift", "max"), "R7s", "drift")
+    ms, w = compare_rows(conf, res, "R7", grids, DROP_OFFSETS, ("parasitic", "max"), "R7s", "parasitic", keys)
+    m2, _ = compare_rows(conf, res, "R7", grids, DROP_OFFSETS, ("drift", "max"), "R7s", "drift", keys)
     ms.update(m2)
     me = [w[n].get(conf["name"]) for n in grids]
     if any(v is None for v in me):
@@ -790,7 +999,7 @@ def j_r7(conf, res, quick, keys):
     else:
         ms["parasitic|decreasing"] = measure(me[-1], status=PASS if all(b < a for a, b in zip(me[:-1], me[1:]))
                                              else FAIL, series=me)
-    old, _ = compare_rows(conf, res, "R7", grids, DROP_OFFSETS, ("old", "max"), "R7s", "old")
+    old, _ = compare_rows(conf, res, "R7", grids, DROP_OFFSETS, ("old", "max"), "R7s", "old", keys)
     rec = {k: {q: get(res.get(k), q, "intervals") for q in ("drift", "parasitic")} for k in _sel(keys, "R7x")}
     return row(ms, quick, old_reading={k: v["status"] for k, v in old.items()}, extended_record=rec)
 
@@ -829,6 +1038,8 @@ def j_a7(conf, res, quick, keys):
 
 
 def j_r8(conf, res, quick, keys):
+    """design/168 R8: does not diverge (t = 2 reached, max|u| <= 10 U_ref, dt >= 1e-3 dt0, every step), max E(t) <=
+    1.01 E(0) at CFL 0.5; the phase mass (<= 1e-10) and the total momentum (R3) of every step."""
     ms = {}
     for k in _sel(keys, "R8"):
         st, r = run_state(res, k, divergence_is_fail=True)
@@ -836,17 +1047,18 @@ def j_r8(conf, res, quick, keys):
             ms[k] = measure(None, status=st)
             continue
         cfl = float(k.split("|")[2])
-        vals = [r.get(q) for q in ("t", "umax", "dt_min", "dt_first", "ke_increase_max")]
+        mon = r.get("monitor") or {}
+        vals = [mon.get(q) for q in ("umax_max", "dt_min", "ke_increase_max", "mass_max")] + [r.get("dt_first")]
         if any(v is None for v in vals):
             ms[k] = measure(None, status=MISSING)
             continue
         if not all(finite(v) for v in vals):
-            ms[k] = measure(None, status=INVALID)
+            ms[k] = measure(None, status=FAIL)
             continue
-        t, umax, dtmin, dt0, ke = vals
-        alive = t >= (0.2 if quick else 2.0) - 1e-9 and umax <= 10.0 and dtmin >= 1e-3 * dt0
-        ok = alive and (cfl != 0.5 or ke <= 0.01)
-        ms[k] = measure(ke, status=PASS if ok else FAIL, alive=alive, umax=umax)
+        umax, dtmin, ke, mass, dt0 = vals
+        alive = umax <= 10.0 and dtmin >= 1e-3 * dt0
+        ok = alive and (cfl != 0.5 or ke <= 0.01) and mass <= 1e-10
+        ms[k] = measure(ke, status=PASS if ok else FAIL, alive=alive, umax=umax, mass=mass)
     return row(ms, quick)
 
 
@@ -856,7 +1068,7 @@ def j_r9(conf, res, quick, keys):
         return row({}, quick)
     ms = {}
     for q in ("period", "damping", "amplitude"):
-        m, _ = compare_rows(conf, res, "R9", (32, 64, 128), WAVE_OFFSETS, ("wave_errors", q), "R9s", q)
+        m, _ = compare_rows(conf, res, "R9", (32, 64, 128), WAVE_OFFSETS, ("wave_errors", q), "R9s", q, keys)
         ms.update(m)
     return row(ms, quick)
 
@@ -899,6 +1111,8 @@ def j_r10(conf, res, quick, keys):
                         rec[name] = m                     # recorded only
                     else:
                         ms[name] = m
+    ms["face position (Poiseuille)"] = measure(None, status=NOT_RUN,
+                                               note="held until the user's decision on #198: the row can not PASS")
     return row(ms, quick, recorded=rec, definition="mu1 = 1; the common pressure gradient (design/168 R10, #229)")
 
 
@@ -911,7 +1125,7 @@ def j_r11(conf, res, quick, keys):
     d = {}
     for n in (32, 64, 128):
         k = _K("R11", me, 1, n)
-        ms["case1|%d|mass" % n] = threshold(res, k, ("mass",), 1e-10)
+        ms["case1|%d|mass" % n] = threshold(res, k, ("monitor", "mass_max"), 1e-10)   # unclamped f (design 1)
         st, r = run_state(res, k)
         if st or any(not finite(r.get(q)) for q in ("v_max", "yc_end")):
             ms["case1|%d|values" % n] = measure(None, status=st or INVALID)
@@ -930,17 +1144,19 @@ def j_r11(conf, res, quick, keys):
         if st:
             ms["case2|%d" % n] = measure(None, status=st)
             continue
+        um = get(mine, "monitor", "umax_max")
+        ms["case2|%d|umax" % n] = measure(um, 10.0 * math.sqrt(0.98 * 0.5))   # max|u| <= 10 sqrt(g D), every step
         if mine.get("t", 0) < 3.0 - 1e-9:
             ms["case2|%d" % n] = measure(mine.get("t"), status=FAIL, note="did not reach t = 3")
             continue
         others = {}
         for c in _cmp_confs(conf)[1:]:
             st2, o = run_state(res, _K("R11", c["name"], 2, n), divergence_is_fail=True)
-            if st2 == MISSING:
+            if st2 in (MISSING, INVALID, NOT_RUN):          # absent or unusable: the comparison can not be made
                 others[c["name"]] = MISSING
-            elif st2 is None and o.get("t", 0) >= 3.0 - 1e-9:
+            elif st2 is None:                               # completed (diverged ones are left out: design R11)
                 others[c["name"]] = o
-        if any(v == MISSING for v in others.values()):
+        if any(isinstance(v, str) for v in others.values()):
             ms["case2|%d" % n] = measure(None, status=MISSING)
             continue
         agree = [abs(mine["v_max"] / o["v_max"] - 1) <= 0.01 and abs(mine["yc_end"] / o["yc_end"] - 1) <= 0.01
@@ -972,8 +1188,9 @@ def j_s3(conf, res, quick, keys):
                 for part in ("i", "ii", "iii"):
                     ms[tag + "|" + part] = measure(None, status=worst(sts))
                 continue
-            rows_ = [x for r in runs.values() for x in r["rows"]]
-            vals = {q: [x.get(q) for x in rows_] for q in ("mass", "momentum", "divergence")}
+            # (i) every step (the per-step monitor, design/168 section 1 normalisation: E8, E's minor)
+            vals = {q: [get(r, "monitor", q + "_max") for r in runs.values()] for q in ("mass", "momentum",
+                                                                                        "divergence")}
             if any(v is None for vs in vals.values() for v in vs):
                 ms[tag + "|i"] = measure(None, status=MISSING)
             elif not all(finite(v) for vs in vals.values() for v in vs):
@@ -1029,14 +1246,23 @@ def j_a5(conf, res, quick, keys):
     return out
 
 
-JUDGES = {"R1": j_r1, "R2": j_r2, "R3": j_r3, "R4": j_r4, "R5": j_r5, "R6": j_r6, "R7": j_r7, "R8": j_r8,
+def j_a8(conf, res, quick, keys):
+    ms = {}
+    for k in keys:
+        if k.startswith(("A8|", "R6|", "R7|", "R9|")) and (k.startswith("A8|") or k.split("|")[1] == conf["name"]):
+            st, _ = run_state(res, k, divergence_is_fail=True)
+            ms[k] = measure(None, status=st or PASS)
+    return row(ms, quick)
+
+
+JUDGES = {"A8": j_a8, "R1": j_r1, "R2": j_r2, "R3": j_r3, "R4": j_r4, "R5": j_r5, "R6": j_r6, "R7": j_r7, "R8": j_r8,
           "R9": j_r9, "R10": j_r10, "R11": j_r11, "S3": j_s3, "A1": j_a1, "A5": j_a5, "A7": j_a7}
 
 
 ROWS = {"R1": r1_jobs, "R2": r2_jobs, "R3": r3_jobs, "R4": None, "R5": r5_jobs, "R6": r6_jobs, "R7": r7_jobs,
         "R8": r8_jobs, "R9": r9_jobs, "R10": r10_jobs, "R11": r11_jobs, "S3": s3_jobs, "A1": a1_jobs, "A5": a5_jobs,
-        "A7": a7_jobs}
-MISSING = {
+        "A7": a7_jobs, "A8": a8_jobs}
+NOT_IMPLEMENTED = {
     "A2": "the c = 1/2 test with a non-uniform carrying velocity is in tests/ (#160), not wired to the entry yet",
     "A3": "the wall / mirrored-periodic transport test (note 112) is not wired to the entry yet",
     "A4": "the local budget (cases.r0_local_budget) is not wired to the entry yet",
@@ -1077,31 +1303,52 @@ def metadata(conf):
                                            _sha256("docs/figures/capwave_exact_depths.json")]},
                 "R10": ["cases.r0_layers_exact", _git("log", "-1", "--format=%H", "--", "cases/r0_layers_exact.py")],
                 "R11": "cases.r0_parts.HYSING (TP2D, MOX Report 23/2008)"},
-            "time_steps": "each run records its steps (and dt_last where the case returns it)"}
+            "time_steps": "each run's monitor records its steps, dt_min and dt_last",
+            "command": " ".join(sys.argv),
+            "environment": {"python": sys.version.split()[0], "numpy": np.__version__,
+                            "platform": __import__("platform").platform()}}
 
 
 def judge_rows(conf, rows, res, quick):
-    keys_all = []
-    keys = {}
-    for r in rows:
-        if ROWS.get(r):
-            keys[r] = [k for k, *_ in ROWS[r](conf, quick)]
-            keys_all += keys[r]
+    """Each row's judge gets the run keys it needs from the job lists of ALL rows (not only those run now): R3 reads
+    R2's, R3's and R8's runs, R4 every row's. A row whose runs were not run is then MISSING (C's finding 2, E1)."""
+    keys = {r: [k for k, *_ in jobs(conf, quick)] for r, jobs in ROWS.items() if jobs}
+    needs = {"R3": ("R2", "R3", "R8"), "R4": tuple(k for k in ROWS if ROWS[k]), "A8": ("A8", "R6", "R7", "R9")}
     out = {}
     for r in rows:
         if r in JUDGES:
+            ks = [k for rr in needs.get(r, (r,)) for k in keys.get(rr, [])]
             try:
-                out[r] = JUDGES[r](conf, res, quick, keys_all if r == "R4" else keys.get(r, []))
+                out[r] = JUDGES[r](conf, res, quick, ks)
             except Exception as exc:  # noqa: BLE001
                 out[r] = {"status": "INVALID", "error": repr(exc)[:300]}
-        elif r in MISSING:
-            out[r] = {"status": "NOT RUN", "missing": MISSING[r]}
+                continue
+            if not quick:             # every run of the row that is not a record must be usable
+                others = [c["name"] for c in _cmp_confs(conf)[1:]]
+                for k in keys.get(r, []):
+                    pre = k.split("|")[0]
+                    if pre.endswith("x") or (r == "R6" and any("|%s|" % o in k for o in others)):
+                        continue              # the extended records and R6's (i), (ii): recorded, not judged
+                    st, _ = run_state(res, k, divergence_is_fail=r in ("R8", "R10", "R11", "A1", "A7", "A8"))
+                    if st is not None:
+                        out[r]["measures"]["run|" + k] = measure(None, status=st)
+                out[r]["status"] = worst(m["status"] for m in out[r]["measures"].values()) \
+                    if out[r].get("measures") else out[r]["status"]
+                if r in ("R11", "A5") and out[r]["status"] == "PASS":
+                    out[r]["status"] = "MISSING"      # a part not implemented
+        elif r in NOT_IMPLEMENTED:
+            out[r] = {"status": "NOT RUN", "missing": NOT_IMPLEMENTED[r]}
+    statuses = [v.get("status") for v in out.values()]
+    out["_overall"] = {"status": "PASS" if statuses and all(x == "PASS" for x in statuses) else
+                       next((x for x in ("INVALID", "MISSING", "NOT RUN", "FAIL") if x in statuses), "INVALID"),
+                       "note": "PASS only if every row is PASS (B, #168)"}
     return out
 
 
 def evaluate(conf, rows, quick=False, procs=24, out=None):
     import multiprocessing as mp
 
+    meta = metadata(conf)                                # at the start (C's minor 3)
     J = []
     for r in rows:
         if ROWS.get(r):
@@ -1117,9 +1364,8 @@ def evaluate(conf, rows, quick=False, procs=24, out=None):
         futs = [(key, pool.apply_async(run_one, (c, fn, kw))) for key, c, fn, kw in uniq]
         for key, f in futs:
             res[key] = f.get()
-    doc = {"meta": metadata(conf), "config": conf, "quick": quick, "seconds": time.time() - t0, "device": "cpu",
-           "runs": {k: {a: b for a, b in v.items() if a not in ("amplitude", "history", "gap_history")}
-                    for k, v in res.items()}}
+    doc = {"meta": meta, "config": conf, "quick": quick, "seconds": time.time() - t0, "device": "cpu",
+           "runs": res}                                   # the raw series kept (E9)
     doc["rows"] = judge_rows(conf, rows, doc["runs"], quick)
     if out:
         with open(out, "w") as fh:
@@ -1159,8 +1405,8 @@ def main(argv=None) -> None:
         for r, v in doc["rows"].items():
             print(r, v.get("status"), v.get("missing", "") or v.get("error", ""))
         return
-    conf = config(a.config)
-    rows = list(ROWS) + list(MISSING) if a.rows == "all" else a.rows.split(",")
+    conf = check_config(config(a.config))
+    rows = list(ROWS) + list(NOT_IMPLEMENTED) if a.rows == "all" else a.rows.split(",")
     out = a.out or os.path.join("docs", "figures", "r0_eval_%s%s.json" % (conf["name"], "_quick" if a.quick else ""))
     doc = evaluate(conf, rows, quick=a.quick, procs=a.np, out=out)
     for r, v in doc["rows"].items():

@@ -19,8 +19,9 @@ from __future__ import annotations
 import math
 
 PASS, FAIL, MISSING, INVALID, NOT_RUN = "PASS", "FAIL", "MISSING", "INVALID", "NOT RUN"
-ORDER = (INVALID, MISSING, FAIL, PASS)
-JUDGE_VERSION = "2026-11-29a"
+ORDER = (INVALID, MISSING, NOT_RUN, FAIL, PASS)
+STATUSES = set(ORDER)
+JUDGE_VERSION = "2026-11-29b"
 TOL_LEVEL = 1e-8
 G_FLOOR = 1e-8            # design/168 section 1: values below the tolerance's level are read as 1e-8 in g
 G_LIMIT, OLD_LIMIT = 1.5, 1.1
@@ -30,6 +31,8 @@ def worst(statuses):
     statuses = list(statuses)
     if not statuses:
         return MISSING                                  # an empty set of measurements is never a pass
+    if any(s not in STATUSES for s in statuses):
+        return INVALID                                  # an unknown status is never read as a pass (C's finding 1)
     for s in ORDER:
         if s in statuses:
             return s
@@ -63,18 +66,27 @@ def row(measures, quick=False, **extra):
 
 
 def run_state(res, key, divergence_is_fail=False):
-    """(status or None, run): MISSING if absent, FAIL / INVALID if it stopped, None if usable."""
+    """(status or None, run). Absent: MISSING. Not applicable to the configuration: NOT RUN. A program error: INVALID.
+    Diverged / stopped before its target / NaN in any step (the per-step monitor of cases/r0_eval.run_one): FAIL where
+    not diverging is the row's condition, else INVALID. No completion record: MISSING (E2)."""
     r = res.get(key)
     if r is None:
         return MISSING, None
+    if r.get("not_run"):
+        return NOT_RUN, r
+    if r.get("error") or r.get("invalid_reference"):
+        return INVALID, r
+    bad = FAIL if divergence_is_fail else INVALID
     if r.get("failed") or r.get("blew"):
-        return (FAIL if divergence_is_fail else INVALID), r
-    # a run that stopped before its end without saying so (t < t_end, or fewer steps than asked) is not usable
-    t, te, st_, sa = r.get("t"), r.get("t_end"), r.get("steps"), r.get("steps_asked")
-    if finite(te) and finite(t) and t < te * (1 - 1e-9) - 1e-12:
-        return INVALID, r
-    if finite(sa) and finite(st_) and st_ < sa:
-        return INVALID, r
+        return bad, r
+    c = r.get("completion")
+    if not isinstance(c, dict) or c.get("reached") is None:
+        return MISSING, r
+    mon = r.get("monitor") or {}
+    if any(isinstance(v, float) and not math.isfinite(v) for v in mon.values()):
+        return bad, r                                   # NaN / inf met by the per-step monitor
+    if c.get("nan") or not c.get("reached"):
+        return bad, r
     return None, r
 
 
