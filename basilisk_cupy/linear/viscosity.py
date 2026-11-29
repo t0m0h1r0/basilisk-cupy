@@ -14,7 +14,9 @@ Basilisk (one ``Delta``).
 
 from __future__ import annotations
 
-from ..backend import to_float
+import itertools
+
+from ..backend import array_module, to_float
 from ..fields import CellField, FaceField, VectorField
 from ..grid.hierarchy import build_levels
 from ..kernels.residual_gpu import viscosity_residual
@@ -22,6 +24,27 @@ from ..kernels.viscosity_gpu import relax_viscosity_redblack
 from .multigrid import NITERMAX, NITERMIN, TOLERANCE, MGStats, mg_solve, restrict_cell, restrict_face
 from .lexicographic import lexicographic
 from .lexicographic import relax_viscosity as relax_viscosity_lex
+
+
+#: How the coarse levels' density is made from the children (#252): ``"mean"``, the child average (Basilisk's
+#: ``restriction_average``, the default); ``"harmonic"``, the harmonic mean of the children; ``"min"``, their smallest.
+#: Only the coarse-grid correction changes: the finest level (residual and solution) keeps ``rho``.
+RHO_COARSENINGS = ("mean", "harmonic", "min")
+
+
+def restrict_density(fine, mode: str = "mean"):
+    """The coarse density from the 2^d children (interior arrays): see ``RHO_COARSENINGS``."""
+    if mode == "mean":
+        return restrict_cell(fine)
+    if mode == "harmonic":
+        return 1.0 / restrict_cell(1.0 / fine)
+    if mode == "min":
+        out = None
+        for child in itertools.product((0, 1), repeat=fine.ndim):
+            part = fine[tuple(slice(c, None, 2) for c in child)]
+            out = part.copy() if out is None else array_module(fine).minimum(out, part)
+        return out
+    raise ValueError("rho_coarsening is one of %s" % (RHO_COARSENINGS,))
 
 
 def _face_lo_hi(face, axis: int, n: int):
@@ -33,7 +56,8 @@ def _face_lo_hi(face, axis: int, n: int):
 
 
 class ViscosityProblem:
-    def __init__(self, u: VectorField, mu: FaceField, rho, dt: float, min_cells: int = 2) -> None:
+    def __init__(self, u: VectorField, mu: FaceField, rho, dt: float, min_cells: int = 2,
+                 rho_coarsening: str = "mean") -> None:
         grid = u.grid
         if not grid.is_uniform:
             raise NotImplementedError("Basilisk viscosity() needs a uniform grid (single Delta); on a mapped grid "
@@ -42,6 +66,9 @@ class ViscosityProblem:
             raise ValueError("viscosity(): square cells are required (Basilisk uses a single Delta)")
         xp = grid.xp
         self.min_cells = min_cells
+        if rho_coarsening not in RHO_COARSENINGS:
+            raise ValueError("rho_coarsening is one of %s" % (RHO_COARSENINGS,))
+        self.rho_coarsening = rho_coarsening
         self.levels = build_levels(grid, min_cells=min_cells)
         self.correction_bcs = [c.bc.homogeneous() for c in u]
         # GPU: one fused kernel per colour (kernels/viscosity_gpu.py); otherwise red/black masks.
@@ -64,7 +91,7 @@ class ViscosityProblem:
         if hasattr(rho, "shape"):
             rhos = [rho]
             for _ in range(len(self.levels) - 1):
-                rhos.append(restrict_cell(rhos[-1]))
+                rhos.append(restrict_density(rhos[-1], self.rho_coarsening))
             return mus, [xp.array(r, dtype=xp.float64, order="C", copy=True) for r in rhos[::-1]]
         return mus, [float(rho)] * len(self.levels)
 
@@ -74,7 +101,8 @@ class ViscosityProblem:
         self.params[...] = xp.asarray([self.dt, rho], dtype=xp.float64)
 
     @classmethod
-    def reuse(cls, u: VectorField, mu: FaceField, rho, dt: float, min_cells: int = 2) -> "ViscosityProblem":
+    def reuse(cls, u: VectorField, mu: FaceField, rho, dt: float, min_cells: int = 2,
+              rho_coarsening: str = "mean") -> "ViscosityProblem":
         """The problem built earlier for ``u`` with new ``mu``, ``rho``, ``dt``, or a new one.
 
         On the GPU the coefficients are copied into the earlier problem's
@@ -83,9 +111,10 @@ class ViscosityProblem:
         """
         old = getattr(u, "_viscosity_problem", None)
         if (old is None or not old.fused or old.min_cells != min_cells or old.levels[-1] != u.grid
+                or old.rho_coarsening != rho_coarsening
                 or old.correction_bcs != [c.bc.homogeneous() for c in u]
                 or hasattr(rho, "shape") != hasattr(old.rho[-1], "shape")):
-            problem = cls(u, mu, rho, dt, min_cells=min_cells)
+            problem = cls(u, mu, rho, dt, min_cells=min_cells, rho_coarsening=rho_coarsening)
             if problem.fused:
                 u._viscosity_problem = problem
             return problem
@@ -197,9 +226,13 @@ class ViscosityProblem:
 
 
 def viscosity(u: VectorField, mu: FaceField, rho=1.0, dt: float = 1.0, *, nrelax: int = 4,
-              tolerance: float = TOLERANCE, nitermax: int = NITERMAX, nitermin: int = NITERMIN) -> MGStats:
-    """Advance ``u`` by one implicit viscous step in place (Basilisk ``viscosity()``)."""
+              tolerance: float = TOLERANCE, nitermax: int = NITERMAX, nitermin: int = NITERMIN,
+              rho_coarsening: str = "mean") -> MGStats:
+    """Advance ``u`` by one implicit viscous step in place (Basilisk ``viscosity()``). ``rho_coarsening``: the coarse
+    levels' density (``RHO_COARSENINGS``; #252: with the child average, a coarse cell across an interface at a density
+    ratio of 1e3 is too heavy for its light children and the coarse-grid correction amplifies the error when the light
+    phase's nu dt / h^2 is large). The discrete equations and the converged solution do not depend on it."""
     r = [c.interior.copy() for c in u]
-    problem = ViscosityProblem.reuse(u, mu, rho, dt)
+    problem = ViscosityProblem.reuse(u, mu, rho, dt, rho_coarsening=rho_coarsening)
     return mg_solve(list(u), r, problem, nrelax=nrelax, tolerance=tolerance,
                     nitermax=nitermax, nitermin=nitermin)

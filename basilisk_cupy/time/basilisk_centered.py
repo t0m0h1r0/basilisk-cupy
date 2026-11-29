@@ -48,6 +48,11 @@ class CenteredNS:
     #: first VOF step changes the phase mass, by 1e-4 for an oblique band of slope 1:2 at N = 32, docs/notes/121).
     #: Basilisk's init does not project (False keeps that).
     project_start = False
+    #: The coarse levels' density of Basilisk's ``viscosity()`` multigrid (``linear.viscosity.RHO_COARSENINGS``):
+    #: ``"mean"`` (Basilisk's child average) keeps the default; ``"harmonic"`` / ``"min"`` keep the coarse-grid
+    #: correction from amplifying the error across an interface at large density ratios (#252). The discrete equations
+    #: do not change.
+    viscous_rho_coarsening = "mean"
 
     def __init__(self, grid: CartesianGrid, *, periodic: tuple[int, ...] = (),
                  normal: dict | None = None, tangential: dict | None = None,
@@ -269,7 +274,7 @@ class CenteredNS:
             self.correction(dt)
             if self.viscous is None:
                 self.mgu = viscosity(self.u, self.mu, self.rho, dt, nrelax=self.mgu.nrelax or 4,
-                                     tolerance=self.tolerance)
+                                     tolerance=self.tolerance, rho_coarsening=self.viscous_rho_coarsening)
             else:
                 self.mgu = self.viscous.solve(self.u, self.mu, self.rho, dt, tolerance=self.tolerance)
             self.correction(-dt)
@@ -338,7 +343,7 @@ class CenteredNS:
                 self.correction(dt)
                 if self.viscous is None:
                     self.mgu = viscosity(self.u, self.mu, self.rho, dt, nrelax=self.mgu.nrelax or 4,
-                                         tolerance=self.tolerance)
+                                         tolerance=self.tolerance, rho_coarsening=self.viscous_rho_coarsening)
                 else:
                     self.mgu = self.viscous.solve(self.u, self.mu, self.rho, dt, tolerance=self.tolerance)
                 self.correction(-dt)
