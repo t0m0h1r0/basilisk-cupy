@@ -82,17 +82,17 @@ def _gauss(n, c, width=2.0):
     return np.exp(-((X - c[0]) ** 2 + (Y - c[1]) ** 2) / (2.0 * width ** 2))
 
 
-def run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0):
+def run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0, dt_scale=1.0):
     FORCE0["a"] = None
     if form.endswith("F") and kind_p == "I":      # the unperturbed plane's first face force, by one step of it
         _run(form, eps=0.0, kind_p="R", d_cells=d_cells, n=n, t_end=1e-3)
         FORCE0["a"] = FORCE0["first"]
-    out = _run(form, eps, kind_p, d_cells, n, t_end, eps_f)
+    out = _run(form, eps, kind_p, d_cells, n, t_end, eps_f, dt_scale)
     FORCE0["a"] = None
     return out
 
 
-def _run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0):
+def _run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0, dt_scale=1.0):
     import warnings
 
     warnings.filterwarnings("ignore")
@@ -128,6 +128,7 @@ def _run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0)
     state = {"phi_cells0": None, "next": 0.1, "tp": None}
 
     def start(self, *a, **k):
+        self.DT = self.DT * dt_scale                    # design 12.7: DT = 0.5 / N (x 1/2, 1/4)
         if kind_p in ("R", "L-corner", "L-centre"):
             if kind_p == "R":
                 add = [eps * r for r in rv]
@@ -209,6 +210,7 @@ def _run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0)
     no = sigma is not None and sigma <= 0.05 and m[-1] <= 3 * m[4]
     verdict = "grows" if grows else ("does not grow" if no else "undecided")
     return {"form": form, "eps": eps, "kind_p": kind_p, "eps_f": eps_f, "d_cells": d_cells, "offset": off, "n": n,
+            "dt_scale": dt_scale,
             "t_end": t_end, "failed": out.get("failed"), "envelope": m, "sigma": sigma, "sigma_range_k": ks,
             "sigma_linear_range": lin, "verdict": verdict, "eps1": e1, "eps1_place": record.get("eps1_place"),
             "eps1_in_corner": record.get("eps1_in_corner"), "corner_over_interior": record.get("corner_over_interior"),
@@ -237,9 +239,26 @@ def _job(kw):
         return dict(kw, error=repr(exc)[:300], traceback=traceback.format_exc()[-2000:])
 
 
+def jobs_12_7():
+    """design/178 section 12.7 (fixed before the measurement): P2 at eps = 1e-13; P0 and P2 at dt / 2 and dt / 4."""
+    return [dict(form="P2", eps=1e-13)] + [dict(form=f, dt_scale=s) for f in ("P0", "P2") for s in (0.5, 0.25)]
+
+
 def main():
     import multiprocessing as mp
+    import sys
 
+    if len(sys.argv) > 1 and sys.argv[1] == "12.7":
+        res = []
+        path = os.path.join("docs", "figures", "r0_178_p_12_7.json")
+        with mp.get_context("spawn").Pool(5) as pool:
+            for r in pool.imap_unordered(_job, jobs_12_7()):
+                res.append(r)
+                with open(path, "w") as fh:
+                    json.dump(res, fh, default=float)
+                print({k: r.get(k) for k in ("form", "eps", "dt_scale", "verdict", "sigma", "sigma_linear_range",
+                                              "eps1", "steps", "usable", "error")}, flush=True)
+        return
     J = sorted(jobs(), key=lambda k: -(k.get("n", 32) ** 2 * k.get("t_end", 20.0)))
     res = []
     path = os.path.join("docs", "figures", "r0_178_p.json")
