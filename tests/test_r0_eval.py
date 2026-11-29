@@ -34,3 +34,13 @@ def test_missing_rows_are_reported():
     rec = json.load(open(os.path.join("docs", "figures", "r0_eval_r0_quick.json")))
     for row in ("A2", "A3", "A4"):
         assert "missing" in rec["rows"][row] and rec["rows"][row]["status"] == "NOT RUN"
+
+
+def test_the_d1_floor_count_is_in_every_record():
+    """#174: the D1 floor count is recorded in the monitor of the r0 configuration (D1 on), not in basilisk's."""
+    fn, kw = ROWS["A1|square|(1.0, 0.37)|0.5|0.0"]
+    kw = dict(kw, steps=5)
+    got = run_one(config("r0"), fn, kw)
+    assert got["monitor"]["rho_floor_hits"] == 0
+    got = run_one(config("basilisk"), fn, kw)
+    assert "rho_floor_hits" not in got["monitor"]

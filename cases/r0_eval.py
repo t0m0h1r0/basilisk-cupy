@@ -142,6 +142,8 @@ def _monitor_step(ns, mon):
         rho = c * (tp.rho1 - tp.rho2) + tp.rho2
         rc = np.clip(f, 0.0, 1.0) * (tp.rho1 - tp.rho2) + tp.rho2
         mass = float(f.sum())
+        if lin and hasattr(tp, "rho_floor_hits"):         # #174: the D1 floor count in every record
+            mon["rho_floor_hits"] = int(tp.rho_floor_hits)
     else:
         rho = rc = np.ones_like(u[0])
         mass = None
@@ -239,7 +241,8 @@ def _complete(fn, kw, out, mons):
 
 
 def _summary(mons):
-    keys = ("momentum_max", "mass_max", "ke_increase_max", "umax_max", "divergence_max", "dt_min", "dt_last")
+    keys = ("momentum_max", "mass_max", "ke_increase_max", "umax_max", "divergence_max", "dt_min", "dt_last",
+            "rho_floor_hits")
     out = {}
     for k in keys:
         vals = [m.get(k) for m in mons if m.get(k) is not None]
