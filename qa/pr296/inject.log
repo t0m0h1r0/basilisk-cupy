@@ -1,0 +1,44 @@
+== full data: all 8 'not in the table': False
+== 1. drop the jobs that are not what a row needs (as if they had not finished): what is assigned?
+   49 of 64 jobs kept: {'q1 N=32 P0': 'row 1', 'q2 N=32 P0x': 'row 1', 'q1 N=32 P2': 'row 1', 'q2 N=32 P2x': 'row 1', 'q1 N=64 P0': 'row 1', 'q2 N=64 P0x': 'row 1', 'q1 N=64 P2': 'row 1', 'q2 N=64 P2x': 'not in the table (an undecided job)'}
+== 2. a resumable run read before it finished (random completion orders, every number of finished jobs)
+   q1 N=32 P0     assigned 'not in the table (an undecided job)' on partial data: 6333 times (with up to 63 of 64 jobs)
+   q1 N=32 P0     assigned 'not in the table (the controls mixed)' on partial data: 1511 times (with up to 63 of 64 jobs)
+   q1 N=32 P0     assigned 'row 1' on partial data: 315 times (with up to 58 of 64 jobs)
+   q1 N=32 P0     assigned 'row 2' on partial data: 339 times (with up to 57 of 64 jobs)
+   q1 N=32 P2     assigned 'not in the table (the controls mixed)' on partial data: 5282 times (with up to 63 of 64 jobs)
+   q1 N=32 P2     assigned 'row 1' on partial data: 353 times (with up to 58 of 64 jobs)
+   q1 N=32 P2     assigned 'row 2' on partial data: 2183 times (with up to 63 of 64 jobs)
+   q1 N=64 P0     assigned 'not in the table (an undecided job)' on partial data: 6518 times (with up to 63 of 64 jobs)
+   q1 N=64 P0     assigned 'not in the table (the controls mixed)' on partial data: 1030 times (with up to 62 of 64 jobs)
+   q1 N=64 P0     assigned 'row 1' on partial data: 401 times (with up to 58 of 64 jobs)
+   q1 N=64 P0     assigned 'row 2' on partial data: 237 times (with up to 48 of 64 jobs)
+   q1 N=64 P2     assigned 'not in the table (the controls mixed)' on partial data: 6000 times (with up to 63 of 64 jobs)
+   q1 N=64 P2     assigned 'row 1' on partial data: 756 times (with up to 59 of 64 jobs)
+   q1 N=64 P2     assigned 'row 2' on partial data: 899 times (with up to 57 of 64 jobs)
+   q2 N=32 P0x    assigned 'row 1' on partial data: 1034 times (with up to 61 of 64 jobs)
+   q2 N=32 P0x    assigned 'row 3' on partial data: 814 times (with up to 59 of 64 jobs)
+   q2 N=32 P2x    assigned 'row 1' on partial data: 493 times (with up to 58 of 64 jobs)
+   q2 N=32 P2x    assigned 'row 3' on partial data: 2254 times (with up to 63 of 64 jobs)
+   q2 N=64 P0x    assigned 'row 1' on partial data: 1170 times (with up to 60 of 64 jobs)
+   q2 N=64 P0x    assigned 'row 3' on partial data: 834 times (with up to 57 of 64 jobs)
+   q2 N=64 P2x    assigned 'not in the table (an undecided job)' on partial data: 6432 times (with up to 63 of 64 jobs)
+   q2 N=64 P2x    assigned 'row 1' on partial data: 362 times (with up to 52 of 64 jobs)
+   q2 N=64 P2x    assigned 'row 3' on partial data: 356 times (with up to 52 of 64 jobs)
+== 3. one group's runs absent entirely
+   N=32 P2x without s=0.25 and without m=6 (4 jobs missing): row 1 | q2: row 1
+== 4. broken records of one job -> its class
+   unchanged                        grows
+   error                            undecided
+   S2 absent                        undecided
+   attempts empty                   undecided
+   U absent                         raises KeyError: 'U'
+   an unconverged solve in S1       undecided
+   S1 stopped early                 undecided
+   S1 blew up (solves converged)    undecided
+   U blew up (solves converged)     undecided
+   NaN in S2's intervals            undecided
+   no solve record in U             undecided
+== 5. a file of another stage handed to the tool: rows for stage 2's phases
+   ['not in the table']
+== 6. what the record says about the code that produced it: ['jobs', 'stage', 'static_K'] | job keys with commit/version: []

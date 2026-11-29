@@ -1,0 +1,9 @@
+independent classification vs the tool: 64 jobs, differences 0
+note: P0/P2 s=.25/.5 m>=3       ({'grows': 16, 'does not grow': 0, 'undecided': 0}, 16)
+note: P0x/P2x s=.25 m>=3        ({'grows': 8, 'does not grow': 0, 'undecided': 0}, 8)
+note: P0x/P2x s=.5 m>=3         ({'grows': 1, 'does not grow': 7, 'undecided': 0}, 8)
+note: P0x m=0                   ({'grows': 4, 'does not grow': 0, 'undecided': 0}, 4)
+note: P2x m=0 N=32              ({'grows': 2, 'does not grow': 0, 'undecided': 0}, 2)
+note: m=0, axis fixed, decided  ({'grows': 7, 'does not grow': 0, 'undecided': 1}, 8)
+note: s=0 m=3                   ({'grows': 0, 'does not grow': 8, 'undecided': 0}, 8)
+unconverged runs: 0
