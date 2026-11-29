@@ -1,0 +1,3 @@
+FAILED tests/test_r0_eval_seeded.py::test_r4_reads_every_run_of_a_compound_record
+FAILED tests/test_r0_eval_seeded.py::test_r4_an_absent_run_of_a_compound_record_is_missing
+2 failed, 8 passed, 142 deselected, 3 warnings in 6.85s

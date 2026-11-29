@@ -1,0 +1,9 @@
+compound records: 13 | base: {'R1': 'PASS', 'R2': 'PASS', 'R3': 'PASS', 'R4': 'PASS', 'R5': 'NOT RUN', 'R6': 'PASS', 'R7': 'PASS', 'R8': 'PASS', 'R9': 'PASS', 'R10': 'NOT RUN', 'R11': 'MISSING', 'S3': 'PASS', 'A1': 'PASS', 'A5': 'MISSING', 'A7': 'PASS', 'A8': 'PASS'}
+  failed R5z   -> R4  INVALID  (6 records)
+  failed R5z   -> R5  INVALID  (6 records)
+  failed R6z   -> R4  INVALID  (4 records)
+  failed R6z   -> R6  INVALID  (4 records)
+  failed R6zx  -> R4  INVALID  (3 records)
+  unchanged                            R4 PASS | placement PASS
+  S2 absent                            R4 MISSING | placement MISSING
+  attempts empty, no seeded_not_run    R4 PASS | placement MISSING

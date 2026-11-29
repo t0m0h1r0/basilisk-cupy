@@ -1,0 +1,16 @@
+base                           PASS
+interval 2: ratio 2.86          INVALID g 1.0 1.0 lin False
+interval 3: ratio 2.86          INVALID g 1.4 1.0 lin False
+interval 4: ratio 2.86          INVALID g 1.4 1.0 lin False
+interval 5: ratio 2.86          INVALID g 1.4 1.0 lin False
+interval 6: ratio 2.86          INVALID g 1.4 1.0 lin False
+interval 7: ratio 2.86          INVALID g 1.4 1.0 lin False
+interval 8: ratio 2.86          INVALID g 1.4 1.0 lin False
+existing test's input: g_S1 1.0 g_S2 5.000000000000001 (INVALID by g disagreement alone)
+complete record                PASS
+S2 absent                      PASS
+S2 is None                     MISSING
+attempts empty (as NOT RUN)    PASS
+S1 has an error only           INVALID
+top-level error only           INVALID
+record absent                  MISSING

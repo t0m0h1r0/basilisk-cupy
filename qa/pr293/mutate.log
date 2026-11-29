@@ -1,0 +1,37 @@
+killed    row 2 skipped
+killed    row 1 skipped
+killed    row 3 skipped
+killed    n0 consistency not checked
+killed    S2 premise ignored
+killed    linearity only interval 1
+killed    g skips interval 2
+killed    no 3 n0 floor
+killed    eps1 premise not checked
+killed    m1 premise not checked
+killed    eps ignores n0
+killed    eps from the smaller n0
+killed    cap attempt skipped
+killed    I by fast growth removed
+killed    I despite unconverged U
+killed    A without F2 PASS
+killed    one of F1/F2 enough
+killed    R7 diverged not FAIL
+killed    R7 unconverged ignored
+killed    R7 best position instead of worst
+killed    R7 spread inflated
+killed    R6 F1 drift dropped
+killed    R5 placement not added
+killed    perturbed runs divided by the seed again
+killed    1e-12 runs of a moving drop use 1
+SKIP(0)   R4 skips discarded attempts
+killed    R4 does not expand compound records
+killed    row 3 reads the speed again
+killed    eps not capped
+killed    NOT RUN read from the speed
+killed    inner errors not rerun on resume
+SURVIVED  R4 absent run not MISSING
+SURVIVED  S2 present as None ignored
+killed    expected S2 skipped
+killed    failed job MISSING in R4
+killed    failed job not INVALID in placement
+SURVIVED  (control: no-op, must survive)
