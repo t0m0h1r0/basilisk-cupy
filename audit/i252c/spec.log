@@ -1,0 +1,3 @@
+ratio 1, centre   dt 3.58e-03 | (i) finest residual and coefficients bit-identical: True | ||M^-1||_inf 1.13  ||M||_inf 1.19e+04  cond_inf 1.35e+04
+ratio 55, centre  dt 3.58e-03 | (i) finest residual and coefficients bit-identical: True | ||M^-1||_inf 1.85  ||M||_inf 1.12e+03  cond_inf 2.07e+03
+ratio 55, face    dt 3.58e-03 | (i) finest residual and coefficients bit-identical: True | ||M^-1||_inf 1.84  ||M||_inf 2.02e+03  cond_inf 3.72e+03
