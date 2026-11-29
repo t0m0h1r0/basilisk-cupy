@@ -1,0 +1,6 @@
+N=32: median |mean| / eps = 0.0212, max |du| / eps = 1, ratio 47
+N=64: median |mean| / eps = 0.0103, max |du| / eps = 1, ratio 97
+the fixed seed 20261129, N=32: |mean| / eps = 0.0154
+== mass-weighted as U = sum(rho u)/sum(rho): drop of radius 0.2 (rho 1) in rho 1e-3, N cells
+N=32: median drift / eps = 0.0593 (eps/17)
+N=64: median drift / eps = 0.0304 (eps/33)
