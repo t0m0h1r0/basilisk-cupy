@@ -128,7 +128,8 @@ class TwoPhase:
         ``conserving_fresh_dilation``: the second sweep's dilation term with the momentum concentration after the
         first sweep (``VOFTracer(fresh_dilation=True)``, docs/notes/77). ``conserving_stale_ghosts``: the momentum's
         ghost cells from the step-start velocity in both sweeps, as conserving.h's ``boundary_q1_x`` (first order in
-        time at every boundary, docs/notes/112; kept to compare with the C build). The default takes them from the
+        time at every boundary, docs/notes/112; kept to compare with the C build only: not a configuration to measure
+        or adopt, the evaluation entry cases/r0_eval.py always removes it, #154, #145). The default takes them from the
         momentum's current velocity. ``conserving_vof_half``: vof.h's rule for the dilation term of the two
         phases' momenta, under which NEITHER phase dilates in a cell with c exactly 1/2 (a uniform velocity is then
         not kept there: 1e-2 at N = 32 for a density ratio 1000, docs/notes/77 and audit #156; kept to compare with

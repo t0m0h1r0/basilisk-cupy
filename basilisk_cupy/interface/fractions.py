@@ -108,7 +108,12 @@ def fraction(grid, func, val: float = 0.0, refine: int = 1):
     ``refine = k > 1``: the mean of the fractions of the k x k sub-cells of every cell (``func`` on the vertices
     of a grid k times finer). The edge interpolation of ``func`` misplaces the interface by O(h^2) differently in
     every cell, which the height functions turn into an O(1) curvature noise that does not converge (a circle:
-    5 % at N = 32-256); the sub-cells divide that offset by k^2 (docs/notes/66)."""
+    5 % at N = 32-256); the sub-cells divide that offset by k^2 (docs/notes/66).
+
+    Known limits (not fixed; #178, #145): with a degenerate input, a plane through vertices up to rounding (e.g. a
+    45 degree line whose offset rounds to -5.6e-17), one cell's fraction can be wrong by 0.5; a distance function
+    with a kink (a periodic 45 degree band) gives fractions wrong by up to 6e-2 even with ``refine=8``. Where a test
+    needs exact fractions (hydrostatic balance), build them exactly (the polygon's area) or check this error."""
     xp = grid.xp
     k = int(refine)
     if k <= 1:

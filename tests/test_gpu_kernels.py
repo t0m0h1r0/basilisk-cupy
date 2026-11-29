@@ -152,7 +152,8 @@ def test_reused_problems_equal_fresh_ones(cp, monkeypatch):
     monkeypatch.setattr(HelmholtzProblem, "reuse", classmethod(
         lambda cls, a, alpha, lam=None, *, ops=None, min_cells=2: cls(a, alpha, lam, ops=ops, min_cells=min_cells)))
     monkeypatch.setattr(ViscosityProblem, "reuse", classmethod(
-        lambda cls, u, mu, rho, dt, min_cells=2: cls(u, mu, rho, dt, min_cells=min_cells)))
+        lambda cls, u, mu, rho, dt, min_cells=2, rho_coarsening="mean": cls(u, mu, rho, dt, min_cells=min_cells,
+                                                                           rho_coarsening=rho_coarsening)))
     fresh = _flow_runs(cp)
     for a, b in zip(reused, fresh):
         np.testing.assert_array_equal(a, b)
