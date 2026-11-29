@@ -1,6 +1,7 @@
 """design/198 の 6 節（最小の修正の候補）の確認。ソルバーは動かさない。
 
   OMP_NUM_THREADS=1 python -u design/checks/198_fix_candidates.py     （空いた計算機で約 3 分）
+  OMP_NUM_THREADS=1 python -u design/checks/198_fix_candidates.py F   （8.8 節の表 F1・F2。約 8 分）
 
 A. 敏感な範囲の幅：線形の模型（198_linear_mode.py）で、界面の上の行の基底の体積率 f_int を 0 から増やしたときの
    1 ステップの倍率。界面が面からどれだけ離れると増幅が消えるか。
@@ -149,7 +150,36 @@ def pi_table():
         print("   %-28s" % ("%d, %g, %g" % (n, F, ratio)) + "".join("%-19s" % x for x in row))
 
 
+def restriction_table():
+    """8.8 節（B の判断による追記）：(1) 現行の補間は、時間刻みの制限（Pi <= 0.3）だけで増幅が消えるか。
+    (2) (a2) の「Pi <= 0.3 で増幅なし」が、粘性の規模にどう依るか（mu = s (1, 1/55)。kappa_L = 軽い相の nu dt / h^2）。"""
+    def gain(n, Pi, F=1.0, ratio=1000.0, **kw):
+        dt = np.sqrt(Pi * (1.0 / n) / (F * ratio))
+        return lm.worst(n, dt * n, ratio=ratio, F=F, **kw)[0], dt
+    print("F1. 現行の補間（算術平均）、面の上：1 ステップの倍率と Pi")
+    for n in (32, 64):
+        print("   N = %-3d " % n + "  ".join("Pi = %g: %.3f" % (P, gain(n, P)[0]) for P in (0.3, 0.1, 0.03, 0.01, 0.003, 0.001)))
+    for fi in (0.001, 0.01):
+        print("   N = 32、f_int = %g " % fi + "  ".join("Pi = %g: %.3f" % (P, gain(32, P, f_int=fi)[0]) for P in (0.3, 0.1, 0.03, 0.01)))
+    print("F2. (a2 連続)、N = 32：倍率 − 1 の最大（f_int = 0・0.001・0.01）と、粘性の規模 s（括弧は kappa_L と、1 時間あたりの成長率）")
+    for s_ in (1.0, 0.3, 0.1, 0.01):
+        row = []
+        for P in (0.03, 0.1, 0.3):
+            g = [gain(32, P, mass_faces="continuous", f_int=fi, mu=(s_, s_ / 55.0)) for fi in (0.0, 0.001, 0.01)]
+            m, dt = max(x[0] for x in g) - 1.0, g[0][1]
+            row.append("Pi = %g: %.1e（%.2g、%.2g）" % (P, m, 18.0 * s_ * dt * 32 * 32, np.log1p(m) / dt))
+        print("   s = %-5g " % s_ + "  ".join(row))
+    print("F3. (a2 連続)、Pi = 0.3、mu = (1, 1/55)：駆動 F と N（倍率 − 1 の最大、f_int = 0・0.001・0.01・0.1・0.5。括弧は kappa_L）")
+    for n, F in ((32, 1.0), (32, 4.0), (32, 16.0), (64, 4.0)):
+        g = [gain(n, 0.3, F=F, mass_faces="continuous", f_int=fi) for fi in (0.0, 0.001, 0.01, 0.1, 0.5)]
+        print("   N = %-3d F = %-3g  %.1e（%.2g）" % (n, F, max(x[0] for x in g) - 1.0, 18.0 * g[0][1] * n * n))
+
+
 if __name__ == "__main__":
+    import sys
+    if len(sys.argv) > 1 and sys.argv[1] == "F":       # 約 8 分
+        restriction_table()
+        sys.exit(0)
     accuracy()
     window()
     a2_table()
