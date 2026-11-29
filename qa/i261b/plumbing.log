@@ -1,0 +1,2 @@
+E3band1   viscous solves: 3, coarsening used: ['mean']
+base-lib  viscous solves: 3, coarsening used: ['min']
