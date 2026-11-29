@@ -145,7 +145,14 @@ def run_one(conf, fn, kw):
                 out = _parts(fn)(conf=pc, **kw)
     except Exception as exc:  # noqa: BLE001  (a failed run is a result)
         out = {"failed": repr(exc)[:300]}
+    if fn == "hydrostatic" and "history" in out:         # R5's values kept with the run (judged again later)
+        h = {round(x["t"], 6): x for x in out["history"]}
+        out["u_t1"] = h.get(1.0, {}).get("cells")
+        out["u_t20"] = h.get(20.0, {}).get("cells")
+    if fn == "capwave" and not out.get("failed") and out.get("amplitude"):
+        out["wave_errors"] = _wave_errors(out)            # against the reference of its height (R9)
     out["seconds"] = time.time() - t0
+    out["fn"], out["args"] = fn, {k: (list(v) if isinstance(v, tuple) else v) for k, v in kw.items()}
     return out
 
 
@@ -333,11 +340,6 @@ def _spread_jobs(prefix, conf, fn, kw, tol_key="tolerance"):
     return J
 
 
-def _spread(res, prefix, name, base, key):
-    vals = [base] + [r.get(key) for k, r in res.items() if k.startswith(_K(prefix, name, "")) and
-                     ("|tol|" in k or "|seed|" in k)]
-    vals = [v for v in vals if v is not None]
-    return (max(vals) - min(vals)) if len(vals) > 1 else None
 
 
 # R1 ---------------------------------------------------------------------------------------------------------------
@@ -364,37 +366,6 @@ def _slope(ns_, es):
     return float(np.polyfit(np.log(ns_), np.log(es), 1)[0]) * -1.0
 
 
-def r1_judge(conf, res, quick):
-    out = {"kind": "必", "pass": None, "values": {}}
-    if quick:
-        return out
-    ok = True
-    for flow, nu in R1_FLOWS:
-        rows = [(n, res.get(_K("R1a", flow, nu, n))) for n in R1_GRIDS]
-        rows = [(n, r) for n, r in rows if r and not r.get("failed")]
-        big = [(n, r) for n, r in rows if n >= 96]
-        v = {}
-        for i, t in enumerate((0.125, 0.25, 0.5)):
-            for q in ("max", "rms"):
-                if len(big) >= 2:
-                    v["%s_t%s" % (q, t)] = _slope([n for n, _ in big], [r["errors"][i][q] for _, r in big])
-        out["values"]["a|%s|%s" % (flow, nu)] = v
-        ok = ok and bool(v) and min(v.values()) >= 1.8
-    for nu in (0.01, 0.05):
-        coef = {}
-        for n in (64, 128, 256):
-            f = ["/tmp/r0eval_%s_r1b_%s_%d_%s.npy" % (conf["name"], nu, n, c) for c in (0.5, 0.25)]
-            r = res.get(_K("R1b", nu, n, 0.5))
-            if all(os.path.exists(x) for x in f) and r and not r.get("failed"):
-                d = float(np.abs(np.load(f[0]) - np.load(f[1])).max())
-                dt = 0.5 / r["errors"][-1]["steps"]                       # t = 0.5 over the steps (fixed CFL)
-                coef[n] = d / (dt - dt / 2)
-        orders = [math.log(coef[a] / coef[b]) / math.log(b / a) for a, b in ((64, 128), (128, 256))
-                  if a in coef and b in coef]
-        out["values"]["b|%s" % nu] = {"coefficient": coef, "orders": orders}
-        ok = ok and len(orders) == 2 and min(orders) >= 0.8
-    out["pass"] = ok
-    return out
 
 
 # R2 / R3 ----------------------------------------------------------------------------------------------------------
@@ -411,14 +382,6 @@ def r2_jobs(conf, quick):
     return J
 
 
-def r2_judge(conf, res, quick):
-    rows = {k: r for k, r in res.items() if k.startswith("R2|")}
-    worst = {q: max((r.get(q) or 0.0) for r in rows.values()) if rows else None
-             for q in ("velocity_error", "mass", "momentum", "divergence")}
-    failed = [k for k, r in rows.items() if r.get("failed")]
-    ok = (not failed and worst["velocity_error"] <= TOL_LEVEL and worst["mass"] <= 1e-10
-          and worst["momentum"] <= 1e-9)
-    return {"kind": "必", "pass": None if quick else bool(ok), "values": worst, "failed": failed}
 
 
 def r3_jobs(conf, quick):
@@ -427,28 +390,9 @@ def r3_jobs(conf, quick):
     return [(_K("R3v", n), conf, "vortex", dict(n=n, t_end=1.0)) for n in ((32,) if quick else (32, 64, 128))]
 
 
-def r3_judge(conf, res, quick):
-    vals = {k: r.get("momentum") for k, r in res.items() if k.startswith("R2|")}
-    vals.update({k: r.get("momentum_change") for k, r in res.items() if k.startswith("R3v|")})
-    vals.update({k: r.get("momentum_max") for k, r in res.items() if k.startswith("R8|")})
-    w = max((v for v in vals.values() if v is not None), default=None)
-    out = {"kind": "必", "values": {"worst": w, "runs": len(vals)},
-           "pass": None if quick or w is None else bool(w <= 1e-9)}
-    if not conf["conserving"]:
-        out["note"] = "the drop in the vortex (cases.r0_d2_forms.vortex_budget) is the conserving transport's only"
-    return out
 
 
 # R4 ---------------------------------------------------------------------------------------------------------------
-def r4_judge(conf, res, quick):
-    vals = {k: r.get("divergence") for k, r in res.items() if r.get("divergence") is not None
-            and not k.startswith(("R11|",)) and "|tol|" not in k}
-    w = max(vals.values(), default=None)
-    worst = max(vals, key=vals.get) if vals else None
-    return {"kind": "必", "values": {"worst": w, "where": worst, "runs": len(vals),
-                                     "note": "R11 (tolerance 1e-6), the spread runs at other tolerances and the rows without the output are "
-                                             "left out"},
-            "pass": None if quick or w is None else bool(w <= TOL_LEVEL)}
 
 
 # R5 ---------------------------------------------------------------------------------------------------------------
@@ -462,32 +406,18 @@ def r5_jobs(conf, quick):
     return J
 
 
-def r5_judge(conf, res, quick):
-    rows = {k: r for k, r in res.items() if k.startswith("R5|")}
-    v, ok = {}, True
-    for k, r in rows.items():
-        h = {round(x["t"], 6): x for x in r.get("history", [])}
-        u1 = h.get(1.0, {}).get("cells")
-        u20 = h.get(20.0, {}).get("cells")
-        v[k] = {"u_t1": u1, "u_t20": u20, "failed": r.get("failed")}
-        ok = ok and not r.get("failed") and u1 is not None and u1 <= TOL_LEVEL and (quick or (u20 is not None and
-                                                                                            u20 <= 1.1 * u1 + 1e-300))
-    return {"kind": "必", "pass": None if quick else bool(ok), "values": v,
-            "pending": "(b) oblique: on hold (#178)"}
 
 
 # R6 / R7 / A7 ----------------------------------------------------------------------------------------------------
 def r6_jobs(conf, quick):
-    return [(_K("R6", n, off), conf, "static_drop", dict(n=n, curvature="exact", offset=off))
-            for n in ((32,) if quick else (32, 64)) for off in ((0.0, 0.0), (0.3, 0.2))]
+    J = [(_K("R6", n, off), conf, "static_drop", dict(n=n, curvature="exact", offset=off))
+         for n in ((32,) if quick else (32, 64)) for off in ((0.0, 0.0), (0.3, 0.2))]
+    if not quick:                 # the extended record (not a verdict): N = 32, centre, t = 8.8, this and (i), (ii)
+        J += [(_K("R6x", c["name"], 32), c, "static_drop", dict(n=32, curvature="exact", t_end=8.8))
+              for c in _cmp_confs(conf)]
+    return J
 
 
-def r6_judge(conf, res, quick):
-    rows = {k: r for k, r in res.items() if k.startswith("R6|")}
-    v = {k: {"umax_late": r.get("umax_late"), "umax": r.get("umax"), "failed": r.get("failed")} for k, r in rows.items()}
-    ok = all(not r.get("failed") and r.get("umax_late") is not None and r["umax_late"] <= TOL_LEVEL
-             for r in rows.values())
-    return {"kind": "必", "pass": None if quick else bool(ok), "values": v}
 
 
 def r7_jobs(conf, quick):
@@ -498,58 +428,26 @@ def r7_jobs(conf, quick):
                 J.append((_K("R7", c["name"], n, off), c, "static_drop", dict(n=n, curvature="numerical", offset=off)))
             if not quick:
                 J += _spread_jobs(_K("R7s", n), c, "static_drop", dict(n=n, curvature="numerical"))
+        if not quick:             # the extended record (not a verdict): centre, N = 32 to t = 8.8, N = 64 to t = 3.1
+            J += [(_K("R7x", c["name"], n), c, "static_drop", dict(n=n, curvature="numerical", t_end=te))
+                  for n, te in ((32, 8.8), (64, 3.1))]
     return J
 
 
-def _not_worse(conf, res, prefix, grids, positions, key, spread_prefix=None, lower_is_better=True, value=None):
-    """design/168 section 1 "not worse": the worst over the positions against (i) and (ii)'s worst; equal within the
-    larger spread of the two."""
-    value = value or (lambda r: r.get(key))
-    out = {}
-    for n in grids:
-        worst = {}
-        for c in _cmp_confs(conf):
-            vals = [value(res.get(_K(prefix, c["name"], n, p)) or {}) for p in positions]
-            worst[c["name"]] = None if any(v is None for v in vals) else max(vals)
-        sp = {}
-        if spread_prefix:
-            for c in _cmp_confs(conf):
-                b = value(res.get(_K(prefix, c["name"], n, positions[0])) or {})
-                vals = [b] + [value(r) for k, r in res.items() if k.startswith(_K(spread_prefix, n, c["name"], ""))]
-                vals = [x for x in vals if x is not None]
-                sp[c["name"]] = (max(vals) - min(vals)) if len(vals) > 1 else None
-        verdict = {}
-        for other in worst:
-            if other == conf["name"] or worst[other] is None or worst[conf["name"]] is None:
-                continue
-            width = max([x for x in (sp.get(other), sp.get(conf["name"])) if x is not None], default=0.0)
-            verdict[other] = bool(worst[conf["name"]] <= worst[other] + width)
-        out[n] = {"worst": worst, "spread": sp, "not_worse": verdict}
-    return out
 
 
-def r7_judge(conf, res, quick):
-    if quick:
-        return {"kind": "必", "pass": None, "values": {}}
-    grids = (32, 64, 128)
-    v = _not_worse(conf, res, "R7", grids, DROP_OFFSETS, "umax", spread_prefix="R7s")
-    ws = [v[n]["worst"][conf["name"]] for n in grids]
-    decreasing = all(a is not None and b is not None and b < a for a, b in zip(ws[:-1], ws[1:]))
-    ok = all(all(x.values()) for x in (v[n]["not_worse"] for n in grids)) and decreasing
-    return {"kind": "必", "pass": bool(ok), "values": v, "decreasing": decreasing}
 
 
 def a7_jobs(conf, quick):
-    return [(_K("A7", n), conf, "static_drop", dict(n=n, curvature="numerical", U=(1.0, 0.37),
-                                                    steps=200 if quick else 2000))
-            for n in ((32,) if quick else (32, 64))]
+    J = [(_K("A7", c["name"], n), c, "static_drop", dict(n=n, curvature="numerical", U=(1.0, 0.37),
+                                                         steps=200 if quick else 2000))
+         for c in _cmp_confs(conf) for n in ((32,) if quick else (32, 64))]
+    if not quick:                 # the extended record: N = 32, 8000 steps
+        J += [(_K("A7x", c["name"], 32), c, "static_drop", dict(n=32, curvature="numerical", U=(1.0, 0.37),
+                                                                 steps=8000)) for c in _cmp_confs(conf)]
+    return J
 
 
-def a7_judge(conf, res, quick):
-    rows = {k: r for k, r in res.items() if k.startswith("A7|")}
-    v = {k: {"growth": r.get("growth"), "slivers": r.get("slivers"), "failed": r.get("failed")} for k, r in rows.items()}
-    ok = all(r.get("growth") is not None and r["growth"] <= 1.1 and not r.get("failed") for r in rows.values())
-    return {"kind": "必", "pass": None if quick else bool(ok), "values": v}
 
 
 # R8 ---------------------------------------------------------------------------------------------------------------
@@ -559,17 +457,6 @@ def r8_jobs(conf, quick):
             for n in ((64,) if quick else (64, 128)) for cfl in ((0.5,) if quick else (0.5, 0.25, 0.125))]
 
 
-def r8_judge(conf, res, quick):
-    rows = {k: r for k, r in res.items() if k.startswith("R8|")}
-    v, ok = {}, True
-    for k, r in rows.items():
-        cfl = float(k.split("|")[2])
-        alive = (not r.get("failed") and r.get("t", 0) >= 2.0 - 1e-9 and (r.get("umax") or 0) <= 10.0
-                 and r.get("dt_min", 0) >= 1e-3 * (r.get("dt_first") or 1.0))
-        v[k] = {"alive": alive, "ke_increase_max": r.get("ke_increase_max"), "momentum": r.get("momentum_max"),
-                "umax": r.get("umax"), "dt_min_over_first": (r.get("dt_min") or 0) / (r.get("dt_first") or 1)}
-        ok = ok and alive and (cfl != 0.5 or (r.get("ke_increase_max") is not None and r["ke_increase_max"] <= 0.01))
-    return {"kind": "必", "pass": None if quick else bool(ok), "values": v}
 
 
 # R9 ---------------------------------------------------------------------------------------------------------------
@@ -602,18 +489,6 @@ def _wave_errors(r):
     return e
 
 
-def r9_judge(conf, res, quick):
-    if quick:
-        return {"kind": "必", "pass": None, "values": {}}
-    out, ok = {}, True
-    for q in ("period", "damping", "amplitude"):
-        def value(r, q=q):
-            e = _wave_errors(r)
-            return None if e is None else e.get(q)
-        v = _not_worse(conf, res, "R9", (32, 64, 128), WAVE_OFFSETS, None, spread_prefix="R9s", value=value)
-        out[q] = v
-        ok = ok and all(all(x["not_worse"].values()) and x["not_worse"] for x in v.values())
-    return {"kind": "必", "pass": bool(ok), "values": out}
 
 
 # R11 --------------------------------------------------------------------------------------------------------------
@@ -627,41 +502,6 @@ def r11_jobs(conf, quick):
     return J
 
 
-def r11_judge(conf, res, quick):
-    from cases.r0_parts import HYSING
-
-    if quick:
-        return {"kind": "必", "pass": None, "values": {}}
-    me = conf["name"]
-    v, ok = {}, True
-    ref = HYSING[1]
-    d = {}
-    for n in (32, 64, 128):
-        r = res.get(_K("R11", me, 1, n)) or {}
-        if r.get("failed") or r.get("v_max") is None:
-            ok = False
-            continue
-        d[n] = (abs(r["v_max"] / ref["v_max"] - 1), abs(r["yc_end"] / 1.081 - 1))
-        v["case1|%d" % n] = {"v_max": r["v_max"], "t_v_max": r["t_v_max"], "yc_3": r["yc_end"], "mass": r["mass"],
-                             "dev": d[n]}
-        ok = ok and r["mass"] <= 1e-10
-        if n >= 64:
-            ok = ok and d[n][0] <= 0.01 and d[n][1] <= 0.01
-    if 32 in d and 128 in d:
-        ok = ok and d[128][0] <= d[32][0] and d[128][1] <= d[32][1]
-    for n in (32, 64, 128):
-        mine = res.get(_K("R11", me, 2, n)) or {}
-        alive = not mine.get("failed") and mine.get("t", 0) >= 3.0 - 1e-9
-        others = [res.get(_K("R11", c["name"], 2, n)) or {} for c in _cmp_confs(conf)[1:]]
-        others = [o for o in others if not o.get("failed") and o.get("t", 0) >= 3.0 - 1e-9]
-        agree = [abs(mine["v_max"] / o["v_max"] - 1) <= 0.01 and abs(mine["yc_end"] / o["yc_end"] - 1) <= 0.01
-                 for o in others] if alive else []
-        v["case2|%d" % n] = {"alive": alive, "v_max": mine.get("v_max"), "yc_3": mine.get("yc_end"),
-                             "mass": mine.get("mass"), "agrees_with_existing": agree,
-                             "reference": HYSING[2]}
-        ok = ok and alive and (not others or all(agree))
-    return {"kind": "必", "pass": bool(ok), "values": v,
-            "missing": "the circularity (shape): not computed yet"}
 
 
 # section 3: the oblique two-layer shear flow + boost ----------------------------------------------------------------
@@ -683,40 +523,6 @@ def s3_jobs(conf, quick):
     return J
 
 
-def s3_judge(conf, res, quick):
-    """design/168 section 3: (i) mass <= 1e-10, total momentum <= 1e-9, divergence <= 1e-8 in every sample; (ii) the
-    tangential velocity's L2 error decreases with N at T/4, T/2, T; (iii) max |u_f - I_f u| at T decreases with N and
-    its maximum over [2T, 4T] is at most 1.1 x that over [0, 2T] (N = 64, 128). The normal velocity's error is
-    recorded. The momentum is cases.r0_shear.run's (the clamped density)."""
-    grids = (32,) if quick else (32, 64, 128, 256)
-    out, ok = {}, True
-    for nv in SHEAR_N:
-        for boost in (False, True):
-            runs = {N: res.get(_K("S3", nv, boost, N)) or {} for N in grids}
-            failed = [N for N, r in runs.items() if r.get("failed") or not r.get("rows")]
-            v = {"failed": failed}
-            rows = [x for r in runs.values() for x in r.get("rows", [])]
-            v["i"] = {q: max((x[q] for x in rows), default=None) for q in ("mass", "momentum", "divergence")}
-            ok_i = not failed and v["i"]["mass"] <= 1e-10 and v["i"]["momentum"] <= 1e-9 and \
-                v["i"]["divergence"] <= TOL_LEVEL
-            l2 = {N: [x["all"]["L2"] for x in r.get("rows", [])] for N, r in runs.items()}
-            v["ii"] = l2
-            ok_ii = all(all(l2[b][k] < l2[a][k] for a, b in zip(grids[:-1], grids[1:])) for k in range(3)) \
-                if not failed else False
-            v["normal"] = {N: [x.get("normal") for x in r.get("rows", [])] for N, r in runs.items()}
-            gapT = {N: r["rows"][-1]["gap"] for N, r in runs.items() if r.get("rows")}
-            long = {}
-            for N in (64, 128):
-                rr = (res.get(_K("S3long", nv, boost, N)) or {}).get("rows", [])
-                if len(rr) == 5:
-                    long[N] = (max(x["gap_max_since_last"] for x in rr[:3]), max(x["gap_max_since_last"] for x in rr[3:]))
-            v["iii"] = {"gap_T": gapT, "long": long}
-            ok_iii = (len(gapT) == len(grids) and all(gapT[b] < gapT[a] for a, b in zip(grids[:-1], grids[1:]))
-                      and len(long) == 2 and all(b <= 1.1 * a for a, b in long.values()))
-            v["pass"] = {"i": bool(ok_i), "ii": bool(ok_ii), "iii": bool(ok_iii)}
-            ok = ok and ok_i and ok_ii and ok_iii
-            out[_K(nv, boost)] = v
-    return {"kind": "必", "pass": None if quick else bool(ok), "values": out}
 
 
 # A1 ---------------------------------------------------------------------------------------------------------------
@@ -731,12 +537,6 @@ def a1_jobs(conf, quick):
     return J
 
 
-def a1_judge(conf, res, quick):
-    rows = {k: r for k, r in res.items() if k.startswith("A1|")}
-    v = {k: (r.get("max_err"), r.get("failed")) for k, r in rows.items()}
-    vals = [x[0] for x in v.values() if x[0] is not None]
-    ok = len(vals) == len(rows) and max(vals, default=1.0) <= TOL_LEVEL
-    return {"kind": "必", "pass": None if quick else bool(ok), "values": v}
 
 
 R10_RATIOS = ((1.0, 1.0), (1.0, 55.0), (1000.0, 55.0), (1000.0, 1.0))
@@ -768,66 +568,474 @@ def r10_jobs(conf, quick):
     return J
 
 
-def r10_judge(conf, res, quick):
-    """"Converges" (the L2 error decreases with N at the three times) for both face viscosities; the Poiseuille with
-    the interface on a face is recorded only (#198). The order (least squares) is recorded."""
-    if quick:
-        return {"kind": "必", "pass": None, "values": {}}
-    grids = (16, 32, 64, 128)
-    v, ok = {}, True
-    for mean in ("arithmetic", "harmonic"):
-        for kind, drive in R10_KINDS:
-            kind = kind + "/" + drive
-            for ratio in R10_RATIOS:
-                for pos in R10_POS:
-                    runs = [res.get(_K("R10", mean, kind, ratio, pos, n)) or {} for n in grids]
-                    if any(r.get("failed") or len(r.get("rows", [])) != 3 for r in runs):
-                        good, e = False, None
-                    else:
-                        e = [[r["rows"][k]["error"]["all"]["L2"] for r in runs] for k in range(3)]
-                        good = all(all(b < a for a, b in zip(x[:-1], x[1:])) for x in e)
-                    order = [_slope(grids, x) for x in e] if e and all(min(x) > 0 for x in e) else None
-                    # design/168 R10 (#229): the verdict on the common pressure gradient ("force"); the uniform
-                    # acceleration is a record; the interface on a face may show #198's instability: recorded,
-                    # its verdict held until the user's decision on #198
-                    record_only = kind == "poiseuille/accel" or (kind.startswith("poiseuille") and pos == "face")
-                    v[_K(mean, kind, ratio, pos)] = {"L2": e, "order": order, "converges": good,
-                                                     "record_only": record_only}
-                    if not record_only:
-                        ok = ok and good
-    design = {}
-    for kind, drive in R10_KINDS:
-        for pos in R10_POS:
-            r = [res.get(_K("R10d", kind + "/" + drive, pos, n)) or {} for n in (32, 64)]
-            design[_K(kind + "/" + drive, pos)] = [[x["error"]["all"]["L2"] for x in q.get("rows", [])] for q in r]
-    return {"kind": "必", "pass": bool(ok), "values": v,
-            "definition": "mu1 = 1, the Poiseuille driven by a common pressure gradient (design/168 R10, #229); the "
-                          "uniform acceleration recorded; the face position held (#198)",
-            "design_properties_mu1_1e-2": design,
-            "not_runnable": "the design's properties (mu1 = 1e-2) for the Poiseuille at (1, 55): over 5e5 steps at N = 16"}
 
 
 def a5_jobs(conf, quick):
     return [(_K("A5", gap), conf, "events", dict(case="tg", gap=gap, n=32 if quick else 64)) for gap in (None, 1e-7)]
 
 
-def a5_judge(conf, res, quick):
-    a, b = res.get(_K("A5", None)) or {}, res.get(_K("A5", 1e-7)) or {}
-    if not a.get("err_max") or b.get("err_max") is None:
-        return {"kind": "必", "pass": None, "values": {"without": a, "with": b}}
-    jump = abs(b["err_max"] / a["err_max"] - 1)
-    return {"kind": "必", "pass": None if quick else bool(jump <= 0.01),
-            "values": {"err_max_without": a["err_max"], "err_max_with": b["err_max"], "relative_change": jump},
-            "missing": "the second set-up (section 3, n = (0, 1) with the boost, events at 0.1, 0.1 + 1e-7, 0.25): "
-                       "cases.r0_shear.run takes no events yet"}
 
 
-ROWS = {
-    "R1": (r1_jobs, r1_judge), "R2": (r2_jobs, r2_judge), "R3": (r3_jobs, r3_judge), "R4": (None, r4_judge),
-    "R5": (r5_jobs, r5_judge), "R6": (r6_jobs, r6_judge), "R7": (r7_jobs, r7_judge), "R8": (r8_jobs, r8_judge),
-    "R9": (r9_jobs, r9_judge), "R11": (r11_jobs, r11_judge), "S3": (s3_jobs, s3_judge), "A1": (a1_jobs, a1_judge),
-    "A7": (a7_jobs, a7_judge), "R10": (r10_jobs, r10_judge), "A5": (a5_jobs, a5_judge),
-}
+
+# ===================================================================================================================
+# The verdicts (cases/r0_eval_judge: PASS / FAIL / MISSING / INVALID / NOT RUN). Each judge gets the run keys its row
+# expects (``keys``), so an absent run is MISSING.
+# ===================================================================================================================
+from cases.r0_eval_judge import (FAIL, INVALID, MISSING, NOT_RUN, PASS, finite, growth, measure,  # noqa: E402
+                                 not_worse, row, run_state, threshold, value_of, worst)
+
+
+def _sel(keys, prefix):
+    return [k for k in keys if k.startswith(prefix + "|")]
+
+
+def j_r1(conf, res, quick, keys):
+    ms = {}
+    for flow, nu in R1_FLOWS:
+        big = [n for n in R1_GRIDS if n >= 96]
+        runs = {n: run_state(res, _K("R1a", flow, nu, n)) for n in big}
+        bad = [st for st, _ in runs.values() if st is not None]
+        for i, t in enumerate((0.125, 0.25, 0.5)):
+            for q in ("max", "rms"):
+                name = "a|%s|%s|%s|t%s" % (flow, nu, q, t)
+                if bad:
+                    ms[name] = measure(None, status=worst(bad))
+                    continue
+                es = [get_err(r, i, q) for _, r in runs.values()]
+                if any(e is None for e in es):
+                    ms[name] = measure(None, status=MISSING)
+                elif not all(finite(e) and e > 0 for e in es):
+                    ms[name] = measure(None, status=INVALID)
+                else:
+                    s = _slope(big, es)
+                    ms[name] = measure(s, status=PASS if s >= 1.8 else FAIL, limit_low=1.8)
+    for nu in (0.01, 0.05):
+        coef, sts = {}, []
+        for n in (64, 128, 256):
+            paths = ["/tmp/r0eval_%s_r1b_%s_%d_%s.npy" % (conf["name"], nu, n, c) for c in (0.5, 0.25)]
+            st, r = run_state(res, _K("R1b", nu, n, 0.5))
+            st2, _ = run_state(res, _K("R1b", nu, n, 0.25))
+            if st or st2:
+                sts.append(st or st2)
+                continue
+            if not all(os.path.exists(p) for p in paths):
+                sts.append(MISSING)
+                continue
+            d = float(np.abs(np.load(paths[0]) - np.load(paths[1])).max())
+            dt = 0.5 / r["errors"][-1]["steps"]
+            coef[n] = d / (dt / 2)
+        if sts:
+            ms["b|%s" % nu] = measure(None, status=worst(sts))
+            continue
+        if not all(finite(c) and c > 0 for c in coef.values()):
+            ms["b|%s" % nu] = measure(None, status=INVALID, coefficient=coef)
+            continue
+        orders = [math.log(coef[a] / coef[b]) / math.log(b / a) for a, b in ((64, 128), (128, 256))]
+        ms["b|%s" % nu] = measure(min(orders), status=PASS if min(orders) >= 0.8 else FAIL, limit_low=0.8,
+                                  coefficient=coef, orders=orders)
+    return row(ms, quick)
+
+
+def get_err(r, i, q):
+    e = r.get("errors") if r else None
+    if not e or len(e) <= i:
+        return None
+    return e[i].get(q)
+
+
+def j_r2(conf, res, quick, keys):
+    ms = {}
+    for k in _sel(keys, "R2"):
+        for q, lim in (("velocity_error", TOL_LEVEL), ("mass", 1e-10), ("momentum", 1e-9),
+                       ("divergence", TOL_LEVEL)):
+            ms[k + "|" + q] = threshold(res, k, (q,), lim)
+    return row(ms, quick)
+
+
+def j_r3(conf, res, quick, keys):
+    ms = {}
+    for k in _sel(keys, "R2"):
+        ms[k] = threshold(res, k, ("momentum",), 1e-9)
+    for k in _sel(keys, "R3v"):
+        ms[k] = threshold(res, k, ("momentum_change",), 1e-9)
+    for k in _sel(keys, "R8"):
+        ms[k] = threshold(res, k, ("momentum_max",), 1e-9)
+    if not conf["conserving"]:
+        ms["vortex"] = measure(None, status=NOT_RUN, note="vortex_budget is the conserving transport's only")
+    return row({k: v for k, v in ms.items() if v["status"] != NOT_RUN}, quick,
+               note=None if conf["conserving"] else "the drop in the vortex is not run for the non-conserving scheme")
+
+
+def j_r4(conf, res, quick, keys):
+    """design/168 R4: the discrete divergence of every run of every row (R11 at the tolerance 1e-6 and the spread runs
+    at other tolerances left out). A run whose case does not output the divergence is MISSING: R4 can not PASS until
+    every row's runs output it."""
+    ms = {}
+    for k in keys:
+        if k.startswith("R11|") or "|tol|" in k:
+            continue
+        st, r = run_state(res, k, divergence_is_fail=k.startswith(("R8|", "A1|", "A7|")))
+        if st:
+            ms[k] = measure(None, status=st)
+            continue
+        if k.startswith("S3"):
+            vals = [x.get("divergence") for x in r.get("rows", [])] or [None]
+            v = None if any(x is None for x in vals) else max(vals)
+        else:
+            v = r.get("divergence")
+        ms[k] = measure(v, TOL_LEVEL) if v is not None else measure(None, status=MISSING,
+                                                                     note="the case does not output it")
+    return row(ms, quick)
+
+
+def j_r5(conf, res, quick, keys):
+    ms = {}
+    for k in _sel(keys, "R5"):
+        st, r = run_state(res, k)
+        if st:
+            ms[k] = measure(None, status=st)
+            continue
+        u1, u20 = r.get("u_t1"), r.get("u_t20")
+        if u1 is None or (not quick and u20 is None):
+            ms[k] = measure(None, status=MISSING)
+            continue
+        if not finite(u1) or (u20 is not None and not finite(u20)):
+            ms[k] = measure(None, status=INVALID)
+            continue
+        ok = u1 <= TOL_LEVEL and (u20 is None or u20 <= 1.1 * u1)
+        ms[k] = measure(u1, status=PASS if ok else FAIL, u_t20=u20)
+    return row(ms, quick, pending="(b) oblique: on hold (#178)")
+
+
+def j_r6(conf, res, quick, keys):
+    """design/168 R6: t in [0.5, 1]: parasitic max|u - U| <= 1e-8 and drift |U| <= 1e-8 (the old max|u| recorded)."""
+    ms = {}
+    for k in _sel(keys, "R6"):
+        ms[k + "|parasitic"] = threshold(res, k, ("parasitic", "late_max"), TOL_LEVEL)
+        ms[k + "|drift"] = threshold(res, k, ("drift", "late_max"), TOL_LEVEL)
+    rec = {k: {q: get(res.get(k), q, "intervals") for q in ("drift", "parasitic")} for k in _sel(keys, "R6x")}
+    return row(ms, quick, extended_record=rec)
+
+
+def get(r, *path):
+    from cases.r0_eval_judge import get as _g
+
+    return _g(r, *path)
+
+
+def _worst_over(res, prefix, name, n, positions, path, divergence_is_fail=False):
+    """(status or None, worst value) over the positions for one configuration."""
+    vals, sts = [], []
+    for p in positions:
+        st, v = value_of(res, _K(prefix, name, n, p), *path, divergence_is_fail=divergence_is_fail)
+        if st:
+            sts.append(st)
+        else:
+            vals.append(v)
+    if sts:
+        return worst(sts), None
+    return None, max(vals)
+
+
+def _spread_of(res, spread_prefix, n, name, base, path):
+    vals = [base]
+    for k, r in res.items():
+        if k.startswith(_K(spread_prefix, n, name, "")):
+            st, v = value_of(res, k, *path)
+            if st:
+                return None
+            vals.append(v)
+    return (max(vals) - min(vals)) if len(vals) > 1 else None
+
+
+def compare_rows(conf, res, prefix, grids, positions, path, spread_prefix=None, label=""):
+    """"Not worse" against (i) and (ii) for every N; MISSING when any value of any configuration is absent."""
+    ms = {}
+    names = [c["name"] for c in _cmp_confs(conf)]
+    worsts = {}
+    for n in grids:
+        vals, sts = {}, {}
+        for nm in names:
+            st, v = _worst_over(res, prefix, nm, n, positions, path)
+            vals[nm], sts[nm] = v, st
+        worsts[n] = vals
+        me = conf["name"]
+        others = {nm: vals[nm] for nm in names if nm != me}
+        bad = [s for s in sts.values() if s]
+        if bad:
+            ms["%s|N%d" % (label, n)] = measure(None, status=worst(bad), worst=vals)
+            continue
+        spreads = {}
+        if spread_prefix:
+            for nm in names:
+                base = value_of(res, _K(prefix, nm, n, positions[0]), *path)[1]
+                spreads["_mine" if nm == me else nm] = _spread_of(res, spread_prefix, n, nm, base, path)
+        ms["%s|N%d" % (label, n)] = measure(vals[me], status=not_worse(vals[me], others, spreads), worst=vals,
+                                            spread=spreads)
+    return ms, worsts
+
+
+def j_r7(conf, res, quick, keys):
+    """design/168 R7: the parasitic flow and the drift, each "not worse" than (i) and (ii) (worst of the 5 centres),
+    and the parasitic worst decreasing with N; the old max|u| recorded."""
+    if quick:
+        return row({}, quick)
+    grids = (32, 64, 128)
+    ms, w = compare_rows(conf, res, "R7", grids, DROP_OFFSETS, ("parasitic", "max"), "R7s", "parasitic")
+    m2, _ = compare_rows(conf, res, "R7", grids, DROP_OFFSETS, ("drift", "max"), "R7s", "drift")
+    ms.update(m2)
+    me = [w[n].get(conf["name"]) for n in grids]
+    if any(v is None for v in me):
+        ms["parasitic|decreasing"] = measure(None, status=MISSING)
+    else:
+        ms["parasitic|decreasing"] = measure(me[-1], status=PASS if all(b < a for a, b in zip(me[:-1], me[1:]))
+                                             else FAIL, series=me)
+    old, _ = compare_rows(conf, res, "R7", grids, DROP_OFFSETS, ("old", "max"), "R7s", "old")
+    rec = {k: {q: get(res.get(k), q, "intervals") for q in ("drift", "parasitic")} for k in _sel(keys, "R7x")}
+    return row(ms, quick, old_reading={k: v["status"] for k, v in old.items()}, extended_record=rec)
+
+
+def j_a7(conf, res, quick, keys):
+    """design/168 A7: for the parasitic flow and the drift each, "does not grow" (g <= 1.5 and the old reading <= 1.1,
+    absolute) and the size max(m_2..m_8) not above (i)'s and (ii)'s."""
+    ms = {}
+    names = [c["name"] for c in _cmp_confs(conf)]
+    for n in ((32,) if quick else (32, 64)):
+        for q in ("parasitic", "drift"):
+            sizes, gs = {}, {}
+            for nm in names:
+                k = _K("A7", nm, n)
+                st, r = run_state(res, k, divergence_is_fail=True)
+                if st:
+                    gs[nm] = (st, None, None)
+                    continue
+                gst, g, old, size = growth(get(r, q, "intervals"), get(r, q, "halves"))
+                gs[nm] = (gst, g, old)
+                sizes[nm] = size
+            st, g, old = gs[conf["name"]]
+            ms["N%d|%s|grows" % (n, q)] = measure(g, status=st, old=old,
+                                                   existing={nm: gs[nm][0] for nm in names if nm != conf["name"]})
+            others = {nm: sizes.get(nm) for nm in names if nm != conf["name"]}
+            ms["N%d|%s|size" % (n, q)] = measure(sizes.get(conf["name"]),
+                                                  status=not_worse(sizes.get(conf["name"]), others), others=others)
+    rec = {k: {q: get(res.get(k), q, "intervals") for q in ("drift", "parasitic")} for k in _sel(keys, "A7x")}
+    st = row(ms, quick, extended_record=rec)
+    if not quick and all(ms["N%d|%s|grows" % (n, q)].get("existing") and
+                         all(v == FAIL for v in ms["N%d|%s|grows" % (n, q)]["existing"].values())
+                         for n in (32, 64) for q in ("parasitic", "drift")
+                         if ms["N%d|%s|grows" % (n, q)]["status"] == FAIL):
+        st["note"] = "where the candidate grows, the existing schemes grow too: recorded, back to B (design/168 A7)"
+    return st
+
+
+def j_r8(conf, res, quick, keys):
+    ms = {}
+    for k in _sel(keys, "R8"):
+        st, r = run_state(res, k, divergence_is_fail=True)
+        if st:
+            ms[k] = measure(None, status=st)
+            continue
+        cfl = float(k.split("|")[2])
+        vals = [r.get(q) for q in ("t", "umax", "dt_min", "dt_first", "ke_increase_max")]
+        if any(v is None for v in vals):
+            ms[k] = measure(None, status=MISSING)
+            continue
+        if not all(finite(v) for v in vals):
+            ms[k] = measure(None, status=INVALID)
+            continue
+        t, umax, dtmin, dt0, ke = vals
+        alive = t >= (0.2 if quick else 2.0) - 1e-9 and umax <= 10.0 and dtmin >= 1e-3 * dt0
+        ok = alive and (cfl != 0.5 or ke <= 0.01)
+        ms[k] = measure(ke, status=PASS if ok else FAIL, alive=alive, umax=umax)
+    return row(ms, quick)
+
+
+def j_r9(conf, res, quick, keys):
+    """Each run's errors are computed at run time against the reference of its height (``wave_errors``)."""
+    if quick:
+        return row({}, quick)
+    ms = {}
+    for q in ("period", "damping", "amplitude"):
+        m, _ = compare_rows(conf, res, "R9", (32, 64, 128), WAVE_OFFSETS, ("wave_errors", q), "R9s", q)
+        ms.update(m)
+    return row(ms, quick)
+
+
+def j_r10(conf, res, quick, keys):
+    """design/168 R10 (#229): "converges" for the common pressure gradient and the Couette, both face viscosities;
+    the uniform acceleration recorded; the interface on a face held (#198)."""
+    if quick:
+        return row({}, quick)
+    grids = (16, 32, 64, 128)
+    ms, rec = {}, {}
+    for mean in ("arithmetic", "harmonic"):
+        for kind, drive in R10_KINDS:
+            kd = kind + "/" + drive
+            for ratio in R10_RATIOS:
+                for pos in R10_POS:
+                    name = _K(mean, kd, ratio, pos)
+                    sts, e = [], []
+                    for n in grids:
+                        st, r = run_state(res, _K("R10", mean, kd, ratio, pos, n), divergence_is_fail=True)
+                        if st:
+                            sts.append(st)
+                            continue
+                        rows_ = r.get("rows") or []
+                        if len(rows_) != 3:
+                            sts.append(MISSING)
+                            continue
+                        v = [get(x, "error", "all", "L2") for x in rows_]
+                        if any(x is None or not finite(x) for x in v):
+                            sts.append(INVALID)
+                            continue
+                        e.append(v)
+                    if sts:
+                        m = measure(None, status=worst(sts))
+                    else:
+                        conv = all(all(e[i + 1][k] < e[i][k] for i in range(3)) for k in range(3))
+                        m = measure(e[-1][-1], status=PASS if conv else FAIL, L2=e,
+                                    order=[_slope(grids, [x[k] for x in e]) for k in range(3)])
+                    if kd == "poiseuille/accel" or (kd.startswith("poiseuille") and pos == "face"):
+                        rec[name] = m                     # recorded only
+                    else:
+                        ms[name] = m
+    return row(ms, quick, recorded=rec, definition="mu1 = 1; the common pressure gradient (design/168 R10, #229)")
+
+
+def j_r11(conf, res, quick, keys):
+    from cases.r0_parts import HYSING
+
+    if quick:
+        return row({}, quick)
+    ms, me = {}, conf["name"]
+    d = {}
+    for n in (32, 64, 128):
+        k = _K("R11", me, 1, n)
+        ms["case1|%d|mass" % n] = threshold(res, k, ("mass",), 1e-10)
+        st, r = run_state(res, k)
+        if st or any(not finite(r.get(q)) for q in ("v_max", "yc_end")):
+            ms["case1|%d|values" % n] = measure(None, status=st or INVALID)
+            continue
+        dv, dy = abs(r["v_max"] / HYSING[1]["v_max"] - 1), abs(r["yc_end"] / 1.081 - 1)
+        d[n] = (dv, dy)
+        ok = n < 64 or (dv <= 0.01 and dy <= 0.01)
+        ms["case1|%d|values" % n] = measure(max(dv, dy), status=PASS if ok else FAIL, dev=(dv, dy))
+    if 32 in d and 128 in d:
+        ms["case1|not_increasing"] = measure(None, status=PASS if d[128][0] <= d[32][0] and d[128][1] <= d[32][1]
+                                             else FAIL)
+    else:
+        ms["case1|not_increasing"] = measure(None, status=MISSING)
+    for n in (32, 64, 128):
+        st, mine = run_state(res, _K("R11", me, 2, n), divergence_is_fail=True)
+        if st:
+            ms["case2|%d" % n] = measure(None, status=st)
+            continue
+        if mine.get("t", 0) < 3.0 - 1e-9:
+            ms["case2|%d" % n] = measure(mine.get("t"), status=FAIL, note="did not reach t = 3")
+            continue
+        others = {}
+        for c in _cmp_confs(conf)[1:]:
+            st2, o = run_state(res, _K("R11", c["name"], 2, n), divergence_is_fail=True)
+            if st2 == MISSING:
+                others[c["name"]] = MISSING
+            elif st2 is None and o.get("t", 0) >= 3.0 - 1e-9:
+                others[c["name"]] = o
+        if any(v == MISSING for v in others.values()):
+            ms["case2|%d" % n] = measure(None, status=MISSING)
+            continue
+        agree = [abs(mine["v_max"] / o["v_max"] - 1) <= 0.01 and abs(mine["yc_end"] / o["yc_end"] - 1) <= 0.01
+                 for o in others.values()]
+        ms["case2|%d" % n] = measure(mine.get("v_max"), status=PASS if all(agree) else FAIL,
+                                     yc=mine.get("yc_end"), agrees=agree, reference=HYSING[2])
+    ms["shape"] = measure(None, status=NOT_RUN, note="the circularity is not implemented")
+    out = row({k: v for k, v in ms.items() if v["status"] != NOT_RUN}, quick)
+    out["missing"] = "the circularity (shape): not implemented, so this row can not PASS yet"
+    if out["status"] == PASS:
+        out["status"] = MISSING
+    return out
+
+
+def j_s3(conf, res, quick, keys):
+    grids = (32,) if quick else (32, 64, 128, 256)
+    ms = {}
+    for nv in SHEAR_N:
+        for boost in (False, True):
+            tag = _K(nv, boost)
+            runs, sts = {}, []
+            for N in grids:
+                st, r = run_state(res, _K("S3", nv, boost, N))
+                if st or len(r.get("rows") or []) != 3:
+                    sts.append(st or MISSING)
+                else:
+                    runs[N] = r
+            if sts:
+                for part in ("i", "ii", "iii"):
+                    ms[tag + "|" + part] = measure(None, status=worst(sts))
+                continue
+            rows_ = [x for r in runs.values() for x in r["rows"]]
+            vals = {q: [x.get(q) for x in rows_] for q in ("mass", "momentum", "divergence")}
+            if any(v is None for vs in vals.values() for v in vs):
+                ms[tag + "|i"] = measure(None, status=MISSING)
+            elif not all(finite(v) for vs in vals.values() for v in vs):
+                ms[tag + "|i"] = measure(None, status=INVALID)
+            else:
+                ok = max(vals["mass"]) <= 1e-10 and max(vals["momentum"]) <= 1e-9 and max(vals["divergence"]) <= TOL_LEVEL
+                ms[tag + "|i"] = measure(max(vals["momentum"]), status=PASS if ok else FAIL)
+            l2 = {N: [get(x, "all", "L2") for x in r["rows"]] for N, r in runs.items()}
+            if any(not finite(v) for vs in l2.values() for v in vs):
+                ms[tag + "|ii"] = measure(None, status=INVALID)
+            else:
+                ok = all(all(l2[b][k] < l2[a][k] for a, b in zip(grids[:-1], grids[1:])) for k in range(3))
+                ms[tag + "|ii"] = measure(None, status=PASS if ok else FAIL, L2=l2)
+            if quick:
+                continue
+            gapT = {N: runs[N]["rows"][-1].get("gap") for N in grids}
+            long = {}
+            lsts = []
+            for N in (64, 128):
+                st, r = run_state(res, _K("S3long", nv, boost, N))
+                rr = (r or {}).get("rows") or []
+                if st or len(rr) != 5 or any(x.get("gap_max_since_last") is None for x in rr):
+                    lsts.append(st or MISSING)
+                else:
+                    long[N] = (max(x["gap_max_since_last"] for x in rr[:3]), max(x["gap_max_since_last"] for x in rr[3:]))
+            if lsts or any(v is None for v in gapT.values()):
+                ms[tag + "|iii"] = measure(None, status=worst(lsts) if lsts else MISSING)
+            else:
+                ok = all(gapT[b] < gapT[a] for a, b in zip(grids[:-1], grids[1:])) and \
+                    all(b <= 1.1 * a for a, b in long.values())
+                ms[tag + "|iii"] = measure(None, status=PASS if ok else FAIL, gap_T=gapT, long=long)
+    return row(ms, quick)
+
+
+def j_a1(conf, res, quick, keys):
+    return row({k: threshold(res, k, ("max_err",), TOL_LEVEL, divergence_is_fail=True) for k in _sel(keys, "A1")},
+               quick)
+
+
+def j_a5(conf, res, quick, keys):
+    a = value_of(res, _K("A5", None), "err_max")
+    b = value_of(res, _K("A5", 1e-7), "err_max")
+    if a[0] or b[0]:
+        m = measure(None, status=worst([s for s in (a[0], b[0]) if s]))
+    elif a[1] <= 0:
+        m = measure(None, status=INVALID)
+    else:
+        m = measure(abs(b[1] / a[1] - 1), 0.01, without=a[1], with_=b[1])
+    out = row({"tg": m}, quick)
+    out["missing"] = "the second set-up (section 3, n = (0, 1) with the boost) is not implemented"
+    if out["status"] == PASS:
+        out["status"] = MISSING
+    return out
+
+
+JUDGES = {"R1": j_r1, "R2": j_r2, "R3": j_r3, "R4": j_r4, "R5": j_r5, "R6": j_r6, "R7": j_r7, "R8": j_r8,
+          "R9": j_r9, "R10": j_r10, "R11": j_r11, "S3": j_s3, "A1": j_a1, "A5": j_a5, "A7": j_a7}
+
+
+ROWS = {"R1": r1_jobs, "R2": r2_jobs, "R3": r3_jobs, "R4": None, "R5": r5_jobs, "R6": r6_jobs, "R7": r7_jobs,
+        "R8": r8_jobs, "R9": r9_jobs, "R10": r10_jobs, "R11": r11_jobs, "S3": s3_jobs, "A1": a1_jobs, "A5": a5_jobs,
+        "A7": a7_jobs}
 MISSING = {
     "A2": "the c = 1/2 test with a non-uniform carrying velocity is in tests/ (#160), not wired to the entry yet",
     "A3": "the wall / mirrored-periodic transport test (note 112) is not wired to the entry yet",
@@ -836,18 +1044,72 @@ MISSING = {
 }
 
 
+def _git(*a):
+    try:
+        return subprocess.run(["git", *a], capture_output=True, text=True).stdout.strip()
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _sha256(path):
+    import hashlib
+
+    try:
+        return hashlib.sha256(open(path, "rb").read()).hexdigest()[:16]
+    except OSError:
+        return None
+
+
+def metadata(conf):
+    from cases.r0_eval_judge import JUDGE_VERSION
+
+    return {"design": {"file": "design/168_r0_tests.md",
+                       "commit": _git("log", "-1", "--format=%H", "--", "design/168_r0_tests.md")},
+            "implementation": {"commit": _git("rev-parse", "HEAD"),
+                               "dirty": bool(_git("status", "--porcelain", "--", "cases", "basilisk_cupy"))},
+            "judge_version": JUDGE_VERSION, "config": conf,
+            "properties": {"rho": [1.0, 1e-3], "mu": list(MU), "tolerance": conf.get("tolerance"),
+                           "note": "per row: see each run's args (rows R2, R10, R11 set their own)"},
+            "references": {
+                "R9": {"depth 1/2": ["docs/figures/capwave_exact_10periods.json",
+                                     _sha256("docs/figures/capwave_exact_10periods.json")],
+                       "shifted heights": ["docs/figures/capwave_exact_depths.json (cases.capwave_exact_depths)",
+                                           _sha256("docs/figures/capwave_exact_depths.json")]},
+                "R10": ["cases.r0_layers_exact", _git("log", "-1", "--format=%H", "--", "cases/r0_layers_exact.py")],
+                "R11": "cases.r0_parts.HYSING (TP2D, MOX Report 23/2008)"},
+            "time_steps": "each run records its steps (and dt_last where the case returns it)"}
+
+
+def judge_rows(conf, rows, res, quick):
+    keys_all = []
+    keys = {}
+    for r in rows:
+        if ROWS.get(r):
+            keys[r] = [k for k, *_ in ROWS[r](conf, quick)]
+            keys_all += keys[r]
+    out = {}
+    for r in rows:
+        if r in JUDGES:
+            try:
+                out[r] = JUDGES[r](conf, res, quick, keys_all if r == "R4" else keys.get(r, []))
+            except Exception as exc:  # noqa: BLE001
+                out[r] = {"status": "INVALID", "error": repr(exc)[:300]}
+        elif r in MISSING:
+            out[r] = {"status": "NOT RUN", "missing": MISSING[r]}
+    return out
+
+
 def evaluate(conf, rows, quick=False, procs=24, out=None):
     import multiprocessing as mp
 
     J = []
     for r in rows:
-        jobs = ROWS[r][0] if r in ROWS else None
-        if jobs is not None:
-            J += jobs(conf, quick)
+        if ROWS.get(r):
+            J += ROWS[r](conf, quick)
     seen, uniq = set(), []
     for key, c, fn, kw in J:
-        if (key, c["name"]) not in seen:
-            seen.add((key, c["name"]))
+        if key not in seen:
+            seen.add(key)
             uniq.append((key, c, fn, kw))
     res = {}
     t0 = time.time()
@@ -855,23 +1117,10 @@ def evaluate(conf, rows, quick=False, procs=24, out=None):
         futs = [(key, pool.apply_async(run_one, (c, fn, kw))) for key, c, fn, kw in uniq]
         for key, f in futs:
             res[key] = f.get()
-    verdict = {}
-    for r in rows:
-        if r in ROWS:
-            try:
-                verdict[r] = ROWS[r][1](conf, res, quick)
-            except Exception as exc:  # noqa: BLE001
-                verdict[r] = {"error": repr(exc)[:300]}
-        elif r in MISSING:
-            verdict[r] = {"missing": MISSING[r]}
-    try:
-        commit = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
-    except Exception:  # noqa: BLE001
-        commit = None
-    doc = {"config": conf, "rows": verdict, "quick": quick, "commit": commit, "seconds": time.time() - t0,
-           "device": "cpu", "runs": {k: {a: b for a, b in v.items() if a not in ("amplitude", "history", "series",
-                                                                              "gap_history")}
-                                     for k, v in res.items()}}
+    doc = {"meta": metadata(conf), "config": conf, "quick": quick, "seconds": time.time() - t0, "device": "cpu",
+           "runs": {k: {a: b for a, b in v.items() if a not in ("amplitude", "history", "gap_history")}
+                    for k, v in res.items()}}
+    doc["rows"] = judge_rows(conf, rows, doc["runs"], quick)
     if out:
         with open(out, "w") as fh:
             json.dump(doc, fh, indent=1, default=lambda x: x.tolist() if hasattr(x, "tolist") else str(x))
@@ -879,17 +1128,17 @@ def evaluate(conf, rows, quick=False, procs=24, out=None):
 
 
 def rejudge(path, out=None):
-    """The verdicts again from a written JSON's runs (no new run; rows whose judge needs data that the JSON does not
-    keep, e.g. R9's amplitudes, are left as they were)."""
+    """The verdicts again from a written JSON's runs (no new run). The previous verdicts are kept in ``history``
+    (with the judge version and the implementation commit they came from)."""
+    from cases.r0_eval_judge import JUDGE_VERSION
+
     doc = json.load(open(path))
     conf, res = doc["config"], doc["runs"]
-    for r in list(doc["rows"]):
-        if r in ROWS and r not in ("R5", "R9"):        # their judges need the histories the JSON drops
-            try:
-                doc["rows"][r] = ROWS[r][1](conf, res, doc.get("quick", False))
-            except Exception as exc:  # noqa: BLE001
-                doc["rows"][r] = {"error": repr(exc)[:300]}
-    doc["rejudged"] = True
+    doc.setdefault("history", []).append({"rows": doc.get("rows"), "judge_version": get(doc, "meta", "judge_version"),
+                                          "implementation": get(doc, "meta", "implementation")})
+    doc["rows"] = judge_rows(conf, list(doc.get("rows") or ROWS), res, doc.get("quick", False))
+    doc.setdefault("meta", {})["judge_version"] = JUDGE_VERSION
+    doc["meta"]["rejudged_with"] = _git("rev-parse", "HEAD")
     with open(out or path, "w") as fh:
         json.dump(doc, fh, indent=1, default=lambda x: x.tolist() if hasattr(x, "tolist") else str(x))
     return doc
@@ -908,14 +1157,14 @@ def main(argv=None) -> None:
     if a.rejudge:
         doc = rejudge(a.rejudge, a.out)
         for r, v in doc["rows"].items():
-            print(r, {k: v.get(k) for k in ("kind", "pass", "missing", "error") if k in v})
+            print(r, v.get("status"), v.get("missing", "") or v.get("error", ""))
         return
     conf = config(a.config)
     rows = list(ROWS) + list(MISSING) if a.rows == "all" else a.rows.split(",")
     out = a.out or os.path.join("docs", "figures", "r0_eval_%s%s.json" % (conf["name"], "_quick" if a.quick else ""))
     doc = evaluate(conf, rows, quick=a.quick, procs=a.np, out=out)
     for r, v in doc["rows"].items():
-        print(r, {k: v.get(k) for k in ("kind", "pass", "missing", "error") if k in v})
+        print(r, v.get("status"), v.get("missing", "") or v.get("error", ""))
     if a.stress:
         print("--stress: not implemented yet (design/168 section 6)")
 

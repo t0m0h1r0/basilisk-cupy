@@ -330,27 +330,47 @@ def static_drop(n=32, curvature="numerical", offset=(0.0, 0.0), t_end=1.0, R=0.2
         tp.potentials[0] = exact
     ns.start(events=[t_end] if steps is None else [])
     uref = max(math.hypot(*U), 1.0)
-    umax, ulate, div, failed, trace = 0.0, 0.0, divergence(ns, uref), None, []
+    div, failed = divergence(ns, uref), None
+    ts, drift, para, old = [], [], [], []          # design/168 section 1 (#209, #219): drift and parasitic apart
     while (ns.clock.t < t_end - 1e-12) if steps is None else (ns.clock.i < steps):
         ns.step()
-        u = float(np.hypot(to_numpy(ns.u[0].interior) - U[0], to_numpy(ns.u[1].interior) - U[1]).max())
-        umax, div = max(umax, u), max(div, divergence(ns, uref))
-        trace.append(u)
-        if steps is None and ns.clock.t >= late * t_end - 1e-12:
-            ulate = max(ulate, u)
-        if not math.isfinite(u) or u > 1e2:
-            failed = "blow-up at t = %.4f" % ns.clock.t
+        ux, uy = to_numpy(ns.u[0].interior), to_numpy(ns.u[1].interior)
+        P, M = momentum(tp, ns)                     # sum rho u, sum rho (the density the configuration recovers with)
+        Ux, Uy = P[0] / M, P[1] / M                 # the mass-weighted mean velocity
+        ts.append(float(ns.clock.t))
+        drift.append(float(math.hypot(Ux - U[0], Uy - U[1])))
+        para.append(float(np.hypot(ux - Ux, uy - Uy).max()))
+        old.append(float(np.hypot(ux - U[0], uy - U[1]).max()))
+        div = max(div, divergence(ns, uref))
+        vals = (drift[-1], para[-1], old[-1])
+        if not all(math.isfinite(v) for v in vals) or max(vals) > 1e2:
+            failed = "blow-up at t = %.4f (%s)" % (ns.clock.t, ", ".join("%.3g" % v for v in vals))
             break
     c = (np.arange(n) + 0.5) * h
     X, Y = np.meshgrid(c, c, indexing="ij")
     band = band_from_distance(np.hypot(X - cx, Y - cy) - R, h)
     speed = np.hypot(to_numpy(ns.u[0].interior) - U[0], to_numpy(ns.u[1].interior) - U[1])
-    out = {"n": n, "curvature": curvature, "offset": list(offset), "conf": conf or {}, "umax": umax,
-           "umax_late": ulate, "u_end": trace[-1] if trace else None, "speed_end": split(speed, band),
-           "divergence": div, "steps": ns.clock.i, "t": float(ns.clock.t), "failed": failed, "U": list(U),
-           "perturb": perturb, "seed": seed}
-    if steps is not None and len(trace) >= 2000:
-        out["growth"] = max(trace[-1000:]) / max(trace[:1000])
+    t_last = ts[-1] if ts else 0.0
+    out = {"n": n, "curvature": curvature, "offset": list(offset), "conf": conf or {},
+           "speed_end": split(speed, band), "divergence": div, "steps": ns.clock.i, "t": float(ns.clock.t),
+           "failed": failed, "U": list(U), "perturb": perturb, "seed": seed, "t_end": t_end, "steps_asked": steps,
+           "dt_last": float(ns.clock.dt)}
+    for name, x in (("drift", drift), ("parasitic", para), ("old", old)):
+        x = np.asarray(x)
+        T = np.asarray(ts)
+        out[name] = {"max": float(x.max()) if x.size else None, "end": float(x[-1]) if x.size else None,
+                     # t >= late t_end (R6: t in [0.5, 1])
+                     "late_max": float(x[T >= late * t_end - 1e-12].max()) if steps is None and
+                     (T >= late * t_end - 1e-12).any() else None,
+                     # the 8 time intervals of the run (design/168 section 1)
+                     "intervals": [float(x[(T > t_last * k / 8) & (T <= t_last * (k + 1) / 8 + 1e-15)].max())
+                                   if ((T > t_last * k / 8) & (T <= t_last * (k + 1) / 8 + 1e-15)).any() else None
+                                   for k in range(8)] if x.size else None,
+                     # the old reading of A7: the last 1000 steps over the first 1000
+                     "halves": (float(x[-1000:].max()), float(x[:1000].max())) if x.size >= 2000 else None,
+                     "series": x[:: max(1, x.size // 400)].tolist()}
+    out["series_t"] = ts[:: max(1, len(ts) // 400)]
+    out["umax"] = out["old"]["max"]                 # the old reading (max |u - U0|), recorded with the others
     if steps is not None:
         f = to_numpy(tp.f.interior)
         out["slivers"] = int(((f > 0) & (f <= 1e-10)).sum() + ((f >= 1 - 1e-10) & (f < 1)).sum())
@@ -457,8 +477,14 @@ def shear_layer(n=64, ratio=1e3, t_end=2.0, delta=1.0 / 30, conf=None, every=0.1
             dt0 = dt0 or float(ns.clock.dt)
             if ns.clock.t < te - 1e-12:                    # a step shortened to hit a sample time is not counted
                 dtmin = min(dtmin, float(ns.clock.dt))
-            if not math.isfinite(umax) or umax > 1e3:
+            if not math.isfinite(umax) or umax > 10.0 or (dt0 and float(ns.clock.dt) < 1e-3 * dt0
+                                                          and ns.clock.t < te - 1e-12):
+                # design/168 R8's "does not diverge" is broken here (max |u| > 10 U_ref or dt < 1e-3 dt0): stop
+                failed = "diverged at t = %.4f (max |u| %.3g, dt / dt0 %.2e)" % (
+                    ns.clock.t, umax, float(ns.clock.dt) / dt0 if dt0 else float("nan"))
                 break
+        if failed:
+            break
         ke, p = budget()
         series.append({"t": te, "ke_rel": ke / ke0 - 1.0, "momentum": float(np.hypot(*(p - p0))) / pref})
         if not math.isfinite(ke) or ke > 1e3 * ke0:
