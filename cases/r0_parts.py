@@ -69,6 +69,19 @@ def divergence(ns, u_ref=1.0):
     return float(np.abs(d).max()) / u_ref
 
 
+def momentum(tp, ns):
+    """(Sum rho u, Sum rho) h^2 with the density the configuration recovers the velocity with (rho_lin of the
+    unclamped f with D1, else the clamped one)."""
+    from basilisk_cupy.backend import to_numpy
+
+    f = to_numpy(tp.f.interior)
+    lin = bool(getattr(tp, "conserving", False) and getattr(tp, "conserving_consistent", False))
+    c = f if lin else np.clip(f, 0.0, 1.0)
+    rho = c * (tp.rho1 - tp.rho2) + tp.rho2
+    h2 = float(np.prod(ns.grid.h))
+    return np.array([float((rho * to_numpy(u.interior)).sum()) for u in ns.u.components]) * h2, float(rho.sum()) * h2
+
+
 def split(err, band):
     """L1 / L2 / Linf of ``err`` (cell array, absolute values taken) in all cells, in ``band`` and outside it."""
     err = np.abs(np.asarray(err))
@@ -279,10 +292,14 @@ def _capwave_point(path, t):
 
 
 # --- the static drop, moved off the grid ----------------------------------------------------------------------------
-def static_drop(n=32, curvature="numerical", offset=(0.0, 0.0), t_end=1.0, R=0.2, conf=None, mu=(1e-2, 1e-2 / 55)):
+def static_drop(n=32, curvature="numerical", offset=(0.0, 0.0), t_end=1.0, R=0.2, conf=None, mu=(1e-2, 1e-2 / 55),
+                U=(0.0, 0.0), steps=None, perturb=0.0, seed=0, late=0.5, rho=RHO):
     """The drop of cases/r0_combined_tension.static_drop (periodic unit square, sigma = 1, rho 1 / 1e-3) with its
-    centre at (0.5, 0.5) + offset h. Parasitic currents in time (max |u|), the velocity split into the band and the
-    pure phases at t_end, the divergence."""
+    centre at (0.5, 0.5) + offset h. Parasitic currents in time (max |u - U|), the velocity split into the band and
+    the pure phases at t_end, the divergence. ``U``: a uniform flow carrying the drop (design/168 A7); ``steps``: run
+    that many steps instead of to t_end (then ``growth``: the largest max |u - U| of the last 1000 steps over that of
+    the first 1000); ``perturb``: uniform random initial velocity of that amplitude (the spread of design/168);
+    ``umax_late``: the largest max |u - U| for t >= late t_end."""
     import warnings
 
     warnings.filterwarnings("ignore")
@@ -297,8 +314,11 @@ def static_drop(n=32, curvature="numerical", offset=(0.0, 0.0), t_end=1.0, R=0.2
     grid = CartesianGrid((n, n))
     ns = CenteredNS(grid, periodic=(0, 1), tolerance=tolerance(conf), mu=mu[0])
     f0 = to_numpy(fraction(grid, lambda x, y: R * R - (x - cx) ** 2 - (y - cy) ** 2, refine=8))
-    tp = two_phase(ns, CellField.from_interior(grid, f0, BoundaryConditions.periodic(2)), RHO, mu, conf)
+    tp = two_phase(ns, CellField.from_interior(grid, f0, BoundaryConditions.periodic(2)), tuple(rho), mu, conf)
     tp.add_surface_tension(1.0)
+    rng = np.random.default_rng(seed)
+    for k in range(2):
+        ns.u[k].interior = grid.xp.asarray(U[k] + perturb * (2 * rng.random((n, n)) - 1))
     if curvature == "exact":
         numeric = tp.potentials[0]
         sign = np.sign(np.mean([v for v in to_numpy(numeric(tp)).ravel() if v < NODATA / 2]))
@@ -308,28 +328,61 @@ def static_drop(n=32, curvature="numerical", offset=(0.0, 0.0), t_end=1.0, R=0.2
             return grid.xp.asarray(np.where((fi > 0) & (fi < 1), sign / R, NODATA))
 
         tp.potentials[0] = exact
-    ns.start(events=[t_end])
-    umax, div, failed = 0.0, divergence(ns), None
-    while ns.clock.t < t_end - 1e-12:
+    ns.start(events=[t_end] if steps is None else [])
+    uref = max(math.hypot(*U), 1.0)
+    div, failed = divergence(ns, uref), None
+    ts, drift, para, old = [], [], [], []          # design/168 section 1 (#209, #219): drift and parasitic apart
+    while (ns.clock.t < t_end - 1e-12) if steps is None else (ns.clock.i < steps):
         ns.step()
-        u = float(np.hypot(to_numpy(ns.u[0].interior), to_numpy(ns.u[1].interior)).max())
-        umax, div = max(umax, u), max(div, divergence(ns))
-        if not math.isfinite(u) or u > 1e2:
-            failed = "blow-up at t = %.4f" % ns.clock.t
+        ux, uy = to_numpy(ns.u[0].interior), to_numpy(ns.u[1].interior)
+        P, M = momentum(tp, ns)                     # sum rho u, sum rho (the density the configuration recovers with)
+        Ux, Uy = P[0] / M, P[1] / M                 # the mass-weighted mean velocity
+        ts.append(float(ns.clock.t))
+        drift.append(float(math.hypot(Ux - U[0], Uy - U[1])))
+        para.append(float(np.hypot(ux - Ux, uy - Uy).max()))
+        old.append(float(np.hypot(ux - U[0], uy - U[1]).max()))
+        div = max(div, divergence(ns, uref))
+        vals = (drift[-1], para[-1], old[-1])
+        if not all(math.isfinite(v) for v in vals) or max(vals) > 1e2:
+            failed = "blow-up at t = %.4f (%s)" % (ns.clock.t, ", ".join("%.3g" % v for v in vals))
             break
     c = (np.arange(n) + 0.5) * h
     X, Y = np.meshgrid(c, c, indexing="ij")
     band = band_from_distance(np.hypot(X - cx, Y - cy) - R, h)
-    speed = np.hypot(to_numpy(ns.u[0].interior), to_numpy(ns.u[1].interior))
-    return {"n": n, "curvature": curvature, "offset": list(offset), "conf": conf or {}, "umax": umax,
-            "speed_end": split(speed, band), "divergence": div, "steps": ns.clock.i, "failed": failed}
+    speed = np.hypot(to_numpy(ns.u[0].interior) - U[0], to_numpy(ns.u[1].interior) - U[1])
+    t_last = ts[-1] if ts else 0.0
+    out = {"n": n, "curvature": curvature, "offset": list(offset), "conf": conf or {},
+           "speed_end": split(speed, band), "divergence": div, "steps": ns.clock.i, "t": float(ns.clock.t),
+           "failed": failed, "U": list(U), "perturb": perturb, "seed": seed, "t_end": t_end, "steps_asked": steps,
+           "dt_last": float(ns.clock.dt)}
+    for name, x in (("drift", drift), ("parasitic", para), ("old", old)):
+        x = np.asarray(x)
+        T = np.asarray(ts)
+        out[name] = {"max": float(x.max()) if x.size else None, "end": float(x[-1]) if x.size else None,
+                     # t >= late t_end (R6: t in [0.5, 1])
+                     "late_max": float(x[T >= late * t_end - 1e-12].max()) if steps is None and
+                     (T >= late * t_end - 1e-12).any() else None,
+                     # the 8 time intervals of the run (design/168 section 1)
+                     "intervals": [float(x[(T > t_last * k / 8) & (T <= t_last * (k + 1) / 8 + 1e-15)].max())
+                                   if ((T > t_last * k / 8) & (T <= t_last * (k + 1) / 8 + 1e-15)).any() else None
+                                   for k in range(8)] if x.size else None,
+                     # the old reading of A7: the last 1000 steps over the first 1000
+                     "halves": (float(x[-1000:].max()), float(x[:1000].max())) if x.size >= 2000 else None,
+                     "series": x[:: max(1, x.size // 400)].tolist()}
+    out["series_t"] = ts[:: max(1, len(ts) // 400)]
+    out["umax"] = out["old"]["max"]                 # the old reading (max |u - U0|), recorded with the others
+    if steps is not None:
+        f = to_numpy(tp.f.interior)
+        out["slivers"] = int(((f > 0) & (f <= 1e-10)).sum() + ((f >= 1 - 1e-10) & (f < 1)).sum())
+    return out
 
 
 # --- the drop carried by a uniform flow ----------------------------------------------------------------------------
-def drop_translation(n=32, ratio=1e3, periods=10, U=(1.0, 0.0), R=0.15, conf=None):
+def drop_translation(n=32, ratio=1e3, periods=10, U=(1.0, 0.0), R=0.15, conf=None, mu=(0.0, 0.0)):
     """A drop (R at (0.5, 0.5)) carried by U through the periodic unit square for ``periods`` crossings along x
     (t_end = periods / |U_x|): max |u - U| over the run, the f error against the exactly translated drop at t_end
-    (cell averages, L1), the phase mass's relative change, the divergence."""
+    (cell averages, L1), the phase mass's relative change, the total momentum's change / (M |U|), the divergence.
+    ``mu``: the viscosities (the viscous free stream)."""
     import warnings
 
     warnings.filterwarnings("ignore")
@@ -339,7 +392,7 @@ def drop_translation(n=32, ratio=1e3, periods=10, U=(1.0, 0.0), R=0.15, conf=Non
     from basilisk_cupy.time.basilisk_centered import CenteredNS
 
     grid = CartesianGrid((n, n))
-    ns = CenteredNS(grid, periodic=(0, 1), tolerance=tolerance(conf))
+    ns = CenteredNS(grid, periodic=(0, 1), tolerance=tolerance(conf), mu=(max(mu) if max(mu) > 0 else None))
 
     def drop_at(cx, cy):
         def phi(x, y):
@@ -350,18 +403,20 @@ def drop_translation(n=32, ratio=1e3, periods=10, U=(1.0, 0.0), R=0.15, conf=Non
 
     f0 = drop_at(0.5, 0.5)
     tp = two_phase(ns, CellField.from_interior(grid, f0, BoundaryConditions.periodic(2)), (1.0, 1.0 / ratio),
-                   (0.0, 0.0), conf)
+                   tuple(mu), conf)
     ns.cfl = 0.5
     for k in range(2):
         ns.u[k].interior = U[k] + 0.0 * ns.u[k].interior
     t_end = periods / abs(U[0])
     ns.start(events=[t_end])
     m0 = float(f0.sum())
-    worst, div, failed = 0.0, divergence(ns, math.hypot(*U)), None
+    q0, M = momentum(tp, ns)
+    worst, div, failed, dq = 0.0, divergence(ns, math.hypot(*U)), None, 0.0
     while ns.clock.t < t_end - 1e-12:
         ns.step()
         e = max(float(np.abs(to_numpy(ns.u[k].interior) - U[k]).max()) for k in range(2))
         worst, div = max(worst, e), max(div, divergence(ns, math.hypot(*U)))
+        dq = max(dq, float(np.abs(momentum(tp, ns)[0] - q0).max()) / (M * math.hypot(*U)))
         if not math.isfinite(e) or e > 10:
             failed = "blow-up at t = %.4f" % ns.clock.t
             break
@@ -370,11 +425,12 @@ def drop_translation(n=32, ratio=1e3, periods=10, U=(1.0, 0.0), R=0.15, conf=Non
     f = to_numpy(tp.f.interior)
     return {"n": n, "ratio": ratio, "periods": periods, "U": list(U), "conf": conf or {}, "t": t,
             "steps": ns.clock.i, "velocity_error": worst, "f_L1": float(np.abs(f - fe).mean()),
-            "mass": abs(float(f.sum()) - m0) / m0, "divergence": div, "failed": failed}
+            "mass": abs(float(f.sum()) - m0) / m0, "momentum": dq, "divergence": div, "failed": failed,
+            "mu": list(mu)}
 
 
 # --- the two-phase double shear layer ------------------------------------------------------------------------------
-def shear_layer(n=64, ratio=1e3, t_end=2.0, delta=1.0 / 30, conf=None, every=0.1):
+def shear_layer(n=64, ratio=1e3, t_end=2.0, delta=1.0 / 30, conf=None, every=0.1, cfl=0.5):
     """cases/convection_stability.shear's layer (inviscid, periodic, heavy band 1/4 < y < 3/4, tanh profiles,
     v = 0.05 sin 2 pi x) through ``two_phase(conf)``: the kinetic energy (density-weighted, the clamped density) and
     the total momentum (the density the configuration recovers the velocity with) in time, the divergence."""
@@ -411,11 +467,24 @@ def shear_layer(n=64, ratio=1e3, t_end=2.0, delta=1.0 / 30, conf=None, every=0.1
     pref = max(float(np.hypot(*p0)), 0.5 * (tp.rho1 + tp.rho2))     # the total momentum is ~0: a mass scale
     times = [every * (k + 1) for k in range(int(round(t_end / every)))]
     ns.start(events=times)
-    series, failed, div = [], None, divergence(ns)
+    ns.cfl = min(ns.cfl, cfl)
+    series, failed, div, umax, dtmin, dt0 = [], None, divergence(ns), 0.0, float("inf"), None
     for te in times:
         while ns.clock.t < te - 1e-12:
             ns.step()
             div = max(div, divergence(ns))
+            umax = max(umax, max(float(np.abs(to_numpy(c.interior)).max()) for c in ns.u.components))
+            dt0 = dt0 or float(ns.clock.dt)
+            if ns.clock.t < te - 1e-12:                    # a step shortened to hit a sample time is not counted
+                dtmin = min(dtmin, float(ns.clock.dt))
+            if not math.isfinite(umax) or umax > 10.0 or (dt0 and float(ns.clock.dt) < 1e-3 * dt0
+                                                          and ns.clock.t < te - 1e-12):
+                # design/168 R8's "does not diverge" is broken here (max |u| > 10 U_ref or dt < 1e-3 dt0): stop
+                failed = "diverged at t = %.4f (max |u| %.3g, dt / dt0 %.2e)" % (
+                    ns.clock.t, umax, float(ns.clock.dt) / dt0 if dt0 else float("nan"))
+                break
+        if failed:
+            break
         ke, p = budget()
         series.append({"t": te, "ke_rel": ke / ke0 - 1.0, "momentum": float(np.hypot(*(p - p0))) / pref})
         if not math.isfinite(ke) or ke > 1e3 * ke0:
@@ -424,7 +493,7 @@ def shear_layer(n=64, ratio=1e3, t_end=2.0, delta=1.0 / 30, conf=None, every=0.1
     return {"n": n, "ratio": ratio, "conf": conf or {}, "steps": ns.clock.i, "failed": failed,
             "ke_increase_max": max(s["ke_rel"] for s in series) if series else None,
             "momentum_max": max(s["momentum"] for s in series) if series else None, "divergence": div,
-            "series": series}
+            "series": series, "cfl": cfl, "umax": umax, "dt_first": dt0, "dt_min": dtmin, "t": float(ns.clock.t)}
 
 
 # --- the values before the R0 changes (#194: recorded, no verdict) -------------------------------------------------

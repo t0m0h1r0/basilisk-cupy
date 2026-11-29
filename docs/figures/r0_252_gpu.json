@@ -1,0 +1,336 @@
+{
+ "agreement": [
+  {
+   "kind": "couette",
+   "drive": "accel",
+   "ratio": [
+    1000.0,
+    1.0
+   ],
+   "position": "centre",
+   "n": 32,
+   "mode": "harmonic",
+   "max_diff": 0.0,
+   "bound": 2.4e-09,
+   "ok": true,
+   "steps": [
+    12,
+    12
+   ],
+   "not_converged": [
+    [],
+    []
+   ],
+   "cycles": [
+    198,
+    198
+   ]
+  },
+  {
+   "kind": "couette",
+   "drive": "accel",
+   "ratio": [
+    1000.0,
+    1.0
+   ],
+   "position": "centre",
+   "n": 32,
+   "mode": "min",
+   "max_diff": 0.0,
+   "bound": 2.4e-09,
+   "ok": true,
+   "steps": [
+    12,
+    12
+   ],
+   "not_converged": [
+    [],
+    []
+   ],
+   "cycles": [
+    187,
+    187
+   ]
+  },
+  {
+   "kind": "couette",
+   "drive": "accel",
+   "ratio": [
+    1000.0,
+    1.0
+   ],
+   "position": "0.3h",
+   "n": 32,
+   "mode": "harmonic",
+   "max_diff": 0.0,
+   "bound": 2.4e-09,
+   "ok": true,
+   "steps": [
+    12,
+    12
+   ],
+   "not_converged": [
+    [],
+    []
+   ],
+   "cycles": [
+    197,
+    197
+   ]
+  },
+  {
+   "kind": "couette",
+   "drive": "accel",
+   "ratio": [
+    1000.0,
+    1.0
+   ],
+   "position": "0.3h",
+   "n": 32,
+   "mode": "min",
+   "max_diff": 0.0,
+   "bound": 2.4e-09,
+   "ok": true,
+   "steps": [
+    12,
+    12
+   ],
+   "not_converged": [
+    [],
+    []
+   ],
+   "cycles": [
+    169,
+    169
+   ]
+  },
+  {
+   "kind": "poiseuille",
+   "drive": "accel",
+   "ratio": [
+    1000.0,
+    1.0
+   ],
+   "position": "centre",
+   "n": 32,
+   "mode": "harmonic",
+   "max_diff": 0.0,
+   "bound": 2.4e-09,
+   "ok": true,
+   "steps": [
+    12,
+    12
+   ],
+   "not_converged": [
+    [],
+    []
+   ],
+   "cycles": [
+    215,
+    215
+   ]
+  },
+  {
+   "kind": "poiseuille",
+   "drive": "accel",
+   "ratio": [
+    1000.0,
+    1.0
+   ],
+   "position": "centre",
+   "n": 32,
+   "mode": "min",
+   "max_diff": 0.0,
+   "bound": 2.4e-09,
+   "ok": true,
+   "steps": [
+    12,
+    12
+   ],
+   "not_converged": [
+    [],
+    []
+   ],
+   "cycles": [
+    246,
+    246
+   ]
+  },
+  {
+   "kind": "poiseuille",
+   "drive": "accel",
+   "ratio": [
+    1000.0,
+    1.0
+   ],
+   "position": "0.3h",
+   "n": 32,
+   "mode": "harmonic",
+   "max_diff": 0.0,
+   "bound": 2.4e-09,
+   "ok": true,
+   "steps": [
+    12,
+    12
+   ],
+   "not_converged": [
+    [],
+    []
+   ],
+   "cycles": [
+    214,
+    214
+   ]
+  },
+  {
+   "kind": "poiseuille",
+   "drive": "accel",
+   "ratio": [
+    1000.0,
+    1.0
+   ],
+   "position": "0.3h",
+   "n": 32,
+   "mode": "min",
+   "max_diff": 0.0,
+   "bound": 2.4e-09,
+   "ok": true,
+   "steps": [
+    12,
+    12
+   ],
+   "not_converged": [
+    [],
+    []
+   ],
+   "cycles": [
+    255,
+    255
+   ]
+  },
+  {
+   "kind": "poiseuille",
+   "drive": "force",
+   "ratio": [
+    1000.0,
+    1.0
+   ],
+   "position": "centre",
+   "n": 32,
+   "mode": "harmonic",
+   "max_diff": 0.0,
+   "bound": 2.4e-09,
+   "ok": true,
+   "steps": [
+    12,
+    12
+   ],
+   "not_converged": [
+    [],
+    []
+   ],
+   "cycles": [
+    287,
+    287
+   ]
+  },
+  {
+   "kind": "poiseuille",
+   "drive": "force",
+   "ratio": [
+    1000.0,
+    1.0
+   ],
+   "position": "centre",
+   "n": 32,
+   "mode": "min",
+   "max_diff": 0.0,
+   "bound": 2.4e-09,
+   "ok": true,
+   "steps": [
+    12,
+    12
+   ],
+   "not_converged": [
+    [],
+    []
+   ],
+   "cycles": [
+    338,
+    338
+   ]
+  },
+  {
+   "kind": "poiseuille",
+   "drive": "force",
+   "ratio": [
+    1000.0,
+    1.0
+   ],
+   "position": "0.3h",
+   "n": 32,
+   "mode": "harmonic",
+   "max_diff": 0.0,
+   "bound": 2.4e-09,
+   "ok": true,
+   "steps": [
+    12,
+    12
+   ],
+   "not_converged": [
+    [],
+    []
+   ],
+   "cycles": [
+    279,
+    279
+   ]
+  },
+  {
+   "kind": "poiseuille",
+   "drive": "force",
+   "ratio": [
+    1000.0,
+    1.0
+   ],
+   "position": "0.3h",
+   "n": 32,
+   "mode": "min",
+   "max_diff": 0.0,
+   "bound": 2.4e-09,
+   "ok": true,
+   "steps": [
+    12,
+    12
+   ],
+   "not_converged": [
+    [],
+    []
+   ],
+   "cycles": [
+    284,
+    284
+   ]
+  }
+ ],
+ "syncs": [
+  {
+   "mode": "mean",
+   "syncs_in_viscosity": 24,
+   "cycles_total": 258,
+   "steps": 12
+  },
+  {
+   "mode": "harmonic",
+   "syncs_in_viscosity": 24,
+   "cycles_total": 258,
+   "steps": 12
+  },
+  {
+   "mode": "min",
+   "syncs_in_viscosity": 24,
+   "cycles_total": 258,
+   "steps": 12
+  }
+ ]
+}
