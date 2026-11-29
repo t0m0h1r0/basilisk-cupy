@@ -1,0 +1,6 @@
+tests/test_two_phase_imex_rk.py::test_temporal_order_stokes[ars343-3.0]
+  <SCRATCH>/def274/basilisk_cupy/linear/poisson.py:295: RuntimeWarning: multigrid: convergence for dp not reached after 100 iterations (res 1.29319e-12, sum 2.02965e-11, nrelax 100, tolerance 1e-12)
+    return mg_solve(a, b, problem, nrelax=nrelax, tolerance=tolerance,
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+176 passed, 9 warnings in 438.50s (0:07:18)
