@@ -1,0 +1,8 @@
+    pytestmark = pytest.mark.xdist_group("r0_parts")
+
+tests/conftest.py:33
+  <WORK>:33: PytestUnknownMarkWarning: Unknown pytest.mark.xdist_group - is this a typo?  You can register custom marks to avoid this warning - for details, see https://docs.pytest.org/en/stable/how-to/mark.html
+    item.add_marker(pytest.mark.xdist_group("gpu"))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+180 passed, 5 warnings in 304.71s (0:05:04)

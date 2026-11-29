@@ -1,0 +1,13 @@
+seeded hydrostatic U      uref=[1.0] (['initial speed']) | divergence_max=5.14e-16 | absolute=5.14e-16
+seeded hydrostatic a0|S1  uref=[1.0] (['placement (design/264 8.1)']) | divergence_max=4.84e-12 | absolute=4.84e-12
+seeded hydrostatic a0|S2  uref=[1.0] (['placement (design/264 8.1)']) | divergence_max=4.84e-11 | absolute=4.84e-11
+R4 on this real record: PASS {'face|U': 'PASS', 'face|a0|S1': 'PASS', 'face|a0|S2': 'PASS'}
+R4 after S1 divergence_max = 1e-6: FAIL
+static drop, 1e-12 perturbation (R7 / spread)    uref=[1.0] (['placement (design/264 8.1)'])
+static drop, unperturbed                         uref=[1.0] (['initial speed'])
+=== r4_full
+compound records in the synthetic data: 13 | they carry a top-level completion: False
+R4 as the tests build it: PASS
+R4 with the compound records shaped as the real ones: PASS | MISSING measures: 0
+=== table_fuzz
+combinations: 10368 | differences from the oracle: 0 | of those the code says PASS: 0
