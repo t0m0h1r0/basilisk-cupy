@@ -41,7 +41,7 @@ import numpy as np
 RHO = (1.0, 1e-3)
 MU = (1e-2, 1e-2 / 55.0)
 EXACT_PERIOD, EXACT_DAMPING = 0.4025716727004185, 0.7146625675736967   # audit C-2 (docs/figures/capwave_exact_audit.json)
-SCHEMES = ("c-lib", "c", "d0", "d0-lib", "d1", "d1-nosrc", "b2", "v2i")
+SCHEMES = ("c-lib", "c", "d0", "d0-lib", "d1", "d1-nosrc", "b2", "v2i", "d1-p0", "c-p0")
 GAMMA = 1.0 - 1.0 / math.sqrt(2.0)          # SDIRK2 (#214)
 # B's reading beta (#179): interface positions fixed before the measurement, (x phase, mean height) in cells
 OFFSETS = ((0.0, 0.0), (0.5, 0.0), (0.0, 0.5), (0.25, 0.25), (0.5, 0.5), (0.37, 0.13))
@@ -356,6 +356,8 @@ def scheme(name, record=None, external=None, f_init=None, gradient=None):
 
     if name not in SCHEMES:
         raise ValueError(name)
+    zero_p = name.endswith("-p0")                                   # design/179 15.1 K3: no pressure carried over
+    name = name[:-3] if zero_p else name
     rec = {} if record is None else record
     init = two_phase.TwoPhase.__init__
 
@@ -371,6 +373,14 @@ def scheme(name, record=None, external=None, f_init=None, gradient=None):
                 k["conserving_predict"] = True
         init(self, ns, f, **k)
         rec["_tp"] = self
+        if zero_p:
+            def zero(sv):
+                sv.p.interior = 0.0 * sv.p.interior
+                sv.pf.interior = 0.0 * sv.pf.interior
+                sv.p.fill_ghosts()
+                sv.pf.fill_ghosts()
+
+            ns.on("set_dtmax", zero)
 
         def count(sv):                                             # the solvers' iterations per step (cost record)
             it = rec.setdefault("iters", {"steps": 0, "mgp": 0, "mgpf": 0, "mgu": 0})
@@ -1369,6 +1379,35 @@ def cost_main(path=os.path.join("docs", "figures", "r0_v2i_cost.json")):
     for r in gpu:
         print("gpu", r["scheme"], "wall %.1f" % r["wall"], r["record"].get("iters"), "cpu", r["cpu_iters"],
               "diff %.2e" % r["max_diff_vs_cpu"])
+
+
+def gravity_wave_dt(name, dt_factor=1.0, n=32):
+    """cases/r0_trials.gravity_wave inside ``scheme(name)`` with its fixed step DT = 0.5 / n times ``dt_factor``
+    (design/179 T4: the step halved and quartered)."""
+    from cases import r0_trials
+
+    rec = {}
+    from basilisk_cupy.time import basilisk_centered as bcm
+
+    orig = bcm.CenteredNS.start
+
+    def start(self, *a, **k):
+        self.DT = self.DT * dt_factor
+        return orig(self, *a, **k)
+
+    bcm.CenteredNS.start = start
+    try:
+        with scheme(name, rec):
+            out = r0_trials.gravity_wave("base-lib", n=n)
+    finally:
+        bcm.CenteredNS.start = orig
+    out.update({"scheme": name, "dt_factor": dt_factor})
+    return out
+
+
+def _g_job(a):
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    return gravity_wave_dt(*a)
 
 
 if __name__ == "__main__":

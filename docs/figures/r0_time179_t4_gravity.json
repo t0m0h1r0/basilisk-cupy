@@ -1,0 +1,50 @@
+[
+ {
+  "conf": "base-lib",
+  "n": 32,
+  "period": 0.8198539317021224,
+  "damping": 0.6757328451585276,
+  "scheme": "c",
+  "dt_factor": 1.0
+ },
+ {
+  "conf": "base-lib",
+  "n": 32,
+  "period": 0.8188153395609639,
+  "damping": 0.6779908003908804,
+  "scheme": "c",
+  "dt_factor": 0.5
+ },
+ {
+  "conf": "base-lib",
+  "n": 32,
+  "period": 0.8185067156061381,
+  "damping": 0.6800828411489528,
+  "scheme": "c",
+  "dt_factor": 0.25
+ },
+ {
+  "conf": "base-lib",
+  "n": 32,
+  "period": 0.8112989428437428,
+  "damping": 0.6563074668782513,
+  "scheme": "d1",
+  "dt_factor": 1.0
+ },
+ {
+  "conf": "base-lib",
+  "n": 32,
+  "period": 0.8124178932765902,
+  "damping": 0.6645754377639027,
+  "scheme": "d1",
+  "dt_factor": 0.5
+ },
+ {
+  "conf": "base-lib",
+  "n": 32,
+  "period": 0.8129781119886779,
+  "damping": 0.6704694403119298,
+  "scheme": "d1",
+  "dt_factor": 0.25
+ }
+]
