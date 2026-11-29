@@ -1,0 +1,11 @@
+killed    resume: nothing reused (previous survivor)
+killed    --fresh does not move aside
+killed    resume: evaluate() ignores resumable (previous survivor)
+killed    refusal continues (overwrites)
+SURVIVED  diverged + unconverged not noted (previous survivor)
+SURVIVED  resume: program errors kept (previous survivor)
+SURVIVED  dirty ignores design / references (previous survivor)
+SURVIVED  resume: other environment accepted
+SURVIVED  absolute paths recorded again
+SURVIVED  (control: no-op, must survive)
+survived 6, timeout 0, of 10 (one is the no-op control)
