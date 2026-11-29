@@ -1,0 +1,21 @@
+-- gravity + tension
+   sliver False current        max|u| after step 1: 2.60e-10   over 20 steps: 2.60e-10
+   sliver False position-only  max|u| after step 1: 2.60e-10   over 20 steps: 2.60e-10
+   sliver False both           max|u| after step 1: 2.60e-10   over 20 steps: 2.60e-10
+   sliver True  current        max|u| after step 1: 6.85e-04   over 20 steps: 7.48e-03
+   sliver True  position-only  max|u| after step 1: 9.30e-03   over 20 steps: 3.00e-01
+   sliver True  both           max|u| after step 1: 2.60e-10   over 20 steps: 2.60e-10
+-- gravity only
+   sliver False current        max|u| after step 1: 1.32e-11   over 20 steps: 1.32e-11
+   sliver False position-only  max|u| after step 1: 1.32e-11   over 20 steps: 1.32e-11
+   sliver False both           max|u| after step 1: 1.32e-11   over 20 steps: 1.32e-11
+   sliver True  current        max|u| after step 1: 4.85e-03   over 20 steps: 2.65e-02
+   sliver True  position-only  max|u| after step 1: 1.32e-11   over 20 steps: 1.32e-11
+   sliver True  both           max|u| after step 1: 1.32e-11   over 20 steps: 1.32e-11
+-- tension only
+   sliver False current        max|u| after step 1: 0.00e+00   over 20 steps: 0.00e+00
+   sliver False position-only  max|u| after step 1: 0.00e+00   over 20 steps: 0.00e+00
+   sliver False both           max|u| after step 1: 0.00e+00   over 20 steps: 0.00e+00
+   sliver True  current        max|u| after step 1: 0.00e+00   over 20 steps: 0.00e+00
+   sliver True  position-only  max|u| after step 1: 0.00e+00   over 20 steps: 0.00e+00
+   sliver True  both           max|u| after step 1: 0.00e+00   over 20 steps: 0.00e+00
