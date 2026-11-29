@@ -276,3 +276,70 @@ def test_the_environment_is_compared_and_the_command_is_relative(monkeypatch):
                                       "--out=/abs/x/y.json", "--config", "r0"])
     cmd = ev._command()
     assert cmd.startswith("python -m cases.r0_eval ") and " /abs" not in cmd and "=/abs" not in cmd
+
+
+def test_the_final_json_path(tmp_path, monkeypatch):
+    """#168 (E's minor 2, PR #235): with only the final JSON (no .partial, the usual state of a committed result):
+    other rows' runs are carried on, its own runs are reused, an error run is run again, the previous verdicts and the
+    rejudge history are kept; a change refuses and leaves the file as it is; --fresh moves it aside unchanged."""
+    ev = _clean_git(monkeypatch)
+    _fake_rows(ev, monkeypatch)
+    conf = config("r0")
+    out = str(tmp_path / "f.json")
+    ev.evaluate(conf, ["T1"], quick=True, procs=2, out=out)
+    os.remove(out + ".partial")
+    ev.rejudge(out)                                      # a history entry
+    d = json.load(open(out))
+    assert len(d["history"]) == 1
+    k_err = next(iter(d["runs"]))
+    d["runs"][k_err] = {"error": "MemoryError()"}
+    json.dump(d, open(out, "w"))
+    doc = ev.evaluate(conf, ["T1", "T2"], quick=True, procs=2, out=out)
+    assert doc["meta"]["resumed"]["from"] == "f.json" and doc["meta"]["resumed"]["runs"] == 1
+    assert "error" not in doc["runs"][k_err]                         # run again
+    assert set(d["runs"]) <= set(doc["runs"]) and "previous_rows" in doc["meta"]
+    assert len(doc["history"]) == 2                                   # the rejudge history + the previous verdicts
+    os.remove(out + ".partial")
+    before = open(out, "rb").read()
+    orig = ev.inputs_sha256
+    monkeypatch.setattr(ev, "inputs_sha256", lambda: dict(orig(), **{"design/168_r0_tests.md": "changed"}))
+    with pytest.raises(ev.ResumeRefused):
+        ev.evaluate(conf, ["T2"], quick=True, procs=2, out=out)
+    assert open(out, "rb").read() == before
+    doc = ev.evaluate(conf, ["T2"], quick=True, procs=2, out=out, refused="aside")
+    moved = [p for p in os.listdir(tmp_path) if p.startswith("f.json.refused-")]
+    assert len(moved) == 1 and open(tmp_path / moved[0], "rb").read() == before
+    assert doc["meta"]["refused_output_moved_to"] == moved[0] and "resumed" not in doc["meta"]
+
+
+def test_the_recorded_command_has_no_outside_path(tmp_path, monkeypatch):
+    """#168 (E's minor 1): an --out outside the tree is recorded by its file name only; the metadata carries it."""
+    import sys
+
+    from cases import r0_eval as ev
+
+    outside = str(tmp_path / "deep" / "x.json")
+    monkeypatch.setattr(sys, "argv", ["cases/r0_eval.py", "--out", outside, "--out=" + outside])
+    cmd = ev._command()
+    assert str(tmp_path) not in cmd and "x.json" in cmd and ".." not in cmd
+    assert ev.metadata(config("r0"))["command"] == cmd
+
+
+def test_the_minimum_coarse_density_configuration(monkeypatch):
+    """#168 / #252: the configuration r0-min sets the solver's viscous coarse density to the minimum (every problem
+    solved uses it), and R10 (1000, 1) with the interface in a cell's centre then converges (r0 diverges)."""
+    import basilisk_cupy.linear.viscosity as lv
+    from cases.r0_eval_judge import run_state
+
+    used = []
+    orig = lv.ViscosityProblem.__init__
+
+    def init(self, *a, **k):
+        orig(self, *a, **k)
+        used.append(self.rho_coarsening)
+
+    monkeypatch.setattr(lv.ViscosityProblem, "__init__", init)
+    kw = dict(kind="poiseuille", n=16, ratio=(1000.0, 1.0), position="centre", tolerance=1e-10, mu1=1.0, drive="force")
+    got = run_one(config("r0-min"), "layers", kw)
+    assert used and set(used) == {"min"}
+    assert "diverged" not in got and got["completion"]["reached"] and run_state({"k": got}, "k", True)[0] is None

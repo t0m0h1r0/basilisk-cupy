@@ -124,6 +124,8 @@ pytest tests/test_r0_eval.py tests/test_r0_parts.py -n 4
 - 実装の途中の誤り 2 つ（記録）：(1) 固有関数を `sin(k₁y) sin(k₂L₂)` の形で正規化していたため、両方の sin が 0 になる根（対称な配置の偶数のモード）が消えていた。(2) 零空間を求める行列の 2 行目を自分の大きさで割っていたため、`cos = 0` の根で 2 行目が丸めの雑音になった。どちらも 1 次元の差分との比較で見つけ、直した。
 
 ## 1. 導入前の値
+
+- **注意（2026-11-29、E の Minor 4）**：この節の表と `docs/figures/r0_eval_{r0,basilisk,conserving-base}.json` の 3 本は、**最初の版の判定（PR #235 の作り直しの前：求解の収束の記録が無く、MISSING・INVALID の状態も無い）の値で、正式の判定ではない**。JSON の先頭の `status_note` にも同じ印を付けた。正式の値は、main の版で流し直す導入前の値 v3（#168）で置き換える。
 構成ごとの全ての数値は `docs/figures/r0_eval_r0.json`・`r0_eval_conserving-base.json`（`runs` に各本、`rows` に判定）。判定は R4 の対象から「幅」の計算（許容誤差 1e-8 など）を外して、保存した値からやり直した（`--rejudge`）。
 
 - 実行時間：`r0` 3.7 時間、`conserving-base` 3.5 時間（各 14 並列、共有の計算機。R9・R10 を除く）。
