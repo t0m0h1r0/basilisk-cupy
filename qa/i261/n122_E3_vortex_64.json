@@ -1,0 +1,38 @@
+{
+ "case": "n122_E3_vortex_64",
+ "commit": "4d93aca",
+ "result": {
+  "momentum_change": 0.5474738405673056,
+  "steps": 299,
+  "failed": null
+ },
+ "solvers": {
+  "viscous": {
+   "solves": 299,
+   "unconverged": 2,
+   "at_limit": 2,
+   "nonfinite": 0,
+   "max_cycles": 100,
+   "max_resid": 3.7742239888949314e-10,
+   "max_resid_over_tol": 3.7742239888949314,
+   "first_bad_step": 144,
+   "last_bad_step": 245,
+   "bad_steps": 2,
+   "last_step": 299
+  },
+  "pressure": {
+   "solves": 299,
+   "unconverged": 1,
+   "at_limit": 1,
+   "nonfinite": 0,
+   "max_cycles": 100,
+   "max_resid": 0.0019653044728329405,
+   "max_resid_over_tol": 27.253956632099666,
+   "first_bad_step": 299,
+   "last_bad_step": 299,
+   "bad_steps": 1,
+   "last_step": 299
+  }
+ },
+ "seconds": 35.64546060562134
+}

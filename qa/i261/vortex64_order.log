@@ -1,0 +1,1 @@
+{"momentum_change": 0.5474738405673056, "max_E": 0.5474738405673056, "first_step_over": {"1e-9": 1, "1e-6": 1, "1e-3": 9, "1e-1": 63}, "viscous_unconverged_steps": [144, 245], "pressure_unconverged_steps": [299], "change_at_step_before_first_unconverged": 0.2406625374243923}

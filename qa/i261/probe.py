@@ -60,6 +60,14 @@ def run(case):
         from cases.r0_combined import _job
         r = _job(("free", "full", dict(name="band2", ratio=1e3, U=(1.0, 0.37), mu=MU)))
         return {k: r.get(k) for k in ("max_err", "steps")}
+    if case.startswith("n122_E3_"):              # note 122's other decisive runs: column / drop / vortex (N)
+        from cases.r0_combined import _job
+        w = case.split("_")[2]
+        if w == "vortex":
+            r = _job(("vortex", "full", dict(n=int(case.split("_")[3]), mu=MU)))
+            return {k: r.get(k) for k in ("momentum_change", "steps", "failed")}
+        r = _job(("free", "full", dict(name=w, ratio=1e3, U=(1.0, 0.37), mu=MU)))
+        return {k: r.get(k) for k in ("max_err", "steps")}
     if case == "n123_E3band1_kappa10":           # note 123: E3 band form, kappa_L = 10: grows
         from cases.r0_trials import kappa_drop
         r = kappa_drop("E3band1", 10.0)

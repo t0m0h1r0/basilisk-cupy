@@ -1,0 +1,37 @@
+{
+ "case": "n122_E3_drop",
+ "commit": "4d93aca",
+ "result": {
+  "max_err": 21.58331991853797,
+  "steps": 82
+ },
+ "solvers": {
+  "viscous": {
+   "solves": 82,
+   "unconverged": 0,
+   "at_limit": 0,
+   "nonfinite": 0,
+   "max_cycles": 53,
+   "max_resid": 9.78025625214671e-11,
+   "max_resid_over_tol": 0.978025625214671,
+   "first_bad_step": null,
+   "last_bad_step": null,
+   "bad_steps": 0,
+   "last_step": 82
+  },
+  "pressure": {
+   "solves": 82,
+   "unconverged": 0,
+   "at_limit": 0,
+   "nonfinite": 0,
+   "max_cycles": 19,
+   "max_resid": 1.0111134884027706e-05,
+   "max_resid_over_tol": 0.9916527443279076,
+   "first_bad_step": null,
+   "last_bad_step": null,
+   "bad_steps": 0,
+   "last_step": 82
+  }
+ },
+ "seconds": 4.301479816436768
+}
