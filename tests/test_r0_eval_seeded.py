@@ -522,9 +522,14 @@ def test_s2_checks_are_read():
 
 
 def test_linearity_is_read_beyond_the_first_interval():
+    # E's minor 1 on PR #288: only interval 8's ratio broken (2.86), g of both runs kept at 1 (<= 1.4)
     rec = fake_seeded(m1=[1e-12] * 8)
-    _att(rec, "S2")["probe"]["intervals"]["speed"][4] = 5e-11      # interval 5: ratio 50, interval 1: 10
-    assert status(rec) == INVALID
+    _att(rec, "S2")["probe"]["intervals"]["speed"][7] = 2.86e-12
+    st = S.seeded_state(rec)
+    q = st["quantities"]["speed"]
+    assert q["g_S1"] <= 1.4 and q["g_S2"] <= 1.4 and not q["linearity_ok"] and st["status"] == INVALID
+    _att(rec, "S2")["probe"]["intervals"]["speed"][7] = 1e-11      # the same input with the ratio inside: PASS
+    assert status(rec) == PASS
 
 
 def test_g_reads_the_second_interval():
@@ -607,3 +612,56 @@ def test_breakdown_reads_a_u():
 def test_r5_jobs_carry_the_component():
     r5 = [kw for k, c, fn, kw in E.r5_jobs(CONF, False) if fn == "seeded"]
     assert all(kw["abs_quantities"] == ("component",) and kw["quantities"] == ("speed",) for kw in r5)
+
+
+
+# 8. E's minors 2 and 3 on PR #288: an absent run of a compound record is never skipped by R4; a failed job
+def test_r4_an_absent_run_of_a_compound_record_is_missing():
+    from tests.test_r0_eval_judge import RES, judge
+
+    k = next(x for x in RES if x.startswith("R6z|"))
+    for part, value in (("S2", None), ("S1", None), ("S2", "drop"), ("S1", "drop")):
+        rec = copy.deepcopy(RES[k])
+        if value == "drop":
+            del rec["attempts"][-1][part]
+        else:
+            rec["attempts"][-1][part] = None
+        v = judge("R4", {**RES, k: rec})
+        assert v["measures"][k + "|a0|" + part]["status"] == MISSING and v["status"] != PASS, (part, value)
+    rec = copy.deepcopy(RES[k])                       # a discarded attempt whose S1 is absent
+    rec["attempts"].insert(0, {"eps": 1e-13, "S1": None, "checks_S1": {"ok": False}})
+    assert judge("R4", {**RES, k: rec})["measures"][k + "|a0|S1"]["status"] == MISSING
+    rec = copy.deepcopy(RES[k])                       # U absent
+    rec["U"] = None
+    assert judge("R4", {**RES, k: rec})["measures"][k + "|U"]["status"] == MISSING
+
+
+def test_r4_an_s2_not_run_after_failed_checks_is_not_expected():
+    from tests.test_r0_eval_judge import RES, judge
+
+    k = next(x for x in RES if x.startswith("R6z|"))
+    rec = copy.deepcopy(RES[k])
+    first = copy.deepcopy(rec["attempts"][0])
+    del first["S2"]
+    first["checks_S1"] = dict(first["checks_S1"], ok=False)
+    rec["attempts"].insert(0, first)
+    v = judge("R4", {**RES, k: rec})
+    assert k + "|a0|S2" not in v["measures"] and v["status"] == PASS
+
+
+def test_a_failed_compound_job_is_invalid_and_run_again(monkeypatch):
+    from tests.test_r0_eval_judge import RES, judge
+
+    def boom(*a, **k):
+        raise RuntimeError("boom")
+    monkeypatch.setattr(S, "run_seeded", boom)
+    rec = E.run_one(CONF, "seeded", dict(row="R5", fn="hydrostatic", kw={}, window=(0.0, 1.0),
+                                         quantities=("speed",)))
+    assert rec["seeded"] and "boom" in rec["error"] and E._errored(rec)
+    assert S.seeded_state(rec)["status"] == INVALID
+    k = next(x for x in RES if x.startswith("R6z|"))
+    v = judge("R4", {**RES, k: rec})
+    assert v["measures"][k]["status"] == INVALID
+    k5 = next(x for x in RES if x.startswith("R5z|"))
+    m = judge("R5", {**RES, k5: rec})["measures"]["placement|" + k5.replace("z|", "|", 1)]
+    assert m["status"] == INVALID
