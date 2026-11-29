@@ -104,3 +104,34 @@ def test_the_configured_tolerance_reaches_the_solver():
                   dict(kw, steps=5))
     assert got["monitor"]["tolerance"] == [1e-7]
     assert got["solves"]["pressure"]["solves"] > 0 and got["solves"]["pressure"]["unconverged"] == 0
+
+
+def test_resume_only_with_the_same_code_design_and_references():
+    """#168 (E's M1): a partial file is resumed only with the same configuration, the same clean commit and the same
+    design / reference files; a change of any of them (or a dirty tree) refuses."""
+    import copy
+
+    from cases import r0_eval as ev
+
+    conf = config("r0")
+    meta = ev.metadata(conf)
+    meta["implementation"] = {"commit": "abc", "dirty": False}
+    old = {"config": json.loads(json.dumps(conf)), "quick": False, "meta": copy.deepcopy(meta)}
+    assert ev.resumable(old, conf, False, meta)
+    for change in ("design", "reference", "commit", "dirty", "config", "quick"):
+        m, o = copy.deepcopy(meta), copy.deepcopy(old)
+        if change == "design":
+            m["inputs_sha256"]["design/168_r0_tests.md"] = "changed"
+        elif change == "reference":
+            m["inputs_sha256"]["docs/figures/capwave_exact_10periods.json"] = "changed"
+        elif change == "commit":
+            m["implementation"]["commit"] = "def"
+        elif change == "dirty":
+            m["implementation"]["dirty"] = True
+            o["meta"]["implementation"]["dirty"] = True
+        elif change == "config":
+            o["config"] = dict(o["config"], tolerance=1e-8)
+        else:
+            o["quick"] = True
+        assert not ev.resumable(o, conf, False, m), change
+    assert set(meta["inputs_sha256"]) == set(ev.INPUT_FILES) and "design/168_r0_tests.md" in ev.INPUT_FILES

@@ -71,6 +71,11 @@ pytest tests/test_r0_eval.py tests/test_r0_parts.py -n 4
 - 回帰試験 105 件（`test_r0_eval_judge.py` 86、`test_r0_eval.py` 15、`test_r0_parts.py` 4）。
 - **導入前の値 v3（`a1c5e5c`）は、F の判断で止めた**（求解の収束の記録が無く、正式の値にならない）。途中の値は「収束の記録の無い版」として手元に残し、正式の値には使わない。この版で流し直す。
 
+### 4 回目の直し（E の再判定〔Major 1・Minor 4〕、判定の版 `2026-11-29e`）
+- **E の M1**：途中の保存からの再開と `dirty` が、設計の文書と参照解の変化を見ていなかった。`INPUT_FILES`（`design/168_r0_tests.md`、`docs/figures/capwave_exact_10periods.json`、`capwave_exact_depths.json`）の sha256 を `meta.inputs_sha256` に記録し、`dirty` の検査にも含めた。再開は、構成・clean な実装のコミット・`inputs_sha256` が全て同じときだけ（`resumable`）。回帰試験：設計・参照解・コミット・汚れ・構成・quick のそれぞれの変化で再開を拒む。
+- 軽微 1：圧力の求解が 0 回の記録は MISSING。軽微 2：プログラムの誤りで終わった本は、再開で流し直す。軽微 3：発散と未収束の両方がある本は、FAIL のまま、本に `diverged_with_unconverged_solves` を、行の測定に注記を付ける。軽微 4：R11 の場合 1 の 1%（N = 64・128）を測定ごとに固定する試験。
+- 回帰試験 109 件。
+
 ## 定式化と理論的根拠
 ### A. 入口の作り
 - **構成**：`basilisk`（既存の方式 (i)：非保存形、two-phase.h の既定の物性）、`conserving-base`（(ii)：修正の前の保存形、`filtered=False`）、`r0`（保存形 + ライブラリの `conserving_consistent`・`conserving_slope_limit=3`・`project_start`）。JSON で `face_density`・`viscosity_mean`（`harmonic` はノート121 のフック）も渡せる。時間積分は現行のライブラリだけ（#179 の候補はライブラリに無い）。

@@ -382,6 +382,9 @@ def run_one(conf, fn, kw):
         out["wave_errors"] = _wave_errors(out)            # against the reference of its height (R9)
     if solves:                                           # #168 C1: every solve's convergence kept with the run
         out["solves"] = solves
+        if any(v.get("unconverged") or v.get("nonfinite") for v in solves.values()) and \
+                any(m.get("diverged") for m in mons):
+            out["diverged_with_unconverged_solves"] = True   # E's minor 3: FAIL, but a solve failed too
     div = [m["diverged"] for m in mons if m.get("diverged") and m["diverged"]["reason"] != "non-finite"]
     if div:                                              # also when the case caught the exception as "failed"
         out["diverged"] = div
@@ -1412,13 +1415,24 @@ def _sha256(path):
         return None
 
 
+#: the inputs a run's numbers depend on besides the code: the design and the reference solutions (#168, E's M1)
+INPUT_FILES = ("design/168_r0_tests.md", "docs/figures/capwave_exact_10periods.json",
+               "docs/figures/capwave_exact_depths.json")
+
+
+def inputs_sha256():
+    return {f: _sha256(f) for f in INPUT_FILES}
+
+
 def metadata(conf):
     from cases.r0_eval_judge import JUDGE_VERSION
 
     return {"design": {"file": "design/168_r0_tests.md",
                        "commit": _git("log", "-1", "--format=%H", "--", "design/168_r0_tests.md")},
             "implementation": {"commit": _git("rev-parse", "HEAD"),
-                               "dirty": bool(_git("status", "--porcelain", "--", "cases", "basilisk_cupy"))},
+                               "dirty": bool(_git("status", "--porcelain", "--", "cases", "basilisk_cupy",
+                                                  *INPUT_FILES))},
+            "inputs_sha256": inputs_sha256(),
             "judge_version": JUDGE_VERSION, "config": conf,
             "properties": {"rho": [1.0, 1e-3], "mu": list(MU), "tolerance": conf.get("tolerance"),
                            "note": "per row: see each run's args (rows R2, R10, R11 set their own)"},
@@ -1457,7 +1471,9 @@ def judge_rows(conf, rows, res, quick):
                         continue              # the extended records and R6's (i), (ii): recorded, not judged
                     st, _ = run_state(res, k, divergence_is_fail=r in ("R8", "R10", "R11", "A1", "A7", "A8"))
                     if st is not None:
-                        out[r]["measures"]["run|" + k] = measure(None, status=st)
+                        note = ("diverged, and a solve did not converge: the failure may be the solver's"
+                                if (res.get(k) or {}).get("diverged_with_unconverged_solves") else None)
+                        out[r]["measures"]["run|" + k] = measure(None, status=st, **({"note": note} if note else {}))
                 out[r]["status"] = worst(m["status"] for m in out[r]["measures"].values()) \
                     if out[r].get("measures") else out[r]["status"]
                 if r in ("R11", "A5") and out[r]["status"] == "PASS":
@@ -1480,6 +1496,15 @@ def judge_rows(conf, rows, res, quick):
     return out
 
 
+def resumable(old, conf, quick, meta):
+    """A partial file is resumed only if it has the same configuration, the same clean implementation commit and the
+    same design / reference files (sha256 of ``INPUT_FILES``; the tree not dirty in any of them: E's M1)."""
+    return (old.get("config") == json.loads(json.dumps(conf)) and old.get("quick") == quick
+            and get(old, "meta", "implementation") == meta["implementation"]
+            and get(old, "meta", "inputs_sha256") == meta["inputs_sha256"]
+            and not meta["implementation"]["dirty"])
+
+
 def evaluate(conf, rows, quick=False, procs=24, out=None):
     import multiprocessing as mp
 
@@ -1498,11 +1523,8 @@ def evaluate(conf, rows, quick=False, procs=24, out=None):
     partial = out + ".partial" if out else None          # every finished run, written at once (resumable)
     if partial and os.path.exists(partial):
         old = json.load(open(partial))
-        same = (old.get("config") == json.loads(json.dumps(conf)) and old.get("quick") == quick
-                and get(old, "meta", "implementation") == meta["implementation"]
-                and not meta["implementation"]["dirty"])
-        if same:                                         # only from the same clean implementation commit
-            res = {k: v for k, v in old["runs"].items() if k in seen}
+        if resumable(old, conf, quick, meta):          # only from the same clean commit with the same design and references (E's M1)
+            res = {k: v for k, v in old["runs"].items() if k in seen and not v.get("error")}   # errors run again
             meta["resumed"] = {"runs": len(res), "from": partial}
             print("resumed %d runs from %s" % (len(res), partial), flush=True)
         else:

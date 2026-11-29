@@ -465,3 +465,26 @@ def test_a5_one_percent(ratio, want):
     k = E._K("A5", 1e-7)
     res[k]["err_max"] = res[E._K("A5", None)]["err_max"] * ratio
     assert judge("A5", res)["measures"]["tg"]["status"] == want
+
+
+def test_no_pressure_solve_recorded_is_missing():
+    """#168 (E's minor 1): a record with zero pressure solves is not a record (a moved call site): MISSING."""
+    k0 = KEYS["R2"][0]
+    bad = {**RES, k0: {**RES[k0], "solves": {"viscous": dict(SOLVES), "pressure": {**SOLVES, "solves": 0}}}}
+    assert judge("R2", bad)["status"] == MISSING
+
+
+@pytest.mark.parametrize("dv,want", [(0.005, PASS), (0.015, FAIL)])
+def test_r11_case1_one_percent(dv, want):
+    """#168 (E's minor 4): R11 case 1's agreement with Hysing within 1% is fixed per measure (the row can not PASS
+    while the circularity is missing)."""
+    res = copy.deepcopy(RES)
+    from cases.r0_parts import HYSING
+
+    for n in (32, 64, 128):
+        k = E._K("R11", "r0", 1, n)
+        res[k]["v_max"] = HYSING[1]["v_max"] * (1 + dv)
+        res[k]["yc_end"] = 1.081
+    v = judge("R11", res)
+    assert all(v["measures"]["case1|%d|values" % n]["status"] == want for n in (64, 128))
+    assert v["measures"]["case1|32|values"]["status"] == PASS          # N = 32 is recorded, not judged

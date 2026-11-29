@@ -21,7 +21,7 @@ import math
 PASS, FAIL, MISSING, INVALID, NOT_RUN = "PASS", "FAIL", "MISSING", "INVALID", "NOT RUN"
 ORDER = (INVALID, MISSING, NOT_RUN, FAIL, PASS)
 STATUSES = set(ORDER)
-JUDGE_VERSION = "2026-11-29d"
+JUDGE_VERSION = "2026-11-29e"
 TOL_LEVEL = 1e-8
 G_FLOOR = 1e-8            # design/168 section 1: values below the tolerance's level are read as 1e-8 in g
 G_LIMIT, OLD_LIMIT = 1.5, 1.1
@@ -92,8 +92,8 @@ def run_state(res, key, divergence_is_fail=False):
     if c.get("nan") or not c.get("reached"):
         return bad, r
     sol = r.get("solves")
-    if not isinstance(sol, dict) or not sol:
-        return MISSING, r                               # #168 C1: no record of the solves' convergence
+    if not isinstance(sol, dict) or not sol or not (sol.get("pressure") or {}).get("solves"):
+        return MISSING, r                               # #168 C1: no record (or no pressure solve recorded: E's minor 1)
     if any(v.get("unconverged") or v.get("nonfinite") for v in sol.values()):
         return INVALID, r                               # #168 C1: a solve above its tolerance: not usable
     return None, r
