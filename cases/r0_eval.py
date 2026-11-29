@@ -743,7 +743,7 @@ R10_RATIOS = ((1.0, 1.0), (1.0, 55.0), (1000.0, 55.0), (1000.0, 1.0))
 R10_POS = ("face", "centre", "0.3h")
 
 
-R10_MU1 = 1.0          # B (#168, 2026-11-28): provisional, the time and speed scales / 100 (checked by D, #229)
+R10_MU1 = 1.0          # design/168 R10 (revised, #229): mu1 = 1; the Poiseuille driven by a common pressure gradient
 R10_KINDS = (("couette", "accel"), ("poiseuille", "accel"), ("poiseuille", "force"))
 
 
@@ -758,7 +758,7 @@ def r10_jobs(conf, quick):
                         J.append((_K("R10", mean, kind + "/" + drive, ratio, pos, n), c, "layers",
                                   dict(kind=kind, n=n, ratio=ratio, position=pos, tolerance=conf["tolerance"],
                                        mu1=R10_MU1, drive=drive)))
-    if not quick:                # the design's properties (mu1 = 1e-2), one set: (1000, 55), N = 32, 64 (B)
+    if False:                    # the design's properties (mu1 = 1e-2): not needed (design/168 R10 revised, #229)
         for kind, drive in R10_KINDS:
             for pos in R10_POS:
                 for n in (32, 64):
@@ -787,7 +787,10 @@ def r10_judge(conf, res, quick):
                         e = [[r["rows"][k]["error"]["all"]["L2"] for r in runs] for k in range(3)]
                         good = all(all(b < a for a, b in zip(x[:-1], x[1:])) for x in e)
                     order = [_slope(grids, x) for x in e] if e and all(min(x) > 0 for x in e) else None
-                    record_only = kind.startswith("poiseuille") and pos == "face"
+                    # design/168 R10 (#229): the verdict on the common pressure gradient ("force"); the uniform
+                    # acceleration is a record; the interface on a face may show #198's instability: recorded,
+                    # its verdict held until the user's decision on #198
+                    record_only = kind == "poiseuille/accel" or (kind.startswith("poiseuille") and pos == "face")
                     v[_K(mean, kind, ratio, pos)] = {"L2": e, "order": order, "converges": good,
                                                      "record_only": record_only}
                     if not record_only:
@@ -797,7 +800,9 @@ def r10_judge(conf, res, quick):
         for pos in R10_POS:
             r = [res.get(_K("R10d", kind + "/" + drive, pos, n)) or {} for n in (32, 64)]
             design[_K(kind + "/" + drive, pos)] = [[x["error"]["all"]["L2"] for x in q.get("rows", [])] for q in r]
-    return {"kind": "必", "pass": bool(ok), "values": v, "provisional": "mu1 = 1 (B, #168; D checks it, #229)",
+    return {"kind": "必", "pass": bool(ok), "values": v,
+            "definition": "mu1 = 1, the Poiseuille driven by a common pressure gradient (design/168 R10, #229); the "
+                          "uniform acceleration recorded; the face position held (#198)",
             "design_properties_mu1_1e-2": design,
             "not_runnable": "the design's properties (mu1 = 1e-2) for the Poiseuille at (1, 55): over 5e5 steps at N = 16"}
 
