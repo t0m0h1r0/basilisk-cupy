@@ -1,0 +1,16 @@
+fromm                predictor fromm                1-D           max stable Courant (per direction) 1.000
+fromm                predictor fromm                2-D diagonal  max stable Courant (per direction) 0.500
+fromm                predictor upwind1              1-D           max stable Courant (per direction) 1.000
+fromm                predictor upwind1              2-D diagonal  max stable Courant (per direction) 0.500
+second-order upwind  predictor second-order upwind  1-D           max stable Courant (per direction) 0.500
+second-order upwind  predictor second-order upwind  2-D diagonal  max stable Courant (per direction) 0.250
+second-order upwind  predictor upwind1              1-D           max stable Courant (per direction) 1.000
+second-order upwind  predictor upwind1              2-D diagonal  max stable Courant (per direction) 0.500
+central              predictor central              1-D           max stable Courant (per direction) 0.005
+central              predictor central              2-D diagonal  max stable Courant (per direction) 0.000
+central              predictor upwind1              1-D           max stable Courant (per direction) 2.000
+central              predictor upwind1              2-D diagonal  max stable Courant (per direction) 1.000
+upwind1              predictor upwind1              1-D           max stable Courant (per direction) 1.000
+upwind1              predictor upwind1              2-D diagonal  max stable Courant (per direction) 0.500
+upwind1              predictor upwind1              1-D           max stable Courant (per direction) 1.000
+upwind1              predictor upwind1              2-D diagonal  max stable Courant (per direction) 0.500

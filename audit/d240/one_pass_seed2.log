@@ -1,0 +1,29 @@
+1. order: global error at T = 1, steps 40 / 80 / 160 / 320 and the last ratio
+   max |lambda| of V = 33.2
+      c        nan nan nan nan  ratio nan
+      S1       nan nan nan nan  ratio nan
+      S1/pp    nan nan nan nan  ratio nan
+      S1/pp2   nan nan nan nan  ratio nan
+   max |lambda| of V = 3.32e+03
+      c        5.14e-01 7.58e-02 2.92e-02 1.28e-02  ratio 2.28
+      S1       1.01e-03 5.94e-04 3.31e-04 1.77e-04  ratio 1.87
+      S1/pp    nan nan nan 1.76e-03  ratio nan
+      S1/pp2   nan nan 2.66e-03 5.77e-04  ratio 4.61
+2. stiff limit (B = 0, F = 0, dt = 0.01): spectral radius / 2-norm (relative to |P|) of the step on the state (u, stored g * dt)
+   max |lambda| dt:  1.66              166               1.66e+04        
+   c                 1.000 / 0.811     0.986 / 0.45      1.000 / 0.249   
+   S1                1.000 / 0.727     0.987 / 0.134     0.238 / 0.0199  
+   S1/pp             1.000 / 0.722     9.879 / 9.26      516.044 / 446     
+   S1/pp2            1.000 / 0.726     4.907 / 3.6       385.642 / 270     
+3. steady fixed point with advection: max |fixed point - exact steady state| / max |u|, dt = 0.04 / 0.02 / 0.01
+   (steady_table failed: AssertionError(np.float64(12.700988318646331)))
+   without advection, dt = 0.02: max |fixed point - exact| / max |u| for max |lambda| dt = 6.63 / 663 / 6.63e+04
+      c        1.7e-12 / 2.0e-13 / 2.4e-12
+      S1       9.3e-12 / 3.7e-13 / 7.8e-13
+      S1/pp    3.4e-12 / 2.0e-13 / 3.9e-12
+      S1/pp2   1.3e-11 / 1.0e-13 / 9.3e-13
+4. history: max change of the state at T = 1 (80 steps, max |lambda| dt = 4.1), relative to max |u|
+   c        short step 1e-3: 3.5e-04   1e-6: 3.5e-04   stored g x 10 once: 1.0e-01
+   S1       short step 1e-3: 2.5e-08   1e-6: 2.5e-11   stored g x 10 once: 0.0e+00
+   S1/pp    short step 1e-3: 1.0e-07   1e-6: 1.0e-10   stored g x 10 once: 0.0e+00
+   S1/pp2   short step 1e-3: 3.5e-08   1e-6: 3.5e-11   stored g x 10 once: 0.0e+00

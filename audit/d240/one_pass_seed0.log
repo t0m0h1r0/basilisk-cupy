@@ -1,0 +1,33 @@
+1. order: global error at T = 1, steps 40 / 80 / 160 / 320 and the last ratio
+   max |lambda| of V = 31.4
+      c        3.63e-02 1.76e-02 8.63e-03 4.28e-03  ratio 2.02
+      S1       4.08e-04 1.03e-04 2.59e-05 6.49e-06  ratio 3.99
+      S1/pp    3.09e-04 7.87e-05 1.99e-05 4.99e-06  ratio 3.98
+      S1/pp2   3.87e-04 1.00e-04 2.55e-05 6.43e-06  ratio 3.96
+   max |lambda| of V = 3.14e+03
+      c        3.69e-01 8.59e-02 2.29e-02 5.16e-03  ratio 4.44
+      S1       1.06e-04 2.95e-05 7.80e-06 2.01e-06  ratio 3.89
+      S1/pp    3.98e-03 1.79e-03 7.63e-04 3.03e-04  ratio 2.51
+      S1/pp2   3.54e-03 1.46e-03 5.53e-04 1.88e-04  ratio 2.94
+2. stiff limit (B = 0, F = 0, dt = 0.01): spectral radius / 2-norm (relative to |P|) of the step on the state (u, stored g * dt)
+   max |lambda| dt:  1.57              157               1.57e+04        
+   c                 1.000 / 0.994     0.991 / 0.898     1.000 / 0.287   
+   S1                1.000 / 0.991     0.991 / 0.46      0.375 / 0.098   
+   S1/pp             1.000 / 0.991     0.991 / 0.394     17.450 / 15.2    
+   S1/pp2            1.000 / 0.991     0.991 / 0.396     17.239 / 15.1    
+3. steady fixed point with advection: max |fixed point - exact steady state| / max |u|, dt = 0.04 / 0.02 / 0.01
+   max |lambda| of V = 314 (|u| = 3.3)
+      c        3.7e-13 / 3.5e-13 / 3.6e-13
+      S1       3.6e-13 / 3.9e-13 / 7.9e-13
+      S1/pp    3.7e-13 / 3.2e-13 / 3.9e-13
+      S1/pp2   3.4e-13 / 3.3e-13 / 3.9e-13
+   without advection, dt = 0.02: max |fixed point - exact| / max |u| for max |lambda| dt = 6.28 / 628 / 6.28e+04
+      c        3.5e-13 / 1.8e-13 / 1.8e-11
+      S1       2.1e-12 / 1.1e-13 / 4.2e-12
+      S1/pp    2.6e-13 / 5.4e-13 / 3.4e-12
+      S1/pp2   6.0e-13 / 1.1e-13 / 5.5e-12
+4. history: max change of the state at T = 1 (80 steps, max |lambda| dt = 3.9), relative to max |u|
+   c        short step 1e-3: 5.4e-04   1e-6: 5.5e-04   stored g x 10 once: 9.2e-02
+   S1       short step 1e-3: 2.0e-09   1e-6: 2.0e-12   stored g x 10 once: 0.0e+00
+   S1/pp    short step 1e-3: 3.2e-08   1e-6: 3.2e-11   stored g x 10 once: 0.0e+00
+   S1/pp2   short step 1e-3: 9.3e-09   1e-6: 9.3e-12   stored g x 10 once: 0.0e+00
