@@ -1,0 +1,40 @@
+{
+ "case": "t4_bubble_d1",
+ "commit": "9df6a89",
+ "result": {
+  "v_max": 0.2458096632243634,
+  "yc_end": 1.115185101254128,
+  "mass": 7.66954484364395e-07,
+  "steps": 306,
+  "failed": null
+ },
+ "solvers": {
+  "viscous": {
+   "solves": 306,
+   "unconverged": 0,
+   "at_limit": 0,
+   "nonfinite": 0,
+   "max_cycles": 50,
+   "max_resid": 9.996494008401857e-07,
+   "max_resid_over_tol": 0.9996494008401857,
+   "first_bad_step": null,
+   "last_bad_step": null,
+   "bad_steps": 0,
+   "last_step": 306
+  },
+  "pressure": {
+   "solves": 612,
+   "unconverged": 0,
+   "at_limit": 0,
+   "nonfinite": 0,
+   "max_cycles": 33,
+   "max_resid": 1.4518847592480597,
+   "max_resid_over_tol": 0.9994144300207638,
+   "first_bad_step": null,
+   "last_bad_step": null,
+   "bad_steps": 0,
+   "last_step": 306
+  }
+ },
+ "seconds": 116.810293674469
+}

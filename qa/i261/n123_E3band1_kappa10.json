@@ -1,0 +1,37 @@
+{
+ "case": "n123_E3band1_kappa10",
+ "commit": "9df6a89",
+ "result": {
+  "max_err": 0.7840084525391005,
+  "steps": 600
+ },
+ "solvers": {
+  "viscous": {
+   "solves": 600,
+   "unconverged": 77,
+   "at_limit": 77,
+   "nonfinite": 0,
+   "max_cycles": 100,
+   "max_resid": 4.327242488708083e-06,
+   "max_resid_over_tol": 43272.42488708083,
+   "first_bad_step": 227,
+   "last_bad_step": 582,
+   "bad_steps": 77,
+   "last_step": 600
+  },
+  "pressure": {
+   "solves": 600,
+   "unconverged": 0,
+   "at_limit": 0,
+   "nonfinite": 0,
+   "max_cycles": 18,
+   "max_resid": 8.048365717078232e-07,
+   "max_resid_over_tol": 0.9995694112045268,
+   "first_bad_step": null,
+   "last_bad_step": null,
+   "bad_steps": 0,
+   "last_step": 600
+  }
+ },
+ "seconds": 634.7457492351532
+}

@@ -1,0 +1,41 @@
+{
+ "case": "n130_poiseuille_base",
+ "commit": "9df6a89",
+ "result": {
+  "t": 7.999999999999773,
+  "steps": 2571,
+  "blew": null,
+  "xdev_second": 0.18624628289155715,
+  "f_change": 0.4714887080073086,
+  "error_L2": 0.14828540612025282
+ },
+ "solvers": {
+  "viscous": {
+   "solves": 2571,
+   "unconverged": 0,
+   "at_limit": 0,
+   "nonfinite": 0,
+   "max_cycles": 46,
+   "max_resid": 9.992895400046109e-11,
+   "max_resid_over_tol": 0.9992895400046109,
+   "first_bad_step": null,
+   "last_bad_step": null,
+   "bad_steps": 0,
+   "last_step": 2571
+  },
+  "pressure": {
+   "solves": 2571,
+   "unconverged": 0,
+   "at_limit": 0,
+   "nonfinite": 0,
+   "max_cycles": 22,
+   "max_resid": 2.5180869581183864e-05,
+   "max_resid_over_tol": 0.9992898175603631,
+   "first_bad_step": null,
+   "last_bad_step": null,
+   "bad_steps": 0,
+   "last_step": 2571
+  }
+ },
+ "seconds": 1417.7567234039307
+}

@@ -1,0 +1,38 @@
+{
+ "case": "t4_kappa20_d1",
+ "commit": "9df6a89",
+ "result": {
+  "max_err": 2.3624663336718754e-10,
+  "steps": 600,
+  "failed": null
+ },
+ "solvers": {
+  "viscous": {
+   "solves": 600,
+   "unconverged": 0,
+   "at_limit": 0,
+   "nonfinite": 0,
+   "max_cycles": 30,
+   "max_resid": 9.993174021876265e-11,
+   "max_resid_over_tol": 0.9993174021876265,
+   "first_bad_step": null,
+   "last_bad_step": null,
+   "bad_steps": 0,
+   "last_step": 600
+  },
+  "pressure": {
+   "solves": 1284,
+   "unconverged": 0,
+   "at_limit": 0,
+   "nonfinite": 0,
+   "max_cycles": 3,
+   "max_resid": 1.586438971741471e-06,
+   "max_resid_over_tol": 0.9927321485768997,
+   "first_bad_step": null,
+   "last_bad_step": null,
+   "bad_steps": 0,
+   "last_step": 600
+  }
+ },
+ "seconds": 192.8428955078125
+}

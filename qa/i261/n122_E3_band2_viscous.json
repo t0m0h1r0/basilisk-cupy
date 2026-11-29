@@ -1,0 +1,37 @@
+{
+ "case": "n122_E3_band2_viscous",
+ "commit": "9df6a89",
+ "result": {
+  "max_err": 31.715954358504334,
+  "steps": 36
+ },
+ "solvers": {
+  "viscous": {
+   "solves": 36,
+   "unconverged": 0,
+   "at_limit": 0,
+   "nonfinite": 0,
+   "max_cycles": 22,
+   "max_resid": 9.335213816858543e-11,
+   "max_resid_over_tol": 0.9335213816858543,
+   "first_bad_step": null,
+   "last_bad_step": null,
+   "bad_steps": 0,
+   "last_step": 36
+  },
+  "pressure": {
+   "solves": 36,
+   "unconverged": 0,
+   "at_limit": 0,
+   "nonfinite": 0,
+   "max_cycles": 46,
+   "max_resid": 6.990187102928758e-06,
+   "max_resid_over_tol": 0.9907000564746806,
+   "first_bad_step": null,
+   "last_bad_step": null,
+   "bad_steps": 0,
+   "last_step": 36
+  }
+ },
+ "seconds": 4.444977283477783
+}

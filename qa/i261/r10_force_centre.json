@@ -1,0 +1,42 @@
+{
+ "case": "r10_force_centre",
+ "commit": "288326c",
+ "result": {
+  "steps": 13,
+  "failed": null,
+  "L2": [
+   0.24824149401503237,
+   0.24553698080434538,
+   0.2419833372860276
+  ]
+ },
+ "solvers": {
+  "viscous": {
+   "solves": 13,
+   "unconverged": 3,
+   "at_limit": 3,
+   "nonfinite": 0,
+   "max_cycles": 100,
+   "max_resid": 4.942960461623151e-06,
+   "max_resid_over_tol": 49429.6046162315,
+   "first_bad_step": 2,
+   "last_bad_step": 10,
+   "bad_steps": 3,
+   "last_step": 13
+  },
+  "pressure": {
+   "solves": 14,
+   "unconverged": 0,
+   "at_limit": 0,
+   "nonfinite": 0,
+   "max_cycles": 4,
+   "max_resid": 5.177864827003076e-07,
+   "max_resid_over_tol": 0.9431013173304511,
+   "first_bad_step": null,
+   "last_bad_step": null,
+   "bad_steps": 0,
+   "last_step": 13
+  }
+ },
+ "seconds": 35.67347812652588
+}
