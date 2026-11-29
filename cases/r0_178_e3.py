@@ -11,6 +11,11 @@ fixed_form) must not break the existing results (condition 3). The face density 
         r0+a1b1, judged "not worse" than r0 before the fix (the v3 baseline's r0 runs, not run again). No prediction
         (design/178 section 9.4): a row that is worse is recorded as B-1 failing condition 3 and goes back to B.
 
+  E3-2  the free stream (A1: notes 117 / 118 shapes, the phase mass) and the theta = 0 hydrostatic (R5: walls at 90
+        degrees) with r0+a1b1, against the v3 r0 runs: no potential (A1) -> bit-identical; R5 recorded (design/178
+        section 4: "unverified, seen in E-3"). E3-drops: a drop cut by a wall at 120 degrees and a drop of R = 1.2 h,
+        library against A-1 + B-1: recorded with the number of slivers (no prediction: surface tension rows).
+
     python -m cases.r0_178_e3 E3-0      # docs/figures/r0_178_e3_0.json
     python -m cases.r0_178_e3 E3-1      # docs/figures/r0_178_e3_rows.json (resumable)
     python -m cases.r0_178_e3 E3-1-judge docs/figures/r0_178_e3_rows.json <v3 r0 JSON>
@@ -94,6 +99,10 @@ def main():
             json.dump(out, fh, default=float)
     elif which == "E3-1":
         e3_run(procs=int(os.environ.get("NP", "8")))
+    elif which == "E3-2":
+        e3_small_run(procs=int(os.environ.get("NP", "8")))
+    elif which == "E3-drops":
+        e3_drops()
     elif which == "E3-1-judge":
         doc = e3_judge(sys.argv[2], sys.argv[3], out=os.path.join("docs", "figures", "r0_178_e3_rows_judged.json"))
         for r, v in doc["rows"].items():
@@ -135,6 +144,95 @@ def e3_judge(fixed_json, before_json, out=None):
         with open(out, "w") as fh:
             json.dump(doc, fh, indent=1, default=float)
     return doc
+
+
+# --- E3-2: the other rows of condition 3 (small) ------------------------------------------------------------------------
+E3_SMALL_ROWS = ("A1", "R5")    # free stream (notes 117 / 118 shapes, phase mass), theta = 0 hydrostatic (90 degrees)
+
+
+def e3_small_run(out=os.path.join("docs", "figures", "r0_178_e3_small.json"), procs=8):
+    import cases.r0_eval as ev
+
+    ev.CMP_OVERRIDE = []
+    try:
+        return ev.evaluate(ev.config("r0+a1b1"), list(E3_SMALL_ROWS), procs=procs, out=out)
+    finally:
+        ev.CMP_OVERRIDE = None
+
+
+def _slivers(f):
+    return int(((f > 0.0) & (f <= 1e-10)).sum() + ((f >= 1.0 - 1e-10) & (f < 1.0)).sum())
+
+
+def drop(fixed, kind="wall120", n=64, t_end=0.5):
+    """kind "wall120": a drop (R = 0.25) on the bottom slip wall of a closed box, cut by the wall at 120 degrees
+    (measured in the drop: centre 0.125 above the wall); "small": a drop of R = 1.2 h in the periodic square, off-centre
+    (0.3 h, 0.2 h). sigma = 1, rho 1 / 1e-3, mu 1e-2 / (1e-2 / 55), the r0 configuration (D1 + D2 limited). max |u|
+    and the number of slivers (0 < f <= 1e-10 or 1 - 1e-10 <= f < 1) in every step; the final fields."""
+    import warnings
+
+    warnings.filterwarnings("ignore")
+    from basilisk_cupy import BoundaryConditions, CartesianGrid, CellField
+    from basilisk_cupy.backend import to_numpy
+    from basilisk_cupy.boundary import Neumann
+    from basilisk_cupy.interface.fractions import fraction
+    from basilisk_cupy.interface.two_phase import TwoPhase
+    from basilisk_cupy.time.basilisk_centered import CenteredNS
+    from cases.r0_178_e2 import fixed_form
+
+    h = 1.0 / n
+    t0 = time.time()
+    with fixed_form(a1=fixed, b1=fixed):
+        grid = CartesianGrid((n, n))
+        if kind == "wall120":
+            R, c = 0.25, (0.5, 0.125)
+            ns = CenteredNS(grid, periodic=(), uf_normal={w: 0.0 for w in ("left", "right", "bottom", "top")},
+                            tolerance=1e-10, mu=1e-2)
+            bc = BoundaryConditions()
+            for ax in (0, 1):
+                for side in (0, 1):
+                    bc.set((ax, side), Neumann(0.0))
+        else:
+            R, c = 1.2 * h, (0.5 + 0.3 * h, 0.5 + 0.2 * h)
+            ns = CenteredNS(grid, periodic=(0, 1), tolerance=1e-10, mu=1e-2)
+            bc = BoundaryConditions.periodic(2)
+        f = fraction(grid, lambda x, y: R ** 2 - (x - c[0]) ** 2 - (y - c[1]) ** 2, refine=8)
+        tp = TwoPhase(ns, CellField.from_interior(grid, f, bc), rho1=1.0, rho2=1e-3, mu1=1e-2, mu2=1e-2 / 55,
+                      conserving=True, conserving_consistent=True, conserving_slope_limit=3.0)
+        tp.add_surface_tension(1.0)
+        ns.project_start = True
+        ns.start(events=[t_end])
+        series = []
+        while ns.clock.t < t_end - 1e-12:
+            ns.step()
+            ff = to_numpy(tp.f.interior)
+            series.append((float(ns.clock.t), float(max(np.abs(to_numpy(q.interior)).max() for q in ns.u.components)),
+                           _slivers(ff)))
+            if not np.isfinite(series[-1][1]) or series[-1][1] > 1e3:
+                break
+    return {"kind": kind, "fixed": fixed, "n": n, "steps": len(series), "umax": max(s[1] for s in series),
+            "u_end": series[-1][1], "sliver_steps": sum(1 for s in series if s[2]), "series": series,
+            "u": np.stack([to_numpy(q.interior) for q in ns.u.components]).tolist(), "f": ff.tolist(),
+            "seconds": time.time() - t0}
+
+
+def _drop_job(a):
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    return drop(**a)
+
+
+def e3_drops(procs=4):
+    import multiprocessing as mp
+
+    J = [dict(fixed=fx, kind=k) for k in ("wall120", "small") for fx in (False, True)]
+    with mp.get_context("spawn").Pool(procs) as pool:
+        res = pool.map(_drop_job, J)
+    for r in res:
+        print(r["kind"], "A-1+B-1" if r["fixed"] else "library", "max|u| %.3e end %.3e, %d steps, %d with slivers"
+              % (r["umax"], r["u_end"], r["steps"], r["sliver_steps"]), flush=True)
+    with open(os.path.join("docs", "figures", "r0_178_e3_drops.json"), "w") as fh:
+        json.dump(res, fh, default=float)
+    return res
 
 
 if __name__ == "__main__":
