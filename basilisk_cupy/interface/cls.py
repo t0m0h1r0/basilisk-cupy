@@ -93,7 +93,9 @@ def centre_spacing(grid, ax: int):
 
 
 def min_width(grid) -> float:
-    """Smallest physical cell width over all axes."""
+    """Smallest physical cell width over all axes (on a uniform grid ``min(grid.h)``, without a device sync: #174)."""
+    if grid.is_uniform:
+        return float(min(grid.h))
     xp = grid.xp
     return min(float(xp.min(xp.asarray(cell_widths(grid, ax)))) for ax in range(grid.ndim))
 
