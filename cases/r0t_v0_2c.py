@@ -12,6 +12,11 @@ back to D.
 
 from __future__ import annotations
 
+import os
+
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):   # before numpy (the workers too)
+    os.environ.setdefault(_v, "1")
+
 import json
 import os
 

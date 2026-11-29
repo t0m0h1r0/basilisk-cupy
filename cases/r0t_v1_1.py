@@ -12,6 +12,11 @@ Stage solver: PC-1 + Anderson 5, the inner tolerance 1e-3 (design 15.6; the firs
 
 from __future__ import annotations
 
+import os
+
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):   # before numpy (the workers too)
+    os.environ.setdefault(_v, "1")
+
 import json
 import math
 import os
