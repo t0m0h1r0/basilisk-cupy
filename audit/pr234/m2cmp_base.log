@@ -1,0 +1,11 @@
+V=0.1 step 1 t 0.003 xdev 1.71e-07 f5-8 3.20e-08 umax 3.12 mg 2 1
+V=0.1 step 2 t 0.006 xdev 1.16e-07 f5-8 3.15e-08 umax 2.09 mg 4 37
+V=0.1 step 50 t 0.156 xdev 1.04e-09 f5-8 3.04e-08 umax 1.36 mg 1 36
+V=0.1 step 99 t 0.309 xdev 5.73e-06 f5-8 2.91e-08 umax 1.48 mg 3 37
+V=0.1 step 100 t 0.312 xdev 5.61e-04 f5-8 1.76e-08 umax 2.87 mg 5 41
+V=0.1 step 101 t 0.316 xdev 5.46e-04 f5-8 2.91e-08 umax 2.78 mg 9 38
+V=0.1 step 150 t 0.469 xdev 2.87e-08 f5-8 1.61e-07 umax 1.36 mg 2 17
+V=0.1 step 199 t 0.622 xdev 1.01e-05 f5-8 1.54e-07 umax 1.48 mg 5 17
+V=0.1 step 200 t 0.625 xdev 6.68e-04 f5-8 8.57e-08 umax 2.87 mg 8 18
+V=0.1 step 201 t 0.628 xdev 6.48e-04 f5-8 1.55e-07 umax 2.78 mg 10 18
+done
