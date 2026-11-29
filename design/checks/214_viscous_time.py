@@ -13,6 +13,8 @@
 4. A damped oscillator: what backward Euler damping does to the decay rate and the frequency.
 5. Forced steady states (the review of db9420c): the mode-wise steady value of V2-S, and a 1-D channel with walls at
    a fixed CFL (forced diffusion, and forced advection-diffusion with a through-flow).
+6. Forced steady state with a projection that does not commute with V (issue #233): which pressure gradient the
+   viscous step is given decides whether the steady state depends on dt.
 """
 import numpy as np
 import sympy as sp
@@ -355,6 +357,60 @@ def channel_table():
         print("      %-9s %s   (difference of the error norm from CFL 1/128)" % (name, " ".join("%.2e" % v for v in e)))
 
 
+# --- 6. forced steady state with a projection (issue #233) ----------------------------------------------------------
+def steady_projection(scales=(0.02, 0.2, 2.0), dts=(0.04, 0.02, 0.01)):
+    """Linear model (no advection): u' = P (V u + F), F steady, V = D^-1 L and the D-weighted projector P do not
+    commute (in a periodic single-phase flow they do; with walls or a density jump they do not). Exact steady state:
+    V u + F + D^-1 G phi = 0, G^T u = 0. The fixed point of one step of each scheme, solved directly:
+      c (incremental)  : viscous step on u* + dt g with the STORED pressure gradient g of the last projection
+      d1 + BE          : viscous step on u* + dt g_P, g_P = the half-step projection's pressure gradient (it answers
+                         the predictor, which has no viscous force)
+      V2-I             : the same with the implicit viscous acceleration in the predictor and SDIRK2
+    Printed: max |u - exact| / max |exact|."""
+    M = model()
+    n, P0 = M["n"], M["P"]
+    rng = np.random.default_rng(7)
+    F0 = rng.standard_normal(n)
+    I = np.eye(n)
+    print("6. forced steady state with a projection that does not commute with V (issue #233): max error / max |u|")
+    for sc in scales:
+        V = M["V"] * sc
+        # exact: u in range(P), (V u + F) in range(1 - P)  <=>  P (V u + F) = 0 and (1 - P) u = 0
+        A = np.vstack([P0 @ V, I - P0])
+        rhs = np.concatenate([-P0 @ F0, np.zeros(n)])
+        ue = np.linalg.lstsq(A, rhs, rcond=None)[0]
+        Ms = dict(M, V=M["V"], T=np.zeros_like(M["T"]), F=lambda t: F0)
+        lam = np.abs(np.linalg.eigvals(V)).max()
+        for dt in dts:
+            row = []
+            # c (incremental): state (u, g)
+            def cstep(x):
+                u, g = x[:n], x[n:]
+                us = u + dt * F0
+                u2 = np.linalg.solve(I - dt * V, us + dt * g)
+                u3 = u2 - dt * g
+                un = P0 @ u3
+                return np.concatenate([un, (un - u3) / dt])
+            b0 = cstep(np.zeros(2 * n))
+            Mc = np.array([cstep(e) - b0 for e in np.eye(2 * n)]).T
+            xc = np.linalg.lstsq(np.eye(2 * n) - Mc, b0, rcond=None)[0]
+            row.append("c (incremental) %.1e" % (np.abs(xc[:n] - ue).max() / np.abs(ue).max()))
+            for name in ("d1+BE", "V2-I"):
+                f = lambda u: step(Ms, u, 0.0, dt, name, sc)
+                b1 = f(np.zeros(n))
+                M1 = np.array([f(e) - b1 for e in np.eye(n)]).T
+                x = np.linalg.lstsq(np.eye(n) - M1, b1, rcond=None)[0]
+                row.append("%s %.1e" % (name, np.abs(x - ue).max() / np.abs(ue).max()))
+            print("   max |lambda| dt = %-7.3g  %s" % (lam * dt, "   ".join(row)))
+    # the size of the term: d = g - g_P = -(1 - P) V u at the steady state (the viscous pressure)
+    V = M["V"] * 0.2
+    A = np.vstack([P0 @ V, I - P0])
+    ue = np.linalg.lstsq(A, np.concatenate([-P0 @ F0, np.zeros(n)]), rcond=None)[0]
+    d = -(I - P0) @ (V @ ue)
+    print("   the viscous pressure gradient (1 - P) V u is %.2f of |V u| in this model (0 when V and P commute)"
+          % (np.abs(d).max() / np.abs(V @ ue).max()))
+
+
 if __name__ == "__main__":
     np.set_printoptions(linewidth=200)
     stability_functions()
@@ -364,3 +420,4 @@ if __name__ == "__main__":
     oscillator()
     steady_ratio()
     channel_table()
+    steady_projection()
