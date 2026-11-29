@@ -22,6 +22,7 @@ over the k with 10 eps_1 < m_k < 1e-6 (at least 4 of them, else k = 5..20); "gro
 "does not grow": sigma <= 0.05 and m_20 <= 3 m_5; otherwise "undecided". The linear test and the table: design 11.2.
 
     python -m cases.r0_178_p        # docs/figures/r0_178_p.json
+    python -m cases.r0_178_p 13.6   # design/178 13.6: offset 0.0137 as a length, N = 64 / 128 (r0_178_p_13_6.json)
 """
 
 from __future__ import annotations
@@ -82,17 +83,17 @@ def _gauss(n, c, width=2.0):
     return np.exp(-((X - c[0]) ** 2 + (Y - c[1]) ** 2) / (2.0 * width ** 2))
 
 
-def run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0):
+def run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0, dt_scale=1.0, offset=None):
     FORCE0["a"] = None
     if form.endswith("F") and kind_p == "I":      # the unperturbed plane's first face force, by one step of it
-        _run(form, eps=0.0, kind_p="R", d_cells=d_cells, n=n, t_end=1e-3)
+        _run(form, eps=0.0, kind_p="R", d_cells=d_cells, n=n, t_end=1e-3, offset=offset)
         FORCE0["a"] = FORCE0["first"]
-    out = _run(form, eps, kind_p, d_cells, n, t_end, eps_f)
+    out = _run(form, eps, kind_p, d_cells, n, t_end, eps_f, dt_scale, offset)
     FORCE0["a"] = None
     return out
 
 
-def _run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0):
+def _run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0, dt_scale=1.0, offset=None):
     import warnings
 
     warnings.filterwarnings("ignore")
@@ -108,6 +109,8 @@ def _run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0)
 
     fractions = importlib.import_module("basilisk_cupy.interface.fractions")
     off = 0.0137 * 32 / n if abs(d_cells - 0.44) < 1e-12 else d_cells / n     # 0.44 cells at every N
+    if offset is not None:                       # design/178 13.6: the offset fixed as a LENGTH (d_cells unused)
+        off = float(offset)
     rng = np.random.default_rng(0)
     rv = [rng.uniform(-1.0, 1.0, (n, n)) for _ in range(2)]
     rf = np.random.default_rng(1).uniform(-1.0, 1.0, (n, n))
@@ -128,6 +131,7 @@ def _run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0)
     state = {"phi_cells0": None, "next": 0.1, "tp": None}
 
     def start(self, *a, **k):
+        self.DT = self.DT * dt_scale                    # design 12.7: DT = 0.5 / N (x 1/2, 1/4)
         if kind_p in ("R", "L-corner", "L-centre"):
             if kind_p == "R":
                 add = [eps * r for r in rv]
@@ -208,7 +212,9 @@ def _run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0)
     grows = sigma is not None and sigma > 0.05 and m[-1] > 3 * m[4]
     no = sigma is not None and sigma <= 0.05 and m[-1] <= 3 * m[4]
     verdict = "grows" if grows else ("does not grow" if no else "undecided")
-    return {"form": form, "eps": eps, "kind_p": kind_p, "eps_f": eps_f, "d_cells": d_cells, "offset": off, "n": n,
+    return {"form": form, "eps": eps, "kind_p": kind_p, "eps_f": eps_f, "d_cells": d_cells if offset is None else
+            None, "offset": off, "offset_cells": off * n, "offset_fixed_length": offset is not None, "n": n,
+            "dt_scale": dt_scale,
             "t_end": t_end, "failed": out.get("failed"), "envelope": m, "sigma": sigma, "sigma_range_k": ks,
             "sigma_linear_range": lin, "verdict": verdict, "eps1": e1, "eps1_place": record.get("eps1_place"),
             "eps1_in_corner": record.get("eps1_in_corner"), "corner_over_interior": record.get("corner_over_interior"),
@@ -237,9 +243,35 @@ def _job(kw):
         return dict(kw, error=repr(exc)[:300], traceback=traceback.format_exc()[-2000:])
 
 
+def jobs_12_7():
+    """design/178 section 12.7 (fixed before the measurement): P2 at eps = 1e-13; P0 and P2 at dt / 2 and dt / 4."""
+    return [dict(form="P2", eps=1e-13)] + [dict(form=f, dt_scale=s) for f in ("P0", "P2") for s in (0.5, 0.25)]
+
+
+def jobs_13_6():
+    """design/178 section 13.6 (fixed before the measurement): the base's physical place (offset 0.0137 as a length)
+    at N = 64 (0.88 cells from the corner) and N = 128 (1.75 cells), P0 and P2. N = 32: note 138's runs."""
+    return [dict(form=f, n=n, offset=0.0137) for n in (128, 64) for f in ("P0", "P2")]
+
+
 def main():
     import multiprocessing as mp
+    import sys
 
+    if len(sys.argv) > 1 and sys.argv[1] in ("12.7", "13.6"):
+        res = []
+        which = sys.argv[1]
+        path = os.path.join("docs", "figures", "r0_178_p_%s.json" % which.replace(".", "_"))
+        J = jobs_12_7() if which == "12.7" else jobs_13_6()
+        with mp.get_context("spawn").Pool(len(J)) as pool:
+            for r in pool.imap_unordered(_job, J):
+                res.append(r)
+                with open(path, "w") as fh:
+                    json.dump(res, fh, default=float)
+                print({k: r.get(k) for k in ("form", "eps", "n", "offset_cells", "dt_scale", "verdict", "sigma",
+                                              "sigma_linear_range",
+                                              "eps1", "steps", "usable", "error")}, flush=True)
+        return
     J = sorted(jobs(), key=lambda k: -(k.get("n", 32) ** 2 * k.get("t_end", 20.0)))
     res = []
     path = os.path.join("docs", "figures", "r0_178_p.json")
