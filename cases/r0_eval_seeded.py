@@ -45,6 +45,8 @@ LIN_ABOVE = 10.0              # intervals k >= 2 read for the linearity when bot
 G_LIMIT = 1.5
 ABS_LIMIT = 1e-8
 BREAK_84, BREAK_81 = 2.5, 10.0
+S0_EPS = 1e-12                # design/264 section 9 (PR #295, NOT the formal procedure yet): the probe run's seed
+PROCEDURE_S0 = "design/264 section 9 (S0 probe; not the formal procedure until B decides)"
 CRITERIA = {"seed": SEED, "eps": [EPS_MIN, EPS_MAX], "noise_factor": NOISE_FACTOR, "floor_factor": FLOOR_FACTOR,
             "zero_floor": ZERO_FLOOR, "pre_eps1": PRE_EPS1, "pre_m1": PRE_M1, "linearity": list(LIN_RANGE),
             "linearity_above_floor": LIN_ABOVE, "g_limit": G_LIMIT, "abs_limit": ABS_LIMIT,
@@ -154,7 +156,7 @@ def _checks(S, eps, n0, quantities):
     return {"eps1": e1, "eps1_ok": ok1, "m1": m1, "m1_ok": ok2, "ok": bool(ok1 and all(ok2.values()))}
 
 
-def run_seeded(conf, row, fn, kw, window, quantities, record_only=False, abs_quantities=None):
+def run_seeded(conf, row, fn, kw, window, quantities, record_only=False, abs_quantities=None, probe_s0=False):
     from cases import r0_eval
 
     t0 = time.time()
@@ -174,10 +176,10 @@ def run_seeded(conf, row, fn, kw, window, quantities, record_only=False, abs_qua
     rec = {"seeded": True, "row": row, "case": fn, "case_args": dict(kw), "window": list(window),
            "quantities": quantities, "abs_quantities": absq, "record_only": record_only, "criteria": CRITERIA,
            "attempts": []}
-    return seeded_loop(rec, one, quantities, absq, t0)
+    return seeded_loop(rec, one, quantities, absq, t0, probe_s0=probe_s0)
 
 
-def seeded_loop(rec, one, quantities, absq, t0=None):
+def seeded_loop(rec, one, quantities, absq, t0=None, probe_s0=False):
     """The compound job's procedure (design/264 2.2, 8.3) with ``one(eps, ref_first) -> (run record with "probe",
     the first step's field)``: U, n0, eps, S1 / S2 and the retries, written into ``rec``. Shared by the evaluation
     entry and other experiments that read the same test (#178's scan, design/178 section 14)."""
@@ -202,6 +204,23 @@ def seeded_loop(rec, one, quantities, absq, t0=None):
             v for v in a1.values() if v is not None)
         rec["seconds"] = time.time() - t0
         return rec
+    if probe_s0:                                     # design/264 9.2: n0 = max(U's, S0's first interval)
+        rec["procedure"] = PROCEDURE_S0
+        S0, _ = one(S0_EPS, first)
+        rec["S0"] = S0
+        if _state(S0) is not None:
+            rec["seeded_not_run"] = "the probe run S0 is not usable (%s)" % _state(S0)
+            rec["seconds"] = time.time() - t0
+            return rec
+        s0 = {q: (S0["probe"]["intervals"].get(q) or [None])[0] for q in quantities}
+        if any(v is None or not math.isfinite(v) for v in s0.values()):
+            rec["seeded_not_run"] = "n0 not measured (S0)"
+            rec["seconds"] = time.time() - t0
+            return rec
+        rec["n0_parts"] = {"U": dict(n0), "S0": s0}
+        n0 = {q: max(n0[q], s0[q]) for q in quantities}
+        rec["n0"], rec["n0_run"] = n0, "max(U, S0)"
+        n0max = max(n0.values())
     rec["breakdown_only"] = any((U["probe"]["window_max"].get(q) or 0.0) > ABS_LIMIT for q in absq)
     eps = min(max(EPS_MIN, NOISE_FACTOR * n0max), EPS_MAX)      # 8.3: n0 above 1e-8 with A_U(1) not: eps = 1e-6
     rec["eps0"] = eps
@@ -231,6 +250,8 @@ def sub_runs(rec, discarded=True):
     if not isinstance(rec, dict) or not rec.get("seeded") or rec.get("error"):
         return None
     out = [("U", rec["U"] if isinstance(rec.get("U"), dict) else None)]
+    if rec.get("procedure") == PROCEDURE_S0 and (rec.get("attempts") or "S0" in rec):   # 9.2 (4): S0 enters R4
+        out.append(("S0", rec["S0"] if isinstance(rec.get("S0"), dict) else None))
     att = rec.get("attempts") or []
     for i, a in enumerate(att):
         if not discarded and i != len(att) - 1:
@@ -332,16 +353,19 @@ def seeded_state(rec):
     qs = rec["quantities"]
     aq = rec.get("abs_quantities") or qs
     att = rec["attempts"][-1] if rec.get("attempts") else None
-    judged = [("U", U)] + ([] if rec.get("breakdown_only") or att is None else
+    s0 = [("S0", rec.get("S0"))] if rec.get("procedure") == PROCEDURE_S0 and "S0" in rec else []
+    judged = [("U", U)] + s0 + ([] if rec.get("breakdown_only") or att is None else
                            [(s, att.get(s)) for s in ("S1", "S2") if att.get(s) is not None])
-    base = {"n0": rec.get("n0"), "eps0": rec.get("eps0"), "attempts": [
+    base = {"procedure": rec.get("procedure", "design/264 sections 2-8"), "n0": rec.get("n0"),
+            "eps0": rec.get("eps0"), "attempts": [
         {"eps": a["eps"], "eps1": a["checks_S1"]["eps1"], "checks_S1_ok": a["checks_S1"]["ok"],
          "checks_S2_ok": (a.get("checks_S2") or {}).get("ok")} for a in rec.get("attempts", [])],
         "U_window_max": (U.get("probe") or {}).get("window_max"), "U_intervals": (U.get("probe") or {}).get("intervals")}
-    for name, r in judged:                                           # 1. diverged
+    present = [(nm, r) for nm, r in judged if isinstance(r, dict)]   # an absent one (S0 = None): row 4
+    for name, r in present:                                          # 1. diverged
         if r.get("diverged"):
             return dict(base, status=FAIL, why="%s diverged" % name, unconverged=_unconverged(r))
-    for name, r in judged:                                           # 2. unconverged / NaN / stopped / error
+    for name, r in present:                                          # 2. unconverged / NaN / stopped / error
         st = _state(r)
         if st not in (None, MISSING, NOT_RUN):
             return dict(base, status=INVALID, why="%s is %s" % (name, st), unconverged=_unconverged(r))
@@ -354,11 +378,18 @@ def seeded_state(rec):
     if any(_fin(wmax.get(q)) and wmax[q] > ABS_LIMIT for q in aq):  # 3. U breaks 1e-8 in the window (A_U)
         return dict(base, status=FAIL, why="U above 1e-8 in the window",
                     seeded=("NOT RUN: " + rec["seeded_not_run"]) if rec.get("seeded_not_run") else "breakdown only")
-    if any(_state(r) is not None for _, r in judged) or rec.get("seeded_not_run") or att is None:   # 4.
+    if len(present) < len(judged) or any(_state(r) is not None for _, r in present) or \
+            rec.get("seeded_not_run") or att is None:                # 4.
         return dict(base, status=MISSING, why=rec.get("seeded_not_run") or "a run is absent")
     if any(not _fin(wmax.get(q)) for q in qs + aq) or any(x is None or len(x) != 8 or None in x for x in uiv):
         return dict(base, status=MISSING, why="U's window not read")
-    if any(rec["n0"].get(q) != x[0] for q, x in zip(qs, uiv)):       # n0 is U's first interval (section 2.2)
+    if rec.get("procedure") == PROCEDURE_S0:                          # 9.2: n0 = max(U, S0) first intervals
+        s0iv = [((rec.get("S0") or {}).get("probe") or {}).get("intervals", {}).get(q) for q in qs]
+        if any(x is None or len(x) != 8 or None in x for x in s0iv):
+            return dict(base, status=MISSING, why="S0's window not read")
+        if any(rec["n0"].get(q) != max(x[0], y[0]) for q, x, y in zip(qs, uiv, s0iv)):
+            return dict(base, status=INVALID, why="n0 is not max(U, S0) of the first interval")
+    elif any(rec["n0"].get(q) != x[0] for q, x in zip(qs, uiv)):     # n0 is U's first interval (section 2.2)
         return dict(base, status=INVALID, why="n0 is not U's first interval")
     st, per, chk = _g_part(rec)                                      # 5.-9.
     return dict(base, status=st, quantities=per, checks=chk)
@@ -391,7 +422,8 @@ def breakdown(rec, config_status, f2):
         st, per, _ = _g_part(rec)
         g_fail = st == FAIL and any(v.get("status") == FAIL for v in per.values())
         out["g_reading"] = {"status": st, **{q: {"g_S1": v.get("g_S1"), "g_S2": v.get("g_S2")} for q, v in per.items()}}
-    runs = [U] + [a.get(s) for a in ((rec or {}).get("attempts") or []) for s in ("S1", "S2") if a.get(s)]
+    runs = [U] + ([rec["S0"]] if isinstance((rec or {}).get("S0"), dict) else []) + \
+        [a.get(s) for a in ((rec or {}).get("attempts") or []) for s in ("S1", "S2") if a.get(s)]
     div_clean = any(r.get("diverged") and _solves_clean(r) for r in runs)
     wmax = p.get("window_max") or {}
     u_fast = (any(_fin(wmax.get(q)) and wmax[q] > ABS_LIMIT for q in aq) and _solves_clean(U)

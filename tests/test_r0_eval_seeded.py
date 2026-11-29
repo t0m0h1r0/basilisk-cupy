@@ -665,3 +665,49 @@ def test_a_failed_compound_job_is_invalid_and_run_again(monkeypatch):
     k5 = next(x for x in RES if x.startswith("R5z|"))
     m = judge("R5", {**RES, k5: rec})["measures"]["placement|" + k5.replace("z|", "|", 1)]
     assert m["status"] == INVALID
+
+
+# 9. design/264 section 9 (PR #295; NOT the formal procedure until B decides): the probe run S0
+def _noise_run_one(noise=3e-10):
+    """U exactly 0; every perturbed run settles at the noise level or at its seed, whichever is larger."""
+    def run_one(conf, fn, kw):
+        p = E._PROBE["p"]
+        p.nsid, p.first = 1, np.zeros(1)
+        p.t = [k / 8.0 for k in range(1, 9)]
+        v = 0.0 if p.eps == 0 else max(noise, p.eps)
+        p.q = {"speed": [v] * 8, "component": [v] * 8}
+        p.eps1 = p.eps
+        return fake_sub(dict(p.q))
+    return run_one
+
+
+def test_s0_sets_n0_from_the_noise(monkeypatch):
+    monkeypatch.setattr(E, "run_one", _noise_run_one())
+    r = S.run_seeded(CONF, "R5", "hydrostatic", {}, (0.0, 1.0), ("speed",), abs_quantities=("component",),
+                     probe_s0=True)
+    assert r["procedure"] == S.PROCEDURE_S0 and r["S0"]["probe"]["eps"] == 1e-12
+    assert r["n0_parts"] == {"U": {"speed": 0.0}, "S0": {"speed": 3e-10}}
+    assert r["n0"] == {"speed": 3e-10} and r["eps0"] == pytest.approx(3e-8)
+    st = S.seeded_state(r)
+    assert st["status"] == PASS and st["procedure"] == S.PROCEDURE_S0
+    off = S.run_seeded(CONF, "R5", "hydrostatic", {}, (0.0, 1.0), ("speed",), abs_quantities=("component",))
+    assert "S0" not in off and off["eps0"] == 1e-12                      # the formal procedure: unchanged
+    assert S.seeded_state(off)["status"] == INVALID                       # the hole of section 9.1 (ratio 1)
+
+
+def test_s0_is_a_judged_run(monkeypatch):
+    monkeypatch.setattr(E, "run_one", _noise_run_one())
+    r = S.run_seeded(CONF, "R5", "hydrostatic", {}, (0.0, 1.0), ("speed",), probe_s0=True)
+    assert ("S0", r["S0"]) in S.sub_runs(r)
+    bad = copy.deepcopy(r)
+    bad["S0"]["solves"]["pressure"]["unconverged"] = 1
+    assert status(bad) == INVALID
+    bad = copy.deepcopy(r)
+    del bad["S0"]["completion"]
+    assert status(bad) == MISSING
+    bad = copy.deepcopy(r)
+    bad["S0"] = None
+    assert ("S0", None) in S.sub_runs(bad) and status(bad) == MISSING
+    bad = copy.deepcopy(r)
+    bad["n0"]["speed"] = 0.0                                              # n0 must be max(U, S0)
+    assert status(bad) == INVALID
