@@ -1,0 +1,5 @@
+a. add another row: exit 0, A5 runs lost 0, rows ['R2', 'A5'], previous_rows True
+b. reference edited: exit 1, output unchanged: True
+c. same with --fresh: exit 0, moved aside 1, identical: True
+d. truncated final + --fresh: exit 1, last line: json.decoder.JSONDecodeError: Expecting value: line 474 colu
+git status: clean

@@ -1,0 +1,10 @@
+== recorded command (cwd = tree)
+/elsewhere/deep/x.json                               -> --out x.json
+--out=/elsewhere/deep/x.json                         -> --out=x.json
+<TREE>/docs/figures/x.json                           -> --out docs/figures/x.json
+../sibling-dir/deep/x.json                           -> --out ../sibling-dir/deep/x.json
+--out=../sibling-dir/deep/x.json                     -> --out=../sibling-dir/deep/x.json
+== committed first-version files: only status_note added
+r0               note True | rest identical: True
+basilisk         note True | rest identical: True
+conserving-base  note True | rest identical: True
