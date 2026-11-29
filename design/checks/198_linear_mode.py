@@ -113,6 +113,11 @@ def step_matrix(n, m, dtn, ratio=1000.0, mu=(1.0, 1.0 / 55.0), F=1.0, f_int=0.0,
                     ufy[j] = (rho0[j - 1] * lo + rho0[j] * hi) / (rho0[j - 1] + rho0[j])
                 else:
                     ufy[j] = 0.5 * (v[j - 1] + v[j])
+        if mass_faces == "continuous":              # 8 節の (a2) の連続な形：(1 - |w|) 算術平均 + |w| 重い側の片側の外挿
+            for j in range(2, n - 1):
+                w = (rho0[j - 1] - rho0[j]) / (rho0[j - 1] + rho0[j])
+                ext = (1.5 * v[j - 1] - 0.5 * v[j - 2]) if w >= 0 else (1.5 * v[j] - 0.5 * v[j + 1])
+                ufy[j] = (1.0 - abs(w)) * 0.5 * (v[j - 1] + v[j]) + abs(w) * ext
         div = dx * ufx + (ufy[1:] - ufy[:-1]) / h
         p = Ainv @ (div / dt)
         gxf = da - ax * dx * p                      # x-faces

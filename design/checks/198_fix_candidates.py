@@ -73,6 +73,13 @@ def projected_error(n, waves, offset, ratio=1000.0, weighted=False):
                 lo = 1.5 * v[:, j - 1] - 0.5 * v[:, j - 2]
                 hi = 1.5 * v[:, j] - 0.5 * v[:, j + 1]
                 vy[:, j] = (rho[:, j - 1] * lo + rho[:, j] * hi) / (rho[:, j - 1] + rho[:, j])
+    if weighted == "continuous":
+        # (a2), continuous in the densities: (1 - |w|) arithmetic mean + |w| one-sided extrapolation from the heavy side
+        vy[:, 1:n] = 0.5 * (v[:, :-1] + v[:, 1:])
+        for j in range(2, n - 1):
+            w = (rho[0, j - 1] - rho[0, j]) / (rho[0, j - 1] + rho[0, j])
+            ext = (1.5 * v[:, j - 1] - 0.5 * v[:, j - 2]) if w >= 0 else (1.5 * v[:, j] - 0.5 * v[:, j + 1])
+            vy[:, j] = (1.0 - abs(w)) * 0.5 * (v[:, j - 1] + v[:, j]) + abs(w) * ext
     ax = 2.0 / (rho + np.roll(rho, 1, axis=0))
     ay = np.zeros((n, n + 1))
     ay[:, 1:n] = 2.0 / (rho[:, :-1] + rho[:, 1:])
@@ -106,7 +113,7 @@ def accuracy():
     for waves in (1, 4):
         for off in (0.0, 0.3, 0.7):
             print("   波数 %d、界面の位置 面 + %.1f セル" % (waves, off))
-            for name, wgt in (("算術平均", False), ("候補 (a)", True), ("変形 (a2)", "one-sided")):
+            for name, wgt in (("算術平均", False), ("候補 (a)", True), ("変形 (a2)", "one-sided"), ("(a2) 連続", "continuous")):
                 row = []
                 for n in (16, 32, 64, 128):
                     e0, e1 = projected_error(n, waves, off, weighted=wgt)
@@ -126,7 +133,24 @@ def a2_table(n=32):
             print("   密度比 %-5g f_int %-6g  dt N = 0.29: %s   0.1: %s   0.02: %s" % (ratio, fi, row[0], row[1], row[2]))
 
 
+def pi_table():
+    """The range of the time step in which the growth disappears: Pi = (F / rho_L) dt^2 / h (the distance the light
+    phase is moved by the driving force in one step, in cells). One-step gain of the linear model, interface on a face,
+    for (a) and the continuous (a2), at different N, F and density ratios but the same Pi."""
+    print("E. 候補 (a)・(a2 連続) の 1 ステップの倍率と、Pi = (F/rho_L) dt^2 / h（線形の模型、面の上）")
+    print("   %-28s" % "N, F, 密度比" + "".join("Pi = %-14g" % x for x in (0.3, 1.0, 2.0, 4.0, 8.0)))
+    for n, F, ratio in ((32, 1.0, 1000.0), (16, 1.0, 1000.0), (64, 1.0, 1000.0), (32, 4.0, 1000.0), (32, 1.0, 300.0), (32, 1.0, 100.0)):
+        row = []
+        for Pi in (0.3, 1.0, 2.0, 4.0, 8.0):
+            dt = np.sqrt(Pi * (1.0 / n) / (F * ratio))           # rho_L = 1 / ratio
+            dtn = dt * n
+            r = [lm.worst(n, dtn, ratio=ratio, F=F, **kw)[0] for kw in ({"mass_faces": True}, {"mass_faces": "continuous"})]
+            row.append("%.3f / %-8.3f" % tuple(r))
+        print("   %-28s" % ("%d, %g, %g" % (n, F, ratio)) + "".join("%-19s" % x for x in row))
+
+
 if __name__ == "__main__":
     accuracy()
     window()
     a2_table()
+    pi_table()
