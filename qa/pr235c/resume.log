@@ -1,0 +1,6 @@
+partial written: True
+1. same everything        -> resumed: 2
+2. other tolerance        -> resumed: 0
+3. uncommitted change to docs/figures/capwave_exact_10periods.json  -> resumed: 2, dirty recorded: False
+3. uncommitted change to design/168_r0_tests.md                     -> resumed: 2, dirty recorded: False
+4. a run that died with a program error in the partial -> rerun? False

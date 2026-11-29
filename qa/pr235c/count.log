@@ -1,0 +1,16 @@
+ok    r0       layers           E:    27 solves   3 unconv | entry:    27   3 (V 13, P 14) | state INVALID 
+ok    r0       free_stream      E:    41 solves   0 unconv | entry:    41   0 (V 20, P 21) | state None 
+ok    r0       vortex           E:    20 solves   0 unconv | entry:    20   0 (V 0, P 20) | state None 
+ok    r0       events           E:    46 solves   0 unconv | entry:    46   0 (V 0, P 46) | state None 
+ok    r0       hydrostatic      E:    24 solves   0 unconv | entry:    24   0 (V 0, P 24) | state None 
+ok    r0       static_drop      E:    67 solves   0 unconv | entry:    67   0 (V 33, P 34) | state None 
+ok    r0       drop_translation E:   151 solves   0 unconv | entry:   151   0 (V 75, P 76) | state None 
+ok    r0       shear_layer      E:    25 solves   0 unconv | entry:    25   0 (V 0, P 25) | state None 
+ok    r0       capwave          E:   125 solves   0 unconv | entry:   125   0 (V 62, P 63) | state None 
+ok    r0       bubble           E:    47 solves   0 unconv | entry:    47   0 (V 23, P 24) | state None 
+ok    r0       oblique_shear    E:    59 solves   0 unconv | entry:    59   0 (V 29, P 30) | state None 
+ok    r0       r1               E:   137 solves   0 unconv | entry:   137   0 (V 68, P 69) | state None 
+ok    basilisk r1               E:   219 solves   0 unconv | entry:   219   0 (V 73, P 146) | state None 
+ok    r0       r1b              E:   451 solves   0 unconv | entry:   451   0 (V 224, P 227) | state None 
+ok    basilisk static_drop      E:    99 solves   0 unconv | entry:    99   0 (V 33, P 66) | state None 
+mismatches: 0

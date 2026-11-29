@@ -1,0 +1,54 @@
+killed    R3 ignores R2/R8 (E1)
+killed    R2 velocity threshold
+killed    R1(b) order
+killed    R3 threshold
+killed    R2 momentum threshold
+killed    R1(a) order
+killed    R2 mass threshold
+killed    R6 parasitic
+killed    R5 growth
+killed    R7 monotone
+killed    R8 dt floor
+killed    R8 energy
+killed    R8 umax
+killed    R8 mass
+killed    R5 t=1
+killed    R7 drift
+killed    R9 damping/amplitude
+killed    S3(i)
+killed    R10 convergence
+killed    R5 held part passes (E4)
+killed    R11 case 2 max|u|
+killed    A1 threshold
+killed    S3(ii)
+killed    S3(iii) accumulation
+killed    diverged flag ignored
+killed    g limit
+killed    NaN / not reached ignored
+killed    no completion record accepted
+killed    A5 1%
+killed    every threshold
+killed    old reading limit
+killed    unusable run not propagated
+killed    _overall any
+killed    face_density ignored (E3)
+killed    unknown keys accepted (E3)
+killed    R9 partial reference (E6)
+killed    C1: unconverged accepted
+killed    C1: no record accepted
+killed    C2: overall over judged rows only
+killed    C3: second CFL pair not read
+killed    C3: R11t job removed
+killed    C3: R4 skips R11t
+killed    M1: vortex PASS
+killed    M2: half-way comparison left out
+killed    tolerance ignored (E3)
+SURVIVED  R11 1%
+SURVIVED  (control: no-op, must survive)
+killed    C1: pressure solves not wrapped
+killed    C1: viscous solves not wrapped
+SURVIVED  resume: dirty tree accepted
+killed    C1: above tolerance not counted
+SURVIVED  resume: other commit accepted
+killed    #252 stop removed
+survived 4, timeout 0, of 53 (one is the no-op control)
