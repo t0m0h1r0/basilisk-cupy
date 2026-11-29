@@ -38,6 +38,7 @@ import time
 
 import numpy as np
 
+FORCE0 = {"a": None, "first": None}   # P0F / P1F with form I: B(f_0) phi_0 of the unperturbed plane (design 11.2)
 FORMS = {"P0": "library+sub", "P1": "a1-noext+sub", "P2": "a1b1", "P0F": "library", "P1F": "a1-noext"}
 
 
@@ -59,7 +60,10 @@ def face_force_subtracted(enabled):
                     return
                 delta = [ns.a[ax] - before[ax] for ax in range(2)]
                 if getattr(self, "_force0", None) is None:
-                    self._force0 = [d.copy() for d in delta]
+                    # the face force of the UNPERTURBED plane f_0: the first call's (forms R, L: f = f_0 then), or
+                    # FORCE0 made beforehand from the unperturbed plane (form I: the first call sees f_0 + delta f)
+                    self._force0 = FORCE0["a"] if FORCE0["a"] is not None else [d.copy() for d in delta]
+                    FORCE0["first"] = [d.copy() for d in delta]
                 for ax in range(2):
                     ns.a[ax] = ns.a[ax] - self._force0[ax]
 
@@ -79,6 +83,16 @@ def _gauss(n, c, width=2.0):
 
 
 def run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0):
+    FORCE0["a"] = None
+    if form.endswith("F") and kind_p == "I":      # the unperturbed plane's first face force, by one step of it
+        _run(form, eps=0.0, kind_p="R", d_cells=d_cells, n=n, t_end=1e-3)
+        FORCE0["a"] = FORCE0["first"]
+    out = _run(form, eps, kind_p, d_cells, n, t_end, eps_f)
+    FORCE0["a"] = None
+    return out
+
+
+def _run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0):
     import warnings
 
     warnings.filterwarnings("ignore")
