@@ -1,0 +1,6 @@
+top-level keys of a real compound record: ['U', 'attempts', 'breakdown_only', 'case', 'case_args', 'criteria', 'eps0', 'n0', 'n0_run', 'quantities', 'record_only', 'row', 'seconds', 'seeded', 'window']
+divergence_max inside the sub-runs: {'U': '5.1e-16', 'S1': '3.6', 'S2': '3.6'}
+run_state of the compound record: MISSING
+R4 on this one key: MISSING {'R5z|16|face': 'MISSING'}
+R4 after setting S1's divergence_max = 1: MISSING
+compound keys in the full job list (all read by R4): 13

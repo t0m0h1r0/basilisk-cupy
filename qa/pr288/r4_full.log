@@ -1,0 +1,3 @@
+compound records in the synthetic data: 13 | they carry a top-level completion: True
+R4 as the tests build it: PASS
+R4 with the compound records shaped as the real ones: MISSING | MISSING measures: 13

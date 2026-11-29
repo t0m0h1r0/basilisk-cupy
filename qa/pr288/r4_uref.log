@@ -1,0 +1,4 @@
+== the normalisation: the monitor divides h max|div u_f| by the run's first speed (uref)
+  U   uref = 1 | normalised = 5.14e-16 | absolute h|div u_f| = 5.14e-16
+  S1  uref = 1.36e-12 | normalised = 3.57 | absolute h|div u_f| = 4.84e-12
+  S2  uref = 1.36e-11 | normalised = 3.57 | absolute h|div u_f| = 4.84e-11

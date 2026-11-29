@@ -1,0 +1,24 @@
+killed    row 2 skipped
+killed    row 1 skipped
+killed    row 3 skipped
+SURVIVED  n0 consistency not checked
+SURVIVED  S2 premise ignored
+SURVIVED  linearity only interval 1
+SURVIVED  g skips interval 2
+killed    no 3 n0 floor
+killed    eps1 premise not checked
+SURVIVED  m1 premise not checked
+SURVIVED  eps ignores n0
+SURVIVED  eps from the smaller n0
+SURVIVED  cap attempt skipped
+killed    I by fast growth removed
+killed    I despite unconverged U
+killed    A without F2 PASS
+killed    one of F1/F2 enough
+killed    R7 diverged not FAIL
+killed    R7 unconverged ignored
+killed    R7 best position instead of worst
+killed    R7 spread inflated
+SURVIVED  R6 F1 drift dropped
+killed    R5 placement not added
+SURVIVED  (control: no-op, must survive)
