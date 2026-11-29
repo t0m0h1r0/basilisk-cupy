@@ -174,6 +174,14 @@ def run_seeded(conf, row, fn, kw, window, quantities, record_only=False, abs_qua
     rec = {"seeded": True, "row": row, "case": fn, "case_args": dict(kw), "window": list(window),
            "quantities": quantities, "abs_quantities": absq, "record_only": record_only, "criteria": CRITERIA,
            "attempts": []}
+    return seeded_loop(rec, one, quantities, absq, t0)
+
+
+def seeded_loop(rec, one, quantities, absq, t0=None):
+    """The compound job's procedure (design/264 2.2, 8.3) with ``one(eps, ref_first) -> (run record with "probe",
+    the first step's field)``: U, n0, eps, S1 / S2 and the retries, written into ``rec``. Shared by the evaluation
+    entry and other experiments that read the same test (#178's scan, design/178 section 14)."""
+    t0 = time.time() if t0 is None else t0
     U, first = one(0.0, None)
     rec["U"] = U
     if _state(U) is not None:
