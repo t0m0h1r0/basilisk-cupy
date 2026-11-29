@@ -1,0 +1,28 @@
+killed    partial: other rows dropped
+killed    final JSON: only own runs
+killed    partial: only own runs written
+SURVIVED  previous rows not judged again
+SURVIVED  final: program errors reused
+killed    old verdicts not kept
+SURVIVED  final: other rows dropped
+SURVIVED  final: refusal continues
+SURVIVED  final: own saved runs not reused
+SURVIVED  final extended without the resume check
+killed    partial: refusal continues
+SURVIVED  --fresh ignored for the final
+killed    --fresh does not move the partial aside
+killed    resume: other inputs accepted
+SURVIVED  --fresh does not move the final aside
+killed    non-existing absolute path kept
+killed    --k=/abs not relativized
+killed    resumed.from: full path (partial)
+killed    diverged + unconverged not noted
+SURVIVED  resumed.from: full path (final)
+killed    partial resumed without check
+killed    partial: nothing reused
+killed    resume: other environment accepted
+killed    partial: errors reused
+killed    dirty ignores design / references
+SURVIVED  command recorded raw
+SURVIVED  (control: no-op, must survive)
+survived 11, timeout 0, of 27 (one is the no-op control)

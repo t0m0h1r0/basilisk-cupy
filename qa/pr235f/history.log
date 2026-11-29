@@ -1,0 +1,4 @@
+history entries after rejudge: 1 | after adding another row to the same --out: 0
+rows now: ['R2', 'A5'] | previous_rows kept: True
+finished output + edited reference: exit 1, output unchanged: True
+git status: clean

@@ -1,0 +1,6 @@
+1. SIGKILL twice (4, 15 saved) then resume: resumed 15 | runs differing 0, verdicts differing 0, meta differing ['/command', '/resumed']
+2. reference edited: exit 1, partial unchanged: True
+3a. same --out, --rows R2,A5: exit 0, partial 15 -> 16 runs (lost 0)
+3b. same --out, --rows R10:   exit 0, partial 8 -> 14 runs (lost 0 of the saved ones)
+4. meta.command contains the scratch directory (absolute --out): True | meta.resumed.from absolute: False
+git status of the tree: clean
