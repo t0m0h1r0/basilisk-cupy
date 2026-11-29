@@ -1,0 +1,13 @@
+a1-noext       d 0.44 phi0 6.3e-04 u1 9.51e-03 u20 4.61e-02 slope 0.082 grows True
+a1-noext+sub   d 0.44 phi0 6.3e-04 u1 0.00e+00 u20 0.00e+00 slope None grows False
+a1b1           d 0.1  phi0 3.3e-16 u1 2.18e-14 u20 7.64e-02 slope 1.252 grows True
+a1b1           d 0.44 phi0 2.2e-16 u1 7.74e-15 u20 1.25e-01 slope 1.587 grows True
+a1b1           d 1    phi0 5.6e-17 u1 8.68e-16 u20 8.48e-15 slope 0.036 grows False
+a1b1           d 2    phi0 5.6e-17 u1 5.29e-16 u20 1.16e-15 slope 0.023 grows False
+a1b1           d 4    phi0 5.6e-17 u1 6.17e-16 u20 3.16e-15 slope -0.058 grows False
+library        d 0.44 phi0 6.3e-04 u1 5.43e-03 u20 5.18e-02 slope 0.095 grows True
+library+sub    d 0.1  phi0 8.7e-05 u1 0.00e+00 u20 0.00e+00 slope None grows False
+library+sub    d 0.44 phi0 6.3e-04 u1 0.00e+00 u20 0.00e+00 slope None grows False
+library+sub    d 1    phi0 3.8e-10 u1 0.00e+00 u20 0.00e+00 slope None grows False
+library+sub    d 2    phi0 5.6e-17 u1 0.00e+00 u20 0.00e+00 slope None grows False
+library+sub    d 4    phi0 5.6e-17 u1 0.00e+00 u20 0.00e+00 slope None grows False
