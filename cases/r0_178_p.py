@@ -16,7 +16,8 @@ interface cell nearest the box centre, on both components.
 Records (every run): max|u| of every step; eps_1 = max|u| after the first step, its place (inside the 3 x 3 corner
 cells or not) and the ratio of the corner max to the interior max; every 0.1: the number of cells where the potential
 is defined and the in / out counts against t = 0's set; the corners' f / phi / heights (cases.r0_178_t); every
-multigrid solve's convergence (cases.r0t_v0_record).
+multigrid solve's convergence (cases.r0t_v0_record); every 0.1: where the velocity is (``where_growth``: the shares of
+sum |u|^2 in the corner boxes, near the wall points, in the interface band, elsewhere; the place of max |u|).
 Readings (fixed): the envelope m_k = max|u| over (k - 1, k], k = 1..20; sigma = the least-squares slope of log m_k
 over the k with 10 eps_1 < m_k < 1e-6 (at least 4 of them, else k = 5..20); "grows": sigma > 0.05 and m_20 > 3 m_5;
 "does not grow": sigma <= 0.05 and m_20 <= 3 m_5; otherwise "undecided". The linear test and the table: design 11.2.
@@ -77,6 +78,38 @@ def face_force_subtracted(enabled):
             cls._interfacial_force = orig
 
 
+REGIONS = ("corner", "wall_point", "interface", "other")
+
+
+def where_growth(sp, f, wall_cells, corner=3, near=2.0):
+    """Where the velocity is (#178, before the scan of #291): the shares of sum |u|^2 in the regions, in this order
+    of precedence: "corner" the 3 x 3 cells at each of the box's four corners; "wall_point" the cells within 2
+    cells (max norm, centre to point) of a point where the interface meets a wall; "interface" the cells within 1
+    cell of a mixed cell (0 < f < 1); "other" the rest. And the place of max |u|, its region, its distance (max norm,
+    cells) to the nearest wall point."""
+    n0, n1 = sp.shape
+    I, J = np.meshgrid(np.arange(n0), np.arange(n1), indexing="ij")
+    reg = np.full(sp.shape, 3, dtype=int)
+    mixed = (f > 0) & (f < 1)
+    band = mixed.copy()
+    for di in (-1, 0, 1):
+        for dj in (-1, 0, 1):
+            band |= np.roll(np.roll(mixed, di, 0), dj, 1) & (I + di >= 0) & (I + di < n0) & (J + dj >= 0) & (J + dj < n1)
+    reg[band] = 2
+    dw = np.full(sp.shape, np.inf)
+    for x, y in wall_cells:
+        dw = np.minimum(dw, np.maximum(np.abs(I - x), np.abs(J - y)))
+    reg[dw <= near] = 1
+    c = ((I < corner) | (I >= n0 - corner)) & ((J < corner) | (J >= n1 - corner))
+    reg[c] = 0
+    e = sp ** 2
+    tot = float(e.sum())
+    loc = np.unravel_index(int(np.argmax(sp)), sp.shape)
+    return {"share": {name: (float(e[reg == k].sum()) / tot if tot > 0 else None) for k, name in enumerate(REGIONS)},
+            "max": float(sp.max()), "max_at": [int(loc[0]), int(loc[1])], "max_region": REGIONS[int(reg[loc])],
+            "max_to_wall_point": float(dw[loc]) if np.isfinite(dw[loc]) else None}
+
+
 def _gauss(n, c, width=2.0):
     i = np.arange(n)
     X, Y = np.meshgrid(i, i, indexing="ij")
@@ -127,6 +160,10 @@ def _run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0,
     record = {}
     steps = {"u": [], "t": []}
     sets = []
+    where = []                                            # #178 (F, after #291): where the growth is, every 0.1
+    from cases.r0_178_corner_count import wall_points
+
+    wall_cells = [(x * n - 0.5, y * n - 0.5) for x, y in wall_points(45.0, off)]   # in cell-index units
     orig_start, orig_step = bcm.CenteredNS.start, bcm.CenteredNS.step
     state = {"phi_cells0": None, "next": 0.1, "tp": None}
 
@@ -174,6 +211,7 @@ def _run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0,
                 state["phi_cells0"] = cells
             c0 = state["phi_cells0"]
             sets.append({"t": float(self.clock.t), "n": len(cells), "in": len(cells - c0), "out": len(c0 - cells)})
+            where.append(dict(where_growth(sp, to_numpy(tp.f.interior), wall_cells), t=float(self.clock.t)))
             state["next"] += 0.1
         return r
 
@@ -218,7 +256,7 @@ def _run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0,
             "t_end": t_end, "failed": out.get("failed"), "envelope": m, "sigma": sigma, "sigma_range_k": ks,
             "sigma_linear_range": lin, "verdict": verdict, "eps1": e1, "eps1_place": record.get("eps1_place"),
             "eps1_in_corner": record.get("eps1_in_corner"), "corner_over_interior": record.get("corner_over_interior"),
-            "phi0_max": record.get("phi0_max"), "interface_sets": sets, "corners": record.get("corners", [])[:: 10],
+            "phi0_max": record.get("phi0_max"), "interface_sets": sets, "where": where, "corners": record.get("corners", [])[:: 10],
             "L_centre_cell": record.get("L_centre_cell"), "steps": len(u), "usable": usable(rec),
             "solves": rec["solves"], "seconds": time.time() - t0, "umax_steps": u[:: 5].tolist()}
 
