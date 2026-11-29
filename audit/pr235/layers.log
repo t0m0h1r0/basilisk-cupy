@@ -1,0 +1,6 @@
+ratio (1000.0, 55.0) couette    accel  tau 0.107 | t=0.25 tau: max diff 7.5e-08 (max u 4.66e-01) | t=1.00 tau: max diff 4.2e-08 (max u 4.77e-01)
+ratio (1000.0, 55.0) poiseuille force  tau 0.107 | t=0.25 tau: max diff 9.0e-07 (max u 1.60e+00) | t=1.00 tau: max diff 8.9e-07 (max u 1.65e+00)
+ratio (1000.0, 55.0) poiseuille accel  tau 0.107 | t=0.25 tau: max diff 1.4e-08 (max u 2.64e-02) | t=1.00 tau: max diff 1.5e-08 (max u 8.13e-02)
+ratio (1.0, 55.0)  couette    accel  tau 1.35 | t=0.25 tau: max diff 4.1e-07 (max u 4.95e-01) | t=1.00 tau: max diff 3.8e-08 (max u 4.99e-01)
+ratio (1.0, 55.0)  poiseuille force  tau 1.35 | t=0.25 tau: max diff 6.5e-07 (max u 3.34e-01) | t=1.00 tau: max diff 7.7e-07 (max u 1.05e+00)
+ratio (1.0, 55.0)  poiseuille accel  tau 1.35 | t=0.25 tau: max diff 6.5e-07 (max u 3.34e-01) | t=1.00 tau: max diff 7.7e-07 (max u 1.05e+00)

@@ -1,0 +1,3 @@
+R7 conserving-base as stored: True
+R7 with all N = 128 runs failed early (NaN), umax left small: True
+R7 with the (i) runs missing: True

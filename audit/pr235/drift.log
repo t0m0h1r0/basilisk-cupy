@@ -1,0 +1,24 @@
+R7 N=32, t = 1: max over the run of drift |U|, parasitic max|u - U|, combined max|u| (entry's umax in brackets)
+  r0               (0.0, 0.0)   drift 9.632e-09  parasitic 6.746e-03  max|u| 6.746e-03 (6.746e-03)
+  r0               (0.5, 0.0)   drift 4.511e-11  parasitic 7.674e-03  max|u| 7.674e-03 (7.674e-03)
+  r0               (0.3, 0.2)   drift 1.613e-02  parasitic 2.116e-02  max|u| 3.045e-02 (3.045e-02)
+  r0               (0.25, 0.25) drift 1.753e-02  parasitic 1.841e-02  max|u| 2.947e-02 (2.947e-02)
+  r0               (0.1, 0.4)   drift 7.641e-03  parasitic 9.495e-03  max|u| 9.543e-03 (9.543e-03)
+  r0               WORST        drift 1.753e-02  parasitic 2.116e-02  max|u| 3.045e-02
+  basilisk         (0.0, 0.0)   drift 1.293e-05  parasitic 6.777e-03  max|u| 6.779e-03 (6.779e-03)
+  basilisk         (0.5, 0.0)   drift 5.459e-11  parasitic 7.673e-03  max|u| 7.673e-03 (7.673e-03)
+  basilisk         (0.3, 0.2)   drift 1.616e-02  parasitic 2.056e-02  max|u| 3.020e-02 (3.020e-02)
+  basilisk         (0.25, 0.25) drift 1.754e-02  parasitic 1.825e-02  max|u| 2.979e-02 (2.979e-02)
+  basilisk         (0.1, 0.4)   drift 7.634e-03  parasitic 9.493e-03  max|u| 9.542e-03 (9.542e-03)
+  basilisk         WORST        drift 1.754e-02  parasitic 2.056e-02  max|u| 3.020e-02
+  conserving-base  (0.0, 0.0)   drift 1.740e-08  parasitic 6.746e-03  max|u| 6.746e-03 (6.746e-03)
+  conserving-base  (0.5, 0.0)   drift 4.511e-11  parasitic 7.674e-03  max|u| 7.674e-03 (7.674e-03)
+  conserving-base  (0.3, 0.2)   drift 1.614e-02  parasitic 2.096e-02  max|u| 2.950e-02 (2.950e-02)
+  conserving-base  (0.25, 0.25) drift 1.750e-02  parasitic 1.790e-02  max|u| 2.897e-02 (2.897e-02)
+  conserving-base  (0.1, 0.4)   drift 7.641e-03  parasitic 9.495e-03  max|u| 9.543e-03 (9.543e-03)
+  conserving-base  WORST        drift 1.750e-02  parasitic 2.096e-02  max|u| 2.950e-02
+R6 exact curvature, N=32, t in [0.5, 1]: drift and parasitic
+  r0               (0.0, 0.0)   drift 3.95e-17  parasitic 6.03e-15
+  r0               (0.3, 0.2)   drift 2.27e-16  parasitic 4.07e-14
+  conserving-base  (0.0, 0.0)   drift 3.95e-17  parasitic 6.03e-15
+  conserving-base  (0.3, 0.2)   drift 2.27e-16  parasitic 4.07e-14
