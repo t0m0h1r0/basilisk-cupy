@@ -1,0 +1,7 @@
+recorded job: class does not grow
+MemoryError in S1/S2               runs: {'U': 'ok', 'S1': 'error'}
+                                   class 'undecided', state INVALID, breakdown X | errored in read: True | question1 N=32 P2: incomplete
+ValueError in U                    runs: {'U': 'error'}
+                                   class 'undecided', state INVALID, breakdown X | errored in read: True | question1 N=32 P2: incomplete
+the solver's step limit in S1/S2   runs: {'U': 'ok', 'S1': 'diverged'}
+                                   class 'grows', state FAIL, breakdown I | errored in read: False | question1 N=32 P2: row 4: phase 0 grows somewhere

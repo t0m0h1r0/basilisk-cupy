@@ -1,0 +1,17 @@
+== 1. random completion orders (200), every number of finished jobs 0..63: a row on an incomplete combination?
+   102400 combinations read, wrong: 0
+== 2. broken files
+   a record of another job under this key     complete=False rows assigned: none
+   a record {} under the key                  complete=False rows assigned: none
+   an unexpected extra job                    complete=True rows assigned: none
+== 3. the record's metadata
+    {'commit': '295fd1cb4d6e0ab895f430cfd030da47f887dde1', 'dirty': False, 'judge_version': '2026-11-29g', 'recorded_afterwards': True, 'note': "E's minor 2 on PR #296: the run (a detached copy at this commit) did not record its version; written afterwards from the run log"}
+    commit is 295fd1c: True | judge version at 295fd1c matches: True
+    jobs and static_K unchanged from ddbfd3b: True
+== 4. resume refusal (main() with every job present: nothing is run)
+    same commit / judge / environment                    resumed
+    another commit                                       refused
+    no metadata                                          refused
+    current tree dirty                                   refused
+    the file was made by a DIRTY tree, current clean     refused
+    no git (commit empty on both sides)                  refused
