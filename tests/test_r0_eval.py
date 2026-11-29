@@ -56,6 +56,19 @@ def test_a_diverging_viscous_multigrid_stops_as_fail(monkeypatch, cap):
 
     if cap is not None:
         monkeypatch.setattr(ev, "SPEED_CAP", cap)
+    from basilisk_cupy.time import basilisk_centered as bcm
+
+    class TooLong(BaseException):                        # #168 minor 2: fail instead of running without end
+        pass
+
+    orig = bcm.CenteredNS.step
+
+    def capped(self, *a, **k):
+        if self.clock.i >= 20:
+            raise TooLong("no stop after 20 steps")
+        return orig(self, *a, **k)
+
+    monkeypatch.setattr(bcm.CenteredNS, "step", capped)
     kw = dict(kind="poiseuille", n=16, ratio=(1000.0, 1.0), tolerance=1e-10, mu1=1.0, drive="force")
     got = run_one(config("r0"), "layers", dict(kw, position="centre"))
     assert got["diverged"][0]["step"] <= 3
@@ -65,3 +78,29 @@ def test_a_diverging_viscous_multigrid_stops_as_fail(monkeypatch, cap):
     assert run_state({"k": got}, "k", divergence_is_fail=False)[0] == FAIL
     ok = run_one(config("r0"), "layers", dict(kw, position="face"))
     assert "diverged" not in ok and ok["completion"]["reached"] and run_state({"k": ok}, "k")[0] is None
+
+
+def test_every_solve_is_recorded_and_an_unconverged_one_is_invalid():
+    """#168 C1 (E): R10 (1000, 55), common pressure gradient, the interface in a cell's centre, N = 16: 3 of the 13
+    viscous solves end above the tolerance (4.9e4 times) -> the run is INVALID; on a face every solve converges."""
+    from cases.r0_eval_judge import INVALID, run_state
+
+    kw = dict(kind="poiseuille", n=16, ratio=(1000.0, 55.0), tolerance=1e-10, mu1=1.0, drive="force")
+    bad = run_one(config("r0"), "layers", dict(kw, position="centre"))
+    v = bad["solves"]["viscous"]
+    assert v["solves"] == 13 and v["unconverged"] == 3 and v["first_unconverged_step"] == 2
+    assert v["max_residual_over_tolerance"] > 1e4 and bad["solves"]["pressure"]["unconverged"] == 0
+    assert run_state({"k": bad}, "k", divergence_is_fail=True)[0] == INVALID
+    ok = run_one(config("r0"), "layers", dict(kw, position="face"))
+    assert all(x["unconverged"] == 0 and x["solves"] > 0 for x in ok["solves"].values())
+    assert run_state({"k": ok}, "k", divergence_is_fail=True)[0] is None
+
+
+def test_the_configured_tolerance_reaches_the_solver():
+    """#168 M3 (E3): the configuration's tolerance is the one the solver used (the monitor's record) and every solve
+    is checked against it."""
+    fn, kw = ROWS["A1|square|(1.0, 0.37)|0.5|0.0"]
+    got = run_one(config('{"conserving": true, "fixes": true, "project_start": true, "tolerance": 1e-7}'), fn,
+                  dict(kw, steps=5))
+    assert got["monitor"]["tolerance"] == [1e-7]
+    assert got["solves"]["pressure"]["solves"] > 0 and got["solves"]["pressure"]["unconverged"] == 0

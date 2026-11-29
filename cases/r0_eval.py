@@ -150,6 +150,68 @@ def _divergence(ns, mon, umax, finite_values):
     return None
 
 
+# --- every multigrid solve of a run (#168 C1, #252): counted, its residual against its tolerance ---------------------
+SOLVE_SITES = (("basilisk_cupy.linear.viscosity", "viscous"), ("basilisk_cupy.terms.viscous", "viscous"),
+               ("basilisk_cupy.linear.poisson", "pressure"), ("basilisk_cupy.linear.defect_correction", "pressure"))
+
+
+def _new_solve_record():
+    return {"solves": 0, "unconverged": 0, "at_limit": 0, "nonfinite": 0, "max_cycles": 0, "max_residual": 0.0,
+            "max_residual_over_tolerance": 0.0, "first_unconverged_step": None, "unconverged_steps": 0}
+
+
+@contextlib.contextmanager
+def solves_recorded(rec, clock_of=None):
+    """``mg_solve`` wrapped at every module that calls it (the viscous solves, the projections, the first
+    projection; a configuration's own ``ns.viscous`` goes through the same function): each solve counted by kind;
+    unconverged = the final residual above its tolerance or non-finite. ``rec`` gets {"viscous": ..., "pressure":
+    ...}. ``clock_of()`` gives the current step (for the first unconverged step)."""
+    import importlib
+
+    from basilisk_cupy.linear.multigrid import NITERMAX
+
+    saved = []
+    for modname, kind in SOLVE_SITES:
+        mod = importlib.import_module(modname)
+        orig = mod.mg_solve
+        r = rec.setdefault(kind, _new_solve_record())
+
+        def solve(*a, _orig=orig, _r=r, **k):
+            st = _orig(*a, **k)
+            _r["solves"] += 1
+            _r["max_cycles"] = max(_r["max_cycles"], st.i)
+            _r["at_limit"] += st.i >= k.get("nitermax", NITERMAX)
+            fin = math.isfinite(st.resa)
+            _r["nonfinite"] += not fin
+            if fin:
+                _r["max_residual"] = max(_r["max_residual"], st.resa)
+                if st.tolerance > 0:
+                    _r["max_residual_over_tolerance"] = max(_r["max_residual_over_tolerance"],
+                                                            st.resa / st.tolerance)
+            if not (fin and st.resa <= st.tolerance):
+                _r["unconverged"] += 1
+                step = clock_of() if clock_of else None
+                if _r["first_unconverged_step"] is None:
+                    _r["first_unconverged_step"] = step
+                if _r.get("_last") != step:
+                    _r["unconverged_steps"] += 1
+                _r["_last"] = step
+            return st
+
+        saved.append((mod, orig))
+        mod.mg_solve = solve
+    try:
+        yield rec
+    finally:
+        for mod, orig in saved:
+            mod.mg_solve = orig
+        for r in rec.values():
+            r.pop("_last", None)
+
+
+_CURRENT = {"step": None}
+
+
 def _monitor_step(ns, mon):
     from basilisk_cupy.backend import to_numpy
 
@@ -171,7 +233,7 @@ def _monitor_step(ns, mon):
     P = np.array([float((rho * x).sum()) for x in u]) * h2
     M = float(rho.sum()) * h2
     ke = 0.5 * float((rc * sum(x * x for x in u)).sum()) * h2
-    umax = float(max(np.abs(x).max() for x in u))
+    umax = float(np.sqrt(sum(x * x for x in u)).max())   # the largest speed (#168 minor 3: not a component)
     fx, fy = (to_numpy(cc) for cc in ns.uf.components)
     nx, ny = ns.grid.n
     dx = fx[1:nx + 1, :] - fx[:nx, :]
@@ -218,6 +280,7 @@ def monitored(mons):
         return r
 
     def step(self, *a, **k):
+        _CURRENT["step"] = self.clock.i + 1
         r = orig_step(self, *a, **k)
         if getattr(self, "_mon", None) is not None:
             _monitor_step(self, self._mon)
@@ -294,11 +357,14 @@ def run_one(conf, fn, kw):
     tol = kw.get("tolerance") or conf.get("tolerance")
     mons = []
     out = {}
+    solves = {}
+    _CURRENT["step"] = 0
     try:
         check_config(conf)
         if conf["face_density"] == "mean" and fn not in FACE_DENSITY_MEAN:
             raise NotApplicable("face_density = mean is not built by the case %s" % fn)
-        with configured(conf, tolerance=tol), monitored(mons):
+        with configured(conf, tolerance=tol), monitored(mons), solves_recorded(solves,
+                                                                                 lambda: _CURRENT["step"]):
             out = _dispatch(conf, fn, dict(kw))
     except NotApplicable as exc:
         out = {"not_run": str(exc)}
@@ -314,6 +380,8 @@ def run_one(conf, fn, kw):
         out["u_t20"] = h.get(20.0, {}).get("cells")
     if fn == "capwave" and out.get("amplitude"):
         out["wave_errors"] = _wave_errors(out)            # against the reference of its height (R9)
+    if solves:                                           # #168 C1: every solve's convergence kept with the run
+        out["solves"] = solves
     div = [m["diverged"] for m in mons if m.get("diverged") and m["diverged"]["reason"] != "non-finite"]
     if div:                                              # also when the case caught the exception as "failed"
         out["diverged"] = div
@@ -740,6 +808,8 @@ def r11_jobs(conf, quick):
             for n in ((32,) if quick else (32, 64, 128)):
                 J.append((_K("R11", c["name"], case, n), c, "bubble", dict(case=case, n=n, T=0.3 if quick else 3.0,
                                                                           tolerance=1e-6)))
+    if not quick:                 # design/168 R4 (#251): R11's N = 32 at the common tolerance, for R4 only
+        J.append((_K("R11t", conf["name"], 2, 32), conf, "bubble", dict(case=2, n=32, T=3.0, tolerance=1e-10)))
     return J
 
 
@@ -858,23 +928,24 @@ def j_r1(conf, res, quick, keys):
                     s = _slope(big, es)
                     ms[name] = measure(s, status=PASS if s >= 1.8 else FAIL, limit_low=1.8)
     for nu in (0.01, 0.05):
-        coef, sts = {}, []
-        for n in (64, 128, 256):
-            st, r = run_state(res, _K("R1b", nu, n))
-            a1 = get(r, "pairs", 0, "a1_max") if not st else None
-            if st or a1 is None:
-                sts.append(st or MISSING)
-            elif not finite(a1) or a1 <= 0:
-                sts.append(INVALID)
-            else:
-                coef[n] = a1
-        if sts:
-            ms["b|%s" % nu] = measure(None, status=worst(sts))
-            continue
-        orders = [math.log(coef[a] / coef[b]) / math.log(b / a) for a, b in ((64, 128), (128, 256))]
-        ms["b|%s" % nu] = measure(min(orders), status=PASS if min(orders) >= 0.8 else FAIL, limit_low=0.8,
-                                  coefficient=coef, orders=orders, pair="CFL 0.5 / 0.25 (the pair 0.25 / 0.125 is "
-                                  "kept in the run; which pair design/168 reads: D)")
+        for ip, pair in enumerate(("0.5/0.25", "0.25/0.125")):   # design/168 R1 (b), #251: BOTH pairs, 4 orders
+            coef, sts = {}, []
+            for n in (64, 128, 256):
+                st, r = run_state(res, _K("R1b", nu, n))
+                a1 = get(r, "pairs", ip, "a1_max") if not st else None
+                if st or a1 is None:
+                    sts.append(st or MISSING)
+                elif not finite(a1) or a1 <= 0:
+                    sts.append(INVALID)
+                else:
+                    coef[n] = a1
+            name = "b|%s|CFL %s" % (nu, pair)
+            if sts:
+                ms[name] = measure(None, status=worst(sts))
+                continue
+            orders = [math.log(coef[a] / coef[b]) / math.log(b / a) for a, b in ((64, 128), (128, 256))]
+            ms[name] = measure(min(orders), status=PASS if min(orders) >= 0.8 else FAIL, limit_low=0.8,
+                               coefficient=coef, orders=orders)
     return row(ms, quick)
 
 
@@ -898,8 +969,12 @@ def j_r2(conf, res, quick, keys):
 
 def j_r3(conf, res, quick, keys):
     """design/168 R3: the total momentum (every step, the configuration's density, / (M U_ref): the per-step
-    monitor) of every run of R2, R8 and the drop in the vortex <= 1e-9."""
+    monitor) of every run of R2, R8 and the drop in the vortex <= 1e-9. The vortex case is the conserving
+    transport's: for a non-conserving configuration it is NOT RUN, so the row can not PASS (#168 M1, E4)."""
     ms = {}
+    if not any(k.startswith("R3v|") for k in keys):
+        ms["vortex"] = measure(None, status=NOT_RUN, note="the drop in the vortex is not built for this "
+                               "configuration (the conserving transport's budget)")
     for k in keys:
         if k.startswith(("R2|", "R3v|", "R8|")):
             ms[k] = threshold(res, k, ("monitor", "momentum_max"), 1e-9, divergence_is_fail=k.startswith("R8|"))
@@ -907,11 +982,12 @@ def j_r3(conf, res, quick, keys):
 
 
 def j_r4(conf, res, quick, keys):
-    """design/168 R4: h max|div u_f| / U_ref of every step of every run of every row (the per-step monitor; R11 at the
-    tolerance 1e-6 and the spread runs at other tolerances left out: D to write it in design/168)."""
+    """design/168 R4 (#251): h max|div u_f| / U_ref of every step of every run of every row at the common tolerance
+    (the per-step monitor). Left out: the spread runs at other tolerances and R11's runs at 1e-6; R11 enters by its
+    N = 32 run at 1e-10 (R11t, run for R4)."""
     ms = {}
     for k in keys:
-        if k.startswith("R11|") or "|tol|" in k:
+        if (k.startswith("R11|") or "|tol|" in k) and not k.startswith("R11t|"):
             continue
         ms[k] = threshold(res, k, ("monitor", "divergence_max"), TOL_LEVEL,
                           divergence_is_fail=k.startswith(("R8|", "A1|", "A7|", "A7x|", "R10|")))
@@ -1153,6 +1229,16 @@ def j_r10(conf, res, quick, keys):
     return row(ms, quick, recorded=rec, definition="mu1 = 1; the common pressure gradient (design/168 R10, #229)")
 
 
+def _diverged_confirmed(r):
+    """A run whose divergence is confirmed: stopped by the monitor (``diverged``), NaN met in a step, a non-finite
+    monitor value, or a recorded blow-up. Stopping before the target alone is not (#168 M2)."""
+    if not r:
+        return False
+    if r.get("diverged") or r.get("blew") or (r.get("completion") or {}).get("nan"):
+        return True
+    return any(isinstance(v, float) and not math.isfinite(v) for v in (r.get("monitor") or {}).values())
+
+
 def j_r11(conf, res, quick, keys):
     from cases.r0_parts import HYSING
 
@@ -1191,8 +1277,11 @@ def j_r11(conf, res, quick, keys):
             st2, o = run_state(res, _K("R11", c["name"], 2, n), divergence_is_fail=True)
             if st2 in (MISSING, INVALID, NOT_RUN):          # absent or unusable: the comparison can not be made
                 others[c["name"]] = MISSING
-            elif st2 is None:                               # completed (diverged ones are left out: design R11)
+            elif st2 is None:                               # completed
                 others[c["name"]] = o
+            elif not _diverged_confirmed(o):                # #168 M2 (E): stopped half-way without a divergence
+                others[c["name"]] = MISSING                 # seen: not left out silently
+            # else: a confirmed divergence (the monitor's stop, NaN): left out (design/168 R11)
         if any(isinstance(v, str) for v in others.values()):
             ms["case2|%d" % n] = measure(None, status=MISSING)
             continue
@@ -1364,7 +1453,7 @@ def judge_rows(conf, rows, res, quick):
                 others = [c["name"] for c in _cmp_confs(conf)[1:]]
                 for k in keys.get(r, []):
                     pre = k.split("|")[0]
-                    if pre.endswith("x") or (r == "R6" and any("|%s|" % o in k for o in others)):
+                    if pre.endswith("x") or pre == "R11t" or (r == "R6" and any("|%s|" % o in k for o in others)):
                         continue              # the extended records and R6's (i), (ii): recorded, not judged
                     st, _ = run_state(res, k, divergence_is_fail=r in ("R8", "R10", "R11", "A1", "A7", "A8"))
                     if st is not None:
@@ -1375,10 +1464,19 @@ def judge_rows(conf, rows, res, quick):
                     out[r]["status"] = "MISSING"      # a part not implemented
         elif r in NOT_IMPLEMENTED:
             out[r] = {"status": "NOT RUN", "missing": NOT_IMPLEMENTED[r]}
-    statuses = [v.get("status") for v in out.values()]
+    # #168 C2 (E): the overall verdict over EVERY mandatory row (design/168), a row not judged now is MISSING
+    every = [r for r in list(ROWS) + list(NOT_IMPLEMENTED) if r in JUDGES or r in NOT_IMPLEMENTED]
+    statuses = [out[r].get("status") if r in out else "MISSING" for r in dict.fromkeys(every)]
+    absent = [r for r in dict.fromkeys(every) if r not in out]
+    for r, v in out.items():                             # #168 minor 1: a held row's FAIL measures are shown
+        if isinstance(v, dict) and v.get("measures"):
+            v["fail_measures"] = sorted(k for k, m in v["measures"].items() if m.get("status") == FAIL)
     out["_overall"] = {"status": "PASS" if statuses and all(x == "PASS" for x in statuses) else
                        next((x for x in ("INVALID", "MISSING", "NOT RUN", "FAIL") if x in statuses), "INVALID"),
-                       "note": "PASS only if every row is PASS (B, #168)"}
+                       "not_judged_now": absent,
+                       "note": "PASS only if every mandatory row is PASS (B, #168); rows not judged now are MISSING. "
+                               "The rows not implemented (%s) are NOT RUN, so the overall verdict can not be PASS "
+                               "until they are (#168 minor 4; D / F)" % ", ".join(sorted(NOT_IMPLEMENTED))}
     return out
 
 

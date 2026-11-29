@@ -20,6 +20,8 @@ pytestmark = pytest.mark.xdist_group("r0_eval_judge")
 CONF = E.config("r0")
 ROWS_PASSING = ("R1", "R2", "R3", "R4", "R6", "R7", "R8", "R9", "S3", "A1", "A7", "A8")
 ROWS_HELD = ("R5", "R10", "R11", "A5")              # a part on hold / not implemented: never PASS (E4)
+SOLVES = {"solves": 100, "unconverged": 0, "at_limit": 0, "nonfinite": 0, "max_cycles": 8, "max_residual": 9e-11,
+          "max_residual_over_tolerance": 0.9, "first_unconverged_step": None, "unconverged_steps": 0}
 MON = {"momentum_max": 1e-13, "mass_max": 1e-14, "ke_increase_max": 1e-5, "umax_max": 1.0, "divergence_max": 1e-12,
        "dt_min": 1e-3, "dt_last": 1e-3}
 
@@ -51,7 +53,7 @@ def _fake(key, kw):
         return {"wave_errors": {"period": 1e-3, "damping": 1e-3, "amplitude": 1e-3}}
     if p == "R10":
         return {"rows": [{"error": {"all": {"L2": (k + 1.0) / n}}} for k in range(3)]}
-    if p == "R11":
+    if p in ("R11", "R11t"):
         return {"v_max": 0.2417, "yc_end": 1.081, "t": 3.0}
     if p == "S3":
         return {"rows": [{"all": {"L2": 1.0 / n}, "gap": 1.0 / n} for _ in range(3)]}
@@ -68,6 +70,7 @@ def fake_run(key, kw):
     out = _fake(key, kw)
     out["completion"] = {"reached": True, "nan": False, "t": 1.0, "t_target": 1.0, "steps": 100, "steps_target": None}
     out["monitor"] = dict(MON)
+    out["solves"] = {k: dict(SOLVES) for k in ("viscous", "pressure")}
     return out
 
 
@@ -136,6 +139,11 @@ def _corruptions(row):
     yield "nan met in a step", {**RES, k0: {**RES[k0], "completion": {**RES[k0]["completion"], "nan": True}}}
     yield "stopped half-way", {**RES, k0: {**RES[k0], "completion": {**RES[k0]["completion"], "reached": False}}}
     yield "no completion record", {**RES, k0: {a: b for a, b in RES[k0].items() if a != "completion"}}
+    yield "an unconverged solve", {**RES, k0: {**RES[k0], "solves": {**RES[k0]["solves"], "viscous": {
+        **SOLVES, "unconverged": 3, "unconverged_steps": 3, "max_residual_over_tolerance": 4.9e4}}}}
+    yield "a non-finite residual", {**RES, k0: {**RES[k0], "solves": {**RES[k0]["solves"], "pressure": {
+        **SOLVES, "nonfinite": 1, "unconverged": 1}}}}
+    yield "no record of the solves", {**RES, k0: {a: b for a, b in RES[k0].items() if a != "solves"}}
     yield "missing", {k: v for k, v in RES.items() if k != k0}
     others = [k for k in own if ("|basilisk|" in k or "|conserving-base|" in k) and not k.split("|")[0].endswith("x")]
     if others and row in ("R7", "R9", "R11", "A7"):         # the rows whose verdict compares (R6 only records)
@@ -339,3 +347,121 @@ def test_nan_in_a_real_run_is_caught():
         bcm.CenteredNS.step = orig
     st = judge("A1", {**RES, KEYS["A1"][0]: out})["status"]
     assert st != PASS and (out["completion"]["nan"] or not out["completion"]["reached"])
+
+
+@pytest.mark.parametrize("rows", [["R2"], ["R2", "A1"], ROWS_PASSING])
+def test_overall_over_every_mandatory_row(rows):
+    """#168 C2 (E): judging some rows only never gives an overall PASS; the rows not judged are MISSING and listed."""
+    out = E.judge_rows(CONF, list(rows), RES, False)
+    assert all(out[r]["status"] == PASS for r in rows if r in ROWS_PASSING)
+    ov = out["_overall"]
+    assert ov["status"] != PASS
+    every = set(E.JUDGES) | set(E.NOT_IMPLEMENTED)
+    assert set(ov["not_judged_now"]) == every - set(rows)
+
+
+def test_r1b_reads_both_cfl_pairs():
+    """#168 C3 (E): design/168 R1 (b) (#251) reads both CFL pairs (4 orders); the second pair at order 0 fails."""
+    bad = copy.deepcopy(RES)
+    for k in KEYS["R1"]:
+        if k.startswith("R1b|"):
+            bad[k]["pairs"][1]["a1_max"] = 1.0                 # no h dependence in the second pair
+    v = judge("R1", bad)
+    assert v["status"] == FAIL
+    assert any("CFL 0.25/0.125" in m and s["status"] == FAIL for m, s in v["measures"].items())
+    assert all(s["status"] == PASS for m, s in v["measures"].items() if "CFL 0.5/0.25" in m)
+
+
+def test_r4_needs_r11_at_the_common_tolerance():
+    """#168 C3 (E): R4 includes R11's N = 32 run at 1e-10 (R11t); without it R4 is MISSING, with a large divergence
+    in it R4 fails; R11's 1e-6 runs stay out of R4."""
+    k = [x for x in RES if x.startswith("R11t|")]
+    assert len(k) == 1
+    assert judge("R4", {a: b for a, b in RES.items() if a != k[0]})["status"] == MISSING
+    assert judge("R4", {**RES, k[0]: {**RES[k[0]], "monitor": {**MON, "divergence_max": 1e-6}}})["status"] == FAIL
+    r11 = [x for x in RES if x.startswith("R11|")][0]
+    assert judge("R4", {**RES, r11: {**RES[r11], "monitor": {**MON, "divergence_max": 1e-6}}})["status"] == PASS
+
+
+def test_r3_of_a_non_conserving_configuration_is_not_run():
+    """#168 M1 (E): (i)'s R3 has no drop in the vortex: NOT RUN, never PASS on R2 and R8 alone."""
+    conf = E.config("basilisk")
+    jobs = []
+    for r in ("R2", "R3", "R8"):
+        jobs += E.ROWS[r](conf, False)
+    res = {k: fake_run(k, kw) for k, _, _, kw in jobs}
+    v = E.judge_rows(conf, ["R3"], res, False)["R3"]
+    assert v["measures"]["vortex"]["status"] == NOT_RUN and v["status"] == NOT_RUN
+
+
+def test_r11_case2_a_comparison_stopped_half_way_is_not_left_out():
+    """#168 M2 (E): a comparison run that stopped before t = 3 without a divergence makes case 2 MISSING; a confirmed
+    divergence (the monitor's stop or NaN) is left out as design/168 R11 says."""
+    others = [k for k in RES if k.startswith("R11|") and "|2|" in k and "|r0|" not in k]
+    assert others
+    half = {**RES}
+    for k in others:
+        half[k] = {**RES[k], "completion": {**RES[k]["completion"], "reached": False}}
+    v = judge("R11", half)
+    assert all(v["measures"]["case2|%d" % n]["status"] == MISSING for n in (32, 64, 128))
+    div = {**RES}
+    for k in others:
+        div[k] = {**RES[k], "completion": {**RES[k]["completion"], "reached": False, "nan": True}}
+    v = judge("R11", div)
+    assert all(v["measures"]["case2|%d" % n]["status"] == PASS for n in (32, 64, 128))
+
+
+# --- #168 M3 (E's surviving mutations): the measures fixed one by one -------------------------------------------------
+def test_r7_drift_is_compared():
+    res = copy.deepcopy(RES)
+    k = [k for k in KEYS["R7"] if k.startswith("R7|r0|32|")][1]
+    res[k]["drift"]["max"] = 0.5 / 32 * 1.01
+    v = judge("R7", res)
+    assert v["status"] == FAIL and v["measures"]["drift|N32"]["status"] == FAIL
+    assert v["measures"]["parasitic|N32"]["status"] == PASS
+
+
+def test_wave_errors_mark_a_reference_that_does_not_cover_the_samples():
+    """E6 through _wave_errors itself (not a hand-set mark): a sample time without a reference value."""
+    ref, _ = E.capwave_reference(32, 0.0)
+    ts = sorted(ref)[:20]
+    good = {"n": 32, "dy": 0.0, "amplitude": [(t, ref[t]) for t in ts], "period": None, "damping": None}
+    e = E._wave_errors(good)
+    assert e is not None and e["amplitude"] == 0.0 and "invalid_reference" not in good
+    bad = dict(good, amplitude=good["amplitude"] + [(ts[-1] + 1.23e-4, 0.0)])
+    assert E._wave_errors(bad) is None and "1 of 21" in bad["invalid_reference"]
+
+
+@pytest.mark.parametrize("dv,want", [(0.005, PASS), (0.015, FAIL)])
+def test_r11_case2_agreement_one_percent(dv, want):
+    res = copy.deepcopy(RES)
+    for n in (32, 64, 128):
+        k = E._K("R11", "r0", 2, n)
+        res[k]["v_max"] = res[k]["v_max"] * (1 + dv)
+    v = judge("R11", res)
+    assert all(v["measures"]["case2|%d" % n]["status"] == want for n in (32, 64, 128))
+
+
+def test_r11_case2_speed_bound():
+    res = copy.deepcopy(RES)
+    k = E._K("R11", "r0", 2, 64)
+    res[k]["monitor"] = {**MON, "umax_max": 10.0 * math.sqrt(0.98 * 0.5) * 1.01}
+    v = judge("R11", res)
+    assert v["measures"]["case2|64|umax"]["status"] == FAIL
+    assert v["measures"]["case2|32|umax"]["status"] == PASS
+
+
+@pytest.mark.parametrize("u1,u20,want", [(1e-8, 1.1e-8, PASS), (1.01e-8, 1e-9, FAIL), (1e-9, 1.11e-9, FAIL)])
+def test_r5_measures(u1, u20, want):
+    res = copy.deepcopy(RES)
+    k = [k for k in KEYS["R5"]][0]
+    res[k]["u_t1"], res[k]["u_t20"] = u1, u20
+    assert judge("R5", res)["measures"][k]["status"] == want
+
+
+@pytest.mark.parametrize("ratio,want", [(1.005, PASS), (1.02, FAIL)])
+def test_a5_one_percent(ratio, want):
+    res = copy.deepcopy(RES)
+    k = E._K("A5", 1e-7)
+    res[k]["err_max"] = res[E._K("A5", None)]["err_max"] * ratio
+    assert judge("A5", res)["measures"]["tg"]["status"] == want

@@ -21,7 +21,7 @@ import math
 PASS, FAIL, MISSING, INVALID, NOT_RUN = "PASS", "FAIL", "MISSING", "INVALID", "NOT RUN"
 ORDER = (INVALID, MISSING, NOT_RUN, FAIL, PASS)
 STATUSES = set(ORDER)
-JUDGE_VERSION = "2026-11-29c"
+JUDGE_VERSION = "2026-11-29d"
 TOL_LEVEL = 1e-8
 G_FLOOR = 1e-8            # design/168 section 1: values below the tolerance's level are read as 1e-8 in g
 G_LIMIT, OLD_LIMIT = 1.5, 1.1
@@ -69,7 +69,8 @@ def run_state(res, key, divergence_is_fail=False):
     """(status or None, run). Absent: MISSING. Not applicable to the configuration: NOT RUN. A program error: INVALID.
     Diverged / stopped before its target / NaN in any step (the per-step monitor of cases/r0_eval.run_one): FAIL where
     not diverging is the row's condition, else INVALID. Stopped by the monitor's divergence check (``diverged``, #252):
-    FAIL. No completion record: MISSING (E2)."""
+    FAIL. A multigrid solve that ended above its tolerance or non-finite (``solves``, #168 C1): INVALID. No
+    completion record, or no record of the solves (an older run): MISSING (E2, #168 C1)."""
     r = res.get(key)
     if r is None:
         return MISSING, None
@@ -90,6 +91,11 @@ def run_state(res, key, divergence_is_fail=False):
         return bad, r                                   # NaN / inf met by the per-step monitor
     if c.get("nan") or not c.get("reached"):
         return bad, r
+    sol = r.get("solves")
+    if not isinstance(sol, dict) or not sol:
+        return MISSING, r                               # #168 C1: no record of the solves' convergence
+    if any(v.get("unconverged") or v.get("nonfinite") for v in sol.values()):
+        return INVALID, r                               # #168 C1: a solve above its tolerance: not usable
     return None, r
 
 
