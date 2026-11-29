@@ -109,3 +109,57 @@ def test_a_blow_up_is_a_divergence():
     p.t, p.q = [1.0], {"speed": [1.0], "component": [1.0]}
     out = _sub({"failed": "blow-up", "solves": {}}, p, (0.0, 20.0), ["speed", "component"])
     assert out["diverged"] and out["diverged"][0]["reason"] == "blow-up"
+
+
+# E's review of 75562cb (M1: only a blow-up / the step limit is a divergence; a program error is never "grows")
+@pytest.mark.parametrize("failed, diverged", [("blow-up", True),
+                                              ("RuntimeError('step limit: the time step collapsed at t = 3')", True),
+                                              ("MemoryError()", False), ("ValueError('x')", False)])
+def test_only_the_solvers_own_stops_are_divergences(failed, diverged):
+    from cases.r0_178_scan import _sub
+    from cases.r0_eval_seeded import Probe
+
+    p = Probe(0.0)
+    p.t, p.q = [1.0], {"speed": [1.0], "component": [1.0]}
+    out = _sub({"failed": failed, "solves": {}}, p, (0.0, 20.0), ["speed", "component"])
+    assert bool(out.get("diverged")) == diverged and bool(out.get("error")) == (not diverged)
+
+
+def test_a_program_error_inside_a_job_makes_its_combination_incomplete():
+    import copy
+
+    from cases.r0_178_scan_read import job_class, read
+
+    doc = _doc()
+    k = next(x for x in doc["jobs"] if x.endswith("|form=P2") and "|n=32|" in x and "offset_cells=3.0|" in x)
+    bad = copy.deepcopy(doc)
+    bad["jobs"][k]["attempts"][-1]["S1"]["error"] = "MemoryError()"
+    res = read(1, bad)
+    assert k in res["errored"] and res["question1"]["N=32 P2/P2x"][0].startswith("incomplete")
+    assert job_class(bad["jobs"][k])[0] != "grows"
+
+
+def test_a_record_that_is_not_its_keys_job_or_empty():
+    import copy
+
+    from cases.r0_178_scan_read import read
+
+    doc = _doc()
+    ks = sorted(doc["jobs"])
+    bad = copy.deepcopy(doc)
+    bad["jobs"][ks[0]] = copy.deepcopy(doc["jobs"][ks[1]])           # another job's record under this key
+    assert ks[0] in read(1, bad)["errored"]
+    bad = copy.deepcopy(doc)
+    bad["jobs"][ks[0]] = {}
+    assert ks[0] in read(1, bad)["errored"]
+
+
+def test_resume_needs_clean_trees_and_a_commit():
+    from cases.r0_178_scan import resumable
+
+    m = {"commit": "a", "dirty": False, "judge_version": "g", "python": "3", "numpy": "2"}
+    assert resumable(dict(m), m)
+    assert not resumable(dict(m, dirty=True), m)                     # made in a dirty tree
+    assert not resumable(dict(m), dict(m, dirty=True))
+    assert not resumable(dict(m, commit=""), dict(m, commit=""))     # outside git
+    assert not resumable(None, m) and not resumable(dict(m, commit="b"), m)

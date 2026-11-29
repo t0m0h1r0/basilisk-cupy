@@ -40,15 +40,29 @@ def completeness(stage, doc):
     """The expected jobs of the stage (cases.r0_178_scan.jobs) against the file: (missing keys, errored keys)."""
     from cases.r0_178_scan import jobs, key
 
+    from cases.r0_eval_seeded import sub_runs
+
     want = [key(j) for j in jobs(stage)]
     got = doc.get("jobs") or {}
-    return [k for k in want if k not in got], [k for k in want if k in got and got[k].get("error")]
+
+    def bad(k):
+        rec = got[k]
+        if not isinstance(rec, dict) or not rec or rec.get("error"):
+            return True
+        args = rec.get("case_args")                 # E's minor 2: the record must be the key's job
+        if not isinstance(args, dict) or any(a not in args for a in ("stage", "theta", "n", "offset_cells", "form")) \
+                or key(args) != k:
+            return True
+        return any(sub is not None and sub.get("error") for _, sub in (sub_runs(rec) or []))
+    return [k for k in want if k not in got], [k for k in want if k in got and bad(k)]
 
 
 def load(stage, doc=None):
     doc = doc if doc is not None else json.load(open(os.path.join("docs", "figures", "r0_178_scan_%d.json" % stage)))
     rows = []
     for k, rec in doc["jobs"].items():
+        if not isinstance(rec, dict) or not isinstance(rec.get("case_args"), dict):
+            continue                                # an empty / broken record: reported by completeness()
         a = rec["case_args"]
         cl, st = job_class(rec)
         att = (rec.get("attempts") or [{}])[-1]

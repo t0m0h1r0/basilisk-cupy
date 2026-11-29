@@ -60,6 +60,12 @@ def key(j):
     return "|".join("%s=%s" % (k, j[k]) for k in ("stage", "theta", "n", "offset_cells", "form"))
 
 
+def is_divergence(failed):
+    """cases.r0p2_pressure_momentum.hydrostatic's own stops: "blow-up" (max |u| above 1e3 or not finite) and the
+    step limit (the time step collapsed). Every other text is a caught exception."""
+    return failed == "blow-up" or "step limit" in failed
+
+
 def _sub(r, probe, window, quantities):
     """A run of cases.r0_178_p in the shape the verdicts of cases.r0_eval_seeded read."""
     t_last = probe.t[-1] if probe.t else 0.0
@@ -68,8 +74,11 @@ def _sub(r, probe, window, quantities):
                                  "sigma_linear_range", "sigma_range_k", "eps1", "eps1_in_corner", "interface_sets",
                                  "where", "usable", "steps", "seconds", "failed", "error")}
     out["solves"] = r.get("solves")
-    if r.get("failed"):            # E's minor 1 on PR #296: a blow-up / step limit is a divergence (design/264 2.5)
-        out["diverged"] = [{"reason": str(r["failed"])[:200]}]
+    f = str(r.get("failed") or "")
+    if f and is_divergence(f):      # E's minor 1 / M1 on PR #296: ONLY a blow-up / the step limit is a divergence
+        out["diverged"] = [{"reason": f[:200]}]
+    elif f:                         # any other caught exception is a program error (INVALID; its combination
+        out["error"] = f[:300]      # is incomplete), never a physical growth
     out["completion"] = {"reached": t_last >= window[1] * (1 - 1e-9) - 1e-12, "nan": not all(map(math.isfinite, vals)),
                          "t": t_last, "t_target": window[1]}
     out["monitor"] = {}
@@ -165,6 +174,13 @@ def metadata():
             "platform": platform.platform()}
 
 
+def resumable(old, meta):
+    """A partial file is extended only with the same commit, judge and environment, both trees clean, and a commit
+    known (E's minor 2 on PR #296; E's minor 1 on 75562cb)."""
+    return (old is not None and bool(meta["commit"]) and not meta["dirty"] and not old.get("dirty")
+            and all(old.get(k) == meta[k] for k in ("commit", "judge_version", "python", "numpy")))
+
+
 def main():
     import multiprocessing as mp
 
@@ -180,8 +196,7 @@ def main():
         meta = metadata()
         doc = json.load(open(path)) if os.path.exists(path) else {"stage": st, "jobs": {}, "static_K": {}, "meta": meta}
         old = doc.get("meta")
-        if doc["jobs"] and (old is None or meta["dirty"] or any(old.get(k) != meta[k] for k in
-                                                                 ("commit", "judge_version", "python", "numpy"))):
+        if doc["jobs"] and not resumable(old, meta):
             raise SystemExit("%s: made by another commit / judge / environment (or a dirty tree): not resumed. "
                              "Move it aside to start afresh." % path)
         doc["meta"] = meta
