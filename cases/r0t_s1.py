@@ -27,7 +27,10 @@ GAMMA = 1.0 - 1.0 / math.sqrt(2.0)
 def _face_values(u, uf, ax, g):
     """Fromm face values of the cell field ``u`` (a CellField with >= 2 ghosts filled) on the faces normal to
     ``ax``, upwinded with the face velocity ``uf`` (array (n+1) along ax)."""
-    d = np.asarray(u.data)
+    d = u.data
+    from basilisk_cupy.backend import array_module
+
+    xp = array_module(d)
     n = u.grid.n
     nd = d.ndim
 
@@ -37,7 +40,7 @@ def _face_values(u, uf, ax, g):
         return d[tuple(idx)]
 
     uL, uR, uLL, uRR = sl(0), sl(1), sl(-1), sl(2)
-    return np.where(uf > 0.0, uL + 0.25 * (uR - uLL), uR - 0.25 * (uRR - uL))
+    return xp.where(uf > 0.0, uL + 0.25 * (uR - uLL), uR - 0.25 * (uRR - uL))
 
 
 def _div(flux_by_axis, h):
@@ -54,10 +57,10 @@ def _div(flux_by_axis, h):
 def advection_increment(vel, uf, base, h, g):
     """a = -[div(uf u_F(vel)) - base div(uf)] for every component (vel: a VectorField with ghosts filled, uf: the face
     velocity arrays, base: the cell velocity that multiplies the mass flux's divergence)."""
-    divm = _div([np.asarray(uf[ax]) for ax in range(len(base))], h)
+    divm = _div([uf[ax] for ax in range(len(base))], h)
     out = []
     for c in range(len(base)):
-        flux = [np.asarray(uf[ax]) * _face_values(vel[c], np.asarray(uf[ax]), ax, g) for ax in range(len(base))]
+        flux = [uf[ax] * _face_values(vel[c], uf[ax], ax, g) for ax in range(len(base))]
         out.append(-(_div(flux, h) - base[c] * divm))
     return out
 
@@ -84,29 +87,29 @@ class S1:
         info = dict(ns.coupled_info)
         info["tau"] = tau
         self.stage_info.append(info)
-        return [np.asarray(c.interior).copy() for c in ns.u.components]
+        return [c.interior.copy() for c in ns.u.components]
 
     def start(self):
         ns = self.ns
         ns.start()
-        self.uf = [np.asarray(ns.uf[ax]).copy() for ax in range(ns.grid.ndim)]
+        self.uf = [ns.uf[ax].copy() for ax in range(ns.grid.ndim)]
         self.dt = None
 
     def step(self, dt):
         ns = self.ns
         h, g = ns.grid.h, ns.grid.ghosts
         ns.u.fill_ghosts()
-        un = [np.asarray(c.interior).copy() for c in ns.u.components]
+        un = [c.interior.copy() for c in ns.u.components]
         self.stage_info = []
         Ac = advection_increment(ns.u, self.uf, un, h, g)
         Uh = self._stage([un[c] + 0.5 * dt * Ac[c] for c in range(len(un))], 0.5 * dt)
-        ufh = [np.asarray(ns.uf[ax]).copy() for ax in range(ns.grid.ndim)]
+        ufh = [ns.uf[ax].copy() for ax in range(ns.grid.ndim)]
         ns.u.fill_ghosts()                                     # u = U^h (with ghosts) for the face values
         a = advection_increment(ns.u, ufh, un, h, g)
         U1 = self._stage([un[c] + GAMMA * dt * a[c] for c in range(len(un))], GAMMA * dt)
         k1 = [(U1[c] - un[c]) / (GAMMA * dt) for c in range(len(un))]
         self._stage([un[c] + (1.0 - GAMMA) * dt * k1[c] + GAMMA * dt * a[c] for c in range(len(un))], GAMMA * dt)
-        self.uf = [np.asarray(ns.uf[ax]).copy() for ax in range(ns.grid.ndim)]
+        self.uf = [ns.uf[ax].copy() for ax in range(ns.grid.ndim)]
         ns.clock.dt = dt
         ns.clock.t += dt
         ns.clock.i += 1

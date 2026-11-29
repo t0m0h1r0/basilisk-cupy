@@ -22,7 +22,7 @@ import numpy as np
 CFLS = (0.5, 0.25, 0.125, 1.0 / 64)
 
 
-def build(nu, n):
+def build(nu, n, backend="numpy"):
     import warnings
 
     warnings.filterwarnings("ignore")
@@ -30,7 +30,7 @@ def build(nu, n):
     from basilisk_cupy.boundary import Dirichlet
     from basilisk_cupy.time.basilisk_centered import CenteredNS
 
-    grid = CartesianGrid((n, n), ghosts=2)
+    grid = CartesianGrid((n, n), ghosts=2, backend=backend)
     return CenteredNS(grid, uf_normal={w: 0.0 for w in ("left", "right", "bottom", "top")},
                       tangential={"left": Dirichlet(0.0), "right": Dirichlet(0.0), "bottom": Dirichlet(0.0),
                                   "top": Dirichlet(lambda X, Y: 16.0 * X ** 2 * (1.0 - X) ** 2)}, tolerance=1e-10,
@@ -38,23 +38,25 @@ def build(nu, n):
                       coupled_anderson=5, coupled_on_failure="ignore")
 
 
-def steady(nu, n, cfl, start=None, max_steps=200000):
+def steady(nu, n, cfl, start=None, max_steps=200000, backend="numpy"):
     from cases.r0t_s1 import S1
     from cases.r0t_v0_record import recorded, usable
 
     h = 1.0 / n
     t0 = time.time()
     with recorded(every_step=False) as rec:
-        ns = build(nu, n)
+        ns = build(nu, n, backend)
         if start is not None:
-            ns.u[0].interior, ns.u[1].interior = np.asarray(start[0]), np.asarray(start[1])
+            ns.u[0].interior, ns.u[1].interior = ns.grid.xp.asarray(start[0]), ns.grid.xp.asarray(start[1])
         s = S1(ns, pc1=True, inner_rtol=1e-3, rec=rec)
         s.start()
         hist, rate, outer = [], math.inf, []
         while ns.clock.i < max_steps:
             info = s.step(cfl * h)
             outer.append([x["iterations"] for x in info])
-            hist.append(np.stack([np.asarray(c.interior).copy() for c in ns.u.components]))
+            from basilisk_cupy.backend import to_numpy
+
+            hist.append(np.stack([to_numpy(c.interior).copy() for c in ns.u.components]))
             if len(hist) > 3:
                 hist.pop(0)
             if len(hist) == 3:
@@ -77,7 +79,7 @@ def chain(a):
     out, start = [], None
     for cfl in CFLS:
         try:
-            r = steady(nu, n, cfl, start)
+            r = steady(nu, n, cfl, start, backend=os.environ.get("BACKEND", "numpy"))
         except Exception as exc:  # noqa: BLE001
             out.append({"nu": nu, "n": n, "cfl": cfl, "error": repr(exc)[:300]})
             break
@@ -92,7 +94,8 @@ def main():
     import multiprocessing as mp
 
     res = []
-    path = os.path.join("docs", "figures", "r0t_v1_3_%s.json" % os.environ.get("GRIDS", "64,32").replace(",", "_"))
+    path = os.path.join("docs", "figures", "r0t_v1_3_%s%s.json" % (os.environ.get("GRIDS", "64,32").replace(",", "_"),
+                                                                  "_gpu" if os.environ.get("BACKEND") == "cupy" else ""))
     with mp.get_context("spawn").Pool(4) as pool:
         grids = tuple(int(x) for x in os.environ.get("GRIDS", "64,32").split(","))
         for r in pool.imap_unordered(chain, [(nu, n) for n in grids for nu in (4.0, 0.1)]):
