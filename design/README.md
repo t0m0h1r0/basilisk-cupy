@@ -13,3 +13,4 @@
 | [198_poiseuille_aligned.md](198_poiseuille_aligned.md) | #198 | 面の上の界面の二層 Poiseuille が崩れる原因の仮説（線形の模型）と、切り分けの実験の仕様 |
 | [207_r1_preliminary.md](207_r1_preliminary.md) | #207 | R1 の予備の診断（暫定）：既存の測定から読めること（界面があると誤差は界面の帯が支配）と言えないこと（単相の内部の CCD の利得）、項を分ける最小の測定 |
 | [214_viscous_time_order.md](214_viscous_time_order.md) | #214 | 粘性の時間 2 次：要る所（測定から）、後退 Euler の差し替えだけでは 1 次のまま、候補 V2-S（Strang + SDIRK2）と V2-I の求解の回数・費用・安定性・保存性、受け入れる場合の影響、最小の実験 |
+| [217_error_sources_priorities.md](217_error_sources_priorities.md) | #217 | 誤差の支配要因の整理（時間・界面の輸送・界面の粘性応力・曲率・圧力と射影・内部）と、高精度化の課題の優先順位の案、過去の不成立との違い、R1〜R4 への提案 |
