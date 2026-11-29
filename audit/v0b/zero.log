@@ -1,0 +1,12 @@
+alt     current  steps  270 dt 0.01562 | |u^n-u^(n-1)| 1.17e-04 |u^n-u^(n-2)| 3.00e-11 | g 1-step 8.58e-03 2-step 8.49e-11
+alt     coupled  steps  270 dt 0.01562 | |u^n-u^(n-1)| 1.45e-04 |u^n-u^(n-2)| 3.05e-11 | g 1-step 2.28e-02 2-step 8.27e-11
+fixed0  current  steps  270 dt 0.01562 | |u^n-u^(n-1)| 1.45e-11 |u^n-u^(n-2)| 3.01e-11 | g 1-step 4.12e-11 2-step 8.58e-11
+fixed0  coupled  steps  270 dt 0.01562 | |u^n-u^(n-1)| 1.47e-11 |u^n-u^(n-2)| 3.06e-11 | g 1-step 4.06e-11 2-step 8.45e-11
+fixed1  current  steps  270 dt 0.01562 | |u^n-u^(n-1)| 1.43e-11 |u^n-u^(n-2)| 2.98e-11 | g 1-step 4.08e-11 2-step 8.50e-11
+fixed1  coupled  steps  270 dt 0.01562 | |u^n-u^(n-1)| 1.46e-11 |u^n-u^(n-2)| 3.03e-11 | g 1-step 4.03e-11 2-step 8.38e-11
+single  current  steps  270 dt 0.01562 | |u^n-u^(n-1)| 1.46e-11 |u^n-u^(n-2)| 3.05e-11 | g 1-step 4.22e-11 2-step 8.79e-11
+single  coupled  steps  270 dt 0.01562 | |u^n-u^(n-1)| 1.49e-11 |u^n-u^(n-2)| 3.10e-11 | g 1-step 4.16e-11 2-step 8.66e-11
+alt     current - coupled: last-last 5.62e-05, min over the two phases 5.61e-05 max 1.24e-04
+fixed0  current - coupled: last-last 3.22e-12, min over the two phases 3.22e-12 max 1.79e-11
+fixed1  current - coupled: last-last 3.19e-12, min over the two phases 3.19e-12 max 1.78e-11
+single  current - coupled: last-last 3.26e-12, min over the two phases 3.26e-12 max 1.81e-11
