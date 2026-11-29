@@ -103,6 +103,12 @@ def main():
         e3_small_run(procs=int(os.environ.get("NP", "8")))
     elif which == "E3-drops":
         e3_drops()
+    elif which == "E3-2-compare":
+        rows = e3_small_compare(sys.argv[2], sys.argv[3])
+        with open(os.path.join("docs", "figures", "r0_178_e3_small_compared.json"), "w") as fh:
+            json.dump(rows, fh, indent=1, default=float)
+        for k, v in rows.items():
+            print(k, v)
     elif which == "E3-1-judge":
         doc = e3_judge(sys.argv[2], sys.argv[3], out=os.path.join("docs", "figures", "r0_178_e3_rows_judged.json"))
         for r, v in doc["rows"].items():
@@ -233,6 +239,43 @@ def e3_drops(procs=4):
     with open(os.path.join("docs", "figures", "r0_178_e3_drops.json"), "w") as fh:
         json.dump(res, fh, default=float)
     return res
+
+
+def _numbers(x, path=""):
+    """Every number of a run record (the monitor's series and the timing excluded), by its path."""
+    out = {}
+    if isinstance(x, dict):
+        for k, v in x.items():
+            if k in ("seconds", "series", "args", "tolerance", "fn", "meta") or (k == "monitor" and path == ""):
+                continue
+            out.update(_numbers(v, path + "/" + str(k)))
+    elif isinstance(x, list):
+        for i, v in enumerate(x):
+            out.update(_numbers(v, path + "[%d]" % i))
+    elif isinstance(x, (int, float)) and not isinstance(x, bool):
+        out[path] = float(x)
+    return out
+
+
+def e3_small_compare(small_json, before_json):
+    """E3-2: each r0+a1b1 run against the r0 run of the same key (the configuration's name in the key replaced):
+    the largest difference over all the recorded numbers."""
+    fx = json.load(open(small_json))["runs"]
+    bf = json.load(open(before_json))["runs"]
+    rows = {}
+    for k, r in sorted(fx.items()):
+        kb = k.replace("r0+a1b1", "r0")
+        if kb not in bf:
+            rows[k] = {"status": "no r0 run"}
+            continue
+        a, b = _numbers(r), _numbers(bf[kb])
+        common = sorted(set(a) & set(b))
+        d = {p: abs(a[p] - b[p]) for p in common}
+        worst = max(d, key=d.get) if d else None
+        rows[k] = {"n_numbers": len(common), "identical": all(v == 0.0 for v in d.values()),
+                   "max_diff": d[worst] if worst else None, "at": worst,
+                   "values": (a.get(worst), b.get(worst)) if worst else None}
+    return rows
 
 
 if __name__ == "__main__":
