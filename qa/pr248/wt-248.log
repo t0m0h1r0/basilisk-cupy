@@ -1,0 +1,12 @@
+ed6ec57
+resolved       cupy  stats(last) = {'h': 100, 'f': 0, 'a': 0, 'c': 0}  to_numpy calls in curvature over 55 steps = 0
+resolved       numpy stats(last) = {'h': 100, 'f': 0, 'a': 0, 'c': 0}  to_numpy calls in curvature over 55 steps = 0
+moving         cupy  stats(last) = {'h': 104, 'f': 0, 'a': 0, 'c': 0}  to_numpy calls in curvature over 55 steps = 0
+moving         numpy stats(last) = {'h': 104, 'f': 0, 'a': 0, 'c': 0}  to_numpy calls in curvature over 55 steps = 0
+underresolved  cupy  stats(last) = {'h': 0, 'f': 8, 'a': 6, 'c': 0}  to_numpy calls in curvature over 55 steps = 560
+underresolved  numpy stats(last) = {'h': 0, 'f': 8, 'a': 6, 'c': 0}  to_numpy calls in curvature over 55 steps = 560
+tiny           cupy  stats(last) = {'h': 0, 'f': 4, 'a': 6, 'c': 0}  to_numpy calls in curvature over 20 steps = 210
+tiny           numpy stats(last) = {'h': 0, 'f': 4, 'a': 6, 'c': 0}  to_numpy calls in curvature over 20 steps = 210
+-- floor
+floor warnings during 3 steps (never read): 0
+value when read afterwards: 9 | warnings after read: 1
