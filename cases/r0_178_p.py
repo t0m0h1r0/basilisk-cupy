@@ -1,0 +1,242 @@
+"""#178 (design/178_hydrostatic_heights.md section 11.2, 2nd edition 0539948; fixed before the measurement): the
+isolation runs with small perturbations (T1'-T3', the linearisation-preserving controls, the interface perturbation,
+T2', the grid, the place, the long run): 33 runs. Not a fix.
+
+Base: 45 degrees, N = 32, face density mean, reduced gravity, density ratio 1000, t = 20, exact plane fractions
+(cases.r0_178_e2.plane_fraction), the base offset 0.0137 (0.44 cells from the corner; other distances d / N).
+Forms (the potentials of cases.r0_178_t.potentials):
+  P0  the library's form minus its t = 0 potential ("library+sub");   P1  A-1 without the extrapolation + B-1, minus
+  the t = 0 potential ("a1-noext+sub");   P2  A-1 + B-1 ("a1b1");
+  P0F / P1F  the forms of P0 / P1 WITHOUT subtracting phi_0, but with the t = 0 face force B(f_0) phi_0 (the face
+  acceleration the interfacial force adds at the first call) subtracted at every step (the linearisation kept).
+Perturbations: R: eps * r (r uniform in [-1, 1], seed 0, the same arrays for every run) added to both cell velocity
+components at t = 0; I: delta f = eps_f r on the cells with 1e-6 <= f_0 <= 1 - 1e-6 only, its mean removed;
+L-corner / L-centre: eps times a Gaussian (width 2 cells) centred at the top-left corner's interface cell / at the
+interface cell nearest the box centre, on both components.
+Records (every run): max|u| of every step; eps_1 = max|u| after the first step, its place (inside the 3 x 3 corner
+cells or not) and the ratio of the corner max to the interior max; every 0.1: the number of cells where the potential
+is defined and the in / out counts against t = 0's set; the corners' f / phi / heights (cases.r0_178_t); every
+multigrid solve's convergence (cases.r0t_v0_record).
+Readings (fixed): the envelope m_k = max|u| over (k - 1, k], k = 1..20; sigma = the least-squares slope of log m_k
+over the k with 10 eps_1 < m_k < 1e-6 (at least 4 of them, else k = 5..20); "grows": sigma > 0.05 and m_20 > 3 m_5;
+"does not grow": sigma <= 0.05 and m_20 <= 3 m_5; otherwise "undecided". The linear test and the table: design 11.2.
+
+    python -m cases.r0_178_p        # docs/figures/r0_178_p.json
+"""
+
+from __future__ import annotations
+
+import os
+
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):   # before numpy (the workers too)
+    os.environ.setdefault(_v, "1")
+
+import contextlib
+import json
+import math
+import time
+
+import numpy as np
+
+FORMS = {"P0": "library+sub", "P1": "a1-noext+sub", "P2": "a1b1", "P0F": "library", "P1F": "a1-noext"}
+
+
+@contextlib.contextmanager
+def face_force_subtracted(enabled):
+    """P0F / P1F: the t = 0 face force (the interfacial force's face acceleration at its first call) subtracted at
+    every call."""
+    from basilisk_cupy.interface import two_phase, vof_jump
+
+    saved = []
+    for cls in (two_phase.TwoPhase, vof_jump.TwoPhaseVOFJump):
+        if "_interfacial_force" in cls.__dict__:
+            orig = cls.__dict__["_interfacial_force"]
+
+            def wrapped(self, ns, _o=orig):
+                before = [ns.a[ax].copy() if hasattr(ns.a[ax], "copy") else ns.a[ax] for ax in range(2)]
+                _o(self, ns)
+                if not enabled:
+                    return
+                delta = [ns.a[ax] - before[ax] for ax in range(2)]
+                if getattr(self, "_force0", None) is None:
+                    self._force0 = [d.copy() for d in delta]
+                for ax in range(2):
+                    ns.a[ax] = ns.a[ax] - self._force0[ax]
+
+            saved.append((cls, orig))
+            cls._interfacial_force = wrapped
+    try:
+        yield
+    finally:
+        for cls, orig in saved:
+            cls._interfacial_force = orig
+
+
+def _gauss(n, c, width=2.0):
+    i = np.arange(n)
+    X, Y = np.meshgrid(i, i, indexing="ij")
+    return np.exp(-((X - c[0]) ** 2 + (Y - c[1]) ** 2) / (2.0 * width ** 2))
+
+
+def run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0):
+    import warnings
+
+    warnings.filterwarnings("ignore")
+    import importlib
+
+    from basilisk_cupy.backend import to_numpy
+    from basilisk_cupy.interface.heights import NODATA
+    from basilisk_cupy.time import basilisk_centered as bcm
+    from cases.r0_178_e2 import plane_fraction
+    from cases.r0_178_t import potentials
+    from cases.r0p2_pressure_momentum import hydrostatic
+    from cases.r0t_v0_record import recorded, usable
+
+    fractions = importlib.import_module("basilisk_cupy.interface.fractions")
+    off = 0.0137 * 32 / n if abs(d_cells - 0.44) < 1e-12 else d_cells / n     # 0.44 cells at every N
+    rng = np.random.default_rng(0)
+    rv = [rng.uniform(-1.0, 1.0, (n, n)) for _ in range(2)]
+    rf = np.random.default_rng(1).uniform(-1.0, 1.0, (n, n))
+
+    def frac(grid, phi, **k):
+        f = plane_fraction(grid, 45.0, off)
+        if kind_p == "I":
+            mixed = (f >= 1e-6) & (f <= 1 - 1e-6)
+            df = np.where(mixed, eps_f * rf, 0.0)
+            df[mixed] -= df[mixed].mean()
+            f = f + df
+        return grid.xp.asarray(f)
+
+    record = {}
+    steps = {"u": [], "t": []}
+    sets = []
+    orig_start, orig_step = bcm.CenteredNS.start, bcm.CenteredNS.step
+    state = {"phi_cells0": None, "next": 0.1, "tp": None}
+
+    def start(self, *a, **k):
+        if kind_p in ("R", "L-corner", "L-centre"):
+            if kind_p == "R":
+                add = [eps * r for r in rv]
+            else:
+                f = to_numpy(state["tp"].f.interior)
+                mixed = np.argwhere((f > 0) & (f < 1))
+                target = np.array([0.0, n - 1.0]) if kind_p == "L-corner" else np.array([n / 2 - 0.5, n / 2 - 0.5])
+                c = tuple(int(v) for v in mixed[np.argmin(((mixed - target) ** 2).sum(axis=1))])
+                g = _gauss(n, c)
+                add = [eps * g, eps * g]
+                record["L_centre_cell"] = [int(c[0]), int(c[1])]
+            for comp, v in zip(self.u.components, add):
+                comp.interior = comp.interior + self.grid.xp.asarray(v)
+        return orig_start(self, *a, **k)
+
+    def step(self, *a, **k):
+        r = orig_step(self, *a, **k)
+        u = [to_numpy(c.interior) for c in self.u.components]
+        sp = np.sqrt(u[0] ** 2 + u[1] ** 2)
+        steps["u"].append(float(sp.max()))
+        steps["t"].append(float(self.clock.t))
+        if len(steps["u"]) == 1:
+            loc = np.unravel_index(np.argmax(sp), sp.shape)
+            corner = sp[0:3, n - 3:n].max()
+            mask = np.ones_like(sp, bool)
+            mask[0:3, n - 3:n] = False
+            mask[n - 3:n, 0:3] = False
+            record["eps1"] = float(sp.max())
+            record["eps1_place"] = [int(loc[0]), int(loc[1])]
+            record["eps1_in_corner"] = bool((loc[0] < 3 and loc[1] >= n - 3) or (loc[0] >= n - 3 and loc[1] < 3))
+            record["corner_over_interior"] = float(corner / max(sp[mask].max(), 1e-300))
+        if float(self.clock.t) >= state["next"] - 1e-9:
+            tp = state["tp"]
+            phi = None
+            for pot in tp.potentials:
+                p = to_numpy(pot(tp))
+                phi = p if phi is None else phi
+            cells = set(map(tuple, np.argwhere(phi < NODATA / 2)))
+            if state["phi_cells0"] is None:
+                state["phi_cells0"] = cells
+            c0 = state["phi_cells0"]
+            sets.append({"t": float(self.clock.t), "n": len(cells), "in": len(cells - c0), "out": len(c0 - cells)})
+            state["next"] += 0.1
+        return r
+
+    from basilisk_cupy.interface import two_phase
+
+    orig_init = two_phase.TwoPhase.__init__
+
+    def init(self, *a, **k):
+        orig_init(self, *a, **k)
+        state["tp"] = self
+
+    t0 = time.time()
+    fractions_orig = fractions.fraction
+    fractions.fraction = frac
+    bcm.CenteredNS.start, bcm.CenteredNS.step = start, step
+    two_phase.TwoPhase.__init__ = init
+    try:
+        with recorded(every_step=False) as rec, potentials(FORMS[form], record), \
+                face_force_subtracted(form.endswith("F")):
+            out = hydrostatic("mean", 45.0, "reduced", n, t_end=t_end, offset=off, samples=(t_end,))
+    finally:
+        fractions.fraction = fractions_orig
+        bcm.CenteredNS.start, bcm.CenteredNS.step = orig_start, orig_step
+        two_phase.TwoPhase.__init__ = orig_init
+    t = np.array(steps["t"])
+    u = np.array(steps["u"])
+    K = int(round(t_end))
+    m = [float(u[(t > k - 1 + 1e-12) & (t <= k + 1e-12)].max()) if ((t > k - 1) & (t <= k)).any() else None
+         for k in range(1, K + 1)]
+    e1 = record.get("eps1", 0.0)
+    ks = [k for k in range(1, K + 1) if m[k - 1] is not None and 10 * e1 < m[k - 1] < 1e-6]
+    lin = len(ks) >= 4
+    if not lin:
+        ks = [k for k in range(5, K + 1) if m[k - 1] is not None and m[k - 1] > 0]
+    sigma = float(np.polyfit(ks, np.log([m[k - 1] for k in ks]), 1)[0]) if len(ks) >= 2 else None
+    grows = sigma is not None and sigma > 0.05 and m[-1] > 3 * m[4]
+    no = sigma is not None and sigma <= 0.05 and m[-1] <= 3 * m[4]
+    verdict = "grows" if grows else ("does not grow" if no else "undecided")
+    return {"form": form, "eps": eps, "kind_p": kind_p, "eps_f": eps_f, "d_cells": d_cells, "offset": off, "n": n,
+            "t_end": t_end, "failed": out.get("failed"), "envelope": m, "sigma": sigma, "sigma_range_k": ks,
+            "sigma_linear_range": lin, "verdict": verdict, "eps1": e1, "eps1_place": record.get("eps1_place"),
+            "eps1_in_corner": record.get("eps1_in_corner"), "corner_over_interior": record.get("corner_over_interior"),
+            "phi0_max": record.get("phi0_max"), "interface_sets": sets, "corners": record.get("corners", [])[:: 10],
+            "L_centre_cell": record.get("L_centre_cell"), "steps": len(u), "usable": usable(rec),
+            "solves": rec["solves"], "seconds": time.time() - t0, "umax_steps": u[:: 5].tolist()}
+
+
+def jobs():
+    J = [dict(form=f, eps=e) for f in ("P0", "P1", "P2") for e in (1e-14, 1e-12, 1e-10)]          # 9
+    J += [dict(form=f, eps=e) for f in ("P0F", "P1F") for e in (1e-12, 1e-10)]                    # 4
+    J += [dict(form=f, eps=0.0, kind_p="I", eps_f=ef) for f in ("P0F", "P2") for ef in (1e-9, 1e-8)]  # 4
+    J += [dict(form=f, d_cells=d) for f in ("P0", "P2") for d in (0.1, 0.75, 1.0, 2.0)]           # 8
+    J += [dict(form=f, n=64) for f in ("P0", "P1", "P2")]                                         # 3
+    J += [dict(form=f, kind_p=k) for f in ("P0", "P2") for k in ("L-corner", "L-centre")]         # 4
+    J += [dict(form="P2", d_cells=1.0, t_end=60.0)]                                               # 1
+    return J
+
+
+def _job(kw):
+    try:
+        return run(**kw)
+    except Exception as exc:  # noqa: BLE001
+        import traceback
+
+        return dict(kw, error=repr(exc)[:300], traceback=traceback.format_exc()[-2000:])
+
+
+def main():
+    import multiprocessing as mp
+
+    J = sorted(jobs(), key=lambda k: -(k.get("n", 32) ** 2 * k.get("t_end", 20.0)))
+    res = []
+    path = os.path.join("docs", "figures", "r0_178_p.json")
+    with mp.get_context("spawn").Pool(int(os.environ.get("NP", "8"))) as pool:
+        for r in pool.imap_unordered(_job, J):
+            res.append(r)
+            with open(path, "w") as fh:
+                json.dump(res, fh, default=float)
+            print({k: r.get(k) for k in ("form", "eps", "kind_p", "eps_f", "d_cells", "n", "t_end", "verdict", "sigma",
+                                          "eps1", "eps1_in_corner", "usable", "error")}, flush=True)
+
+
+if __name__ == "__main__":
+    main()
