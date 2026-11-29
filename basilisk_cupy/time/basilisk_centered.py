@@ -51,7 +51,9 @@ class CenteredNS:
     #: The coarse levels' density of Basilisk's ``viscosity()`` multigrid (``linear.viscosity.RHO_COARSENINGS``):
     #: ``"mean"`` (Basilisk's child average) keeps the default; ``"harmonic"`` / ``"min"`` keep the coarse-grid
     #: correction from amplifying the error across an interface at large density ratios (#252). The discrete equations
-    #: do not change.
+    #: do not change. It acts on the built-in path only (``viscous is None``, the splitting and the coupled outer
+    #: iterations): ``ns.viscous = BasiliskViscosity()`` and the CCD viscosity's low-order preconditioner
+    #: (``terms/viscous.py``) build their problems with the child average whatever this is (audit of PR #274).
     viscous_rho_coarsening = "mean"
 
     def __init__(self, grid: CartesianGrid, *, periodic: tuple[int, ...] = (),
