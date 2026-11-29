@@ -41,7 +41,8 @@ import numpy as np
 RHO = (1.0, 1e-3)
 MU = (1e-2, 1e-2 / 55.0)
 EXACT_PERIOD, EXACT_DAMPING = 0.4025716727004185, 0.7146625675736967   # audit C-2 (docs/figures/capwave_exact_audit.json)
-SCHEMES = ("c-lib", "c", "d0", "d0-lib", "d1", "d1-nosrc", "b2")
+SCHEMES = ("c-lib", "c", "d0", "d0-lib", "d1", "d1-nosrc", "b2", "v2i")
+GAMMA = 1.0 - 1.0 / math.sqrt(2.0)          # SDIRK2 (#214)
 # B's reading beta (#179): interface positions fixed before the measurement, (x phase, mean height) in cells
 OFFSETS = ((0.0, 0.0), (0.5, 0.0), (0.0, 0.5), (0.25, 0.25), (0.5, 0.5), (0.37, 0.13))
 # the spread of the base position: the solver tolerance and a small perturbation of the phase (1e-3 cell)
@@ -188,6 +189,60 @@ def _setup(ns, tp, name, record, external=None):
         record["mgpf_max"] = max(record.get("mgpf_max", 0), int(getattr(ns.mgpf, "i", 0) or 0))
         return uf, _cell_accel(ns, an, ns.pf)
 
+    def predict_v2i(dt):
+        """design/214 V2-I steps 1-2: (rho - dt/2 L) W = rho u^n with (rho^n, mu^n), a_V = (W - u^n) / (dt / 2); a_V
+        is the BCG prediction's source (as BCG's g) and enters the half-step projection; g_P includes its response."""
+        st["un"] = [c.interior.copy() for c in ns.u.components]
+        aV = ns.g.copy()
+        if ns.mu is not None:
+            W = ns.u.copy()
+            W.fill_ghosts()
+            mg = viscosity(W, ns.mu, ns.rho, 0.5 * dt, tolerance=ns.tolerance)
+            record["visc_iters"] = record.get("visc_iters", 0) + int(getattr(mg, "i", 0) or 0)
+            for c, w, u0 in zip(aV.components, W.components, st["un"]):
+                c.interior = (w.interior - u0) / (0.5 * dt)
+        else:
+            for c in aV.components:
+                c.interior = 0.0 * c.interior
+        aV.fill_ghosts()
+        st["aV"] = [c.interior.copy() for c in aV.components]
+        an = a_now()
+        uf = walls(prediction(ns.u, aV, dt))
+        for ax in range(2):
+            uf[ax] = uf[ax] + 0.5 * dt * an[ax]
+        walls(uf)
+        ns.mgpf = project(uf, ns.pf, ns.alpha, dt / 2.0, ops=ns.ops, nrelax=ns.mgpf.nrelax or 4,
+                          tolerance=ns.tolerance, basilisk_tolerance=True)
+        walls(uf)
+        record["mgpf_max"] = max(record.get("mgpf_max", 0), int(getattr(ns.mgpf, "i", 0) or 0))
+        # g_P = C(a^n - alpha grad pf): the pressure answers the prediction including a_V
+        return uf, _cell_accel(ns, an, ns.pf)
+
+    class SDIRK2:
+        """design/214 V2-I step 4 with (rho^{n+1}, mu^{n+1}): the library calls solve on u = u* + dt g_P; with
+        a = (u - u^n) / dt: (rho - g dt L) U1 = rho (u^n + g dt a), k1 = (U1 - u^n) / (g dt),
+        (rho - g dt L) U2 = rho (u^n + (1 - g) dt k1 + g dt a); u = U2 (the library then subtracts dt g_P)."""
+
+        def solve(self, u, mu, rho, dt, tolerance=1e-3):
+            g = GAMMA
+            un = st["un"]
+            a = [(c.interior - u0) / dt for c, u0 in zip(u.components, un)]
+            for c, u0, aa in zip(u.components, un, a):
+                c.interior = u0 + g * dt * aa
+            u.fill_ghosts()
+            m1 = viscosity(u, mu, rho, g * dt, tolerance=tolerance)
+            k1 = [(c.interior - u0) / (g * dt) for c, u0 in zip(u.components, un)]
+            for c, u0, kk, aa in zip(u.components, un, k1, a):
+                c.interior = u0 + (1 - g) * dt * kk + g * dt * aa
+            u.fill_ghosts()
+            m2 = viscosity(u, mu, rho, g * dt, tolerance=tolerance)
+            record["visc_iters"] = record.get("visc_iters", 0) + int(getattr(m1, "i", 0) or 0) + \
+                int(getattr(m2, "i", 0) or 0)
+            return m2
+
+    if name == "v2i":
+        ns.viscous = SDIRK2()
+
     def predict_d0(dt):
         """conserving_predict's prediction (the saved g, the projection over dt / 2), with the walls' normal face
         velocity as above."""
@@ -249,7 +304,8 @@ def _setup(ns, tp, name, record, external=None):
         while True:
             orig_stability()
             dt = ns.clock.dt
-            uf, g = {"d1": predict_d1, "d1-nosrc": predict_d1, "b2": predict_b2, "d0": predict_d0}[name](dt)
+            uf, g = {"d1": predict_d1, "d1-nosrc": predict_d1, "b2": predict_b2, "d0": predict_d0,
+                     "v2i": predict_v2i}[name](dt)
             cfl = max(float(xp.abs(uf[ax]).max()) for ax in range(2)) * dt / h
             record["cfl_max"] = max(record.get("cfl_max", 0.0), cfl)
             if name == "d0" or cfl <= ns.cfl * (1 + 1e-12) or redo >= CFL_REDO:
@@ -273,8 +329,9 @@ def _setup(ns, tp, name, record, external=None):
             return
         tp.conserving_source = True
         w = _band_mask(tp)
-        for c, g in zip(solver.g.components, st["g"]):
-            c.interior = g * w
+        extra = st["aV"] if name == "v2i" else [0.0, 0.0]          # V2-I: the face value's source g_P + a_V
+        for c, g, e in zip(solver.g.components, st["g"], extra):
+            c.interior = (g + e) * w
         solver.g.fill_ghosts()
 
     def after(solver):                                            # "viscous_term" (last): V-BE's dt g is g_P (g~)
@@ -314,9 +371,18 @@ def scheme(name, record=None, external=None, f_init=None, gradient=None):
                 k["conserving_predict"] = True
         init(self, ns, f, **k)
         rec["_tp"] = self
+
+        def count(sv):                                             # the solvers' iterations per step (cost record)
+            it = rec.setdefault("iters", {"steps": 0, "mgp": 0, "mgpf": 0, "mgu": 0})
+            it["steps"] += 1
+            it["mgp"] += int(getattr(sv.mgp, "i", 0) or 0)
+            it["mgpf"] += int(getattr(sv.mgpf, "i", 0) or 0)
+            it["mgu"] += int(getattr(sv.mgu, "i", 0) or 0)
+
+        ns.on("end_timestep", count, after=True)
         if k.get("conserving") and name != "c-lib":
             ns.project_start = True
-            if name in ("d0", "d1", "b2", "d1-nosrc"):
+            if name in ("d0", "d1", "b2", "d1-nosrc", "v2i"):
                 _setup(ns, self, name, rec, external)
 
     two_phase.TwoPhase.__init__ = patched
@@ -557,6 +623,19 @@ def main() -> None:
         t5_main(nosrc=True)
     elif which == "g215":
         g215_main()
+    elif which == "cost":
+        cost_main()
+    elif which == "w215":
+        w215_main()
+    elif which == "E-6":
+        e6_main()
+    elif which == "E-3":
+        e3_main()
+    elif which in ("E-1", "E-2"):
+        e214_main(which)
+    elif which == "t4":
+        t4_main(tuple(sys.argv[2].split(",")) if len(sys.argv) > 2 else
+                ("free", "budget", "events", "kappa", "gravity", "bubble"))
     elif which == "checks":                                       # after the results: note 125's checks
         J = [("static_drop", dict(name=nm, n=32, steps=4000, dt_factor=0.5)) for nm in ("c", "d1")]
         J += [("static_drop", dict(name="c", n=32, steps=2000, mu_scale=1.0))]
@@ -631,7 +710,7 @@ def t3_run(name, n, cfl, flow, nu, save=None):
 
     rec = {}
     t0 = time.time()
-    ext = _mix_external(n, nu) if (flow == "mix" and name == "d1") else None
+    ext = _mix_external(n, nu) if (flow == "mix" and name in ("d1", "d1-nosrc", "v2i")) else None
     with scheme(name, rec, external=ext):
         out = run(n, cfl, flow=flow, nu=nu, boost=True, variant="conserving", level="n", source="none", visc="be",
                   ghost_fix=False, save=save)
@@ -718,7 +797,7 @@ def t5_run(name, n, flow, nu, R=0.2, cfl=0.5):
 
     rec = {}
     t0 = time.time()
-    ext = _mix_external(n, nu) if (flow == "mix" and name.startswith("d1")) else None
+    ext = _mix_external(n, nu) if (flow == "mix" and name in ("d1", "d1-nosrc", "v2i")) else None
     circle = lambda grid: to_numpy(fraction(grid, lambda x, y: R * R - (x - 0.5) ** 2 - (y - 0.5) ** 2, refine=8))  # noqa: E731
     path = "/tmp/t5_%s_%s_%g_%d.npy" % (name, flow, nu, n)
     with scheme(name, rec, external=ext, f_init=circle):
@@ -807,6 +886,438 @@ def g215_main(path=os.path.join("docs", "figures", "r0_time179_g215.json")):
         json.dump(res, fh, indent=1, default=float)
     for r in res:
         print(r["scheme"], r["n"], r["cfl"], r["gradient"], r["failed"], *("%.3e" % r.get(k, float("nan")) for k in ("L1", "L2", "max")), round(r["seconds"]))
+
+
+# --- T4: two-phase robustness of d1 (+ the band-cut source + backward Euler), row by row --------------------------------
+def _t4_one(a):
+    """One run of a T4 row inside ``scheme(name)`` (the library's options of c plus d1's hooks)."""
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    import warnings
+
+    warnings.filterwarnings("ignore")
+    row, name, kw = a
+    rec = {}
+    t0 = time.time()
+    try:
+        with scheme(name, rec):
+            if row == "free":
+                from cases.r0_aligned_free_stream import free_stream
+
+                out = free_stream.__wrapped__(sch="base", **kw)
+            elif row == "budget":
+                from cases.r0_d2_forms import vortex_budget
+
+                out = vortex_budget.__wrapped__("base", **kw)
+            elif row == "events":
+                from cases.r0_trials import events
+
+                out = events("base-lib", **kw)
+            elif row == "kappa":
+                from cases.r0_trials import kappa_drop
+
+                out = kappa_drop("base-lib", **kw)
+            elif row == "gravity":
+                from cases.r0_trials import gravity_wave
+
+                out = gravity_wave("base-lib", **kw)
+            elif row == "bubble":
+                from cases.r0_parts import bubble
+
+                out = bubble(conf={"tolerance": 1e-6}, **kw)
+                out.pop("history", None)
+            else:
+                raise ValueError(row)
+    except Exception as exc:  # noqa: BLE001
+        out = {"failed": repr(exc)[:300]}
+    rec.pop("_tp", None)
+    out = {k: v for k, v in out.items() if k != "record"}
+    out.update({"row": row, "scheme": name, "args": kw, "t4_record": rec, "seconds": time.time() - t0})
+    return out
+
+
+T4_SHAPES = ("column", "column+0.3", "square", "band2", "drop")
+
+
+def t4_jobs(row, quick=False):
+    J = []
+    if row == "free":                       # notes 117 / 118 shapes, ratio 1e3, CFL bound, inviscid and viscous
+        for nm in ("c", "d1"):
+            for shp in T4_SHAPES:
+                for U in ((1.0, 0.0), (0.0, 1.0), (1.0, 0.37)):
+                    for mu in ((0.0, 0.0), (1e-2, 1e-2 / 55.0)):
+                        J.append((row, nm, dict(name=shp, ratio=1e3, U=U, n=32, cfl=0.5, steps=600, mu=mu)))
+    elif row == "budget":                   # the drop in a vortex, ratio 1000 (note 114): momentum, mass, bounds
+        J = [(row, nm, dict(n=n, t_end=0.5)) for nm in ("c", "d1") for n in (32, 64)]
+    elif row == "events":                   # nearly coincident events (audit C-5)
+        J = [(row, nm, dict(case=c, gap=g, n=64)) for nm in ("c", "d1") for c in ("tg", "drop") for g in (None, 1e-7)]
+    elif row == "kappa":                    # the light phase's viscous stiffness
+        J = [(row, nm, dict(kappa=k)) for nm in ("c", "d1") for k in (0.3, 1, 3, 10, 20)]
+    elif row == "gravity":
+        J = [(row, nm, dict(n=32)) for nm in ("c", "d1")]
+    elif row == "bubble":                   # Hysing's case 2; gravity switched on at t = 0 (the start)
+        J = [(row, nm, dict(case=2, n=32)) for nm in ("c", "d1")]
+    return J
+
+
+def t4_main(rows=("free", "budget", "events", "kappa", "gravity", "bubble"),
+            path=os.path.join("docs", "figures", "r0_time179_t4.json")):
+    import multiprocessing as mp
+
+    res = json.load(open(path)) if os.path.exists(path) else []
+    done = {r["row"] for r in res}
+    with mp.get_context("spawn").Pool(int(os.environ.get("NP", "12"))) as pool:
+        for row in rows:
+            if row in done:
+                continue
+            out = pool.map(_t4_one, t4_jobs(row))
+            res += out
+            with open(path, "w") as fh:
+                json.dump(res, fh, indent=1, default=float)
+            print(row, "done", flush=True)
+
+
+
+# --- #214 (design/214 section 4): V2-I -------------------------------------------------------------------------------
+E2_NU = (0.0176, 0.047, 1.0, 1.97, 3.97)     # kappa = nu dt / h^2 ~ 0.6, 1.6, 34, 67, 135 at N = 128, CFL 0.5 (audit's map)
+
+
+def _e_job(a):
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    tag, name, n, cfl, flow, nu = a
+    save = os.path.join(T3_DIR, "e214_%s_%s_%g_%d_%g.npy" % (name, flow, nu, n, cfl)) if tag == "E-1" else None
+    out = t3_run(name, n, cfl, flow, nu, save=save)
+    out["args"] = list(a)
+    if out.get("errors"):
+        dt = 0.5 / out["errors"][-1]["steps"]
+        out["kappa"] = nu * dt * n * n
+    return out
+
+
+def e214_main(stage, path=None):
+    import multiprocessing as mp
+
+    os.makedirs(T3_DIR, exist_ok=True)
+    path = path or os.path.join("docs", "figures", "r0_v2i_%s.json" % stage.lower().replace("-", ""))
+    if stage == "E-2":
+        J = [("E-2", nm, 128, 0.5, "mix", nu) for nm in ("d1", "v2i") for nu in E2_NU]
+    elif stage == "E-1":
+        J = [("E-1", "v2i", n, c, f, nu) for f, nu in (("mix", 0.01), ("mix", 0.05), ("tg", 0.01))
+             for n in (64, 128, 256) for c in (0.5, 0.25, 0.125)]
+        J.sort(key=lambda a: -a[2] ** 3 / a[3])
+    else:
+        raise ValueError(stage)
+    with mp.get_context("spawn").Pool(int(os.environ.get("NP", "10"))) as pool:
+        res = pool.map(_e_job, J)
+    with open(path, "w") as fh:
+        json.dump(res, fh, indent=1, default=float)
+    for r in res:
+        print(r["args"], r.get("failed"), "kappa %.2f" % r.get("kappa", -1),
+              ["%.3e" % e["max"] for e in r.get("errors", [])], r["record"].get("visc_iters"), round(r["seconds"]))
+
+
+def events_viscous(name, nu, gap=None, n=64):
+    """design/214 E-3: audit C-5's single-phase Taylor-Green + (1, 0.37) with viscosity nu (the exact solution decays
+    as exp(-8 pi^2 nu t)), events at 0.1, 0.1 + gap, 0.25; the largest error over the run."""
+    import warnings
+
+    warnings.filterwarnings("ignore")
+    from basilisk_cupy import BoundaryConditions, CartesianGrid, CellField
+    from basilisk_cupy.backend import to_numpy
+    from basilisk_cupy.interface.two_phase import TwoPhase
+    from basilisk_cupy.time.basilisk_centered import CenteredNS
+
+    rec = {}
+    U = (1.0, 0.37)
+    t0 = time.time()
+    with scheme(name, rec):
+        grid = CartesianGrid((n, n))
+        ns = CenteredNS(grid, periodic=(0, 1), tolerance=1e-10, mu=nu)
+        x = (np.arange(n) + 0.5) / n
+        X, Y = np.meshgrid(x, x, indexing="ij")
+        TwoPhase(ns, CellField.from_interior(grid, np.zeros((n, n)), BoundaryConditions.periodic(2)), rho1=1.0,
+                 rho2=1.0, mu1=nu, mu2=nu, conserving=True)
+        s2 = (math.sin(math.pi / n) / (math.pi / n)) ** 2
+
+        def exact(t):
+            d = math.exp(-8 * math.pi ** 2 * nu * t) * s2
+            return (U[0] + d * np.sin(2 * np.pi * (X - U[0] * t)) * np.cos(2 * np.pi * (Y - U[1] * t)),
+                    U[1] - d * np.cos(2 * np.pi * (X - U[0] * t)) * np.sin(2 * np.pi * (Y - U[1] * t)))
+
+        ns.u[0].interior, ns.u[1].interior = exact(0.0)
+        ns.start(events=[0.1, 0.25] if gap is None else [0.1, 0.1 + gap, 0.25])
+        worst = 0.0
+        while ns.clock.t < 0.25 - 1e-12:
+            ns.step()
+            ue, ve = exact(ns.clock.t)
+            worst = max(worst, float(np.hypot(to_numpy(ns.u[0].interior) - ue, to_numpy(ns.u[1].interior) - ve).max()))
+    rec.pop("_tp", None)
+    return {"scheme": name, "nu": nu, "gap": gap, "n": n, "err_max": worst, "steps": ns.clock.i, "record": rec,
+            "seconds": time.time() - t0}
+
+
+def _e3_job(a):
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    return events_viscous(*a)
+
+
+def e3_main(path=os.path.join("docs", "figures", "r0_v2i_e3.json")):
+    import multiprocessing as mp
+
+    J = [(nm, nu, g) for nm in ("v2i", "d1", "c") for nu in (0.01, 0.05) for g in (None, 1e-7)]
+    with mp.get_context("spawn").Pool(int(os.environ.get("NP", "6"))) as pool:
+        res = pool.map(_e3_job, J)
+    with open(path, "w") as fh:
+        json.dump(res, fh, indent=1, default=float)
+    for r in res:
+        print(r["scheme"], r["nu"], r["gap"], "%.4e" % r["err_max"], r["steps"], round(r["seconds"]))
+
+
+def box_run(name, n, nu, kind="box", times=(0.5, 1.0), cfl=0.5):
+    """design/214 E-6 (record): single phase with no-slip walls at a fixed CFL. "box": cases.r0_box_exact's
+    manufactured flow (the force on the faces at t + dt/2, and at t^n in d1's / V2-I's prediction); "poiseuille":
+    x periodic, walls at y = 0, 1, the acceleration (1, 0), from rest to t = 5 (steady: u = y (1 - y) / (2 nu)).
+    The velocity error (cell averages) at ``times``: max and L2."""
+    import warnings
+
+    warnings.filterwarnings("ignore")
+    from basilisk_cupy import BoundaryConditions, CartesianGrid, CellField
+    from basilisk_cupy.backend import to_numpy
+    from basilisk_cupy.boundary import Dirichlet, Neumann, Periodic
+    from basilisk_cupy.interface.two_phase import TwoPhase
+    from basilisk_cupy.time.basilisk_centered import CenteredNS
+    from cases.r0_box_exact import cell_averages, force
+
+    h = 1.0 / n
+    xf = np.arange(n + 1) * h
+    xc = (np.arange(n) + 0.5) * h
+    Xx, Yx = np.meshgrid(xf, xc, indexing="ij")
+    Xy, Yy = np.meshgrid(xc, xf, indexing="ij")
+    if kind == "box":
+        def ext(ns, t):
+            fx, _ = force(Xx, Yx, t, nu)
+            _, fy = force(Xy, Yy, t, nu)
+            return [ns.grid.xp.asarray(fx), ns.grid.xp.asarray(fy)]
+    else:
+        def ext(ns, t):
+            return [ns.grid.xp.ones(Xx.shape), ns.grid.xp.zeros(Xy.shape)]
+    rec = {}
+    t0 = time.time()
+    with scheme(name, rec, external=ext if name in ("d1", "v2i") else None):
+        grid = CartesianGrid((n, n))
+        if kind == "box":
+            walls = {w: 0.0 for w in ("left", "right", "bottom", "top")}
+            tang = {w: Dirichlet(0.0) for w in ("left", "right", "bottom", "top")}
+            ns = CenteredNS(grid, periodic=(), uf_normal=walls, tangential=tang, tolerance=1e-10, mu=nu)
+            bc = BoundaryConditions()
+            for ax in (0, 1):
+                for side in (0, 1):
+                    bc.set((ax, side), Neumann(0.0))
+        else:
+            ns = CenteredNS(grid, periodic=(0,), uf_normal={"bottom": 0.0, "top": 0.0},
+                            tangential={"bottom": Dirichlet(0.0), "top": Dirichlet(0.0)}, tolerance=1e-10, mu=nu)
+            bc = BoundaryConditions()
+            for side in (0, 1):
+                bc.set((0, side), Periodic())
+                bc.set((1, side), Neumann(0.0))
+        TwoPhase(ns, CellField.from_interior(grid, np.zeros((n, n)), bc), rho1=1.0, rho2=1.0, mu1=nu, mu2=nu,
+                 conserving=True)
+        ns.cfl = cfl
+        ns.a_is_constant = False
+
+        def accel(sv):
+            f = ext(sv, sv.clock.t + 0.5 * sv.clock.dt)
+            sv.a[0] = sv.a[0] + f[0]
+            sv.a[1] = sv.a[1] + f[1]
+
+        ns.on("acceleration", accel)
+        if kind == "box":
+            u0, v0 = cell_averages(n, 0.0)
+            ns.u[0].interior, ns.u[1].interior = grid.xp.asarray(u0), grid.xp.asarray(v0)
+            if name not in ("d1", "v2i"):
+                ns.DT = 0.5 * h                    # c's first steps: the CFL needs a non-zero face velocity
+        else:
+            times = (5.0,)
+            ns.DT = 0.5 * h                        # from rest: the speed grows to 1 / (8 nu)
+        ns.start(events=list(times))
+        rows = []
+        for te in times:
+            while ns.clock.t < te - 1e-12:
+                ns.step()
+            if kind == "box":
+                ue, ve = cell_averages(n, te)
+            else:
+                g, w = np.polynomial.legendre.leggauss(4)
+                ycell = np.array([sum(0.5 * wk * (lambda yy: yy * (1 - yy) / (2 * nu))(j * h + 0.5 * h * (gk + 1))
+                                      for gk, wk in zip(g, w)) for j in range(n)])
+                ue, ve = np.tile(ycell, (n, 1)), np.zeros((n, n))
+            e = np.hypot(to_numpy(ns.u[0].interior) - ue, to_numpy(ns.u[1].interior) - ve)
+            rows.append({"t": te, "max": float(e.max()), "L2": float(np.sqrt((e * e).mean())), "steps": ns.clock.i})
+    rec.pop("_tp", None)
+    return {"scheme": name, "n": n, "nu": nu, "kind": kind, "rows": rows, "record": rec, "seconds": time.time() - t0}
+
+
+def _e6_job(a):
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    out = box_run(*a)
+    out["args"] = list(a)
+    return out
+
+
+def e6_main(path=os.path.join("docs", "figures", "r0_v2i_e6.json")):
+    import multiprocessing as mp
+
+    J = [(nm, n, nu, "box") for nm in ("d1", "v2i") for nu in (0.05, 0.18) for n in (256, 128, 64, 32)]
+    J += [(nm, n, 0.18, "poiseuille") for nm in ("d1", "v2i") for n in (256, 128, 64, 32)]
+    res = []
+    with mp.get_context("spawn").Pool(int(os.environ.get("NP", "8"))) as pool:
+        for r in pool.imap_unordered(_e6_job, J):
+            res.append(r)
+            print(r["args"], [("%.3e" % x["max"], "%.3e" % x["L2"]) for x in r["rows"]], round(r["seconds"]),
+                  flush=True)
+            with open(path, "w") as fh:
+                json.dump(res, fh, indent=1, default=float)
+
+
+# --- #215 stage 2: shear waves (exact inviscid solutions), single phase, d1, the face value's gradient ----------------
+W215_U = (1.0, 0.37)
+
+
+def shear_wave_velocity(kind, x, y, t, a=1.0):
+    """(I) "axis": u = (U, V + a sin 2 pi (x - U t)); (II) "oblique": U0 + a t sin 2 pi (k . x - (k . U0) t) with
+    k = (2, 1), t = (-1, 2) / sqrt 5 (divergence free, (u . grad) u = (U0 . grad) u: exact for the Euler equations)."""
+    U, V = W215_U
+    if kind == "axis":
+        return U + 0.0 * x, V + a * np.sin(2 * np.pi * (x - U * t))
+    tx, ty = -1.0 / math.sqrt(5.0), 2.0 / math.sqrt(5.0)
+    ph = np.sin(2 * np.pi * (2 * x + y - (2 * U + V) * t))
+    return U + a * tx * ph, V + a * ty * ph
+
+
+def _wave_cells(kind, n, t, q=4):
+    g, w = np.polynomial.legendre.leggauss(q)
+    g, w = 0.5 * (g + 1), 0.5 * w
+    h = 1.0 / n
+    c = np.arange(n) * h
+    U = np.zeros((n, n))
+    V = np.zeros((n, n))
+    for a_, wa in zip(g, w):
+        for b_, wb in zip(g, w):
+            X, Y = np.meshgrid(c + a_ * h, c + b_ * h, indexing="ij")
+            u, v = shear_wave_velocity(kind, X, Y, t)
+            U += wa * wb * u
+            V += wa * wb * v
+    return U, V
+
+
+def wave215_run(kind, n, cfl, gradient, name="d1", t_end=0.5):
+    import warnings
+
+    warnings.filterwarnings("ignore")
+    from basilisk_cupy import BoundaryConditions, CartesianGrid, CellField
+    from basilisk_cupy.backend import to_numpy
+    from basilisk_cupy.interface.two_phase import TwoPhase
+    from basilisk_cupy.time.basilisk_centered import CenteredNS
+
+    rec = {}
+    t0 = time.time()
+    with scheme(name, rec, gradient=None if gradient == "centred" else gradient):
+        grid = CartesianGrid((n, n))
+        ns = CenteredNS(grid, periodic=(0, 1), tolerance=1e-10)
+        TwoPhase(ns, CellField.from_interior(grid, np.zeros((n, n)), BoundaryConditions.periodic(2)), rho1=1.0,
+                 rho2=1.0, conserving=True)
+        ns.cfl = cfl
+        u0, v0 = _wave_cells(kind, n, 0.0)
+        ns.u[0].interior, ns.u[1].interior = grid.xp.asarray(u0), grid.xp.asarray(v0)
+        ns.start(events=[t_end])
+        while ns.clock.t < t_end - 1e-12:
+            ns.step()
+        ue, ve = _wave_cells(kind, n, t_end)
+        e = np.hypot(to_numpy(ns.u[0].interior) - ue, to_numpy(ns.u[1].interior) - ve)
+    rec.pop("_tp", None)
+    return {"kind": kind, "n": n, "cfl": cfl, "gradient": gradient, "scheme": name, "steps": ns.clock.i,
+            "L1": float(e.mean()), "L2": float(np.sqrt((e * e).mean())), "max": float(e.max()),
+            "seconds": time.time() - t0}
+
+
+def _w215_job(a):
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    return wave215_run(*a)
+
+
+def w215_main(path=os.path.join("docs", "figures", "r0_time179_g215_stage2.json")):
+    import multiprocessing as mp
+
+    J = [(k, n, c, g) for k in ("axis", "oblique") for n in (128, 64) for c in (0.5, 0.25)
+         for g in ("centred", "ccd", "ccd2")]
+    with mp.get_context("spawn").Pool(int(os.environ.get("NP", "6"))) as pool:
+        res = pool.map(_w215_job, J)
+    with open(path, "w") as fh:
+        json.dump(res, fh, indent=1, default=float)
+    for r in res:
+        print(r["kind"], r["n"], r["cfl"], r["gradient"], "%.3e %.3e %.3e" % (r["L1"], r["L2"], r["max"]),
+              round(r["seconds"]))
+
+
+# --- #214 cost record: CPU (N = 256, the three runs at once) and GPU (small grid, against the CPU) -------------------
+def cost_run(name, n, backend="numpy", nu=0.05, cfl=0.5):
+    import basilisk_cupy
+    from basilisk_cupy.grid import cartesian
+
+    orig = basilisk_cupy.CartesianGrid
+    if backend != "numpy":
+        class G(orig):
+            def __init__(self, *a, **k):
+                k.setdefault("backend", backend)
+                super().__init__(*a, **k)
+        basilisk_cupy.CartesianGrid = G
+        cartesian.CartesianGrid = G
+    from basilisk_cupy import fields as _fields
+    fi = _fields.CellField.from_interior.__func__
+
+    def from_interior(cls, grid, values, *a, **k):              # numpy arrays from the cases -> the grid's backend
+        return fi(cls, grid, grid.xp.asarray(values), *a, **k)
+
+    if backend != "numpy":
+        _fields.CellField.from_interior = classmethod(from_interior)
+    try:
+        path = "/tmp/cost214_%s_%d_%s.npy" % (name, n, backend)
+        t0 = time.time()
+        out = t3_run(name, n, cfl, "mix", nu, save=path)
+        out["wall"] = time.time() - t0
+        out["field"] = path
+    finally:
+        basilisk_cupy.CartesianGrid = orig
+        cartesian.CartesianGrid = orig
+        _fields.CellField.from_interior = classmethod(fi)
+    return {k: out[k] for k in ("scheme", "record", "wall", "field", "errors")} | {"n": n, "backend": backend}
+
+
+def _cost_job(a):
+    os.environ.setdefault("OMP_NUM_THREADS", "1")
+    return cost_run(*a)
+
+
+def cost_main(path=os.path.join("docs", "figures", "r0_v2i_cost.json")):
+    import multiprocessing as mp
+
+    with mp.get_context("spawn").Pool(3) as pool:
+        cpu = pool.map(_cost_job, [(nm, 256) for nm in ("c", "d1", "v2i")])
+    gpu = []
+    for nm in ("c", "d1", "v2i"):
+        a = cost_run(nm, 64, "numpy")
+        b = cost_run(nm, 64, "cupy")
+        b["max_diff_vs_cpu"] = float(np.abs(np.load(a["field"]) - np.load(b["field"])).max())
+        b["cpu_iters"] = a["record"].get("iters")
+        gpu.append(b)
+    res = {"cpu_n256": cpu, "gpu_n64": gpu}
+    with open(path, "w") as fh:
+        json.dump(res, fh, indent=1, default=float)
+    for r in cpu:
+        it = r["record"].get("iters", {})
+        print("cpu", r["scheme"], "wall %.0f" % r["wall"], it, "visc(V2-I extra)", r["record"].get("visc_iters"))
+    for r in gpu:
+        print("gpu", r["scheme"], "wall %.1f" % r["wall"], r["record"].get("iters"), "cpu", r["cpu_iters"],
+              "diff %.2e" % r["max_diff_vs_cpu"])
 
 
 if __name__ == "__main__":
