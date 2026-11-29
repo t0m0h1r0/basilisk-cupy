@@ -49,12 +49,13 @@
    "R11": "cases.r0_parts.HYSING (TP2D, MOX Report 23/2008)"
   },
   "time_steps": "each run's monitor records its steps, dt_min and dt_last",
-  "command": "/root/work/session-a/wt-168/cases/r0_eval.py --config conserving-base --quick --np 12 --out docs/figures/r0_eval_conserving-base_quick.json",
+  "command": "python -m cases.r0_eval --config conserving-base --quick --np 12 --out docs/figures/r0_eval_conserving-base_quick.json",
   "environment": {
    "python": "3.13.5",
    "numpy": "2.5.5",
    "platform": "Linux-7.0.14-30-pve-x86_64-with-glibc2.41"
-  }
+  },
+  "command_note": "the command rewritten to the relative form (E's minor 3, 2026-11-29); the runs are unchanged"
  },
  "config": {
   "face_density": "smooth",

@@ -76,6 +76,12 @@ pytest tests/test_r0_eval.py tests/test_r0_parts.py -n 4
 - 軽微 1：圧力の求解が 0 回の記録は MISSING。軽微 2：プログラムの誤りで終わった本は、再開で流し直す。軽微 3：発散と未収束の両方がある本は、FAIL のまま、本に `diverged_with_unconverged_solves` を、行の測定に注記を付ける。軽微 4：R11 の場合 1 の 1%（N = 64・128）を測定ごとに固定する試験。
 - 回帰試験 109 件。
 
+### 5 回目の直し（E の再判定〔Major 2・Minor 3〕）
+- **E の M1**：再開できない途中の保存があるとき、`evaluate()` は**起動を止め（`ResumeRefused`）、部分ファイルに手を付けない**。`--fresh`（`refused="aside"`）を明示したときだけ、`<partial>.refused-<時刻>` に退避して最初から流す（退避先を `meta.refused_partial_moved_to` に記録）。
+- **E の M2**：`evaluate()` を通す回帰試験：(a) 2 本が済んだところで止め（`stop_after`、試験用）、再開して、中断しない評価と結果（時間を除く）と判定が一致する。(b) 参照解・設計の文書の変化、汚れたツリーのそれぞれで、起動が止まり部分ファイルがバイト一致のまま残る。退避の指定で、退避したファイルが元とバイト一致。
+- 軽微 1：「発散かつ未収束」の注記を固定する試験。軽微 2：再開の条件に実行の環境（Python・NumPy の版、プラットフォーム、CPU / GPU）を足した。**軽微 3**：`meta.command` に内部の絶対パスが入っていた。記録は `python -m cases.r0_eval ...` の相対の形にし（`_command`）、`docs/figures/r0_eval_*_quick.json` の 3 本の `meta.command` を相対の形に書き換えた（本の値は変えていない。`meta.command_note` に記録。枝の履歴は書き換えていない）。
+- 回帰試験 114 件。
+
 ## 定式化と理論的根拠
 ### A. 入口の作り
 - **構成**：`basilisk`（既存の方式 (i)：非保存形、two-phase.h の既定の物性）、`conserving-base`（(ii)：修正の前の保存形、`filtered=False`）、`r0`（保存形 + ライブラリの `conserving_consistent`・`conserving_slope_limit=3`・`project_start`）。JSON で `face_density`・`viscosity_mean`（`harmonic` はノート121 のフック）も渡せる。時間積分は現行のライブラリだけ（#179 の候補はライブラリに無い）。

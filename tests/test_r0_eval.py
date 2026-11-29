@@ -135,3 +135,66 @@ def test_resume_only_with_the_same_code_design_and_references():
             o["quick"] = True
         assert not ev.resumable(o, conf, False, m), change
     assert set(meta["inputs_sha256"]) == set(ev.INPUT_FILES) and "design/168_r0_tests.md" in ev.INPUT_FILES
+
+
+def _clean_git(monkeypatch):
+    """The tests run in a working tree that may be dirty: report it clean to the resume check (only ``status``)."""
+    from cases import r0_eval as ev
+
+    orig = ev._git
+    monkeypatch.setattr(ev, "_git", lambda *a: "" if a and a[0] == "status" else orig(*a))
+    return ev
+
+
+def _strip(x):
+    if isinstance(x, dict):
+        return {k: _strip(v) for k, v in x.items() if k not in ("seconds",)}
+    if isinstance(x, list):
+        return [_strip(v) for v in x]
+    return x
+
+
+def test_interrupted_and_resumed_equals_uninterrupted(tmp_path, monkeypatch):
+    """#168 (E's M2): evaluate() stopped after 2 finished runs and started again resumes them, and the result equals
+    an uninterrupted evaluation (timings aside)."""
+    ev = _clean_git(monkeypatch)
+    conf = config("r0")
+    out = str(tmp_path / "r.json")
+    with pytest.raises(KeyboardInterrupt):
+        ev.evaluate(conf, ["R10"], quick=True, procs=2, out=out, stop_after=2)
+    saved = json.load(open(out + ".partial"))["runs"]
+    assert len(saved) >= 2
+    doc = ev.evaluate(conf, ["R10"], quick=True, procs=2, out=out)
+    assert doc["meta"]["resumed"]["runs"] == len(saved)
+    ref = ev.evaluate(conf, ["R10"], quick=True, procs=2, out=str(tmp_path / "ref.json"))
+    assert "resumed" not in ref["meta"]
+    def norm(x):                                      # as written to the JSON (the resumed runs come from it)
+        return _strip(json.loads(json.dumps(x, default=lambda v: v.tolist() if hasattr(v, "tolist") else str(v))))
+
+    assert norm(doc["runs"]) == norm(ref["runs"]) and norm(doc["rows"]) == norm(ref["rows"])
+
+
+@pytest.mark.parametrize("change", ["reference", "design", "dirty"])
+def test_a_refused_resume_leaves_the_partial_file(tmp_path, monkeypatch, change):
+    """#168 (E's M1, M2 through evaluate()): with the design / a reference changed or the tree dirty, evaluate() stops
+    (ResumeRefused) and the partial file is byte for byte as before; with refused="aside" it is moved aside and the
+    run starts afresh."""
+    ev = _clean_git(monkeypatch)
+    conf = config("r0")
+    out = str(tmp_path / "r.json")
+    with pytest.raises(KeyboardInterrupt):
+        ev.evaluate(conf, ["R10"], quick=True, procs=2, out=out, stop_after=1)
+    before = open(out + ".partial", "rb").read()
+    if change == "dirty":
+        monkeypatch.setattr(ev, "_git", lambda *a: " M design/168_r0_tests.md" if a and a[0] == "status" else "x")
+    else:
+        f = {"reference": "docs/figures/capwave_exact_10periods.json", "design": "design/168_r0_tests.md"}[change]
+        orig = ev.inputs_sha256
+        monkeypatch.setattr(ev, "inputs_sha256", lambda: dict(orig(), **{f: "changed"}))
+    with pytest.raises(ev.ResumeRefused):
+        ev.evaluate(conf, ["R10"], quick=True, procs=2, out=out)
+    assert open(out + ".partial", "rb").read() == before
+    doc = ev.evaluate(conf, ["R10"], quick=True, procs=2, out=out, refused="aside")
+    assert "resumed" not in doc["meta"] and doc["meta"]["refused_partial_moved_to"].startswith("r.json.partial.refused-")
+    moved = [p for p in os.listdir(tmp_path) if p.startswith("r.json.partial.refused-")]
+    assert len(moved) == 1 and open(tmp_path / moved[0], "rb").read() == before

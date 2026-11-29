@@ -488,3 +488,12 @@ def test_r11_case1_one_percent(dv, want):
     v = judge("R11", res)
     assert all(v["measures"]["case1|%d|values" % n]["status"] == want for n in (64, 128))
     assert v["measures"]["case1|32|values"]["status"] == PASS          # N = 32 is recorded, not judged
+
+
+def test_diverged_with_unconverged_solves_is_noted():
+    """#168 (E's minor 1): a run that diverged with an unconverged solve stays FAIL, and its row measure says so."""
+    k0 = KEYS["R8"][0]
+    bad = {**RES, k0: {**RES[k0], "diverged": [{"reason": "speed", "step": 2}], "diverged_with_unconverged_solves": True,
+                       "solves": {**RES[k0]["solves"], "viscous": {**SOLVES, "unconverged": 2}}}}
+    m = judge("R8", bad)["measures"]["run|" + k0]
+    assert m["status"] == FAIL and "solve did not converge" in m["note"]

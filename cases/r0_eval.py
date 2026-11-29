@@ -1424,6 +1424,19 @@ def inputs_sha256():
     return {f: _sha256(f) for f in INPUT_FILES}
 
 
+def _command():
+    """The command line with the script as a path relative to the working tree (no internal absolute path in a
+    public record: E's minor 3)."""
+    argv = list(sys.argv)
+    if argv and os.path.isabs(argv[0]):
+        try:
+            argv[0] = os.path.relpath(argv[0])
+        except ValueError:
+            argv[0] = os.path.basename(argv[0])
+    argv = [os.path.relpath(x) if os.path.isabs(x) and os.path.exists(x) else x for x in argv]
+    return "python -m cases.r0_eval " + " ".join(argv[1:]) if argv and argv[0].endswith("r0_eval.py") else " ".join(argv)
+
+
 def metadata(conf):
     from cases.r0_eval_judge import JUDGE_VERSION
 
@@ -1444,9 +1457,9 @@ def metadata(conf):
                 "R10": ["cases.r0_layers_exact", _git("log", "-1", "--format=%H", "--", "cases/r0_layers_exact.py")],
                 "R11": "cases.r0_parts.HYSING (TP2D, MOX Report 23/2008)"},
             "time_steps": "each run's monitor records its steps, dt_min and dt_last",
-            "command": " ".join(sys.argv),
+            "command": _command(),
             "environment": {"python": sys.version.split()[0], "numpy": np.__version__,
-                            "platform": __import__("platform").platform()}}
+                            "platform": __import__("platform").platform(), "device": "cpu"}}
 
 
 def judge_rows(conf, rows, res, quick):
@@ -1502,10 +1515,19 @@ def resumable(old, conf, quick, meta):
     return (old.get("config") == json.loads(json.dumps(conf)) and old.get("quick") == quick
             and get(old, "meta", "implementation") == meta["implementation"]
             and get(old, "meta", "inputs_sha256") == meta["inputs_sha256"]
+            and get(old, "meta", "environment") == meta["environment"]       # E's minor 2: Python / NumPy / platform
             and not meta["implementation"]["dirty"])
 
 
-def evaluate(conf, rows, quick=False, procs=24, out=None):
+class ResumeRefused(SystemExit):
+    """A partial file exists that can not be resumed (another configuration, commit, design / reference, environment,
+    or a dirty tree): the run is not started and the partial file is left as it is (E's M1). ``refused="aside"``
+    (``--fresh``) moves it to ``<partial>.refused-<time>`` and starts afresh."""
+
+
+def evaluate(conf, rows, quick=False, procs=24, out=None, refused="stop", stop_after=None):
+    """``stop_after`` (tests only): raise KeyboardInterrupt after that many runs have finished and been written to the
+    partial file (an interruption)."""
     import multiprocessing as mp
 
     meta = metadata(conf)                                # at the start (C's minor 3)
@@ -1527,8 +1549,14 @@ def evaluate(conf, rows, quick=False, procs=24, out=None):
             res = {k: v for k, v in old["runs"].items() if k in seen and not v.get("error")}   # errors run again
             meta["resumed"] = {"runs": len(res), "from": partial}
             print("resumed %d runs from %s" % (len(res), partial), flush=True)
+        elif refused == "aside":                         # E's M1: never overwrite it
+            aside = "%s.refused-%s" % (partial, time.strftime("%Y%m%dT%H%M%S"))
+            os.replace(partial, aside)
+            meta["refused_partial_moved_to"] = os.path.basename(aside)
+            print("%s: not resumable; moved to %s, starting afresh" % (partial, aside), flush=True)
         else:
-            print("%s: another configuration or implementation; not resumed" % partial, flush=True)
+            raise ResumeRefused("%s exists and can not be resumed (another configuration, commit, design / reference, "
+                                "environment or a dirty tree); left untouched. Use --fresh to move it aside." % partial)
     todo = [(key, c, fn, kw) for key, c, fn, kw in uniq if key not in res]
 
     def dump(path, runs):
@@ -1545,6 +1573,9 @@ def evaluate(conf, rows, quick=False, procs=24, out=None):
                 print("done %s (%d left, %.0f s)" % (key, len(futs), time.time() - t0), flush=True)
                 if partial:
                     dump(partial, res)
+                if stop_after is not None and len(res) >= stop_after:
+                    pool.terminate()
+                    raise KeyboardInterrupt("stop_after %d (test)" % stop_after)
             time.sleep(0.5)
     res = {key: res[key] for key, *_ in uniq}             # the jobs' order
     doc = {"meta": meta, "config": conf, "quick": quick, "seconds": time.time() - t0, "device": "cpu",
@@ -1582,6 +1613,8 @@ def main(argv=None) -> None:
     ap.add_argument("--np", type=int, default=int(os.environ.get("NP", "24")))
     ap.add_argument("--out", default=None)
     ap.add_argument("--rejudge", default=None, help="a written JSON: recompute the verdicts from its runs")
+    ap.add_argument("--fresh", action="store_true",
+                    help="a partial file that can not be resumed is moved aside (otherwise the run stops)")
     a = ap.parse_args(argv)
     if a.rejudge:
         doc = rejudge(a.rejudge, a.out)
@@ -1591,7 +1624,7 @@ def main(argv=None) -> None:
     conf = check_config(config(a.config))
     rows = list(ROWS) + list(NOT_IMPLEMENTED) if a.rows == "all" else a.rows.split(",")
     out = a.out or os.path.join("docs", "figures", "r0_eval_%s%s.json" % (conf["name"], "_quick" if a.quick else ""))
-    doc = evaluate(conf, rows, quick=a.quick, procs=a.np, out=out)
+    doc = evaluate(conf, rows, quick=a.quick, procs=a.np, out=out, refused="aside" if a.fresh else "stop")
     for r, v in doc["rows"].items():
         print(r, v.get("status"), v.get("missing", "") or v.get("error", ""))
     if a.stress:
