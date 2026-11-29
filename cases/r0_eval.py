@@ -391,7 +391,13 @@ def run_one(conf, fn, kw):
     if fn == "seeded":                                   # #264: U, then the seeded pair (and its retries), one job
         from cases.r0_eval_seeded import run_seeded
 
-        return run_seeded(conf, **kw)
+        try:
+            return run_seeded(conf, **kw)
+        except Exception as exc:  # noqa: BLE001  (a program error of the compound job: INVALID, run again on resume)
+            import traceback
+
+            return {"seeded": True, "fn": "seeded", "args": dict(kw), "error": repr(exc)[:300],
+                    "traceback": traceback.format_exc()[-1500:]}
     import warnings
 
     warnings.filterwarnings("ignore")
@@ -1062,11 +1068,18 @@ def j_r4(conf, res, quick, keys):
         if k.split("|")[0] in SEEDED_PREFIXES:            # #264 (E's M1): a compound record: its runs, one by one
             from cases.r0_eval_seeded import sub_runs
 
-            subs = sub_runs(res.get(k), discarded=R4_DISCARDED_ATTEMPTS)
+            rec = res.get(k)
+            if isinstance(rec, dict) and rec.get("error"):    # E's minor 3 on PR #288: a program error: INVALID
+                ms[k] = measure(None, status=INVALID, key=k, note="the compound job failed")
+                continue
+            subs = sub_runs(rec, discarded=R4_DISCARDED_ATTEMPTS)
             if subs is None:
                 ms[k] = measure(None, status=MISSING, key=k, note="no compound record")
                 continue
             for name, sub in subs:
+                if sub is None:                           # E's minor 2: an expected run absent: never skipped
+                    ms[k + "|" + name] = measure(None, status=MISSING, record=k, run=name, note="absent")
+                    continue
                 ms[k + "|" + name] = threshold({"r": sub}, "r", ("monitor", "divergence_max"), TOL_LEVEL, record=k,
                                                run=name, normalisation="the placement's U_ref (design/264 8.1)")
             continue
@@ -1689,7 +1702,7 @@ def _errored(v):
     if v.get("seeded"):
         from cases.r0_eval_seeded import sub_runs
 
-        return any(sub.get("error") for _, sub in (sub_runs(v, discarded=True) or []))
+        return any(sub is not None and sub.get("error") for _, sub in (sub_runs(v, discarded=True) or []))
     return False
 
 

@@ -216,15 +216,23 @@ def run_seeded(conf, row, fn, kw, window, quantities, record_only=False, abs_qua
 
 def sub_runs(rec, discarded=True):
     """[(name, run)] of a compound record: U, then each attempt's S1 / S2 ("a<i>|S1"); ``discarded=False``: only the
-    last attempt's. None for a record that is not a compound one."""
-    if not isinstance(rec, dict) or not rec.get("seeded") or not isinstance(rec.get("U"), dict):
+    last attempt's. None for a record that is not a compound one. A run that should be there and is not (U, an
+    attempt's S1, or its S2 when S1 was usable and met the checks: design/264 8.2) is given as (name, None), so that
+    it is MISSING, never skipped (E's minor 2 on PR #288). An S2 not run because S1 did not meet the checks is not
+    expected."""
+    if not isinstance(rec, dict) or not rec.get("seeded") or rec.get("error"):
         return None
-    out = [("U", rec["U"])]
+    out = [("U", rec["U"] if isinstance(rec.get("U"), dict) else None)]
     att = rec.get("attempts") or []
     for i, a in enumerate(att):
         if not discarded and i != len(att) - 1:
             continue
-        out += [("a%d|%s" % (i, s), a[s]) for s in ("S1", "S2") if isinstance(a.get(s), dict)]
+        a = a if isinstance(a, dict) else {}
+        s1 = a.get("S1") if isinstance(a.get("S1"), dict) else None
+        out.append(("a%d|S1" % i, s1))
+        s2_expected = s1 is not None and (a.get("checks_S1") or {}).get("ok") and _state(s1) is None
+        if isinstance(a.get("S2"), dict) or s2_expected or "S2" in a:
+            out.append(("a%d|S2" % i, a.get("S2") if isinstance(a.get("S2"), dict) else None))
     return out
 
 
@@ -308,6 +316,8 @@ def seeded_state(rec):
     """design/264 section 2.5, the rows in order: the (F2) status of one placement and its record."""
     from cases.r0_eval_judge import FAIL, INVALID, MISSING, NOT_RUN
 
+    if isinstance(rec, dict) and rec.get("seeded") and rec.get("error"):      # a program error of the job itself
+        return {"status": INVALID, "why": "the compound job failed: %s" % str(rec["error"])[:200]}
     if not rec or not rec.get("seeded") or "U" not in rec:
         return {"status": MISSING, "note": "no seeded record (a run before #264, or not run)"}
     U = rec["U"]
