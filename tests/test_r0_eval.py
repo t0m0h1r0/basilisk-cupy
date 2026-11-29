@@ -323,3 +323,23 @@ def test_the_recorded_command_has_no_outside_path(tmp_path, monkeypatch):
     cmd = ev._command()
     assert str(tmp_path) not in cmd and "x.json" in cmd and ".." not in cmd
     assert ev.metadata(config("r0"))["command"] == cmd
+
+
+def test_the_minimum_coarse_density_configuration(monkeypatch):
+    """#168 / #252: the configuration r0-min sets the solver's viscous coarse density to the minimum (every problem
+    solved uses it), and R10 (1000, 1) with the interface in a cell's centre then converges (r0 diverges)."""
+    import basilisk_cupy.linear.viscosity as lv
+    from cases.r0_eval_judge import run_state
+
+    used = []
+    orig = lv.ViscosityProblem.__init__
+
+    def init(self, *a, **k):
+        orig(self, *a, **k)
+        used.append(self.rho_coarsening)
+
+    monkeypatch.setattr(lv.ViscosityProblem, "__init__", init)
+    kw = dict(kind="poiseuille", n=16, ratio=(1000.0, 1.0), position="centre", tolerance=1e-10, mu1=1.0, drive="force")
+    got = run_one(config("r0-min"), "layers", kw)
+    assert used and set(used) == {"min"}
+    assert "diverged" not in got and got["completion"]["reached"] and run_state({"k": got}, "k", True)[0] is None
