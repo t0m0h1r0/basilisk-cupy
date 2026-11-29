@@ -1,0 +1,39 @@
+base (1000, 1, centre)
+     |u| 2.8e+00 (visc iter 1 resa 0.0e+00, p iter 1 resa 0.0e+00)
+     |u| 1.9e+35 (visc iter 100 resa 4.9e+37, p iter 100 resa 4.0e+22)
+{'vrat': 1.001}
+     |u| 2.8e+00 (visc iter 1 resa 0.0e+00, p iter 1 resa 0.0e+00)
+     |u| 1.7e+35 (visc iter 100 resa 4.3e+37, p iter 100 resa 4.8e+22)
+{'vrat': 2.0}
+     |u| 2.8e+00 (visc iter 1 resa 0.0e+00, p iter 1 resa 0.0e+00)
+     |u| 1.9e+17 (visc iter 100 resa 2.8e+19, p iter 100 resa 3.7e+04)
+{'vrat': 10.0}
+     |u| 2.8e+00 (visc iter 1 resa 0.0e+00, p iter 1 resa 0.0e+00)
+     |u| 4.1e-01 (visc iter 100 resa 2.3e-02, p iter 5 resa 5.4e-06)
+     |u| 2.6e-01 (visc iter 100 resa 8.1e-09, p iter 6 resa 2.3e-06)
+{'drat': 100.0}
+     |u| 2.8e-01 (visc iter 1 resa 0.0e+00, p iter 1 resa 0.0e+00)
+     |u| 6.9e-02 (visc iter 100 resa 5.5e-01, p iter 8 resa 2.6e-06)
+     |u| 5.3e-02 (visc iter 100 resa 1.8e-07, p iter 10 resa 5.5e-07)
+{'drat': 10.0}
+     |u| 2.8e-02 (visc iter 1 resa 0.0e+00, p iter 1 resa 0.0e+00)
+     |u| 3.7e-02 (visc iter 18 resa 6.2e-11, p iter 1 resa 4.2e-11)
+     |u| 4.5e-02 (visc iter 20 resa 3.3e-11, p iter 1 resa 1.9e-11)
+{'conserving': False}
+     |u| 2.8e+00 (visc iter 1 resa 0.0e+00, p iter 1 resa 0.0e+00)
+     |u| 1.9e+35 (visc iter 100 resa 4.9e+37, p iter 100 resa 4.0e+22)
+{'force': False}
+     |u| 0.0e+00 (visc iter 1 resa 0.0e+00, p iter 1 resa 0.0e+00)
+     |u| 0.0e+00 (visc iter 1 resa 0.0e+00, p iter 1 resa 0.0e+00)
+     |u| 0.0e+00 (visc iter 1 resa 0.0e+00, p iter 1 resa 0.0e+00)
+{'mu1': 0.01}
+     |u| 2.8e+00 (visc iter 1 resa 0.0e+00, p iter 1 resa 0.0e+00)
+     |u| 3.0e+00 (visc iter 75 resa 7.6e-11, p iter 1 resa 3.5e-10)
+     |u| 2.9e+00 (visc iter 54 resa 8.1e-11, p iter 1 resa 3.1e-10)
+{'off': 0.0}
+     |u| 2.8e+00 (visc iter 1 resa 0.0e+00, p iter 1 resa 0.0e+00)
+     |u| 7.4e-02 (visc iter 18 resa 6.8e-11, p iter 1 resa 1.1e-10)
+     |u| 5.2e-02 (visc iter 21 resa 7.7e-11, p iter 1 resa 1.2e-10)
+{'tol': 1e-06}
+     |u| 2.8e+00 (visc iter 1 resa 0.0e+00, p iter 1 resa 0.0e+00)
+     |u| 1.9e+35 (visc iter 100 resa 4.9e+37, p iter 100 resa 4.0e+22)
