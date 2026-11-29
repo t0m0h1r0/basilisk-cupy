@@ -1,0 +1,12 @@
+killed   curvature: device return removed              1 failed, 6 passed, 1 warning in 2.05s
+killed   curvature: one array transfer re-added        1 failed, 6 passed, 1 warning in 2.10s
+killed   min_width: shortcut removed                   1 failed, 6 passed, 1 warning in 2.08s
+killed   floor: per-step sync restored (GPU)           3 failed, 4 passed, 1 warning in 1.64s
+killed   floor: periodic / event report removed        3 failed, 4 passed in 1.67s
+killed   floor: report at collection / exit removed    1 failed, 6 passed, 1 warning in 2.07s
+killed   floor: every-K report removed                 2 failed, 5 passed, 1 warning in 1.95s
+killed   floor: event report removed                   3 failed, 4 passed in 1.67s
+killed   floor: count not accumulated                  1 failed, 6 passed, 1 warning in 1.95s
+killed   floor: report on read removed                 1 failed, 6 passed, 1 warning in 1.76s
+killed   floor: total not summed                       1 failed, 6 passed, 1 warning in 1.96s
+survived 0 of 11

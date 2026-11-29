@@ -1,0 +1,20 @@
+== many
+GPU warnings at steps [1, 56, 100, 101, 149, 150] sum 241 | NumPy rho_floor_hits 241 | GPU property 241
+== exit
+<WORK>/session-e/wt-248/basilisk_cupy/time/basilisk_centered.py:294: RuntimeWarning: TwoPhase(conserving_consistent=True): rho_lin reached its floor in 1 cells (f far outside [0, 1])
+-- after step 1
+-- ending with a pending count, never read
+<WORK>/session-e/wt-248/basilisk_cupy/interface/two_phase.py:104: RuntimeWarning: TwoPhase(conserving_consistent=True): rho_lin reached its floor in 8 cells (f far outside [0, 1])
+  _floor_warn(hits, 2)
+== exception
+<WORK>/session-e/wt-248/basilisk_cupy/time/basilisk_centered.py:294: RuntimeWarning: TwoPhase(conserving_consistent=True): rho_lin reached its floor in 1 cells (f far outside [0, 1])
+-- after step 1
+-- ending with a pending count, never read
+    raise FloatingPointError("blow-up (injected)")
+FloatingPointError: blow-up (injected)
+<WORK>/session-e/wt-248/basilisk_cupy/interface/two_phase.py:104: RuntimeWarning: TwoPhase(conserving_consistent=True): rho_lin reached its floor in 8 cells (f far outside [0, 1])
+  _floor_warn(hits, 2)
+== hard
+<WORK>/session-e/wt-248/basilisk_cupy/time/basilisk_centered.py:294: RuntimeWarning: TwoPhase(conserving_consistent=True): rho_lin reached its floor in 1 cells (f far outside [0, 1])
+-- after step 1
+-- ending with a pending count, never read
