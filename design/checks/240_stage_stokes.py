@@ -57,11 +57,14 @@ class Stage:
             g = (U - u3) / tau
         return U, g
 
-    def solve(self, r, tau, g0, k):
+    def solve(self, r, tau, g0, k, un=None):
+        if k == "ppe":                                         # one pass, g_x from the current state (review of 8e745f2)
+            gx = -(self.I - self.P) @ (self.V @ un + (r - un) / tau)
+            return self.split(r, tau, gx, 1)
         return self.coupled(r, tau) if k is None else self.split(r, tau, g0, k)
 
 
-def make_step(M, vscale, name, k=None):
+def make_step(M, vscale, name, k=None, pred_scale=1.0):
     """Returns step(u, t, dt, g) -> (u_new, g_new); g is the stored pressure gradient (used only by split forms)."""
     S = Stage(M, vscale)
     B = lambda c, q: np.einsum("ijk,j,k->i", M["T"], c, q)
@@ -74,21 +77,21 @@ def make_step(M, vscale, name, k=None):
         if name in ("d1+BE", "V2-I"):
             return v214.step(M, u, t, dt, name, vscale), g
         fh = F(t + 0.5 * dt)
-        U, g = S.solve(u + 0.5 * dt * (B(u, u) + fh), 0.5 * dt, g, k)               # predictor (half step)
+        U, g = S.solve(u + 0.5 * dt * (pred_scale * B(u, u) + fh), 0.5 * dt, g, k, u)   # predictor (half step)
         a = B(U, U) + fh
         if name == "S1-mid":
-            Um, g = S.solve(u + 0.5 * dt * a, 0.5 * dt, g, k)
+            Um, g = S.solve(u + 0.5 * dt * a, 0.5 * dt, g, k, u)
             return 2.0 * Um - u, g
-        U1, g = S.solve(u + GAM * dt * a, GAM * dt, g, k)
+        U1, g = S.solve(u + GAM * dt * a, GAM * dt, g, k, u)
         k1 = (U1 - u) / (GAM * dt)
-        U2, g = S.solve(u + (1.0 - GAM) * dt * k1 + GAM * dt * a, GAM * dt, g, k)
+        U2, g = S.solve(u + (1.0 - GAM) * dt * k1 + GAM * dt * a, GAM * dt, g, k, u)
         return U2, g
 
     return step
 
 
 SCHEMES = (("c", "c", None), ("d1+BE", "d1+BE", None), ("V2-I", "V2-I", None), ("S1", "S1", None),
-           ("S1-mid", "S1-mid", None), ("S1/1", "S1", 1), ("S1/2", "S1", 2), ("S1/4", "S1", 4))
+           ("S1-mid", "S1-mid", None), ("S1/1", "S1", 1), ("S1/2", "S1", 2), ("S1/4", "S1", 4), ("S1/ppe", "S1", "ppe"))
 
 
 def run(M, vscale, name, k, u0, T, steps, short=None):
@@ -258,6 +261,61 @@ def contraction_table():
               % (x, r, x / (1 + x), "%.0f" % (np.log(1e-6) / np.log(r)) if r > 0 else "1"))
 
 
+def seed_table(seeds=range(12)):
+    """Review of 8e745f2: the order of S1 in the stiff case depends on the random model. Ratios e160/e320 and
+    e640/e1280 of the error at T = 1 for 12 seeds, V scaled so that max |lambda| is about 3e3."""
+    print("6. S1 in the stiff case, 12 models (seeds): ratio e160/e320, e640/e1280, error at 320 steps, and c's error")
+    out = []
+    for sd in seeds:
+        M = v214.model(seed=sd)
+        sc = 3.0e3 / np.abs(np.linalg.eigvals(M["V"])).max()
+        u0 = M["P"] @ np.random.default_rng(1).standard_normal(M["n"])
+        refv = v214.reference(M, u0, 1.0, sc)
+        e = {n: np.abs(run(M, sc, "S1", None, u0, 1.0, n)[0] - refv).max() for n in (160, 320, 640, 1280)}
+        ec = np.abs(run(M, sc, "c", None, u0, 1.0, 320)[0] - refv).max()
+        out.append((e[160] / e[320], e[640] / e[1280]))
+        print("   seed %-2d  %.2f  %.2f   S1 %.1e   c %.1e" % (sd, e[160] / e[320], e[640] / e[1280], e[320], ec))
+    r = np.array(out)
+    print("   ratio e160/e320: %d of %d at least 3.5, %d below 2.5; e640/e1280: min %.2f"
+          % ((r[:, 0] >= 3.5).sum(), len(r), (r[:, 0] < 2.5).sum(), r[:, 1].min()))
+
+
+def exact_steady(M, V, F0):
+    """P (B(u, u) + V u + F0) = 0, u in range(P): Newton with the exact Jacobian."""
+    P = M["P"]
+    Uw, Sw, _ = np.linalg.svd(P)
+    W = Uw[:, Sw > 1e-9]
+    Uz, Sz, _ = np.linalg.svd(P.T)
+    Z = Uz[:, Sz > 1e-9]
+    B = lambda c, q: np.einsum("ijk,j,k->i", M["T"], c, q)
+    w = np.linalg.solve(Z.T @ V @ W, -Z.T @ F0)
+    for _ in range(50):
+        u = W @ w
+        J = Z.T @ (np.einsum("ijk,jl,k->il", M["T"], W, u) + np.einsum("ijk,j,kl->il", M["T"], u, W) + V @ W)
+        w = w - np.linalg.solve(J, Z.T @ (B(u, u) + V @ u + F0))
+    return W @ w
+
+
+def mismatch_table():
+    """Review of 8e745f2: if the predictor's advection differs from the transport's (here by 1 %), the steady fixed
+    point depends on dt at first order."""
+    M = v214.model(adv=0.3)
+    n = M["n"]
+    F0 = np.random.default_rng(7).standard_normal(n)
+    Ms = dict(M, F=lambda t: F0)
+    sc = 0.2
+    ue = exact_steady(M, M["V"] * sc, F0)
+    print("7. steady fixed point of S1 (max error / max |u|) when the predictor's advection differs from the transport's:"
+          " dt = 0.04 / 0.02 / 0.01 / 0.005")
+    for ps in (1.0, 1.01):
+        row = []
+        for dt in (0.04, 0.02, 0.01, 0.005):
+            step = make_step(Ms, sc, "S1", None, pred_scale=ps)
+            x = root(lambda u: step(u, 0.0, dt, np.zeros(n))[0] - u, ue, tol=1e-14).x
+            row.append(np.abs(x - ue).max() / np.abs(ue).max())
+        print("   predictor advection x %.2f: %s" % (ps, " / ".join("%.1e" % v for v in row)))
+
+
 if __name__ == "__main__":
     np.set_printoptions(linewidth=200)
     order_table()
@@ -266,3 +324,5 @@ if __name__ == "__main__":
     steady_linear_table()
     history_table()
     contraction_table()
+    seed_table()
+    mismatch_table()
