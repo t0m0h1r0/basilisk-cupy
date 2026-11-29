@@ -41,7 +41,59 @@ def run(n, C, scheme, parabola=False, T=1.0):
     return float(np.sqrt(np.mean((q - exact(T)) ** 2)))
 
 
+def face_symbol(theta, C, parabola, traced):
+    """Fourier symbol of the face value (upwind cell + slope [+ parabola term]); traced: the sweep's (1 - C) factors."""
+    a = C if traced else 0.0
+    f = 1.0 + (1.0 - a) / 2.0 * (np.exp(1j * theta) - np.exp(-1j * theta)) / 2.0
+    if parabola:
+        f = f + (1.0 - a) * (1.0 - 2.0 * a) / 12.0 * (np.exp(1j * theta) - 2.0 + np.exp(-1j * theta))
+    return f
+
+
+def gain(C, parabola, scheme, oblique):
+    """Largest |amplification factor| over the wavenumbers, uniform velocity; oblique: Cx = Cy = C in two dimensions.
+    sweep: the product of the one-dimensional sweeps; s1: unsplit midpoint, G = 1 - z + z^2 / 2."""
+    th = np.linspace(-np.pi, np.pi, 241)
+    if oblique:
+        tx, ty = np.meshgrid(th, th, indexing="ij")
+    else:
+        tx, ty = th, None
+    lam = lambda t: C * (1.0 - np.exp(-1j * t)) * face_symbol(t, C, parabola, scheme == "sweep")  # noqa: E731
+    if scheme == "sweep":
+        g = 1.0 - lam(tx)
+        if oblique:
+            g = g * (1.0 - lam(ty))
+    else:
+        z = lam(tx) + (lam(ty) if oblique else 0.0)
+        g = 1.0 - z + z * z / 2.0
+    return float(np.abs(g).max())
+
+
+def limit(parabola, scheme, oblique):
+    cs = np.arange(0.02, 1.2001, 0.005)
+    ok = [c for c in cs if gain(c, parabola, scheme, oblique) <= 1.0 + 1e-9]
+    stable = 0.0
+    for c in cs:                      # the largest C below which every C is stable
+        if c in ok:
+            stable = c
+        else:
+            break
+    return stable
+
+
+def stability_table():
+    print("B. 線形の安定限界（一定の速度、制限なし。von Neumann）：1 次元 / 2 次元の斜め（Cx = Cy）、C = 0.5 の斜めの最大の増幅")
+    out = {}
+    for scheme in ("sweep", "s1"):
+        for parabola in (False, True):
+            out[scheme, parabola] = (limit(parabola, scheme, False), limit(parabola, scheme, True), gain(0.5, parabola, scheme, True))
+            print("  %-5s %-8s %.3f / %.3f   %.4f" % ((scheme, "放物線" if parabola else "Fromm") + out[scheme, parabola]))
+    assert abs(out["s1", False][1] - 0.5) < 0.011 and 0.42 < out["s1", True][1] < 0.45 and out["s1", True][2] > 1.005
+    assert out["sweep", True][1] > 0.99
+
+
 if __name__ == "__main__":
+    stability_table()
     grids = (64, 128, 256, 512)
     out = {}
     for parabola in (False, True):
