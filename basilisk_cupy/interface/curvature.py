@@ -300,8 +300,14 @@ def curvature(c, bc, grid, sigma: float = 1.0, hs=None, stats: dict | None = Non
     cp = pad_bc(c, bc, 1)
     inter = interfacial(cp)
     k = xp.where(inter, _height_curvature(cp, hs, bc, delta, xp), NODATA)
+    # cells left for the fits / averages: few, on the host. When there are none, nothing goes to the host (one scalar
+    # sync instead of three whole arrays per call on a GPU: #174)
+    n_todo = int((inter & (k == NODATA)).sum())
+    if n_todo == 0:
+        if stats is not None:
+            stats.update(h=int(((k != NODATA) & inter).sum()), f=0, a=0, c=0)
+        return xp.where(k == NODATA, NODATA, sigma * k)
     n_h = int(((k != NODATA) & inter).sum())
-    # cells left for the fits / averages: few, on the host
     cph = to_numpy(cp)
     kh = to_numpy(k).copy()
     interh = to_numpy(inter)

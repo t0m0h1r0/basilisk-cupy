@@ -26,6 +26,8 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
+
 from ..fields import CellField, FaceField
 from ..constants import PI
 from .curvature import curvature
@@ -142,7 +144,8 @@ class TwoPhase:
         self.conserving_vof_half = conserving_vof_half
         self.conserving_consistent = conserving_consistent
         self.conserving_slope_limit = conserving_slope_limit
-        self.rho_floor_hits = 0
+        self._rho_floor_hits = 0
+        self._rho_floor_pending = None      # GPU: the count stays on the device until rho_floor_hits is read (#174)
         if conserving:
             if vof_first:
                 raise NotImplementedError("conserving.h advects the momentum in the vof event")
@@ -265,14 +268,29 @@ class TwoPhase:
         r = f * (self.rho1 - self.rho2) + self.rho2
         lo = 0.5 * min(self.rho1, self.rho2)
         if count:
-            hits = int((r < lo).sum())
-            if hits:
-                import warnings  # noqa: PLC0415
-
-                self.rho_floor_hits += hits
-                warnings.warn("TwoPhase(conserving_consistent=True): rho_lin reached its floor in %d cells "
-                              "(f far outside [0, 1])" % hits, RuntimeWarning, stacklevel=2)
+            below = (r < lo).sum()
+            if xp is np:                    # NumPy: counted and warned at once
+                self._floor_report(int(below))
+            else:                           # GPU: no host sync per step; reported when rho_floor_hits is read
+                self._rho_floor_pending = below if self._rho_floor_pending is None else self._rho_floor_pending + below
         return xp.maximum(r, lo)
+
+    def _floor_report(self, hits):
+        if hits:
+            import warnings  # noqa: PLC0415
+
+            self._rho_floor_hits += hits
+            warnings.warn("TwoPhase(conserving_consistent=True): rho_lin reached its floor in %d cells "
+                          "(f far outside [0, 1])" % hits, RuntimeWarning, stacklevel=3)
+
+    @property
+    def rho_floor_hits(self) -> int:
+        """Cells where rho_lin reached its floor so far (D1). On a GPU the count is kept on the device and the warning
+        is issued when this is read."""
+        if self._rho_floor_pending is not None:
+            pending, self._rho_floor_pending = self._rho_floor_pending, None
+            self._floor_report(int(pending))
+        return self._rho_floor_hits
 
     def _cfl_dtmax(self, ns) -> None:
         """conserving.h's ``event stability``: ``dtmax = timestep (uf, dtmax)``."""
