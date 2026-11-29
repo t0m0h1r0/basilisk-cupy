@@ -1,0 +1,12 @@
+library  max|phi0| 6.27e-04, force at the base state max 3.50e-02 | relative difference of J (5 random df): max-norm 9.7e-03 9.6e-03 8.6e-03 9.6e-03 9.7e-03, 2-norm 3.7e-03 4.5e-03 2.8e-03 3.3e-03 4.2e-03 | max|J| 1.68e+00, max|J - J_sub| 1.64e-02 | interfacial set unchanged: True
+a1b1     max|phi0| 2.22e-16, force at the base state max 6.35e-15 | relative difference of J (5 random df): max-norm 8.2e-15 6.8e-15 7.4e-15 6.4e-15 5.2e-15, 2-norm 7.1e-15 6.5e-15 6.1e-15 5.5e-15 6.1e-15 | max|J| 8.05e-01, max|J - J_sub| 6.63e-15 | interfacial set unchanged: True
+domain switch: cell (17, 16) f = 0 -> 1e-10: cells newly defined 1, their potential (not subtracted) 0.0124
+switch library  f(17,16) = 1e-06: max change of the face acceleration, original 3.900e-01, subtracted 3.900e-01
+switch library  f(17,16) = 1e-10: max change of the face acceleration, original 3.890e-01, subtracted 3.890e-01
+switch library  f(17,16) = 1e-13: max change of the face acceleration, original 3.890e-01, subtracted 3.890e-01
+switch a1b1     f(17,16) = 1e-06: max change of the face acceleration, original 3.900e-01, subtracted 3.900e-01
+switch a1b1     f(17,16) = 1e-10: max change of the face acceleration, original 8.970e-25, subtracted 0.000e+00
+switch a1b1     f(17,16) = 1e-13: max change of the face acceleration, original 8.971e-28, subtracted 0.000e+00
+library  max|phi0| 6.27e-04, |J - J_sub|/|J| (2-norm) 3.48e-03, |J - J_sub - B' df phi0| max 3.3e-11 (|J - J_sub| max 9.1e-03)
+a1-noext max|phi0| 6.27e-04, |J - J_sub|/|J| (2-norm) 4.09e-03, |J - J_sub - B' df phi0| max 6.3e-12 (|J - J_sub| max 1.0e-02)
+a1b1     max|phi0| 2.22e-16, |J - J_sub|/|J| (2-norm) 7.53e-15, |J - J_sub - B' df phi0| max 2.6e-16 (|J - J_sub| max 6.9e-15)
