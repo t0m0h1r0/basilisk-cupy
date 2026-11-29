@@ -41,3 +41,71 @@ def test_where_growth_regions():
     sp[25, 25] = 1.0
     w = where_growth(sp, f, [(16.0, -0.5)], corner=2.0, near=2.0)
     assert w["share"] == pytest.approx({"corner": 0.25, "wall_point": 0.25, "interface": 0.25, "other": 0.25})
+
+
+# E's review of PR #296 (M1: an incomplete scan never gets a row; minors 1-3)
+def _doc():
+    import json
+    import os
+
+    path = os.path.join("docs", "figures", "r0_178_scan_1.json")
+    if not os.path.exists(path):
+        pytest.skip("the stage 1 record is not in this tree")
+    return json.load(open(path))
+
+
+def test_the_complete_stage_1_is_read_as_recorded():
+    from cases.r0_178_scan_read import read
+
+    res = read(1, _doc())
+    assert res["complete"] and all(v[0].startswith("not in the table") for q in ("question1", "question2")
+                                   for v in res[q].values())
+
+
+def test_an_incomplete_scan_gets_no_row():
+    import random
+
+    from cases.r0_178_scan_read import read
+
+    doc = _doc()
+    keys = sorted(doc["jobs"])
+    rng = random.Random(0)
+    for trial in range(20):                      # any one job missing, or errored: its combinations get no row
+        k = rng.choice(keys)
+        part = dict(doc, jobs={a: b for a, b in doc["jobs"].items() if a != k})
+        res = read(1, part)
+        assert not res["complete"] and k in res["missing"]
+        hit = [v[0] for q in ("question1", "question2") for name, v in res[q].items()]
+        assert any(h.startswith("incomplete") for h in hit)
+        err = dict(doc, jobs=dict(doc["jobs"], **{k: dict(doc["jobs"][k], error="x")}))
+        assert k in read(1, err)["errored"]
+    full = read(1, doc)
+    for trial in range(30):                      # E's example: random subsets (15 dropped, or 1 dropped)
+        drop = set(rng.sample(keys, rng.choice((1, 15))))
+        res = read(1, dict(doc, jobs={a: b for a, b in doc["jobs"].items() if a not in drop}))
+        for q in ("question1", "question2"):
+            for name, (row, vals) in res[q].items():
+                n = int(name.split()[0][2:])
+                forms = name.split()[1].split("/")
+                touched = [k for k in drop if "|n=%d|" % n in k and any(k.endswith("|form=" + f) for f in forms)]
+                if touched:
+                    assert row.startswith("incomplete"), (name, row)
+                else:
+                    assert row == full[q][name][0], (name, row)
+
+
+def test_only_stage_1_is_read():
+    from cases.r0_178_scan_read import read
+
+    with pytest.raises(SystemExit):
+        read(2, {"jobs": {}})
+
+
+def test_a_blow_up_is_a_divergence():
+    from cases.r0_178_scan import _sub
+    from cases.r0_eval_seeded import Probe
+
+    p = Probe(0.0)
+    p.t, p.q = [1.0], {"speed": [1.0], "component": [1.0]}
+    out = _sub({"failed": "blow-up", "solves": {}}, p, (0.0, 20.0), ["speed", "component"])
+    assert out["diverged"] and out["diverged"][0]["reason"] == "blow-up"

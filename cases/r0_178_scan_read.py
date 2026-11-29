@@ -33,8 +33,20 @@ def job_class(rec):
     return UNDEC, dict(st, breakdown=bd)
 
 
-def load(stage):
-    doc = json.load(open(os.path.join("docs", "figures", "r0_178_scan_%d.json" % stage)))
+READ_STAGES = (1,)     # the tables of 14.3 are written for stage 1's phases (E's minor 3 on PR #296)
+
+
+def completeness(stage, doc):
+    """The expected jobs of the stage (cases.r0_178_scan.jobs) against the file: (missing keys, errored keys)."""
+    from cases.r0_178_scan import jobs, key
+
+    want = [key(j) for j in jobs(stage)]
+    got = doc.get("jobs") or {}
+    return [k for k in want if k not in got], [k for k in want if k in got and got[k].get("error")]
+
+
+def load(stage, doc=None):
+    doc = doc if doc is not None else json.load(open(os.path.join("docs", "figures", "r0_178_scan_%d.json" % stage)))
     rows = []
     for k, rec in doc["jobs"].items():
         a = rec["case_args"]
@@ -62,7 +74,16 @@ def _all(xs, c):
     return bool(xs) and all(x["class"] == c for x in xs)
 
 
-def question1(rows, n, base, far):
+def _incomplete(rows, n, forms, missing):
+    """E's M1 on PR #296: a combination with a missing or errored job is not judged ("incomplete")."""
+    bad = [k for k in missing if ("|n=%d|" % n) in k and any(k.endswith("|form=%s" % f) for f in forms)]
+    return bad
+
+
+def question1(rows, n, base, far, missing=()):
+    bad = _incomplete(rows, n, (base, base + "x"), missing)
+    if bad:
+        return "incomplete (%d jobs missing or errored): no row" % len(bad), {"missing": bad}
     ms = (3, far)
     p0 = _get(rows, n, base, ms, (0.0,))
     pp = _get(rows, n, base, ms, (0.25, 0.5))
@@ -84,7 +105,10 @@ def question1(rows, n, base, far):
     return "not in the table", vals
 
 
-def question2(rows, n, xform, far):
+def question2(rows, n, xform, far, missing=()):
+    bad = _incomplete(rows, n, (xform,), missing)
+    if bad:
+        return "incomplete (%d jobs missing or errored): no row" % len(bad), {"missing": bad}
     m0 = _get(rows, n, xform, (0,), (0.25, 0.5))
     mf = _get(rows, n, xform, (3, far), (0.25, 0.5))
     vals = {"m0": [(x["s"], x["class"]) for x in m0], "m>=3": [(x["m"], x["s"], x["class"]) for x in mf]}
@@ -111,19 +135,33 @@ def sigma_m_independence(rows, n, form, far):
     return out
 
 
-def main():
+def read(stage, doc):
     from cases.r0_178_scan import FAR
 
-    stage = int(sys.argv[1]) if len(sys.argv) > 1 else 1
-    rows = load(stage)
-    res = {"stage": stage, "jobs": sorted(rows, key=lambda r: (r["n"], r["form"], r["m"], r["s"])),
+    if stage not in READ_STAGES:
+        raise SystemExit("stage %d: the tables of design/178 14.3 are not written for it (only %s)"
+                         % (stage, READ_STAGES))
+    missing, errored = completeness(stage, doc)
+    rows = load(stage, doc)
+    res = {"stage": stage, "complete": not (missing or errored), "missing": missing, "errored": errored,
+           "meta": doc.get("meta"), "jobs": sorted(rows, key=lambda r: (r["n"], r["form"], r["m"], r["s"])),
            "question1": {}, "question2": {}, "sigma_m": {}}
     for n in (32, 64):
         for base in ("P0", "P2"):
-            res["question1"]["N=%d %s/%sx" % (n, base, base)] = question1(rows, n, base, FAR[n])
-            res["question2"]["N=%d %sx" % (n, base)] = question2(rows, n, base + "x", FAR[n])
+            res["question1"]["N=%d %s/%sx" % (n, base, base)] = question1(rows, n, base, FAR[n], missing + errored)
+            res["question2"]["N=%d %sx" % (n, base)] = question2(rows, n, base + "x", FAR[n], missing + errored)
             for f in (base, base + "x"):
                 res["sigma_m"]["N=%d %s" % (n, f)] = sigma_m_independence(rows, n, f, FAR[n])
+    return res
+
+
+def main():
+    stage = int(sys.argv[1]) if len(sys.argv) > 1 else 1
+    if stage not in READ_STAGES:
+        raise SystemExit("stage %d: the tables of design/178 14.3 are not written for it (only %s)"
+                         % (stage, READ_STAGES))
+    res = read(stage, json.load(open(os.path.join("docs", "figures", "r0_178_scan_%d.json" % stage))))
+    missing, errored = res["missing"], res["errored"]
     with open(os.path.join("docs", "figures", "r0_178_scan_%d_read.json" % stage), "w") as fh:
         json.dump(res, fh, indent=1, default=float)
     for r in res["jobs"]:
@@ -131,6 +169,9 @@ def main():
             r["n"], r["form"], r["m"], r["s"], r["class"], r["state"], r["breakdown"],
             "%.3f" % r["sigma"]["S1"] if r["sigma"]["S1"] is not None else None, r["v11_2"].get("S1"),
             {k: round(v, 3) for k, v in (r["K"] or {}).items()}))
+    if missing or errored:
+        print("INCOMPLETE: %d missing, %d errored jobs: the tables are not applied to their combinations"
+              % (len(missing), len(errored)))
     for q in ("question1", "question2"):
         for k, (row, vals) in res[q].items():
             print(q, k, "->", row)

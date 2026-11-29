@@ -68,6 +68,8 @@ def _sub(r, probe, window, quantities):
                                  "sigma_linear_range", "sigma_range_k", "eps1", "eps1_in_corner", "interface_sets",
                                  "where", "usable", "steps", "seconds", "failed", "error")}
     out["solves"] = r.get("solves")
+    if r.get("failed"):            # E's minor 1 on PR #296: a blow-up / step limit is a divergence (design/264 2.5)
+        out["diverged"] = [{"reason": str(r["failed"])[:200]}]
     out["completion"] = {"reached": t_last >= window[1] * (1 - 1e-9) - 1e-12, "nan": not all(map(math.isfinite, vals)),
                          "t": t_last, "t_target": window[1]}
     out["monitor"] = {}
@@ -145,6 +147,24 @@ def summarise(rec):
             "place": {nm: place_of_growth(r) for nm, r in runs if r}}
 
 
+def metadata():
+    """E's minor 2 on PR #296: the code, judge and environment the runs came from; a resume needs the same."""
+    import platform
+    import subprocess
+
+    import numpy
+
+    from cases.r0_eval_judge import JUDGE_VERSION
+
+    def git(*a):
+        return subprocess.run(["git", *a], capture_output=True, text=True).stdout.strip()
+
+    return {"commit": git("rev-parse", "HEAD"),
+            "dirty": bool(git("status", "--porcelain", "--", "cases", "basilisk_cupy", "design")),
+            "judge_version": JUDGE_VERSION, "python": platform.python_version(), "numpy": numpy.__version__,
+            "platform": platform.platform()}
+
+
 def main():
     import multiprocessing as mp
 
@@ -157,7 +177,14 @@ def main():
         return
     for st in map(int, args):
         path = os.path.join("docs", "figures", "r0_178_scan_%d.json" % st)
-        doc = json.load(open(path)) if os.path.exists(path) else {"stage": st, "jobs": {}, "static_K": {}}
+        meta = metadata()
+        doc = json.load(open(path)) if os.path.exists(path) else {"stage": st, "jobs": {}, "static_K": {}, "meta": meta}
+        old = doc.get("meta")
+        if doc["jobs"] and (old is None or meta["dirty"] or any(old.get(k) != meta[k] for k in
+                                                                 ("commit", "judge_version", "python", "numpy"))):
+            raise SystemExit("%s: made by another commit / judge / environment (or a dirty tree): not resumed. "
+                             "Move it aside to start afresh." % path)
+        doc["meta"] = meta
         for th, n, d, m, s, forms in placements(st):            # the static K (no solver)
             kk = "%s|%s|%s" % (th, n, d)
             if kk not in doc["static_K"]:

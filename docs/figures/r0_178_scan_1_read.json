@@ -1,5 +1,15 @@
 {
  "stage": 1,
+ "complete": true,
+ "missing": [],
+ "errored": [],
+ "meta": {
+  "commit": "295fd1cb4d6e0ab895f430cfd030da47f887dde1",
+  "dirty": false,
+  "judge_version": "2026-11-29g",
+  "recorded_afterwards": true,
+  "note": "E's minor 2 on PR #296: the run (a detached copy at this commit) did not record its version; written afterwards from the run log"
+ },
  "jobs": [
   {
    "key": "stage=1|theta=45.0|n=32|offset_cells=0.25|form=P0",
