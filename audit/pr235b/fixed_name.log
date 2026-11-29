@@ -1,0 +1,37 @@
+0. worst(['PASS', <E.MISSING>]) = MISSING
+1. base verdicts with passing synthetic data
+   R1  FAIL
+   R2  PASS
+   R3  PASS
+   R5  PASS
+   R6  PASS
+   R7  PASS
+   R8  PASS
+   R9  PASS
+   R10 PASS
+   R11 MISSING
+   S3  PASS
+   A1  PASS
+   A5  MISSING
+   A7  PASS
+   R4  MISSING
+2. one required item absent from a run that otherwise passes
+   R4, one run without 'divergence': MISSING
+   R4, every run but one without 'divergence': MISSING
+   R4 judged on R2's runs only (--rows R2,R4): PASS
+   R10, one required run with only 2 of 3 times: MISSING
+   S3, one run with only 2 of 3 times: MISSING
+   R1, one run with only 2 of 3 times: FAIL
+3. spread runs (required for 'equivalent') absent
+   R7 without any spread run: PASS
+   R9 without any spread run: PASS
+4. R11 case 2: comparison runs
+   comparison runs missing: row MISSING; case2 measures: {'case2|32': 'MISSING', 'case2|64': 'MISSING', 'case2|128': 'MISSING'}
+   comparison runs stopped at t = 1 (not diverged): case2 measures: {'case2|32': 'PASS', 'case2|64': 'PASS', 'case2|128': 'PASS'}
+5. a run that stopped early without saying so, in outputs that keep no t_end
+   R2  synthetic runs carry t_end/steps_asked: {False}
+   R3  synthetic runs carry t_end/steps_asked: {True}
+   A1  synthetic runs carry t_end/steps_asked: {False}
+   R10 synthetic runs carry t_end/steps_asked: {False}
+   S3  synthetic runs carry t_end/steps_asked: {False}
+   R1  synthetic runs carry t_end/steps_asked: {False}

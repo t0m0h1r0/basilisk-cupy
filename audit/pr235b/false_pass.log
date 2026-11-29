@@ -1,0 +1,5 @@
+R1(a) complete: {'PASS'}
+R1(a), one run without t = 1/2: non-PASS measures {'a|tg|0.0|max|t0.5': 'dict', 'a|tg|0.0|rms|t0.5': 'dict'}
+   worst() of the (a) measures: PASS
+R8 complete: PASS
+R8, one run without dt_min: PASS
