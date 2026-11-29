@@ -1,4 +1,5 @@
 {
+ "status_note": "NOT AN OFFICIAL VERDICT: the first version of the judge (before the reworks of PR #235: no convergence record, no MISSING / INVALID states); superseded by the v3 baseline of the main version (#168). Kept as history.",
  "config": {
   "face_density": "smooth",
   "viscosity_mean": "arithmetic",

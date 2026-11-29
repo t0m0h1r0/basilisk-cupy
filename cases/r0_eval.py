@@ -1437,7 +1437,10 @@ def _command():
         if x.startswith("--") and "=" in x:
             k, v = x.split("=", 1)
             return k + "=" + rel(v)
-        return os.path.relpath(x) if os.path.isabs(x) else x
+        if not os.path.isabs(x):
+            return x
+        r = os.path.relpath(x)
+        return os.path.basename(x) if r.startswith("..") else r     # outside the tree: the file name only
 
     argv = [rel(x) for x in argv]
     return "python -m cases.r0_eval " + " ".join(argv[1:]) if argv and argv[0].endswith("r0_eval.py") else " ".join(argv)
@@ -1547,6 +1550,7 @@ def evaluate(conf, rows, quick=False, procs=24, out=None, refused="stop", stop_a
             seen.add(key)
             uniq.append((key, c, fn, kw))
     res = {}
+    history = None                 # E's minor 3: a rejudged file's history carried on
     other = {}                     # E's M1: saved runs of OTHER rows, kept in the files (not judged now)
     t0 = time.time()
     partial = out + ".partial" if out else None          # every finished run, written at once (resumable)
@@ -1556,6 +1560,9 @@ def evaluate(conf, rows, quick=False, procs=24, out=None, refused="stop", stop_a
             other.update({k: v for k, v in prev.get("runs", {}).items() if k not in seen})
             res.update({k: v for k, v in prev.get("runs", {}).items() if k in seen and not v.get("error")})
             meta["previous_rows"] = {"rows": prev.get("rows"), "meta": prev.get("meta")}   # the old verdicts kept
+            history = list(prev.get("history") or []) + [{"rows": prev.get("rows"),
+                                                          "judge_version": get(prev, "meta", "judge_version"),
+                                                          "implementation": get(prev, "meta", "implementation")}]
             meta["resumed"] = {"runs": len(res), "from": os.path.basename(out)}
         elif refused == "aside":
             aside = "%s.refused-%s" % (out, time.strftime("%Y%m%dT%H%M%S"))
@@ -1606,9 +1613,12 @@ def evaluate(conf, rows, quick=False, procs=24, out=None, refused="stop", stop_a
     judged = list(dict.fromkeys(list(rows) + [r for r in (meta.get("previous_rows") or {}).get("rows") or {}
                                               if not r.startswith("_")]))
     doc["rows"] = judge_rows(conf, judged, allruns, quick)
+    if history is not None:
+        doc["history"] = history
     if out:
-        with open(out, "w") as fh:
+        with open(out + ".tmp", "w") as fh:            # a temporary file, then replaced (never half-written)
             json.dump(doc, fh, indent=1, default=lambda x: x.tolist() if hasattr(x, "tolist") else str(x))
+        os.replace(out + ".tmp", out)
     return doc
 
 
