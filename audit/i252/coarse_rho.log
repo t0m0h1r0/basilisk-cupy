@@ -1,0 +1,155 @@
+=== base: viscosity ratio 1, centre
+  step 1: f in [0, 1]
+     at vof             max|u| 0.000e+00  max|g| 0.000e+00
+     at advection_term  max|u| 0.000e+00  max|g| 0.000e+00
+     at viscous_term    max|u| 0.000e+00  max|g| 0.000e+00
+     at acceleration    max|u| 0.000e+00  max|g| 0.000e+00
+     at end_timestep    max|u| 2.841e+00  max|g| 1.000e+03
+     viscous: dt 2.841e-03  nu dt/h^2 727.3  rho [1.00e-03, 1.00e+00]  mu [1.00e+00, 1.00e+00]
+        rhs max 0.000e+00  | direct: max 0.000e+00 (residual 0.0e+00) | multigrid: max 0.000e+00, 1 it, resa 0.0e+00
+        M: Re(eig) in [1.04, 8.7e+03]  asymmetry of rho M 5.3e-02  max off-diagonal sum / diagonal 1.166
+     after the step max|u| 2.841e+00
+  step 2: f in [0, 1]
+     at vof             max|u| 2.841e+00  max|g| 1.000e+03
+     at advection_term  max|u| 2.841e+00  max|g| 1.000e+03
+     at viscous_term    max|u| 2.841e+00  max|g| 1.000e+03
+     at acceleration    max|u| 2.009e+35  max|g| 1.000e+03
+     at end_timestep    max|u| 1.935e+35  max|g| 2.291e+36
+     viscous: dt 3.583e-03  nu dt/h^2 917.2  rho [1.00e-03, 1.00e+00]  mu [1.00e+00, 1.00e+00]
+        rhs max 6.424e+00  | direct: max 6.266e-02 (residual 1.3e-13) | multigrid: max 2.009e+35, 100 it, resa 4.9e+37
+        M: Re(eig) in [1.05, 1.1e+04]  asymmetry of rho M 5.5e-02  max off-diagonal sum / diagonal 1.166
+     after the step max|u| 1.935e+35
+=== dt / 10
+  step 1: f in [0, 1]
+     at vof             max|u| 0.000e+00  max|g| 0.000e+00
+     at advection_term  max|u| 0.000e+00  max|g| 0.000e+00
+     at viscous_term    max|u| 0.000e+00  max|g| 0.000e+00
+     at acceleration    max|u| 0.000e+00  max|g| 0.000e+00
+     at end_timestep    max|u| 2.841e-01  max|g| 1.000e+03
+     viscous: dt 2.841e-04  nu dt/h^2 72.7  rho [1.00e-03, 1.00e+00]  mu [1.00e+00, 1.00e+00]
+        rhs max 0.000e+00  | direct: max 0.000e+00 (residual 0.0e+00) | multigrid: max 0.000e+00, 1 it, resa 0.0e+00
+        M: Re(eig) in [1, 871]  asymmetry of rho M 2.3e-02  max off-diagonal sum / diagonal 1.164
+     after the step max|u| 2.841e-01
+  step 2: f in [0, 1]
+     at vof             max|u| 2.841e-01  max|g| 1.000e+03
+     at advection_term  max|u| 2.841e-01  max|g| 1.000e+03
+     at viscous_term    max|u| 2.841e-01  max|g| 1.000e+03
+     at acceleration    max|u| 3.714e+02  max|g| 1.000e+03
+     at end_timestep    max|u| 3.565e+02  max|g| 2.862e+04
+     viscous: dt 5.424e-04  nu dt/h^2 138.8  rho [1.00e-03, 1.00e+00]  mu [1.00e+00, 1.00e+00]
+        rhs max 8.264e-01  | direct: max 4.276e-02 (residual 1.2e-14) | multigrid: max 3.719e+02, 100 it, resa 1.7e+04
+        M: Re(eig) in [1.01, 1.66e+03]  asymmetry of rho M 3.3e-02  max off-diagonal sum / diagonal 1.165
+     after the step max|u| 3.565e+02
+  step 3: f in [0, 1]
+     at vof             max|u| 3.565e+02  max|g| 2.862e+04
+     at advection_term  max|u| 3.540e+02  max|g| 2.862e+04
+     at viscous_term    max|u| 3.540e+02  max|g| 2.862e+04
+     at acceleration    max|u| 8.719e+01  max|g| 2.862e+04
+     at end_timestep    max|u| 8.456e+01  max|g| 3.090e+04
+     viscous: dt 8.885e-05  nu dt/h^2 22.7  rho [1.00e-03, 1.00e+00]  mu [1.00e+00, 1.00e+00]
+        rhs max 3.515e+02  | direct: max 8.469e+01 (residual 3.3e-12) | multigrid: max 8.469e+01, 14 it, resa 3.0e-11
+        M: Re(eig) in [1, 273]  asymmetry of rho M 9.6e-03  max off-diagonal sum / diagonal 1.158
+     after the step max|u| 8.456e+01
+=== dt / 100
+  step 1: f in [0, 1]
+     at vof             max|u| 0.000e+00  max|g| 0.000e+00
+     at advection_term  max|u| 0.000e+00  max|g| 0.000e+00
+     at viscous_term    max|u| 0.000e+00  max|g| 0.000e+00
+     at acceleration    max|u| 0.000e+00  max|g| 0.000e+00
+     at end_timestep    max|u| 2.841e-02  max|g| 1.000e+03
+     viscous: dt 2.841e-05  nu dt/h^2 7.3  rho [1.00e-03, 1.00e+00]  mu [1.00e+00, 1.00e+00]
+        rhs max 0.000e+00  | direct: max 0.000e+00 (residual 0.0e+00) | multigrid: max 0.000e+00, 1 it, resa 0.0e+00
+        M: Re(eig) in [1, 88]  asymmetry of rho M 3.4e-03  max off-diagonal sum / diagonal 1.141
+     after the step max|u| 2.841e-02
+  step 2: f in [0, 1]
+     at vof             max|u| 2.841e-02  max|g| 1.000e+03
+     at advection_term  max|u| 2.841e-02  max|g| 1.000e+03
+     at viscous_term    max|u| 2.841e-02  max|g| 1.000e+03
+     at acceleration    max|u| 4.586e-02  max|g| 1.000e+03
+     at end_timestep    max|u| 2.952e-02  max|g| 1.000e+03
+     viscous: dt 5.424e-05  nu dt/h^2 13.9  rho [1.00e-03, 1.00e+00]  mu [1.00e+00, 1.00e+00]
+        rhs max 8.264e-02  | direct: max 2.952e-02 (residual 8.4e-16) | multigrid: max 2.952e-02, 50 it, resa 7.3e-11
+        M: Re(eig) in [1, 167]  asymmetry of rho M 6.2e-03  max off-diagonal sum / diagonal 1.153
+     after the step max|u| 2.952e-02
+  step 3: f in [0, 1]
+     at vof             max|u| 2.952e-02  max|g| 1.000e+03
+     at advection_term  max|u| 2.952e-02  max|g| 1.000e+03
+     at viscous_term    max|u| 2.952e-02  max|g| 1.000e+03
+     at acceleration    max|u| 7.024e-02  max|g| 1.000e+03
+     at end_timestep    max|u| 2.851e-02  max|g| 1.000e+03
+     viscous: dt 7.771e-05  nu dt/h^2 19.9  rho [1.00e-03, 1.00e+00]  mu [1.00e+00, 1.00e+00]
+        rhs max 1.072e-01  | direct: max 2.851e-02 (residual 1.0e-15) | multigrid: max 2.851e-02, 47 it, resa 9.6e-11
+        M: Re(eig) in [1, 239]  asymmetry of rho M 8.6e-03  max off-diagonal sum / diagonal 1.157
+     after the step max|u| 2.851e-02
+=== viscosity ratio 55
+  step 1: f in [0, 1]
+     at vof             max|u| 0.000e+00  max|g| 0.000e+00
+     at advection_term  max|u| 0.000e+00  max|g| 0.000e+00
+     at viscous_term    max|u| 0.000e+00  max|g| 0.000e+00
+     at acceleration    max|u| 0.000e+00  max|g| 0.000e+00
+     at end_timestep    max|u| 2.841e+00  max|g| 1.000e+03
+     viscous: dt 2.841e-03  nu dt/h^2 727.3  rho [1.00e-03, 1.00e+00]  mu [1.82e-02, 1.00e+00]
+        rhs max 0.000e+00  | direct: max 0.000e+00 (residual 0.0e+00) | multigrid: max 0.000e+00, 1 it, resa 0.0e+00
+        M: Re(eig) in [1.03, 466]  asymmetry of rho M 5.3e-02  max off-diagonal sum / diagonal 1.737
+     after the step max|u| 2.841e+00
+  step 2: f in [0, 1]
+     at vof             max|u| 2.841e+00  max|g| 1.000e+03
+     at advection_term  max|u| 2.841e+00  max|g| 1.000e+03
+     at viscous_term    max|u| 2.841e+00  max|g| 1.000e+03
+     at acceleration    max|u| 3.469e+00  max|g| 1.000e+03
+     at end_timestep    max|u| 1.655e+00  max|g| 1.000e+03
+     viscous: dt 3.583e-03  nu dt/h^2 917.2  rho [1.00e-03, 1.00e+00]  mu [1.82e-02, 1.00e+00]
+        rhs max 6.424e+00  | direct: max 1.655e+00 (residual 6.5e-14) | multigrid: max 1.655e+00, 77 it, resa 9.7e-11
+        M: Re(eig) in [1.03, 588]  asymmetry of rho M 5.5e-02  max off-diagonal sum / diagonal 1.738
+     after the step max|u| 1.655e+00
+  step 3: f in [0, 1]
+     at vof             max|u| 1.655e+00  max|g| 1.000e+03
+     at advection_term  max|u| 1.655e+00  max|g| 1.000e+03
+     at viscous_term    max|u| 1.655e+00  max|g| 1.000e+03
+     at acceleration    max|u| 4.872e+00  max|g| 1.000e+03
+     at end_timestep    max|u| 1.272e+00  max|g| 1.000e+03
+     viscous: dt 4.973e-03  nu dt/h^2 1273.2  rho [1.00e-03, 1.00e+00]  mu [1.82e-02, 1.00e+00]
+        rhs max 6.629e+00  | direct: max 1.272e+00 (residual 6.3e-14) | multigrid: max 1.272e+00, 77 it, resa 8.4e-11
+        M: Re(eig) in [1.04, 816]  asymmetry of rho M 5.7e-02  max off-diagonal sum / diagonal 1.740
+     after the step max|u| 1.272e+00
+=== interface on a face
+  step 1: f in [0, 1]
+     at vof             max|u| 0.000e+00  max|g| 0.000e+00
+     at advection_term  max|u| 0.000e+00  max|g| 0.000e+00
+     at viscous_term    max|u| 0.000e+00  max|g| 0.000e+00
+     at acceleration    max|u| 0.000e+00  max|g| 0.000e+00
+     at end_timestep    max|u| 2.841e+00  max|g| 1.000e+03
+     viscous: dt 2.841e-03  nu dt/h^2 727.3  rho [1.00e-03, 1.00e+00]  mu [1.00e+00, 1.00e+00]
+        rhs max 0.000e+00  | direct: max 0.000e+00 (residual 0.0e+00) | multigrid: max 0.000e+00, 1 it, resa 0.0e+00
+        M: Re(eig) in [1.05, 8.7e+03]  asymmetry of rho M 5.3e-02  max off-diagonal sum / diagonal 1.166
+     after the step max|u| 2.841e+00
+  step 2: f in [0, 1]
+     at vof             max|u| 2.841e+00  max|g| 1.000e+03
+     at advection_term  max|u| 2.841e+00  max|g| 1.000e+03
+     at viscous_term    max|u| 2.841e+00  max|g| 1.000e+03
+     at acceleration    max|u| 3.567e+00  max|g| 1.000e+03
+     at end_timestep    max|u| 7.352e-02  max|g| 1.000e+03
+     viscous: dt 3.583e-03  nu dt/h^2 917.2  rho [1.00e-03, 1.00e+00]  mu [1.00e+00, 1.00e+00]
+        rhs max 6.424e+00  | direct: max 7.352e-02 (residual 1.2e-13) | multigrid: max 7.352e-02, 18 it, resa 6.8e-11
+        M: Re(eig) in [1.06, 1.1e+04]  asymmetry of rho M 5.5e-02  max off-diagonal sum / diagonal 1.166
+     after the step max|u| 7.352e-02
+  step 3: f in [0, 1]
+     at vof             max|u| 7.352e-02  max|g| 1.000e+03
+     at advection_term  max|u| 7.352e-02  max|g| 1.000e+03
+     at viscous_term    max|u| 7.352e-02  max|g| 1.000e+03
+     at acceleration    max|u| 6.088e+00  max|g| 1.000e+03
+     at end_timestep    max|u| 5.243e-02  max|g| 1.000e+03
+     viscous: dt 6.098e-03  nu dt/h^2 1561.1  rho [1.00e-03, 1.00e+00]  mu [1.00e+00, 1.00e+00]
+        rhs max 6.171e+00  | direct: max 5.243e-02 (residual 2.0e-13) | multigrid: max 5.243e-02, 21 it, resa 7.7e-11
+        M: Re(eig) in [1.1, 1.87e+04]  asymmetry of rho M 5.8e-02  max off-diagonal sum / diagonal 1.167
+     after the step max|u| 5.243e-02
+base: viscosity ratio 1, centre: fine rho across the interface (rows 6..10) 1 1 0.5 0.001 0.001
+    coarse rho = arithmetic (library)   one cycle: 4 relax 42.1 | 20 relax 7.81
+    coarse rho = harmonic               one cycle: 4 relax 0.359 | 20 relax 0.12
+    coarse rho = geometric              one cycle: 4 relax 5.02 | 20 relax 1.23
+    coarse rho = minimum                one cycle: 4 relax 0.112 | 20 relax 0.0567
+viscosity ratio 55: fine rho across the interface (rows 6..10) 1 1 0.5 0.001 0.001
+    coarse rho = arithmetic (library)   one cycle: 4 relax 3.85 | 20 relax 0.0399
+    coarse rho = harmonic               one cycle: 4 relax 0.0855 | 20 relax 0.0103
+    coarse rho = geometric              one cycle: 4 relax 0.626 | 20 relax 0.0153
+    coarse rho = minimum                one cycle: 4 relax 0.0885 | 20 relax 0.01
