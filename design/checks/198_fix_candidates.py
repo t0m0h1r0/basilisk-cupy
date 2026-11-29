@@ -1,0 +1,119 @@
+"""design/198 の 6 節（最小の修正の候補）の確認。ソルバーは動かさない。
+
+  OMP_NUM_THREADS=1 python -u design/checks/198_fix_candidates.py     （空いた計算機で約 3 分）
+
+A. 敏感な範囲の幅：線形の模型（198_linear_mode.py）で、界面の上の行の基底の体積率 f_int を 0 から増やしたときの
+   1 ステップの倍率。界面が面からどれだけ離れると増幅が消えるか。
+B. 候補 (a)（全ての面で、法線の速度をセルの密度で加重して補間）を同じ模型に入れた倍率。
+C. 候補 (a) と変形 (a2)（密度の違う面で、両側の片側の線形の再構成を密度で加重）の精度：滑らかな発散 0 の速度場をセルに与え、面に補間して射影した後の、界面の近くの面の法線の速度の
+   誤差（算術平均と比べる）。周期（x）・壁（y）の N x N の小さい格子で、射影を直接解く。
+"""
+import importlib.util
+import os
+
+import numpy as np
+import scipy.sparse as sps
+import scipy.sparse.linalg as spla
+
+_spec = importlib.util.spec_from_file_location("lm", os.path.join(os.path.dirname(__file__), "198_linear_mode.py"))
+lm = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(lm)
+
+
+def window(n=32):
+    print("A・B. 1 ステップの倍率（x のモードの最大、N = %d、密度比 1000）。f_int：界面の上の行の基底の体積率" % n)
+    print("   %-10s" % "f_int" + "".join("%-26s" % ("dt N = %g：現行 / 候補 (a)" % d) for d in (0.29, 0.1, 0.02)))
+    for fi in (0.0, 1e-4, 1e-3, 3e-3, 1e-2, 3e-2, 0.1, 0.3):
+        row = []
+        for dtn in (0.29, 0.1, 0.02):
+            r0, m0 = lm.worst(n, dtn, f_int=fi)
+            r1, m1 = lm.worst(n, dtn, f_int=fi, mass_faces=True)
+            row.append("%-26s" % ("%.3f / %.3f" % (r0, r1)))
+        print("   %-10g" % fi + "".join(row))
+    print("   候補 (a)、dt N = 0.5：", ", ".join("f_int %g: %.3f" % (fi, lm.worst(n, 0.5, f_int=fi, mass_faces=True)[0])
+                                              for fi in (0.0, 1e-3, 1e-2, 0.1)))
+    print("   密度比 100・300、f_int = 0、dt N = 0.29：現行 / 候補 (a)  ",
+          ", ".join("%g: %.3f / %.3f" % (r, lm.worst(n, 0.29, ratio=r)[0], lm.worst(n, 0.29, ratio=r, mass_faces=True)[0])
+                    for r in (100.0, 300.0)))
+
+
+# --- C. accuracy of the projected face velocity ------------------------------------------------------------------
+def projected_error(n, waves, offset, ratio=1000.0, weighted=False):
+    """Cells: point values of u = psi_y, v = -psi_x, psi = sin(kx) g(y) / k. Faces: interpolate (arithmetic or
+    density-weighted), project with alpha = 2 / (rho_a + rho_b). Returns the max errors of the normal velocity on the
+    y-faces j0 and j0 + 1 (the faces of the row that holds the interface) before and after the projection, against
+    the exact face averages (which are discretely divergence-free)."""
+    h = 1.0 / n
+    k = 2.0 * np.pi * waves
+    g = lambda y: np.sin(np.pi * y) * (1.0 + y)
+    dg = lambda y: np.pi * np.cos(np.pi * y) * (1.0 + y) + np.sin(np.pi * y)
+    xc = (np.arange(n) + 0.5) * h
+    yc = (np.arange(n) + 0.5) * h
+    j0 = n // 2
+    yI = (j0 + offset) * h                                   # the flat interface
+    f = np.clip((yI - (yc - 0.5 * h)) / h, 0.0, 1.0)         # by row
+    rho = (1.0 / ratio + (1.0 - 1.0 / ratio) * f)[None, :] * np.ones((n, 1))   # [i, j]
+    X, Y = np.meshgrid(xc, yc, indexing="ij")
+    u = np.sin(k * X) * dg(Y) / k
+    v = -np.cos(k * X) * g(Y)
+    # exact face averages: x-face at (x_i - h/2, y_j) averaged over y; y-face at (x_i, y_j - h/2) averaged over x
+    xf = xc - 0.5 * h
+    yf = np.arange(n + 1) * h
+    ux_ex = np.sin(k * xf)[:, None] * ((g(yc + 0.5 * h) - g(yc - 0.5 * h)) / h)[None, :] / k
+    vy_ex = -((np.sin(k * (xc + 0.5 * h)) - np.sin(k * (xc - 0.5 * h))) / (k * h))[:, None] * g(yf)[None, :]
+    w = rho if weighted else np.ones_like(rho)
+    ux = (w * u + np.roll(w * u, 1, axis=0)) / (w + np.roll(w, 1, axis=0))          # face i - 1/2
+    vy = np.zeros((n, n + 1))
+    vy[:, 1:n] = (w[:, :-1] * v[:, :-1] + w[:, 1:] * v[:, 1:]) / (w[:, :-1] + w[:, 1:])
+    if weighted == "one-sided":
+        # (a2): where the two densities differ, the density-weighted mean of the two one-sided linear
+        # reconstructions (v_a + (v_a - v_aa)/2 from below, v_b - (v_bb - v_b)/2 from above); arithmetic elsewhere
+        for j in range(2, n - 1):
+            if rho[0, j - 1] != rho[0, j]:
+                lo = 1.5 * v[:, j - 1] - 0.5 * v[:, j - 2]
+                hi = 1.5 * v[:, j] - 0.5 * v[:, j + 1]
+                vy[:, j] = (rho[:, j - 1] * lo + rho[:, j] * hi) / (rho[:, j - 1] + rho[:, j])
+    ax = 2.0 / (rho + np.roll(rho, 1, axis=0))
+    ay = np.zeros((n, n + 1))
+    ay[:, 1:n] = 2.0 / (rho[:, :-1] + rho[:, 1:])
+    idx = lambda i, j: (i % n) * n + j
+    rows, cols, vals = [], [], []
+    div = (np.roll(ux, -1, axis=0) - ux) / h + (vy[:, 1:] - vy[:, :-1]) / h
+    for i in range(n):
+        for j in range(n):
+            c = idx(i, j)
+            for (ii, jj, a) in ((i - 1, j, ax[i, j]), (i + 1, j, ax[(i + 1) % n, j]),
+                                (i, j - 1, ay[i, j]), (i, j + 1, ay[i, j + 1])):
+                if 0 <= jj < n:
+                    rows += [c, c]
+                    cols += [idx(ii, jj), c]
+                    vals += [a / h**2, -a / h**2]
+    A = sps.csr_matrix((vals, (rows, cols)), shape=(n * n, n * n)).tolil()
+    b = div.reshape(-1).copy()
+    A[0, :] = 0.0
+    A[0, 0] = 1.0
+    b[0] = 0.0
+    p = spla.spsolve(A.tocsr(), b).reshape(n, n)
+    vy2 = vy.copy()
+    vy2[:, 1:n] -= ay[:, 1:n] * (p[:, 1:] - p[:, :-1]) / h
+    faces = (j0, j0 + 1)
+    scale = np.abs(vy_ex[:, j0]).max()
+    return tuple(np.abs(q[:, faces] - vy_ex[:, faces]).max() / scale for q in (vy, vy2))
+
+
+def accuracy():
+    print("C. 界面の行の上下の面の法線の速度の誤差（最大、厳密な値の最大で割った値）：射影の前 → 後")
+    for waves in (1, 4):
+        for off in (0.0, 0.3, 0.7):
+            print("   波数 %d、界面の位置 面 + %.1f セル" % (waves, off))
+            for name, wgt in (("算術平均", False), ("候補 (a)", True), ("変形 (a2)", "one-sided")):
+                row = []
+                for n in (16, 32, 64, 128):
+                    e0, e1 = projected_error(n, waves, off, weighted=wgt)
+                    row.append("%.1e → %.1e" % (e0, e1))
+                print("      %-8s N = 16 / 32 / 64 / 128： %s" % (name, "   ".join(row)))
+
+
+if __name__ == "__main__":
+    accuracy()
+    window()
