@@ -157,6 +157,22 @@ class CenteredNS:
             sl[axis] = 0 if side == 0 else self.grid.n[axis]
             uf[axis][tuple(sl)] = value
 
+    def _apply_wall_normal(self, uf: FaceField) -> None:
+        """The normal face velocity on the non-periodic boundaries from ``u``'s boundary conditions (the value the
+        interpolation gives there: 0 on a slip or no-slip wall), then ``uf_normal``. BCG's ``prediction()``
+        extrapolates to those faces too and leaves an O(dt) normal velocity, which the projection with Neumann
+        pressure cannot remove (its multigrid then runs to the iteration limit; #205, docs/notes/125)."""
+        self.u.fill_ghosts()
+        for ax in range(self.grid.ndim):
+            if self.u[ax].bc.is_periodic(ax):
+                continue
+            face = self.ops.interp_f(self.u[ax], ax)
+            for k in (0, -1):
+                sl = [slice(None)] * self.grid.ndim
+                sl[ax] = k
+                uf[ax][tuple(sl)] = face[tuple(sl)]
+        self._apply_uf_bc(uf)
+
     def face_velocity(self) -> FaceField:
         """``uf = fm * face_value(u)``"""
         self.u.fill_ghosts()
