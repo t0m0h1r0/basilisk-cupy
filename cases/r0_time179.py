@@ -627,6 +627,8 @@ def main() -> None:
         cost_main()
     elif which == "w215":
         w215_main()
+    elif which == "w215-3":
+        w215_main(stage=3)
     elif which == "E-6":
         e6_main()
     elif which == "E-3":
@@ -1209,7 +1211,24 @@ def _wave_cells(kind, n, t, q=4):
     return U, V
 
 
-def wave215_run(kind, n, cfl, gradient, name="d1", t_end=0.5):
+def _wave_faces(kind, n, t, q=4):
+    """Exact face averages of the normal velocity (x faces: u averaged over the face's y extent, y faces: v)."""
+    g, w = np.polynomial.legendre.leggauss(q)
+    g, w = 0.5 * (g + 1), 0.5 * w
+    h = 1.0 / n
+    xf = np.arange(n + 1) * h
+    xc = np.arange(n) * h
+    fx = np.zeros((n + 1, n))
+    fy = np.zeros((n, n + 1))
+    for b_, wb in zip(g, w):
+        X, Y = np.meshgrid(xf, xc + b_ * h, indexing="ij")
+        fx += wb * shear_wave_velocity(kind, X, Y, t)[0]
+        X, Y = np.meshgrid(xc + b_ * h, xf, indexing="ij")
+        fy += wb * shear_wave_velocity(kind, X, Y, t)[1]
+    return fx, fy
+
+
+def wave215_run(kind, n, cfl, gradient, name="d1", t_end=0.5, carry=None):
     import warnings
 
     warnings.filterwarnings("ignore")
@@ -1228,13 +1247,40 @@ def wave215_run(kind, n, cfl, gradient, name="d1", t_end=0.5):
         ns.cfl = cfl
         u0, v0 = _wave_cells(kind, n, 0.0)
         ns.u[0].interior, ns.u[1].interior = grid.xp.asarray(u0), grid.xp.asarray(v0)
+        diag = {"div_carry": 0.0, "gmax": 0.0}
+        if carry == "exact":
+            # #215 stage 3: the carrying face velocity = the exact face averages at t + dt/2, no pressure correction
+            # (the projection and the cell correction both removed: they do not separate)
+            from basilisk_cupy.linear.multigrid import MGStats
+            from basilisk_cupy.time import basilisk_centered as bcm
+
+            bcm.project = lambda *a, **k: MGStats()
+
+            def carry_hook(sv):
+                fx, fy = _wave_faces(kind, n, sv.clock.t + 0.5 * sv.clock.dt)
+                sv.uf.components[0][...] = grid.xp.asarray(fx)
+                sv.uf.components[1][...] = grid.xp.asarray(fy)
+                d = (fx[1:, :] - fx[:-1, :]) + (fy[:, 1:] - fy[:, :-1])
+                diag["div_carry"] = max(diag["div_carry"], float(np.abs(d).max()))
+
+            def g_hook(sv):
+                diag["gmax"] = max(diag["gmax"], max(float(np.abs(to_numpy(c.interior)).max()) for c in sv.g.components))
+
+            ns.on("vof", carry_hook)
+            ns.on("end_timestep", g_hook, after=True)
         ns.start(events=[t_end])
         while ns.clock.t < t_end - 1e-12:
             ns.step()
         ue, ve = _wave_cells(kind, n, t_end)
         e = np.hypot(to_numpy(ns.u[0].interior) - ue, to_numpy(ns.u[1].interior) - ve)
     rec.pop("_tp", None)
+    if carry == "exact":
+        from basilisk_cupy.projection.approximate import project as _proj
+        from basilisk_cupy.time import basilisk_centered as bcm
+
+        bcm.project = _proj
     return {"kind": kind, "n": n, "cfl": cfl, "gradient": gradient, "scheme": name, "steps": ns.clock.i,
+            "carry": carry, "div_carry": diag["div_carry"], "gmax": diag["gmax"],
             "L1": float(e.mean()), "L2": float(np.sqrt((e * e).mean())), "max": float(e.max()),
             "seconds": time.time() - t0}
 
@@ -1244,11 +1290,16 @@ def _w215_job(a):
     return wave215_run(*a)
 
 
-def w215_main(path=os.path.join("docs", "figures", "r0_time179_g215_stage2.json")):
+def w215_main(path=os.path.join("docs", "figures", "r0_time179_g215_stage2.json"), stage=2):
     import multiprocessing as mp
 
     J = [(k, n, c, g) for k in ("axis", "oblique") for n in (128, 64) for c in (0.5, 0.25)
          for g in ("centred", "ccd", "ccd2")]
+    if stage == 3:
+        # the scheme "c": with the exact carrying velocity and no projection, d1's prediction and g_P (= 0) drop out
+        J = [("oblique", n, c, g, "c", 0.5, "exact") for n in (128, 64) for c in (0.5, 0.25)
+             for g in ("centred", "ccd", "ccd2")]
+        path = os.path.join("docs", "figures", "r0_time179_g215_stage3.json")
     with mp.get_context("spawn").Pool(int(os.environ.get("NP", "6"))) as pool:
         res = pool.map(_w215_job, J)
     with open(path, "w") as fh:
