@@ -7,7 +7,13 @@ fixed_form) must not break the existing results (condition 3). The face density 
         and as the r0 configuration (D1 + D2 limited). Prediction (fixed before the run): with A-1 + B-1, max |u| <=
         1e-8 over every step to t = 1; without the sliver, the run is bit-identical to the library's.
 
+  E3-1  R6, R7 (5 centres, with the spread runs) and R9 of the evaluation entry (cases.r0_eval) with the configuration
+        r0+a1b1, judged "not worse" than r0 before the fix (the v3 baseline's r0 runs, not run again). No prediction
+        (design/178 section 9.4): a row that is worse is recorded as B-1 failing condition 3 and goes back to B.
+
     python -m cases.r0_178_e3 E3-0      # docs/figures/r0_178_e3_0.json
+    python -m cases.r0_178_e3 E3-1      # docs/figures/r0_178_e3_rows.json (resumable)
+    python -m cases.r0_178_e3 E3-1-judge docs/figures/r0_178_e3_rows.json <v3 r0 JSON>
 """
 
 from __future__ import annotations
@@ -86,7 +92,49 @@ def main():
         out = e30()
         with open(os.path.join("docs", "figures", "r0_178_e3_0.json"), "w") as fh:
             json.dump(out, fh, default=float)
+    elif which == "E3-1":
+        e3_run(procs=int(os.environ.get("NP", "8")))
+    elif which == "E3-1-judge":
+        doc = e3_judge(sys.argv[2], sys.argv[3], out=os.path.join("docs", "figures", "r0_178_e3_rows_judged.json"))
+        for r, v in doc["rows"].items():
+            print(r, v.get("status"))
 
 
 if __name__ == "__main__":
     main()
+
+
+# --- E3-1: R6, R7 (with its spread runs) and R9 with A-1 + B-1, "not worse" than the r0 configuration before the fix ---
+E3_ROWS = ("R6", "R7", "R9")
+
+
+def e3_run(out=os.path.join("docs", "figures", "r0_178_e3_rows.json"), procs=8):
+    """The rows' runs with the configuration r0+a1b1 (the evaluation entry, resumable)."""
+    import cases.r0_eval as ev
+
+    ev.CMP_OVERRIDE = []                                 # only this configuration's runs (r0's come from v3)
+    try:
+        return ev.evaluate(ev.config("r0+a1b1"), list(E3_ROWS), procs=procs, out=out)
+    finally:
+        ev.CMP_OVERRIDE = None
+
+
+def e3_judge(fixed_json, before_json, out=None):
+    """The rows judged with r0+a1b1 against r0 (the v3 baseline's runs, not run again): "not worse" as in
+    design/168 (the worst of the positions, with the spreads)."""
+    import cases.r0_eval as ev
+
+    fx, bf = json.load(open(fixed_json)), json.load(open(before_json))
+    res = dict(bf["runs"])
+    res.update(fx["runs"])
+    ev.CMP_OVERRIDE = [ev.config("r0")]
+    try:
+        rows = ev.judge_rows(ev.config("r0+a1b1"), list(E3_ROWS), res, False)
+    finally:
+        ev.CMP_OVERRIDE = None
+    doc = {"fixed": fixed_json, "before": before_json, "rows": rows,
+           "meta": {"fixed": fx.get("meta"), "before": bf.get("meta")}}
+    if out:
+        with open(out, "w") as fh:
+            json.dump(doc, fh, indent=1, default=float)
+    return doc

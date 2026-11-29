@@ -35,6 +35,8 @@ CONFIGS = {
     "basilisk": {"conserving": False, "fixes": False, "project_start": False},
     "conserving-base": {"conserving": True, "fixes": False, "project_start": False},
     "r0": {"conserving": True, "fixes": True, "project_start": True},
+    # #178 E-3: r0 with the fixed form A-1 + B-1 of the potentials (cases.r0_178_e2.fixed_form)
+    "r0+a1b1": {"conserving": True, "fixes": True, "project_start": True, "hydro_fix": "a1b1"},
 }
 DEFAULTS = {"face_density": "smooth", "viscosity_mean": "arithmetic", "time": "c", "tolerance": 1e-10}
 MU = (1e-2, 1e-2 / 55.0)                     # design/168 section 1: water / air ratio of the viscosities
@@ -93,17 +95,22 @@ def configured(conf, tolerance=None):
 
     two_phase.TwoPhase.__init__ = patched
     try:
-        yield
+        with contextlib.ExitStack() as stack:
+            if conf.get("hydro_fix") == "a1b1":         # #178 E-3: the potentials' A-1 + B-1
+                from cases.r0_178_e2 import fixed_form
+
+                stack.enter_context(fixed_form(a1=True, b1=True))
+            yield
     finally:
         two_phase.TwoPhase.__init__ = init
 
 
 # --- the configurations' check (E3) -----------------------------------------------------------------------------------
 CONF_KEYS = {"name", "conserving", "fixes", "project_start", "face_density", "viscosity_mean", "time", "tolerance",
-             "filtered"}
+             "filtered", "hydro_fix"}
 CONF_VALUES = {"face_density": ("smooth", "mean"), "viscosity_mean": ("arithmetic", "harmonic"), "time": ("c",),
                "conserving": (True, False), "fixes": (True, False), "project_start": (True, False),
-               "filtered": (True, False)}
+               "filtered": (True, False), "hydro_fix": (None, "a1b1")}
 # the cases that build the configuration's face density themselves (r0_parts.two_phase; hydrostatic's ``kind``)
 FACE_DENSITY_MEAN = {"drop_translation", "static_drop", "shear_layer", "bubble", "hydrostatic"}
 
@@ -560,8 +567,13 @@ def _K(*a):
     return "|".join(str(x) for x in a)
 
 
+CMP_OVERRIDE = None  # #178 E-3: the configurations to compare with instead of (i) and (ii) (e.g. [config("r0")])
+
+
 def _cmp_confs(conf):
-    """The configurations of "not worse": this one, (i) and (ii)."""
+    """The configurations of "not worse": this one, (i) and (ii) (or ``CMP_OVERRIDE``)."""
+    if CMP_OVERRIDE is not None:
+        return [conf] + [c for c in CMP_OVERRIDE if c["name"] != conf["name"]]
     out = [conf]
     for name in ("basilisk", "conserving-base"):
         if conf.get("name") != name:
