@@ -100,9 +100,6 @@ def main():
             print(r, v.get("status"))
 
 
-if __name__ == "__main__":
-    main()
-
 
 # --- E3-1: R6, R7 (with its spread runs) and R9 with A-1 + B-1, "not worse" than the r0 configuration before the fix ---
 E3_ROWS = ("R6", "R7", "R9")
@@ -138,3 +135,7 @@ def e3_judge(fixed_json, before_json, out=None):
         with open(out, "w") as fh:
             json.dump(doc, fh, indent=1, default=float)
     return doc
+
+
+if __name__ == "__main__":
+    main()
