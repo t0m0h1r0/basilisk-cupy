@@ -1,0 +1,21 @@
+
+{'mode': 'plain', 'nu': 4.0, 'n': 32, 'iterations_first10': [115, 156, 163, 208, 223, 241, 252, 274, 279, 236], 'not_converged_steps': 0, 'rate_median': 0.9397114269567637}
+   its [115, 156, 163, 208, 223, 241, 252, 274, 279, 236] median rate 0.940 conv True
+{'mode': 'plain', 'nu': 0.1, 'n': 32, 'iterations_first10': [13, 19, 23, 26, 28, 28, 29, 30, 31, 32], 'not_converged_steps': 0, 'rate_median': 0.6774093858045465}
+   its [13, 19, 23, 26, 28, 28, 29, 30, 31, 32] median rate 0.677 conv True
+{'mode': 'anderson2', 'nu': 4.0, 'n': 32, 'iterations_first10': [39, 41, 46, 48, 65, 66, 77, 80, 81, 47], 'not_converged_steps': 0, 'rate_median': 0.8135899469117935}
+   its [39, 41, 46, 48, 65, 66, 77, 80, 81, 47] median rate 0.814 conv True
+{'mode': 'anderson2', 'nu': 0.1, 'n': 32, 'iterations_first10': [10, 13, 14, 15, 16, 16, 19, 18, 17, 17], 'not_converged_steps': 0, 'rate_median': 0.41269862434420895}
+   its [10, 13, 14, 15, 16, 16, 19, 18, 17, 17] median rate 0.413 conv True
+{'mode': 'anderson5', 'nu': 4.0, 'n': 32, 'iterations_first10': [31, 40, 40, 45, 47, 56, 57, 60, 57, 41], 'not_converged_steps': 0, 'rate_median': 0.6719723819040513}
+   its [31, 40, 40, 45, 47, 56, 57, 60, 57, 41] median rate 0.672 conv True
+{'mode': 'anderson5', 'nu': 0.1, 'n': 32, 'iterations_first10': [10, 12, 13, 14, 15, 15, 15, 16, 16, 15], 'not_converged_steps': 0, 'rate_median': 0.3676954602861269}
+   its [10, 12, 13, 14, 15, 15, 15, 16, 16, 15] median rate 0.368 conv True
+current 0.0 0.001 err_max -0.11% field rms 6.57e-05 alt 0.033 (base 0.029)
+current 0.0 1e-07 err_max +0.56% field rms 9.34e-05 alt 0.032 (base 0.029)
+current 0.05 0.001 err_max +2.68% field rms 2.60e-05 alt 0.035 (base 0.026)
+current 0.05 1e-07 err_max +84.16% field rms 3.41e-05 alt 0.914 (base 0.026)
+plain 0.0 0.001 err_max -0.11% field rms 6.57e-05 alt 0.033 (base 0.029)
+plain 0.0 1e-07 err_max +0.56% field rms 9.33e-05 alt 0.033 (base 0.029)
+plain 0.05 0.001 err_max +2.68% field rms 2.60e-05 alt 0.035 (base 0.026)
+plain 0.05 1e-07 err_max +3.95% field rms 3.81e-05 alt 0.029 (base 0.026)

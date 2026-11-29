@@ -1,0 +1,9 @@
+uniform box N 32, library viscous operator: kappa, plain radius, PC-1 radius
+  kappa 0.1   plain 0.233   PC-1 0.138
+  kappa 0.5   plain 0.514   PC-1 0.319
+  kappa 0.9   plain 0.613   PC-1 0.387
+  kappa 1.6   plain 0.696   PC-1 0.447
+  kappa 5.8   plain 0.831   PC-1 0.554
+  kappa 20    plain 0.907   PC-1 0.627
+  kappa 36.4  plain 0.931   PC-1 0.653
+  kappa 64    plain 0.948   PC-1 0.679
