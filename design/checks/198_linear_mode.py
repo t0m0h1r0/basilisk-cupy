@@ -105,6 +105,14 @@ def step_matrix(n, m, dtn, ratio=1000.0, mu=(1.0, 1.0 / 55.0), F=1.0, f_int=0.0,
             ufy[j0] = (rho0[j0 - 1] * v[j0 - 1] + rho0[j0] * v[j0]) / (rho0[j0 - 1] + rho0[j0])
         if mass_faces:                              # 6 節の候補 (a)：全ての y の面で、セルの密度で加重（運動量の補間）
             ufy[1:n] = (rho0[:-1] * v[:-1] + rho0[1:] * v[1:]) / (rho0[:-1] + rho0[1:])
+        if mass_faces == "one-sided":               # 8 節の候補 (a2)：密度の違う面で、両側の片側の線形の再構成を密度で加重
+            for j in range(2, n - 1):
+                if rho0[j - 1] != rho0[j]:
+                    lo = 1.5 * v[j - 1] - 0.5 * v[j - 2]
+                    hi = 1.5 * v[j] - 0.5 * v[j + 1]
+                    ufy[j] = (rho0[j - 1] * lo + rho0[j] * hi) / (rho0[j - 1] + rho0[j])
+                else:
+                    ufy[j] = 0.5 * (v[j - 1] + v[j])
         div = dx * ufx + (ufy[1:] - ufy[:-1]) / h
         p = Ainv @ (div / dt)
         gxf = da - ax * dx * p                      # x-faces

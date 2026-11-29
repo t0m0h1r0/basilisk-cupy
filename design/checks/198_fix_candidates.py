@@ -114,6 +114,19 @@ def accuracy():
                 print("      %-8s N = 16 / 32 / 64 / 128： %s" % (name, "   ".join(row)))
 
 
+def a2_table(n=32):
+    print("D. 候補 (a2)（片側の再構成 + 密度の加重）の 1 ステップの倍率（線形の模型、N = %d）：現行 / (a) / (a2)" % n)
+    for ratio in (1000.0, 100.0):
+        for fi in (0.0, 1e-3, 1e-2, 0.3):
+            row = []
+            for dtn in (0.29, 0.1, 0.02):
+                r = [lm.worst(n, dtn, ratio=ratio, f_int=fi, **kw)[0]
+                     for kw in ({}, {"mass_faces": True}, {"mass_faces": "one-sided"})]
+                row.append("%.3f / %.3f / %.3f" % tuple(r))
+            print("   密度比 %-5g f_int %-6g  dt N = 0.29: %s   0.1: %s   0.02: %s" % (ratio, fi, row[0], row[1], row[2]))
+
+
 if __name__ == "__main__":
     accuracy()
     window()
+    a2_table()
