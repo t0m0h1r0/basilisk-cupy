@@ -1,0 +1,11 @@
+== table (A)
+  (A-1) shape (control)                                      -> (A-1) H-P: the T1 is the approximate projection's term; the time integ
+  c1 and c2 in the (A-1) shape, only c3 in the (A-2) shape   -> (A-2) H-N: the solvers' truncation noise
+  c1 unreadable, c3 in the (A-2) shape                       -> (A-2) H-N: the solvers' truncation noise
+  rho of the denominator is NaN                              -> (A-1) H-P: the T1 is the approximate projection's term; the time integ
+== table (B)
+  (B-1) shape (control)                                      -> (B-1) the interior's time integration error is second order
+  rho of the denominator is NaN                              -> (B-1) the interior's time integration error is second order
+  the coarse grid's runs absent (rho None)                   -> back to D (2.5 < r_T < 3.3, rho > 0.2, or not the omega of a row)
+== the strict runs (c3) unconverged at 1/100 and rerun at 1/10 (design 17.2: use 1/10)
+  c3 uses tol_scale 0.01 (the reader does not look at the runs' usable flag)
