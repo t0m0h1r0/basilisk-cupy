@@ -1,0 +1,12 @@
+== 1. the 1/10 stage is bit-identical to version h's S0, same iterations (the tolerance did not act at all)
+  S0 not raised (1.4e-12, within the entry level)    T T-back   -> placement record: not found by these two series
+  S0 raised (3e-10)                                  T T-stays  -> placement record: suspected
+== 2. the 1/10 pair from rule E has no cycles_total (a version h run made before this PR) and 1/100 is identical to it
+  T T-stays (stopped: -)
+== 3. cycles_total absent in two successive stages with identical intervals but a real change in iterations unknown
+  T T-midway (stopped: the tolerance did not act)
+== 4. other broken inputs
+  A seed not in (eps1 = 0)     -> could not verify
+  A run NaN interval           -> could not verify
+  A run unconverged            -> could not verify
+  T stage list empty           -> could not verify
