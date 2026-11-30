@@ -23,6 +23,7 @@
        （1e3 → 1e6 で、最大 ÷ 最小が 2 倍以上）。対称な前処理だけでは、密度比に頑健に解けない、という見込み。
 
 実行：python design/checks/343_projection.py        （numpy。約 1 分）
+      python design/checks/343_projection.py --scan （実行の後に追加した、原因の切り分け。約 1 分）
 """
 
 import numpy as np
@@ -140,7 +141,39 @@ def measures(n, a, b, ratio, m, rng):
     return out
 
 
+def norm_scan():
+    """実行の後に追加（2 本目の結果を見てから。ノルムが増える原因の切り分け。予測は無い：記録だけ）。
+    phase の射影の質量のノルムを、界面の位置・密度比・波数・N で走査し、最大の特異ベクトルが、どの未知数に集まるかを見る。"""
+    def info(n, fr, ratio, m):
+        h = 1.0 / n
+        o = setup(n, (int(0.21 * n) + 0.37) * h, (int(0.74 * n) + fr) * h, ratio, m)
+        D, mass = o["D"], o["mass"]
+        sq = np.sqrt(mass)
+        U, S, Vh = np.linalg.svd(sq[:, None] * projector(D, o["Gph"]) / sq[None, :])
+        v, u = np.abs(Vh[0]) ** 2, np.abs(U[:, 0]) ** 2
+        return S[0], S[1], v.max(), mass[v.argmax()], u.max(), mass[u.argmax()]
+    print("上の界面の位置 fr（下の界面は 0.37 に固定。軽い相の部分：下の界面 0.37、上の界面 1 − fr）。N = 64、波数 4")
+    print("  fr     ノルム(1e3) 2 番目   入力の集中・その質量     出力の集中・その質量     ノルム(1e6)  1e6/1e3")
+    for fr in (0.001, 0.05, 0.2, 0.37, 0.5, 0.63, 0.75, 0.8, 0.95, 0.999):
+        a, b = info(64, fr, 1e3, 4), info(64, fr, 1e6, 4)
+        print("  %.3f  %.3f      %.3f    %.2f  %.2e      %.2f  %.2e      %7.2f     %.1f" % (fr, a[0], a[1], a[2], a[3], a[4], a[5], b[0], b[0] / a[0]))
+    print("密度比（fr = 0.5、N = 64、波数 4）：ノルムと、10 倍ごとの指数")
+    prev = None
+    for r in (1e1, 1e2, 1e3, 1e4, 1e5, 1e6):
+        s0 = info(64, 0.5, r, 4)[0]
+        print("  %-7g %8.3f %s" % (r, s0, "" if prev is None else "%.2f" % np.log10(s0 / prev)))
+        prev = s0
+    print("波数と N（fr = 0.5、密度比 1e6）：ノルム、ノルム ÷ (2 sin(kh/2) √(r × 0.37 × 0.13))")
+    for n, m in ((64, 1), (64, 2), (64, 4), (64, 8), (64, 16), (32, 4), (128, 4), (256, 4)):
+        s0 = info(n, 0.5, 1e6, m)[0]
+        print("  N = %-4d 波数 %-3d %8.2f   %.3f" % (n, m, s0, s0 / (2 * np.sin(np.pi * m / n) * np.sqrt(1e6 * 0.37 * 0.13))))
+
+
 if __name__ == "__main__":
+    import sys
+    if "--scan" in sys.argv:
+        norm_scan()
+        sys.exit(0)
     rng = np.random.default_rng(0)
     n = 64
     h = 1.0 / n
