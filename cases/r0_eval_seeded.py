@@ -63,8 +63,12 @@ class Probe:
     every step. Only the first solver started is read (each case builds one)."""
 
     def __init__(self, eps=0.0, ref_first=None):
-        if isinstance(ref_first, tuple):              # (U's first field, U's first mass-weighted mean) (rule E)
-            ref_first, self.ref_um = ref_first
+        self.ref_name = None
+        if isinstance(ref_first, tuple):              # (the reference's first field, its first mass-weighted mean
+            if len(ref_first) == 3:                   # [, its name "U" / "Ut"]) (rule E, 9.8.2)
+                ref_first, self.ref_um, self.ref_name = ref_first
+            else:
+                ref_first, self.ref_um = ref_first
         else:
             self.ref_um = None
         self.eps, self.ref_first = float(eps), ref_first
@@ -141,6 +145,7 @@ class Probe:
         a, b = float(window[0]), float(window[1])
         out = {"window": [a, b], "eps": self.eps, "seed": SEED if self.eps > 0 else None,
                "drawn_shape": getattr(self, "drawn_shape", None), "eps1": self.eps1, "eps1_q": dict(self.eps1_q),
+               "eps1_ref": self.ref_name,
                "f_change_max": self.df,
                "t_last": float(T[-1]) if T.size else None, "steps_read": int(T.size), "intervals": {},
                "window_max": {}, "run_max": {}, "series": {}, "series_t": T[:: max(1, T.size // 400)].tolist()}
@@ -195,7 +200,7 @@ def run_seeded(conf, row, fn, kw, window, quantities, record_only=False, abs_qua
         finally:
             r0_eval._PROBE["p"] = None
         out["probe"] = p.summary(window, list(dict.fromkeys(quantities + absq)))
-        return out, (p.first, p.first_um)
+        return out, (p.first, p.first_um, ("Ut" if tol_scale != 1.0 else "U") if eps == 0 else None)
 
     rec = {"seeded": True, "row": row, "case": fn, "case_args": dict(kw), "window": list(window),
            "quantities": quantities, "abs_quantities": absq, "record_only": record_only, "criteria": CRITERIA,
@@ -204,10 +209,21 @@ def run_seeded(conf, row, fn, kw, window, quantities, record_only=False, abs_qua
 
 
 def s0t_wiring(rec, t):
-    """S0t's checks (rule E only; never before the FAIL rows): precondition (1) (eps1 >= 0.1 eps0, > 0), and, since in
-    R6 the first step's difference does not show whether the seed went in (E's minor 1 on PR #297: 2.8e-9 without
-    any seed), the record itself: the seed, eps0 and the tolerance 1/10 of U's. None when all hold."""
+    """S0t's checks (rule E only; never before the FAIL rows; design/264 9.8.2 with PR #305): Ut (the unperturbed
+    run at the same tolerance) usable; precondition (1) read against Ut (eps1 >= 0.1 eps0, > 0); the record's seed
+    and eps0 as S0's; the tolerance 1/10 of U's (and Ut's the same as S0t's). None when all hold; "MISSING:" prefix
+    when Ut is absent."""
+    ut = rec.get("Ut")
+    if not isinstance(ut, dict):
+        return "MISSING: Ut (the unperturbed run at S0t's tolerance) absent"
+    st_u = _state(ut)
+    if st_u is not None:
+        return ("MISSING: Ut is %s" if st_u == "MISSING" else "Ut is %s") % st_u
+    if ut.get("tolerance") != t.get("tolerance"):
+        return "Ut's tolerance %s is not S0t's %s" % (ut.get("tolerance"), t.get("tolerance"))
     p = (t or {}).get("probe") or {}
+    if p.get("eps1_ref") != "Ut":
+        return "precondition (1) was not read against Ut"
     e1 = p.get("eps1")
     if not (_fin(e1) and e1 > 0 and e1 >= PRE_EPS1 * S0_EPS):
         return "precondition (1): eps1 = %s" % e1
@@ -276,7 +292,10 @@ def seeded_loop(rec, one, quantities, absq, t0=None, probe_s0=False, rule_e=Fals
         if rule_e:                                   # design/264 9.8.2: S0t only where S0 rose (not formal yet)
             rec["rule_E"] = RULE_E
             if any((rule_e_raised(rec, q) or ([1],))[0] for q in quantities) and one_tol_ok(one):
-                rec["S0t"], _ = one(S0_EPS, first, tol_scale=RULE_E_TOL)
+                # 9.8.2 (E's minor 1 on PR #297, PR #305): S0t is compared with Ut, the unperturbed run at the
+                # SAME (1/10) tolerance, never with U (a tolerance change alone moves the field by ~3e-9 in R6)
+                rec["Ut"], first_t = one(0.0, None, tol_scale=RULE_E_TOL)
+                rec["S0t"], _ = one(S0_EPS, first_t, tol_scale=RULE_E_TOL)
         rec["n0_parts"] = {"U": dict(n0), "S0": s0}
         n0 = {q: max(n0[q], s0[q]) for q in quantities}
         rec["n0"], rec["n0_run"] = n0, "max(U, S0)"
@@ -317,6 +336,8 @@ def sub_runs(rec, discarded=True):
     out = [("U", rec["U"] if isinstance(rec.get("U"), dict) else None)]
     if rec.get("procedure") == PROCEDURE_S0 and (rec.get("attempts") or "S0" in rec):   # 9.2 (4): S0 enters R4
         out.append(("S0", rec["S0"] if isinstance(rec.get("S0"), dict) else None))
+    if "Ut" in rec:                                      # rule E's unperturbed run at the tolerance: R4 reads it
+        out.append(("Ut", rec["Ut"] if isinstance(rec.get("Ut"), dict) else None))
     if "S0t" in rec:                                     # rule E's tolerance probe: a run run, R4 reads it (8.2)
         out.append(("S0t", rec["S0t"] if isinstance(rec.get("S0t"), dict) else None))
     att = rec.get("attempts") or []
@@ -420,7 +441,8 @@ def reading(rec, q):
                                                                            note="rule E: S0t is %s" % st_t)
                 bad = s0t_wiring(rec, t)                  # C's important 1: S0t's checks only here (before PASS)
                 if bad:
-                    return INVALID, dict(d, rule="E", note="rule E: S0t %s" % bad)
+                    return (MISSING if bad.startswith("MISSING") else INVALID), dict(d, rule="E",
+                                                                                     note="rule E: S0t %s" % bad)
                 mt = ((t.get("probe") or {}).get("intervals") or {}).get(q)
                 if not mt or None in mt or not all(_fin(v) for v in mt):
                     return MISSING, dict(d, rule="E", note="rule E: S0t's intervals absent")
