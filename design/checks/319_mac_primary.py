@@ -16,6 +16,16 @@ q = M^{-1} P（質量平均の速度）、面の平均の法線の速度 u = T q
   (M3) 単相・周期・一様（1 次元）：射影の対 (T, T^T) で作る圧力の加速度 T G_0 p̄ は、双対の平均の圧力勾配に対して、
        T = I で 2 次、T_4 で 4 次、T_6 = I − δ²/24 + (3/640) δ⁴ で 6 次。u = T q は、面の値に対して同じ次数。
 
+  (M4)（(M1)〜(M3) の実行の後に足した試験。予測は、この試験の実行の前に固定）界面を含む双対の制御体積での 1 次のずれ
+       （F.4 節：ũ − ū = d·∇u_n）を、T に取り込む形 T = I − N（N_{j,j±1} = ± d_j/2h、d は質量の重心のずれ。1 次元、界面の位置 20 通り）。
+       予測：行の和は 1 だが、(T M^{-1} T^T, M^{-1}) の一般化固有値の最大が r に比例して増える（1e3 → 1e6 の傾き 0.8〜1.0、
+       r = 1e3 で 10 以上）。すなわち、界面の面の 1 次を T で消そうとすると、(M2) と同じ漏れになる。
+
+実行の後に足したもの（予測は固定していない。記録は M 節）
+  (M2) の「行だけで切る」形は、予測（固有値・r に依らない）は当たったが、軽い相の側に 4.4e-2 の、格子に依らない誤差が残った。
+       行を恒等に替えると T^T の列の和が 1 でなくなるためと見て、対称な閉じ方（T = I + (1/24) × 区間の中の隣どうしの差の二乗和の行列：
+       行の和も列の和も 1）と、T = I（対照）を足した。
+
 実行：python design/checks/319_mac_primary.py        （numpy。数秒）
 """
 
@@ -104,11 +114,21 @@ def leak(n, ratio, cut):
     pure = np.roll(rho, 1) == rho
     T = np.eye(n)
     for j in range(n):
+        if cut in ("identity", "sym"):
+            break
         ok = (pure[j] and pure[(j - 1) % n] and pure[(j + 1) % n] and m[(j - 1) % n] == m[j] == m[(j + 1) % n]) if cut else True
         if ok:
             T[j, j] += 2.0 / 24
             T[j, (j - 1) % n] -= 1.0 / 24
             T[j, (j + 1) % n] -= 1.0 / 24
+    if cut == "sym":                                           # I + (1/24) x the graph Laplacian of the in-phase neighbour pairs
+        for j in range(n):
+            k = (j + 1) % n
+            if pure[j] and pure[k] and m[j] == m[k]:
+                T[j, j] += 1.0 / 24
+                T[k, k] += 1.0 / 24
+                T[j, k] -= 1.0 / 24
+                T[k, j] -= 1.0 / 24
     s = np.sqrt(m)
     ev = np.linalg.svd(s[:, None] * T / s[None, :], compute_uv=False) ** 2
     # the exact pressure force of a smooth acceleration a(x): the dual-averaged momentum equation m q' = T^T g is exact when
@@ -126,6 +146,26 @@ def leak(n, ratio, cut):
     a, exact = (T.T @ g) / m, target / m
     light = np.roll(rho, 1) + rho < 1.5 * 2 / ratio if ratio > 1 else np.ones(n, bool)
     return float(ev.max()), float(ev.min()), float(np.abs((a - exact) / exact)[light].max())
+
+
+def centroid(n, ratio, pos):
+    """1-D periodic, a heavy slab from pos to pos + n / 2 + 0.37 (in cells); geometric dual masses and centroid shifts d;
+    T = I − N. Returns the largest generalised eigenvalue of (T M^-1 T^T, M^-1) and the largest |column sum − 1| of T."""
+    a, b = pos, pos + n / 2 + 0.37
+    m, d = np.zeros(n), np.zeros(n)
+    for j in range(n):
+        lo, hi = j - 0.5, j + 0.5
+        seg = [(max(lo, a + s0), min(hi, b + s0)) for s0 in (-n, 0, n) if min(hi, b + s0) > max(lo, a + s0)]
+        mh = sum(r - l for l, r in seg)
+        mom = sum(0.5 * (r * r - l * l) for l, r in seg)
+        m[j] = mh + (1.0 - mh) / ratio
+        d[j] = (mom + (0.5 * (hi * hi - lo * lo) - mom) / ratio) / m[j] - j
+    T = np.eye(n)
+    for j in range(n):
+        T[j, (j + 1) % n] -= d[j] / 2
+        T[j, (j - 1) % n] += d[j] / 2
+    s = np.sqrt(m)
+    return float(np.linalg.svd(s[:, None] * T / s[None, :], compute_uv=False).max() ** 2), float(np.abs(T.sum(axis=0) - 1).max())
 
 
 def single_phase(n, kind):
@@ -156,15 +196,23 @@ if __name__ == "__main__":
     c2 = min(properties(8, True, s, "average")["L の零空間の次元"] for s in range(3))
     print("   反例 (c1) 行の和が 1 でない T：線ごとの総運動量の変化 %.1e。反例 (c2) 2 点の平均の T：L の零空間の次元 %d" % (c1, c2))
     print("(M2) 漏れ（1 次元、N = 64、密度の跳びが面の上）")
-    for cut in (False, True):
+    names = {False: "T_4 を跳びをまたいで", True: "T_4 を行だけで切る", "sym": "T_4 を対称に切る", "identity": "T = I（対照）"}
+    for cut in (False, True, "sym", "identity"):
         for ratio in (1.0, 1e3, 1e6):
             r = leak(64, ratio, cut)
             print("   %-22s 密度比 %-6g (T M^-1 T^T, M^-1) の固有値 [%.3f, %.3e]   軽い相の側の加速度の誤差（相対）%.2e"
-                  % ("T_4 を区間に切る" if cut else "T_4 を跳びをまたいで", ratio, r[1], r[0], r[2]))
+                  % (names[cut], ratio, r[1], r[0], r[2]))
+    e = [[leak(nn, 1e3, cut)[2] for nn in (32, 64, 128)] for cut in ("sym", "identity", True)]
+    print("   密度比 1e3、N = 32・64・128 の軽い相の側の誤差：対称に切る %s、T = I %s、行だけで切る %s"
+          % tuple(" ".join("%.1e" % x for x in row) for row in e))
     r0 = [leak(64, ratio, False) for ratio in (1e3, 1e6)]
     print("   跳びをまたぐ場合：最大の固有値の傾き（1e3 → 1e6）%.2f、誤差 ÷ (r/48)：%.2f・%.2f"
           % (np.log10(r0[1][0] / r0[0][0]) / 3, r0[0][2] / (1e3 / 48), r0[1][2] / (1e6 / 48)))
-    print("   T = I（対照）：軽い相の側の誤差は、下の (M3) と同じ 2 次の大きさ")
+    c = {ratio: [centroid(32, ratio, 4 + k_ / 20.0) for k_ in range(20)] for ratio in (1.0, 1e3, 1e6)}
+    lam = {ratio: max(x[0] for x in v) for ratio, v in c.items()}
+    print("(M4) T = I − N（界面の面の 1 次のずれを T に取り込む形。1 次元、N = 32、界面の位置 20 通りの最大）")
+    print("   (T M^-1 T^T, M^-1) の最大の固有値：密度比 1・1e3・1e6 で %.3f・%.3e・%.3e（傾き %.2f）。列の和 − 1 の最大 %.2f"
+          % (lam[1.0], lam[1e3], lam[1e6], np.log10(lam[1e6] / lam[1e3]) / 3, max(x[1] for x in c[1e3])))
     print("(M3) 単相・周期・一様（1 次元、波数 3）。誤差（N = 16・32・64）と次数")
     for kind in ("I", "T4", "T6"):
         e = [single_phase(n, kind) for n in (16, 32, 64)]
