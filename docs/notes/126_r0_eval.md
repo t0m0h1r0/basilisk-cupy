@@ -13,7 +13,8 @@ pytest tests/test_r0_eval.py tests/test_r0_parts.py -n 4
 ## 結論の要約
 - **入口**（`cases/r0_eval.py`）：`design/168` の行を構成ごとに流し、行ごとの数値と合否を JSON に出す。R1〜R11・3 節・A1・A5・A7 が動く。**未実装は A2・A3・A4（局所の収支）、A5 の 2 つ目の配置、R11 の真円度**（JSON に `missing`）。A6 は対象外。
 - **R9・R10 の参照を作った**：R9 の高さをずらした配置の厳密な線形の解（深さ 1/2 ± y₀。y₀ = 0 で 10 周期の表と全桁で一致）、R10 の壁の間の二層の非定常の厳密解（固有モード展開。1 次元の差分と 1e-6 以下で一致。Poiseuille の駆動は「加速度」と「体積あたりの力」の 2 通り）。
-- **導入前の値（旧い判定。訂正の節のとおり、正式の判定ではない。流し直し中）**（`r0`・`conserving-base`・`basilisk`）：
+- **導入前の値 v3（正式の判定）は 1 節**（4 構成とも全体 INVALID）。
+- **導入前の値（旧い判定。訂正の節のとおり、正式の判定ではない。v3 で置き換えた）**（`r0`・`conserving-base`・`basilisk`）：
 
 | 行 | `r0`（ライブラリの R0 の選択肢） | `conserving-base`（修正の前の保存形） | `basilisk`（非保存形、壁の面を固定） |
 | --- | --- | --- | --- |
@@ -124,6 +125,64 @@ pytest tests/test_r0_eval.py tests/test_r0_parts.py -n 4
 - 実装の途中の誤り 2 つ（記録）：(1) 固有関数を `sin(k₁y) sin(k₂L₂)` の形で正規化していたため、両方の sin が 0 になる根（対称な配置の偶数のモード）が消えていた。(2) 零空間を求める行列の 2 行目を自分の大きさで割っていたため、`cos = 0` の根で 2 行目が丸めの雑音になった。どちらも 1 次元の差分との比較で見つけ、直した。
 
 ## 1. 導入前の値
+
+### 導入前の値 v3（正式の判定、判定の版 `2026-11-29e`。#168、2026-11-30 追記）
+評価の入口の全量（R9・R10 を含む全ての行）を、main の版で流し直した値。**この節の表が、導入前の値の正式の判定**（下の「旧い判定」の表と JSON 3 本は、旧い値として残す。書き換えていない）。
+
+```
+python -m cases.r0_eval --config r0 --np 8 --out docs/figures/v3_r0.json                  # main 6cf624d
+python -m cases.r0_eval --config r0-min --np 6 --out docs/figures/v3_r0min.json           # main 458e105（#252 の粗い格子の密度の最小値）
+python -m cases.r0_eval --config conserving-base --np 4 --out docs/figures/v3_cb.json     # main 6cf624d
+python -m cases.r0_eval --config basilisk --np 4 --out docs/figures/v3_bas.json           # main 6cf624d
+# 出力の .json は、その後に gzip -9 -n で .json.gz にした（F の判断：リポジトリの大きさを抑える）
+python -m cases.r0_eval --rejudge docs/figures/v3_r0.json.gz --out <新しい JSON>          # 読み手は .json・.json.gz の両方を読む
+```
+
+- **表を再現するには、記録のコミット（`6cf624d`・`458e105`）の判定器（版 `2026-11-29e`）で `--rejudge` する**（C の軽微 1）。今の main の判定器（版 `2026-11-30h`）で判定し直すと、R5・R6・R7 は `MISSING` になり（今の判定器は、v3 の記録に無い本〔R5・R6 の擾乱つきの本、R7 の本など〕を求める）、この表とは違う。
+- `--out` に `.json.gz` を指定すると gzip で書く（C の重要 1 の直しの後。直しの前の道具では平文で書かれ、次に読めなかった）。
+
+- 実行：分離した写し（実装のコミットは各 JSON の `meta.implementation`、全て `dirty: false`）、CPU、スレッド数 1。完了 r0 11-29 22:40、r0-min 11-30 02:06、conserving-base 08:17、basilisk 08:23（UTC）。4 構成とも正常に完了（完了の印・ログの最後の行・JSON の `_overall`）。
+- 本の数：r0 690、r0-min 690、conserving-base 622、basilisk 619 本（r0 は比べる構成の本を含む。E の集計）。
+- **設計の版**（記録の `meta.inputs_sha256` の `design/168`）：r0・conserving-base・basilisk は sha256 `d0b995d2…`（設計の最後の変更はコミット `1978d05`）、**r0-min だけ `ee69d8b1…`（コミット `699937b`：#264 の擾乱つきの条件を足した版。r0-min は新しい実装のコミット `458e105` で流したため）**。判定の版は 4 本とも `2026-11-29e` で、足した条件は判定に入っていない（E の Minor 1）。
+
+| 行 | `r0` | `r0-min` | `conserving-base` | `basilisk` |
+| --- | --- | --- | --- | --- |
+| R1 単相の 2 次 | FAIL（46 量とも FAIL） | FAIL（同じ） | FAIL（同じ） | FAIL（PASS 18・FAIL 28） |
+| R2 液滴の並進 | **PASS**（72） | **PASS** | FAIL（FAIL 6） | **PASS** |
+| R3 総運動量 | INVALID（PASS 24・INVALID 3） | INVALID（同じ） | INVALID（同じ） | NOT RUN（PASS 18・FAIL 6・NOT RUN 1） |
+| R4 離散の発散 | INVALID（PASS 460・FAIL 153・INVALID 35） | INVALID（547・97・4） | INVALID（437・121・35） | INVALID（434・126・30） |
+| R5 静水圧 | NOT RUN（#178 で保留：PASS 5・FAIL 1・NOT RUN 1。擾乱つきの判定はノート145） | 同じ | 同じ | 同じ |
+| R6 静止液滴・厳密な曲率 | **PASS**（8） | **PASS** | **PASS** | **PASS** |
+| R7 静止液滴・数値の曲率 | FAIL（FAIL 1・PASS 6） | **PASS**（7） | FAIL（1・6） | FAIL（1・6） |
+| R8 せん断層 | INVALID（PASS 3・INVALID 6） | INVALID（同じ） | INVALID（同じ） | FAIL（FAIL 10・PASS 1） |
+| R9 毛管波 | FAIL（FAIL 7・PASS 2） | FAIL（6・3） | FAIL（5・4） | FAIL（4・5） |
+| R10 二層の非定常 | INVALID（PASS 24・INVALID 36・FAIL 64・NOT RUN 1） | NOT RUN（PASS 38・FAIL 2・NOT RUN 1） | INVALID（24・36・64・1） | INVALID（24・35・64・1） |
+| R11 上昇気泡 | INVALID（FAIL 4・PASS 8・MISSING 1・INVALID 2） | INVALID（同じ） | INVALID（FAIL 4・PASS 7・INVALID 3） | INVALID（FAIL 4・PASS 7・INVALID 3） |
+| 3 節 斜めの二層せん断流 | INVALID（PASS 14・FAIL 2・INVALID 5） | FAIL（PASS 17・FAIL 1） | INVALID（14・2・5） | INVALID（PASS 9・FAIL 8・INVALID 3） |
+| A1 面に揃った界面の自由流 | **PASS**（24） | **PASS** | FAIL（FAIL 16・PASS 8） | **PASS** |
+| A5 ほぼ重なる事象 | MISSING（2 つ目の配置が未実装。PASS 1） | 同じ | 同じ | FAIL（FAIL 1） |
+| A7 動く液滴の寄生流 | FAIL（FAIL 6・PASS 2） | FAIL（3・5） | FAIL（3・5） | FAIL（7・1） |
+| A8 | **PASS**（36） | **PASS** | **PASS** | **PASS** |
+| A2・A3・A4・A6 | NOT RUN（入口に未接続／A6 は対象外） | 同じ | 同じ | 同じ |
+| **全体** | **INVALID** | **INVALID** | **INVALID** | **INVALID** |
+
+- 括弧の中は、行の量（`measures`）の状態の数。状態の定義は `cases/r0_eval_judge.py`（INVALID は、要る本が止まった・発散した〔行がそれを測る場合を除く〕、値が非有限、または多重格子の求解が許容誤差の上で終わった）。
+- R5 は、擾乱つきの読み（#264）の版 h で別に流した（ノート145：両構成とも INVALID、R6 は PASS (limit 3)）。この表の R5・R6 は判定の版 `2026-11-29e` の値で、版 h の読みを含まない。
+- 全体の判定は、必須の行が全て PASS の時だけ PASS（B、#168）で、未実装の行（A2・A3・A4・A6）がある間は PASS にならない。
+
+#### 記録（`docs/figures/`、.json.gz）
+展開した後の JSON の sha256（`gzip -dc <ファイル> | sha256sum`）：
+
+| ファイル | 展開した後の sha256 | 大きさ（バイト、展開後 → gzip） |
+| --- | --- | --- |
+| `v3_r0.json.gz` | `4f76fe2a8543776fa856cbe3d7f0f2a9c66529b331b8147c67ba038bf5e71523` | 42540703 → 11778037 |
+| `v3_r0min.json.gz` | `9eaa7638f1eab26684208ae8bba751903fc50e05e7bc2484cde2500d8500bce0` | 42755663 → 11719145 |
+| `v3_cb.json.gz` | `f9890ad87ea3787160e033d7733aeda23291d0a7558167095ae52bcc3fd21a20` | 34006186 → 9387494 |
+| `v3_bas.json.gz` | `79be850a5efa45d2e554818030cd25d85e29a8dd8d51e118ce3822c3228d9024` | 32977567 → 8499314 |
+
+- 読み手（`--rejudge`・途中からの再開・`r0_264_compare`・`r0_264_verify`）は .json と .json.gz の両方を読む（`cases.r0_eval.load_json`、試験 `tests/test_r0_eval.py`）。main の既存の JSON は書き換えていない。
+
+### 旧い判定（最初の版。正式ではない）
 
 - **注意（2026-11-29、E の Minor 4）**：この節の表と `docs/figures/r0_eval_{r0,basilisk,conserving-base}.json` の 3 本は、**最初の版の判定（PR #235 の作り直しの前：求解の収束の記録が無く、MISSING・INVALID の状態も無い）の値で、正式の判定ではない**。JSON の先頭の `status_note` にも同じ印を付けた。正式の値は、main の版で流し直す導入前の値 v3（#168）で置き換える。
 構成ごとの全ての数値は `docs/figures/r0_eval_r0.json`・`r0_eval_conserving-base.json`（`runs` に各本、`rows` に判定）。判定は R4 の対象から「幅」の計算（許容誤差 1e-8 など）を外して、保存した値からやり直した（`--rejudge`）。

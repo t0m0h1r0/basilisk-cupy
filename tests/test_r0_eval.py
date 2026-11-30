@@ -7,6 +7,7 @@ import os
 import pytest
 
 from cases.r0_eval import config, run_one
+from cases import r0_eval as E
 
 pytestmark = pytest.mark.xdist_group("r0_eval")
 ROWS = {  # run key -> (function, arguments) of cases.r0_eval's --quick jobs
@@ -343,3 +344,68 @@ def test_the_minimum_coarse_density_configuration(monkeypatch):
     got = run_one(config("r0-min"), "layers", kw)
     assert used and set(used) == {"min"}
     assert "diverged" not in got and got["completion"]["reached"] and run_state({"k": got}, "k", True)[0] is None
+
+
+# F's decision on #168: the large records are kept as .json.gz; every reader takes both forms
+def test_json_and_json_gz_roundtrip(tmp_path):
+    import gzip
+
+    doc = {"a": [1.0, 2.5e-12], "b": {"c": "x"}}
+    for name in ("r.json", "r.json.gz"):
+        p = tmp_path / name
+        E.dump_json(doc, str(p))
+        assert E.load_json(str(p)) == doc
+    with gzip.open(tmp_path / "r.json.gz", "rt") as fh:                 # a real gzip file
+        assert json.load(fh) == doc
+
+
+def test_rejudge_reads_and_writes_gz(tmp_path):
+    from cases.r0_eval_judge import JUDGE_VERSION
+
+    conf = E.config("r0")
+    src = tmp_path / "g.json.gz"
+    E.dump_json({"config": conf, "runs": {}, "rows": {"R5": {}}, "meta": {"judge_version": "2026-11-29g"}}, str(src))
+    with pytest.raises(SystemExit):                                     # another judge version: never overwritten
+        E.rejudge(str(src))
+    out = tmp_path / "h.json.gz"
+    E.rejudge(str(src), out=str(out))
+    assert E.load_json(str(out))["meta"]["judge_version"] == JUDGE_VERSION
+    assert E.load_json(str(src))["meta"]["judge_version"] == "2026-11-29g"
+
+
+def test_compare_reads_gz(tmp_path, monkeypatch):
+    import sys
+
+    from cases import r0_264_compare as C
+
+    conf = E.config("r0")
+    for name, ver in (("g.json.gz", "2026-11-29g"), ("h.json", "2026-11-30h")):
+        E.dump_json({"config": conf, "runs": {}, "rows": {"R5": {"measures": {}}, "R6": {"measures": {}}},
+                     "meta": {"judge_version": ver, "implementation": {"commit": "x"}}}, str(tmp_path / name))
+    monkeypatch.setattr(sys, "argv", ["x", str(tmp_path / "g.json.gz"), str(tmp_path / "h.json")])
+    C.main()
+
+
+def test_evaluate_writes_gz_and_resumes_from_it(tmp_path, monkeypatch):
+    """C's important point on PR #318: ``--out x.json.gz`` writes a real gzip file, which is read back, resumed (an
+    interruption, then a finished run) and extended again without being replaced by plain text."""
+    import gzip
+
+    ev = _clean_git(monkeypatch)
+    conf = config("r0")
+    out = str(tmp_path / "r.json.gz")
+    with pytest.raises(KeyboardInterrupt):
+        ev.evaluate(conf, ["R10"], quick=True, procs=2, out=out, stop_after=2)
+    saved = ev.load_json(out + ".partial")["runs"]
+    assert len(saved) >= 2
+    doc = ev.evaluate(conf, ["R10"], quick=True, procs=2, out=out)
+    assert doc["meta"]["resumed"]["runs"] == len(saved)
+    with open(out, "rb") as fh:
+        assert fh.read(2) == b"\x1f\x8b"                                  # gzip, not plain JSON
+    with gzip.open(out, "rt") as fh:
+        assert json.load(fh)["rows"] == ev.load_json(out)["rows"]
+    again = ev.evaluate(conf, ["R10"], quick=True, procs=2, out=out)      # extend the finished .gz record
+    assert again["meta"]["resumed"]["runs"] == len(doc["runs"])         # every run read back (none run again)
+    with open(out, "rb") as fh:
+        assert fh.read(2) == b"\x1f\x8b"
+    assert ev.load_json(out)["runs"].keys() == doc["runs"].keys()
