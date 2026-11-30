@@ -23,7 +23,7 @@ ROWS_HELD = ("R5", "R10", "R11", "A5")              # a part on hold / not imple
 SOLVES = {"solves": 100, "unconverged": 0, "at_limit": 0, "nonfinite": 0, "max_cycles": 8, "max_residual": 9e-11,
           "max_residual_over_tolerance": 0.9, "first_unconverged_step": None, "unconverged_steps": 0}
 MON = {"momentum_max": 1e-13, "mass_max": 1e-14, "ke_increase_max": 1e-5, "umax_max": 1.0, "divergence_max": 1e-12,
-       "dt_min": 1e-3, "dt_last": 1e-3}
+       "divergence_t0": 1e-12, "dt_min": 1e-3, "dt_last": 1e-3}   # t0: judge 2026-11-30i (#247)
 
 
 def _drop(n):
@@ -503,3 +503,31 @@ def test_diverged_with_unconverged_solves_is_noted():
                        "solves": {**RES[k0]["solves"], "viscous": {**SOLVES, "unconverged": 2}}}}
     m = judge("R8", bad)["measures"]["run|" + k0]
     assert m["status"] == FAIL and "solve did not converge" in m["note"]
+
+
+# PR #325 E's Major 1 / Minor: every measure reading divergence_max treats a record without t = 0 the same way
+def _drop_t0(rec):
+    import copy as _c
+
+    r = _c.deepcopy(rec)
+
+    def walk(x):
+        if isinstance(x, dict):
+            if "divergence_max" in x:
+                x.pop("divergence_t0", None)
+            for v in x.values():
+                walk(v)
+        elif isinstance(x, list):
+            for v in x:
+                walk(v)
+    walk(r)
+    return r
+
+
+@pytest.mark.parametrize("row,prefix", [("R4", "R2|"), ("R2", "R2|"), ("S3", "S3|"), ("R4", "R5z|")])
+def test_a_pass_without_t0_is_missing(row, prefix):
+    res = {k: (_drop_t0(v) if k.startswith(prefix) else v) for k, v in RES.items()}
+    v = judge(row, res)
+    hit = [m for name, m in v["measures"].items() if m.get("status") == MISSING and "t = 0" in (m.get("note") or "")]
+    assert hit, (row, prefix)
+    assert judge(row, RES)["status"] == PASS
