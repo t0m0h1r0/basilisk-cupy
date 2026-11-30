@@ -168,7 +168,8 @@ SOLVE_SITES = (("basilisk_cupy.linear.viscosity", "viscous"), ("basilisk_cupy.te
 
 
 def _new_solve_record():
-    return {"solves": 0, "unconverged": 0, "at_limit": 0, "nonfinite": 0, "max_cycles": 0, "max_residual": 0.0,
+    return {"solves": 0, "unconverged": 0, "at_limit": 0, "nonfinite": 0, "max_cycles": 0, "cycles_total": 0,
+            "max_residual": 0.0,
             "max_residual_over_tolerance": 0.0, "first_unconverged_step": None, "unconverged_steps": 0}
 
 
@@ -192,6 +193,7 @@ def solves_recorded(rec, clock_of=None):
             st = _orig(*a, **k)
             _r["solves"] += 1
             _r["max_cycles"] = max(_r["max_cycles"], st.i)
+            _r["cycles_total"] = _r.get("cycles_total", 0) + st.i     # design/264 9.9.2: the iterations per stage
             _r["at_limit"] += st.i >= k.get("nitermax", NITERMAX)
             fin = math.isfinite(st.resa)
             _r["nonfinite"] += not fin

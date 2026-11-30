@@ -108,6 +108,7 @@ class Probe:
         from basilisk_cupy.backend import to_numpy
 
         u = np.stack([to_numpy(c.interior) for c in ns.u.components])
+        self.last_u = u                               # design/264 9.9.2: the final field's digest (F, PR #309)
         first_step = self.first is None
         if first_step:
             self.first = u.copy()
@@ -146,6 +147,8 @@ class Probe:
         out = {"window": [a, b], "eps": self.eps, "seed": SEED if self.eps > 0 else None,
                "drawn_shape": getattr(self, "drawn_shape", None), "eps1": self.eps1, "eps1_q": dict(self.eps1_q),
                "eps1_ref": self.ref_name,
+               "field_sha256": (__import__("hashlib").sha256(np.ascontiguousarray(self.last_u).tobytes()).hexdigest()
+                                if getattr(self, "last_u", None) is not None else None),
                "f_change_max": self.df,
                "t_last": float(T[-1]) if T.size else None, "steps_read": int(T.size), "intervals": {},
                "window_max": {}, "run_max": {}, "series": {}, "series_t": T[:: max(1, T.size // 400)].tolist()}
