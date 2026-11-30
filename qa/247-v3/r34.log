@@ -1,0 +1,16 @@
+r0     R3 record INVALID  | mine {'PASS': 24, 'INVALID': 3} | differences 0 []
+r0     R4 record INVALID  | mine {'PASS': 460, 'FAIL': 153, 'INVALID': 35} | differences 0 []
+       runs not at 1e-10: {('R7s', 1e-08): 9, ('R7s', 1e-12): 9, ('R9s', 1e-08): 6, ('R9s', 1e-12): 6, ('R11', 1e-06): 12} | of them judged in R4: 0 []
+       R4 FAIL values (count, min, max): {'A5': (1, '4.1e-06', '4.1e-06'), 'R10': (56, '0', 'inf'), 'R7': (24, '1.1e-08', '3e-08'), 'R7s|perturbed': (27, '3.7e+03', '8.1e+03'), 'R7x': (3, '1.1e-08', '1.1e-08'), 'R9': (24, '1.3e-08', '3e-08'), 'R9s|perturbed': (18, '5.3e+03', '1.1e+04')}
+r0min  R3 record INVALID  | mine {'PASS': 24, 'INVALID': 3} | differences 0 []
+r0min  R4 record INVALID  | mine {'PASS': 547, 'FAIL': 97, 'INVALID': 4} | differences 0 []
+       runs not at 1e-10: {('R7s', 1e-08): 9, ('R7s', 1e-12): 9, ('R9s', 1e-08): 6, ('R9s', 1e-12): 6, ('R11', 1e-06): 12} | of them judged in R4: 0 []
+       R4 FAIL values (count, min, max): {'A5': (1, '4.1e-06', '4.1e-06'), 'R7': (24, '1.1e-08', '3e-08'), 'R7s|perturbed': (27, '3.7e+03', '8.1e+03'), 'R7x': (3, '1.1e-08', '1.1e-08'), 'R9': (24, '1.3e-08', '3e-08'), 'R9s|perturbed': (18, '5.3e+03', '1.1e+04')}
+cb     R3 record INVALID  | mine {'PASS': 24, 'INVALID': 3} | differences 0 []
+cb     R4 record INVALID  | mine {'PASS': 437, 'FAIL': 121, 'INVALID': 35} | differences 0 []
+       runs not at 1e-10: {('R7s', 1e-08): 6, ('R7s', 1e-12): 6, ('R9s', 1e-08): 4, ('R9s', 1e-12): 4, ('R11', 1e-06): 9} | of them judged in R4: 0 []
+       R4 FAIL values (count, min, max): {'A5': (1, '4.1e-06', '4.1e-06'), 'R10': (56, '0', 'inf'), 'R7': (16, '1.1e-08', '3e-08'), 'R7s|perturbed': (18, '3.8e+03', '8.1e+03'), 'R7x': (2, '1.1e-08', '1.1e-08'), 'R9': (16, '1.3e-08', '3e-08'), 'R9s|perturbed': (12, '5.3e+03', '1.1e+04')}
+bas    R3 record NOT RUN  | mine {'PASS': 18, 'FAIL': 6} | differences 0 []
+bas    R4 record INVALID  | mine {'PASS': 434, 'FAIL': 126, 'INVALID': 30} | differences 0 []
+       runs not at 1e-10: {('R7s', 1e-08): 6, ('R7s', 1e-12): 6, ('R9s', 1e-08): 4, ('R9s', 1e-12): 4, ('R11', 1e-06): 9} | of them judged in R4: 0 []
+       R4 FAIL values (count, min, max): {'A5': (1, '6.3e-06', '6.3e-06'), 'R10': (56, '0', 'inf'), 'R7': (16, '1.1e-08', '3e-08'), 'R7s|perturbed': (18, '3.8e+03', '8.1e+03'), 'R7x': (2, '1.1e-08', '1.1e-08'), 'R8': (5, '1.7e-09', '7.4e-09'), 'R9': (16, '1.3e-08', '3e-08'), 'R9s|perturbed': (12, '5.3e+03', '1.1e+04')}

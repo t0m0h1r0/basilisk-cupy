@@ -1,0 +1,14 @@
+runs set up again: 481 of 690 records (N <= 64, seeded runs left out)
+not reached / error: 0 []
+t = 0 divergence > 1e-8: 36 of 481 {'R9s': 18, 'R7s': 18}
+   R9s|32|r0|seed|2                                 t=0: 1.29 | record's divergence_max (t > 0): 5.43e+03
+   R9s|32|conserving-base|seed|2                    t=0: 1.29 | record's divergence_max (t > 0): 5.43e+03
+   R9s|32|basilisk|seed|2                           t=0: 1.29 | record's divergence_max (t > 0): 5.43e+03
+   R9s|32|r0|seed|3                                 t=0: 0.995 | record's divergence_max (t > 0): 5.27e+03
+   R9s|32|conserving-base|seed|3                    t=0: 0.995 | record's divergence_max (t > 0): 5.27e+03
+   R9s|32|basilisk|seed|3                           t=0: 0.995 | record's divergence_max (t > 0): 5.27e+03
+   R9s|32|r0|seed|1                                 t=0: 0.524 | record's divergence_max (t > 0): 5.36e+03
+   R9s|32|conserving-base|seed|1                    t=0: 0.524 | record's divergence_max (t > 0): 5.36e+03
+   R9s|32|basilisk|seed|1                           t=0: 0.524 | record's divergence_max (t > 0): 5.36e+03
+   R7s|64|r0|seed|3                                 t=0: 0.394 | record's divergence_max (t > 0): 4.08e+03
+largest t = 0 value overall: 1.29 R9s|32|r0|seed|2
