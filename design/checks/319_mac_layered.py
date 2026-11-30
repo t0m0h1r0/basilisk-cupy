@@ -13,6 +13,13 @@ Helmholtz 射影の厳密解と、固定 MAC（候補 1：集中の算術の質�
   (ii) 界面がセルを切る：切断セルの行の接線の速度の最大の誤差は O(1) で、収束しない（密度比 1e3 と 1e6 で同じ程度）。
        RMS の次数は 0.3〜0.7、法線の RMS の次数は 0.8〜1.2。
 
+(Y1) の後に足した比較（予測は固定していない。大きさの記録）：計量の作り方を替える（関数 run の metric）
+  "algebraic"  候補 1：接線 = 行の算術、法線 = 上下のセルの密度の平均
+  "geometric"  法線だけ、セルの中心を結ぶ線分の上の実際の割合の算術（GFM の面の係数と同じ値）。接線は行の算術
+  "sharp"      法線は geometric、接線は、行の中心（面の中心）の相の密度（鋭い形。GFM の接線の面にあたる）
+  "harmonic"   法線は geometric、接線は、行の調和平均（並列の移動度。ノート108 の候補 M にあたる）
+切られた行の接線の速度は、厳密な面の平均 (ii) と、面の中心の点の値 (i) の両方と比べる。
+
 実行：python design/checks/319_mac_layered.py        （numpy。数秒）
 """
 
@@ -55,7 +62,7 @@ def exact(a, b, ratio, m=1):
     return fields, k
 
 
-def run(n, a, b, ratio, m=1):
+def run(n, a, b, ratio, m=1, metric="algebraic"):
     """(max, rms) errors of the tangential and of the normal face velocities after the discrete projection."""
     fields, k = exact(a, b, ratio, m)
     h = 1.0 / n
@@ -77,6 +84,9 @@ def run(n, a, b, ratio, m=1):
             ux[j] += (-1j * k * p / rho * wq).sum() * 0.5 * (hi - lo) / h
             c[j] += (rho > 0.5).mean() * (hi - lo) / h
     rho_c = 1.0 / ratio + (1.0 - 1.0 / ratio) * c
+    yc = (np.arange(n) + 0.5) * h
+    pc, _, rhoc_pt = fields(wrap(yc))
+    ux_point = -1j * k * pc / rhoc_pt                          # the point value at the row centre
     yf = np.arange(n) * h                                     # y-faces below row j
     eps = 1e-12
     pf, dpf, rhof = fields(wrap(yf + eps))
@@ -89,16 +99,30 @@ def run(n, a, b, ratio, m=1):
         D[j, j] = dx
         D[j, n + (j + 1) % n] += 1 / h
         D[j, n + j] -= 1 / h
-    mass = np.concatenate([rho_c, 0.5 * (rho_c + np.roll(rho_c, 1))])
+    m_t, m_n = rho_c, 0.5 * (rho_c + np.roll(rho_c, 1))
+    if metric != "algebraic":                                 # the true heavy share of the segment between the row centres
+        seg = np.zeros(n)
+        for j in range(n):
+            lo, hi = (j - 0.5) * h, (j + 0.5) * h
+            for s0 in (-1.0, 0.0, 1.0):
+                seg[j] += max(0.0, min(hi, b + s0) - max(lo, a + s0)) / h
+        m_n = 1.0 / ratio + (1.0 - 1.0 / ratio) * seg
+    if metric == "sharp":
+        m_t = rhoc_pt
+    if metric == "harmonic":
+        m_t = 1.0 / (c + (1.0 - c) * ratio)
+    mass = np.concatenate([m_t, m_n])
     w = np.concatenate([np.zeros(n), np.cos(2 * np.pi * yf) * sinc]).astype(complex)
     S = (D / mass) @ D.conj().T
     lam = np.linalg.solve(S, D @ w)
     u = w - (D.conj().T @ lam) / mass
     assert np.abs(D @ u).max() < 1e-8 * n
     et, en = np.abs(u[:n] - ux), np.abs(u[n:] - uy)
+    ept = np.abs(u[:n] - ux_point)
     cut = (c > 1e-9) & (c < 1 - 1e-9)
     return dict(t_max=et.max(), t_rms=np.sqrt((et**2).mean()), n_max=en.max(), n_rms=np.sqrt((en**2).mean()),
-                t_max_cut=et[cut].max() if cut.any() else 0.0, t_max_pure=et[~cut].max(), scale=np.abs(ux).max())
+                t_max_cut=et[cut].max() if cut.any() else 0.0, t_max_pure=et[~cut].max(), scale=np.abs(ux).max(),
+                t_cut_point=ept[cut].max() if cut.any() else 0.0)
 
 
 def order(v):
@@ -126,4 +150,13 @@ if __name__ == "__main__":
               % ("", " ".join("%.1e" % x for x in worst("t_rms")), order(worst("t_rms")),
                  " ".join("%.1e" % x for x in worst("n_max")), order(worst("n_max")),
                  " ".join("%.1e" % x for x in worst("n_rms")), order(worst("n_rms"))))
+    print("(iii) 計量の作り方の比較（界面がセルを切る、同じ 3 つの位置の最悪値、密度比 1e3。次数は N = 16 → 256）")
+    for metric in ("algebraic", "geometric", "sharp", "harmonic"):
+        rr = [[run(n, a, b, 1e3, metric=metric) for a, b in positions] for n in NS]
+        worst = lambda key: [max(x[key] for x in row) for row in rr]   # noqa: E731
+        print("   %-10s 法線・最大 %s（%.2f）  接線・切られていない行 %s（%.2f）"
+              % (metric, " ".join("%.1e" % x for x in worst("n_max")), order(worst("n_max")),
+                 " ".join("%.1e" % x for x in worst("t_max_pure")), order(worst("t_max_pure"))))
+        print("   %-10s 接線・切られた行：面の平均との差 %s   面の中心の点の値との差 %s（%.2f）"
+              % ("", " ".join("%.1e" % x for x in worst("t_max_cut")), " ".join("%.1e" % x for x in worst("t_cut_point")), order(worst("t_cut_point"))))
     print("ok（予測との照合は 4 節）")
