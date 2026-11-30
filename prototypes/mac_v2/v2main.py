@@ -86,7 +86,8 @@ def jobs(rows=None):
                 J.append((_k("W4m", V, n, seed), "w4m", dict(n=n, V=V, seed=seed)))
         J.append((_k("Q2a", n), "seeded", dict(cfg=dict(n=n, ratio=1000.0, visc=55.0, offset=0.0, dtn=0.098,
                                                          kind="couette"), t_end=8.0)))
-        J.append((_k("Q2b", n), "seeded", dict(cfg=dict(n=n, ratio=1.0, visc=1.0, offset=0.0, dtn=0.098), t_end=8.0)))
+        J.append((_k("Q2b", n), "seeded", dict(cfg=dict(n=n, ratio=1.0, visc=1.0, offset=0.0, dtn=0.098,
+                                                         seed_kind="velocity"), t_end=8.0)))   # PR #365
         for dtn in (0.5, 1.0):
             for form in ("a", "b"):
                 J.append((_k("Q3" + form, dtn, n), "seeded",
@@ -202,9 +203,14 @@ def row_w1(runs):
         if _status(r) != "ok":
             out["runs"][k] = {"status": _status(r)}
             continue
+        if not _steps_complete(r):
+            out["runs"][k] = {"status": "gap"}
+            continue
         out["runs"][k] = {"dev_max": r["dev_max"], "blew": r["blew"], "prediction_10r_eps": r["dev_max"] <= 10 * 1000 * EPS}
     st = [v for v in out["runs"].values()]
-    if any(v.get("status") in ("missing", "error") for v in st):
+    if any(v.get("status") == "gap" for v in st) and not any(v.get("status") == "error" for v in st):
+        out["reading"] = UNCONF + "（記録の抜け）"
+    elif any(v.get("status") in ("missing", "error") for v in st):
         out["reading"] = UNCONF + "（本の欠け）" if all(v.get("status") != "error" for v in st) else FAIL
     elif any(v.get("blew") for v in st):
         out["reading"] = FAIL
@@ -228,6 +234,10 @@ def _generic(rows_key, check, runs):
         if r.get("blew"):
             out["runs"][k] = {"blew": r["blew"]}
             readings.append(FAIL)
+            continue
+        if not _steps_complete(r):                            # 12.6 Q6: a gap in the records (PR #364 C)
+            out["runs"][k] = {"status": "gap"}
+            readings.append(UNCONF + "（記録の抜け）")
             continue
         v, d = check(r)
         out["runs"][k] = dict(d, reading=v)
@@ -289,6 +299,10 @@ def row_w3(runs):
                     readings.append(FAIL)
                     out["groups"][key] = {"reading": FAIL}
                     continue
+                if not all(_steps_complete(r) for r in rs):
+                    readings.append(UNCONF + "（記録の抜け）")
+                    out["groups"][key] = {"reading": readings[-1]}
+                    continue
                 res = {}
                 ok = True
                 for i, fr in enumerate((0.25, 0.5, 1.0)):
@@ -345,6 +359,18 @@ def row_a(runs):
                 mass.append(r["mass_max"])
             if row in ("W1", "W2", "W2a") and kw.get("tol", 1e-10) == 1e-10:
                 mom.append(r["momentum_max"])
+    for k, fn, kw in jobs(("W4",)):                           # 12.3: W4's dt N = 0.098, t <= 8 (PR #364 C's important 1)
+        r = runs.get(k)
+        if _status(r) != "ok":
+            continue                                          # read by the W4 row
+        parts = [r.get("S0")] + ([r["attempts"][-1].get("S1"), r["attempts"][-1].get("S2")] if r.get("attempts") else [])
+        for p in parts:
+            if p is None or p.get("blew"):
+                continue
+            if p.get("div_max_t8") is None:
+                readings.append(UNCONF + "（発散の記録が無い）")
+            else:
+                div.append(p["div_max_t8"])
     out = {"divergence_max": max(div, default=None), "mass_max": max(mass, default=None),
            "momentum_max": max(mom, default=None)}
     for name, val, lim in (("divergence", out["divergence_max"], 1e-8), ("mass", out["mass_max"], 1e-10),
@@ -394,6 +420,22 @@ def q_rows(runs):
     return out
 
 
+def approval(q):
+    """12.6: Q1, Q2, Q4, Q6 met and Q3 (b) grows or breaks. Q1 and Q4 are checked here (the reference reading on the
+    fixed synthetic series; the comparison tool on zero and d / 2d); Q6 is the test suite (recorded with the run)."""
+    from prototypes.mac_v2.seeded import reading_module
+    R = reading_module()
+    n0 = 1e-11
+    s1 = max(1e-12, 100 * n0)
+    q1 = all(R.verdict(R.synthetic(sg, s1, 1), R.synthetic(sg, 10 * s1, 2), n0)[0] == w
+             for sg, w in ((0.0, "伸びない"), (0.02, "伸びない"), (0.1, "伸びる"), (0.5, "伸びる"), (2.0, "絶対の条件を超える")))
+    z = np.zeros(4)
+    q4 = abs_compare(z, z)["prototype"]["max"] == 0 and abs(abs_compare(2 * (z + 1e-3), z + 1e-3)["ratio"]["max"] - 2) < 1e-12
+    q6 = os.environ.get("MAC_V2_Q6_OK") == "1" or bool(q.get("Q6_tests_passed"))
+    met = bool(q1 and q.get("Q2_met") and q.get("Q3b_met") and q4 and q6)
+    return {"Q1": q1, "Q2": q.get("Q2_met"), "Q3b": q.get("Q3b_met"), "Q4": q4, "Q6": q6, "met": met}
+
+
 def read():
     recs = json.load(open(RECORDS))
     runs = recs["runs"]
@@ -405,14 +447,15 @@ def read():
     out["W4"] = row_w4(runs)
     out["A"] = row_a(runs)
     stops = {k: out[k]["reading"] for k in ("W1", "W2", "W2a", "W3", "W4", "A")}
+    out["Q"] = q_rows(runs)
+    approved = approval(out["Q"])                             # 12.5: "成立" needs the method's approval (PR #364 C's 3)
     if any(v.startswith((FAIL, STOP)) for v in stops.values()):
         verdict = "不成立"
-    elif all(v == WITHIN for v in stops.values()):
+    elif all(v == WITHIN for v in stops.values()) and approved["met"]:
         verdict = "成立"
     else:
         verdict = "確かめられない"
-    out["V-2"] = {"rows": stops, "verdict": verdict}
-    out["Q"] = q_rows(runs)
+    out["V-2"] = {"rows": stops, "verdict": verdict, "approval": approved}
     out["records"] = {k: {kk: vv for kk, vv in r.items() if kk not in ("series", "S0", "attempts", "jumps")}
                       for k, r in runs.items() if k.split("|")[0] in ("W4r", "W4p", "W4m", "Q2a", "Q2b", "Q3a", "Q3b")}
     with open(READ_OUT, "w") as fh:

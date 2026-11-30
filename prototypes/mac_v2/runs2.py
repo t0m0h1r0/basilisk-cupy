@@ -90,6 +90,7 @@ def w1(n=32, tol=1e-10):
     t0 = time.time()
     f, u, v, series, blew = _loop(g, I, f, u, v, dt, steps, measure)
     return _record(g, I, {"row": "W1", "n": n, "tol": tol, "T": T, "dt": dt, "steps": len(series), "blew": blew,
+                          "steps_planned": steps,
                           "series": series[:: max(1, len(series) // 2000)], "dev_max": max(s[1] for s in series),
                           "mass_max": max(s[2] for s in series), "div_max": max(s[3] for s in series),
                           "momentum_max": max(s[4] for s in series), "seconds": time.time() - t0})
@@ -120,6 +121,7 @@ def w2(n=32, layer="cell", U=(1.0, 0.0), viscous=False, dt_rule="0.25h", cfl=Non
     t0 = time.time()
     f, u, v, series, blew = _loop(g, I, f, u, v, dt, steps, measure)
     return _record(g, I, {"row": row, "n": n, "layer": layer, "U": list(U), "viscous": viscous, "cfl": cfl, "dt": dt,
+                          "steps_planned": steps,
                           "t_end": t_end, "tol": tol, "steps": len(series), "blew": blew,
                           "series": series[:: max(1, len(series) // 2000)] if row == "W2" else series,
                           "dev_max": max(s[1] for s in series), "mass_max": max(s[2] for s in series),
@@ -141,7 +143,8 @@ def w3(kind="couette", n=16, ratio=(1000.0, 55.0), position="face", shear="harmo
     I = S1TwoPhase(g, force=force, tol=tol, uref=1.0)
     dt = 0.069 / n
     u, v = g.zeros()
-    out, t, steps, blew, xun = [], 0.0, 0, None, 0.0
+    out, t, steps, blew, xun, divm = [], 0.0, 0, None, 0.0, 0.0
+    planned = _nsteps(fractions[-1] * ex.slowest_time(), dt)
     t0 = time.time()
     try:
         for fr in fractions:
@@ -150,6 +153,7 @@ def w3(kind="couette", n=16, ratio=(1000.0, 55.0), position="face", shear="harmo
                 f, u, v = I.step(f, u, v, steps * dt, dt)
                 steps += 1
                 xun = max(xun, float(np.abs(u - u.mean(0)).max()), float(np.abs(v).max()))
+                divm = max(divm, g.h * float(np.abs(g.div(u, v)).max()))
                 if not np.isfinite(u).all():
                     raise RuntimeError("non-finite")
             t = steps * dt
@@ -159,7 +163,8 @@ def w3(kind="couette", n=16, ratio=(1000.0, 55.0), position="face", shear="harmo
     except RuntimeError as exc:
         blew = repr(exc)[:150]
     return _record(g, I, {"row": "W3", "kind": kind, "n": n, "ratio": list(ratio), "position": position, "shear": shear,
-                          "yi": yi, "tau": ex.slowest_time(), "dt": dt, "steps": steps, "blew": blew, "errors": out,
+                          "yi": yi, "tau": ex.slowest_time(), "dt": dt, "steps": steps, "steps_planned": planned,
+                          "blew": blew, "errors": out, "div_max": divm,
                           "x_uniformity": xun, "seconds": time.time() - t0})
 
 

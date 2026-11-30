@@ -35,7 +35,7 @@ def layer_fraction(n, yi):
 
 
 def w4(n=32, ratio=1000.0, visc=55.0, offset=0.0, dtn=0.098, t_end=8.0, seed=0.0, explicit_force=False, tol=1e-10,
-       shear="harmonic_line", record_every=1, kind="poiseuille"):
+       shear="harmonic_line", record_every=1, kind="poiseuille", seed_kind="fraction"):
     h = 1.0 / n
     rho, mu = (1.0, 1.0 / ratio), (1.0, 1.0 / visc)
     g = TwoPhaseGrid(n, "walls", rho=rho, mu=mu, shear=shear,
@@ -45,14 +45,20 @@ def w4(n=32, ratio=1000.0, visc=55.0, offset=0.0, dtn=0.098, t_end=8.0, seed=0.0
     j0 = min(int(yi / h), n - 1)
     xc = (np.arange(n) + 0.5) * h
     f = f0.copy()
-    f[:, j0] += seed * (1.0 + np.cos(2 * math.pi * M_MODE * xc))
+    if seed_kind == "fraction":
+        f[:, j0] += seed * (1.0 + np.cos(2 * math.pi * M_MODE * xc))
     force = (lambda t: (np.ones((n, n)), np.zeros((n, n + 1)))) if kind == "poiseuille" else None   # noqa: E731
     I = S1TwoPhase(g, force=force, tol=tol, uref=1.0, explicit_force=explicit_force)
     u, v = g.zeros()
+    if seed_kind == "velocity" and seed:                       # design/319 12.6 Q2 (b) (PR #365): the velocity seed
+        jy = min(max(int(round(yi / h)), 1), n - 1)            # the y face at the interface position
+        v[:, jy] += seed * np.cos(2 * math.pi * M_MODE * xc)
+        u, v, _ = g.project(u, v, f, 1e-13 / h)                 # the initial projection: D q = 0
     dt = dtn / n
     steps = _nsteps(t_end, dt)                  # design/319 12 (PR #363): ceil, dt fixed
     jf = min(j0 + 1, n - 1)
     series, blew, prev = [], None, None
+    div_max, div_max8 = 0.0, 0.0
     t0 = time.time()
     try:
         for s in range(steps):
@@ -61,6 +67,10 @@ def w4(n=32, ratio=1000.0, visc=55.0, offset=0.0, dtn=0.098, t_end=8.0, seed=0.0
             xu = max(float(np.abs(u - u.mean(0)).max()), float(np.abs(v).max()))
             fch = float(np.abs(f - f0).max())
             amp = float(abs(np.fft.rfft(v[:, jf])[M_MODE])) * 2 / n
+            dv = g.h * float(np.abs(g.div(u, v)).max())          # A (12.3): every step (PR #364 C's important 1)
+            div_max = max(div_max, dv)
+            if t <= 8.0 * (1 + 1e-9):
+                div_max8 = max(div_max8, dv)
             fac = amp / prev if prev else None
             prev = amp if amp > 0 else None
             if s % record_every == 0 or s == steps - 1:
@@ -71,8 +81,8 @@ def w4(n=32, ratio=1000.0, visc=55.0, offset=0.0, dtn=0.098, t_end=8.0, seed=0.0
     except RuntimeError as exc:
         blew = "solver: " + repr(exc)[:150]
     st = g.stats
-    return {"kind": kind, "n": n, "ratio": ratio, "visc": visc, "offset": offset, "dtn": dtn, "dt": dt, "t_end": t_end, "seed": seed,
-            "explicit_force": explicit_force, "Pi": (1.0 / rho[1]) * dt * dt / h, "steps": len(series), "blew": blew,
+    return {"kind": kind, "seed_kind": seed_kind, "n": n, "ratio": ratio, "visc": visc, "offset": offset, "dtn": dtn, "dt": dt, "t_end": t_end, "seed": seed,
+            "explicit_force": explicit_force, "div_max": div_max, "div_max_t8": div_max8, "Pi": (1.0 / rho[1]) * dt * dt / h, "steps": len(series), "blew": blew,
             "series": series, "seconds": time.time() - t0,
             "stage_outer_max": max(st["stage_outer"]) if st["stage_outer"] else 0,
             "stage_outer_mean": float(np.mean(st["stage_outer"])) if st["stage_outer"] else 0.0,

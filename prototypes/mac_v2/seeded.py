@@ -34,7 +34,7 @@ def run_seeded(cfg, t_end=8.0, read_t_end=8.0, one_seed=False):
     out = {"cfg": cfg, "t_end": t_end, "attempts": []}
     r0 = w4(seed=0.0, t_end=t_end, **cfg)
     out["S0"] = r0
-    n0 = _first_max(r0, t_end) if not r0["blew"] else None
+    n0 = _first_max(r0, read_t_end) if not r0["blew"] else None   # the reading's first interval (PR #364 C's minor 1)
     out["n0"] = n0
     if r0["blew"]:
         out["reading"] = "不成立（発散）"

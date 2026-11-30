@@ -83,7 +83,10 @@ def _ok_runs():
             runs[k] = {"blew": None, "div_max": 1e-14,
                        "errors": [{"max": 1e-2 / kw["n"] ** 2, "L2": 1e-2 / kw["n"] ** 2} for _ in range(3)]}
         elif fn == "seeded":
-            runs[k] = {"reading": "伸びない", "n0": 1e-14, "records_complete": True}
+            part = {"div_max_t8": 1e-14, "blew": None}
+            reading = "不成立（発散）" if k.startswith("Q3b") else "伸びない"
+            runs[k] = {"reading": reading, "n0": 1e-14, "records_complete": True, "S0": dict(part),
+                       "attempts": [{"S1": dict(part), "S2": dict(part)}]}
         else:
             runs[k] = {"blew": None}
     return runs
@@ -91,6 +94,7 @@ def _ok_runs():
 
 def _read(runs, tmp_path, monkeypatch):
     import json
+    monkeypatch.setenv("MAC_V2_Q6_OK", "1")
     p = tmp_path / "r.json"
     p.write_text(json.dumps({"meta": {}, "runs": runs}))
     monkeypatch.setattr(M, "RECORDS", str(p))
@@ -126,6 +130,17 @@ def test_q6_injections(tmp_path, monkeypatch):
     _ = e
     out = _read(r, tmp_path, monkeypatch)
     assert out["W3"]["reading"].startswith("悪い側") or out["V-2"]["verdict"] == "不成立"
+    kq = M.jobs(("Q2b",))[0][0]                                                           # the method not approved
+    r = dict(runs, **{kq: dict(runs[kq], reading="確かめられない（INVALID）")})
+    out = _read(r, tmp_path, monkeypatch)
+    assert out["V-2"]["verdict"] == "確かめられない" and out["V-2"]["approval"]["met"] is False
+    kg = M.jobs(("W2",))[0][0]                                                            # a gap in W2's records
+    r = dict(runs, **{kg: dict(runs[kg], steps=10, steps_planned=20)})
+    assert _read(r, tmp_path, monkeypatch)["V-2"]["verdict"] == "確かめられない"
+    r = dict(runs, **{k4: dict(runs[k4], S0={"div_max_t8": 1.0, "blew": None})})            # W4's divergence over 1e-8
+    assert _read(r, tmp_path, monkeypatch)["V-2"]["verdict"] == "不成立"
+    r = dict(runs, **{k4: dict(runs[k4], S0={"blew": None})})                              # W4's divergence absent
+    assert _read(r, tmp_path, monkeypatch)["V-2"]["verdict"] == "確かめられない"
     ka = M.jobs(("W2a",))[0][0]                                                           # W2a grows
     t_end = runs[ka]["t_end"]
     grow = [(t_end * (i + 1) / 80, 1e-8 * np.exp(0.5 * t_end * (i + 1) / 80)) for i in range(80)]
