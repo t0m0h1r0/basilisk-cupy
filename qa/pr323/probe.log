@@ -1,0 +1,20 @@
+1. relaunch into the same job directory (the log is appended)
+  first run, --done 'ALL DONE'                                       -> DONE      exit 0 | {'marks': 3, 'done_pattern': True}
+  second run, alive, has written nothing; --wait-start 3             -> RUNNING   exit 0 | {'alive': True, 'marks': 3}
+  third run ends 0 without the done line; --done 'ALL DONE'          -> DONE      exit 0 | {'marks': 4, 'done_pattern': True}
+2. relaunch while the previous job still runs (its exit status lands in the new job's record)
+   launch accepted with the first still alive: True
+  second job killed with SIGKILL (no result)                         -> DONE      exit 0 | {}
+3. start-up check on a job that fails just after starting
+  one line, then a crash 3 s later; --wait-start 30                  -> STARTED   exit 0 | {'alive': True, 'marks': 1}
+    the same job 4 s later                                           -> FAILED    exit 1 | {'exit': 1, 'marks': 6, 'traceback_in_log': True}
+  Traceback in the log, process still alive (worker died)            -> RUNNING   exit 0 | {'alive': True, 'marks': 12, 'traceback_in_log': True}
+  no output at all; --wait-start 3 runs out                          -> SUBMITTED exit 0 | {'alive': True}
+  immediate crash; --wait-start 30                                   -> FAILED    exit 1 | {'exit': 1, 'marks': 4, 'traceback_in_log': True}
+4. STALLED
+  two lines then silent, --stall 2                                   -> STALLED   exit 1 | {'alive': True, 'marks': 2}
+  --pid/--log mode, empty log, alive, --stall 2 --start-timeout 2    -> SUBMITTED exit 0 | {'alive': True}
+5. record and process disagree
+  job gone without status, its pid now another process               -> RUNNING   exit 0 | {'alive': True, 'marks': 2}
+  only the wrapper shell killed; computation processes left: 1       -> FAILED    exit 1 | {'marks': 1}
+  job directory that does not exist                                  -> NOT RUN   exit 1 | {}
