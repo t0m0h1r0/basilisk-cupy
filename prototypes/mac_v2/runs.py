@@ -42,7 +42,7 @@ def w4(n=32, ratio=1000.0, visc=55.0, offset=0.0, dtn=0.098, t_end=8.0, seed=0.0
     I = S1TwoPhase(g, force=force, tol=tol, uref=1.0, explicit_force=explicit_force)
     u, v = g.zeros()
     dt = dtn / n
-    steps = int(round(t_end / dt))
+    steps = int(math.ceil(t_end / dt - 1e-9))                  # design/319 12 (PR #363): ceil, dt fixed
     jf = min(j0 + 1, n - 1)
     series, blew, prev = [], None, None
     t0 = time.time()

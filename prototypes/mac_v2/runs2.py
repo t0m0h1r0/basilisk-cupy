@@ -137,7 +137,7 @@ def w3(kind="couette", n=16, ratio=(1000.0, 55.0), position="face", shear="harmo
     t0 = time.time()
     try:
         for fr in fractions:
-            target = int(round(fr * ex.slowest_time() / dt))
+            target = int(math.ceil(fr * ex.slowest_time() / dt - 1e-9))   # PR #363
             while steps < target:
                 f, u, v = I.step(f, u, v, steps * dt, dt)
                 steps += 1
@@ -176,7 +176,7 @@ def w4m(n=32, V=0.1, t_end=20.0, dtn=0.098, seed=0.0, tol=1e-10):
     u, v = g.zeros()
     v += V
     dt = dtn / n
-    steps = int(round(t_end / dt))
+    steps = int(math.ceil(t_end / dt - 1e-9))                  # PR #363: ceil, dt fixed
 
     def measure(f, u, v, t):
         amps = np.abs(np.fft.rfft(f.mean(1) * 0 + f[:, j0]))[5:9] * 2 / n

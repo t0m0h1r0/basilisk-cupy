@@ -293,7 +293,10 @@ class StageSolver:
             gu, gv = g.grad(d)
             wu2, wv2 = self._solve_A(V * gu, V * gv, None, mu_, mv, mu_c, mu_n, tau, diag)
             Sd = -g.div(wu2, wv2)
-            alpha = rz / float((d * Sd).sum())
+            den = float((d * Sd).sum())
+            if not (np.isfinite(den) and den != 0.0):          # a breakdown (e.g. a diverging state): a solver failure
+                raise RuntimeError("stage solve broke down (d.Sd = %r)" % den)
+            alpha = rz / den
             p += alpha * d
             u, v = u - alpha * wu2, v - alpha * wv2
             r -= alpha * Sd
