@@ -69,6 +69,7 @@ def groups(confs=("C", "D")):
 
 
 ETA = 2.0 ** -50
+EPS_M = 2.220446049250313e-16                           # design/319 10.13: N eps per Helmholtz solve
 
 
 def groups_11_11(confs=("C", "D")):
@@ -124,8 +125,10 @@ def run_job(j):
     u1, v1 = fl.velocity(0.0)
     init_diff = float(max(np.abs(u - u1).max(), np.abs(v - v1).max()))     # 11.11 (3): the initial difference
     dt = j["dt"]
-    fields, divmax, mom = {}, 0.0, []
+    fields, divmax, mom, a2 = {}, 0.0, [], []
     P0 = (float(u.sum()), float(v.sum()))
+    p0abs = math.hypot(*P0) * g.h ** 2 if g.periodic else 1.0
+    nh0 = Grid.helmholtz_calls
     tmax = max(j["times"])
     steps = int(round(tmax / dt))
     stops = {int(round(t / dt)): t for t in j["times"]}
@@ -137,6 +140,10 @@ def run_job(j):
             divmax = max(divmax, g.h * float(np.abs(g.div(u, v)).max()))
             if g.periodic:                                # design/319 10.3a A2: every step (PR #356 C's minor 2)
                 mom.append(max(abs(float(u.sum()) - P0[0]), abs(float(v.sum()) - P0[1])) * g.h ** 2)
+                # 10.13 A2-ii: delta(n) = |P_n - P_0| / |P_0| against 1e-12 + n_H(n) N eps
+                dl = mom[-1] / p0abs
+                nh = Grid.helmholtz_calls - nh0
+                a2.append(dl / (1e-12 + nh * g.n * EPS_M))
             if s + 1 in stops:
                 fields["u_t%g" % stops[s + 1]], fields["v_t%g" % stops[s + 1]] = u.copy(), v.copy()
     except RuntimeError as exc:
@@ -144,7 +151,11 @@ def run_job(j):
     os.makedirs(FIELDS, exist_ok=True)
     np.savez_compressed(_path(j["key"]), key=np.array(j["key"]), tol=np.array(j["tol"]), **fields)
     it = I.stage.iterations
-    return dict(j, uref=uref, init_diff=init_diff, commit=COMMIT, divergence_max=divmax / uref, momentum_change=max(mom) if mom else None,
+    a2_fields = {}
+    if mom:
+        a2_fields = {"a2_delta_final": mom[-1] / p0abs, "a2_delta_max": max(mom) / p0abs,
+                     "helmholtz_solves": Grid.helmholtz_calls - nh0, "a2_ii_ratio_max": max(a2)}
+    return dict(j, uref=uref, init_diff=init_diff, commit=COMMIT, divergence_max=divmax / uref, **a2_fields, momentum_change=max(mom) if mom else None,
                 stage_iterations_max=max(it) if it else 0, stage_iterations_mean=float(np.mean(it)) if it else 0.0,
                 stage_solves=len(it), seconds=time.time() - t0, steps=steps)
 
@@ -263,7 +274,8 @@ def read_group(control, c, nu, floor_control, R):
             sts = [status_of(key(control, c, nu, n, dt)) for dt in dts]
             fs = [load(key(control, c, nu, n, dt), t) for dt in dts]
             spec = floor_spec(floor_control)
-            pairs = ([("tol",) + spec["tol"]] if spec["tol"] else []) + [("round",) + p for p in spec["round"]]
+            tols = spec["tol"] if isinstance(spec["tol"], list) else ([spec["tol"]] if spec["tol"] else [])
+            pairs = [("tol",) + tuple(p) for p in tols] + [("round",) + tuple(p) for p in spec["round"]]
             loaded = {p: ([load(key(p[1], c, nu, n, dt), t) for dt in dts], [load(key(p[2], c, nu, n, dt), t)
                                                                             for dt in dts]) for p in pairs}
             for reg, m in masks.items():

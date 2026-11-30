@@ -303,7 +303,8 @@ def _v1_fields(K, tmp_path, monkeypatch, power=2, diverged=(), absent=()):
     monkeypatch.setattr(K, "FIELDS", str(tmp_path))
     K.RUNS.clear()
     cf = K.CONF["C"]
-    for control, off in (("V1", 0.0), ("V1t13", 0.0), ("V1_r1", 1e-17), ("V1_r2", -1e-17)):
+    for control, off in (("V1", 0.0), ("V1t13", 0.0), ("V1_r1", 1e-17), ("V1_r2", -1e-17),
+                         ("K1a", 0.0), ("K5a", 0.0), ("K1a_r1", 1e-17), ("K1a_r2", -1e-17)):
         for n in cf["grids"]:
             g = Grid(n, True)
             (xu, yu), (xv, yv) = g.face_positions()
@@ -395,15 +396,32 @@ def test_conclusion_branches():
 
 
 def test_a_rows_against_the_planned_list():
+    from prototypes.mac_v1 import controls as K
     from prototypes.mac_v1 import v1
 
-    planned = ["a", "b"]
-    good = {"a": {"divergence_max": 1e-13, "momentum_change": 1e-14}, "b": {"divergence_max": 1e-13}}
-    assert v1.a_rows(good, planned)["A1"] == "予測の内" and v1.a_rows(good, planned)["A2"] == "予測の内"
-    assert v1.a_rows({"a": good["a"]}, planned)["A1"].startswith("確かめられない")       # an absent run
-    assert v1.a_rows({"a": good["a"], "b": {"error": "diverged"}}, planned)["A1"].startswith("不成立")
-    big = {"a": {"divergence_max": 1e-13, "momentum_change": 1e-9}, "b": good["b"]}
-    assert v1.a_rows(big, planned)["A2"].startswith("悪い側")
+    ok_i = [{"n": 64, "item": "x", "mean_change": 0.0, "field_max": 1.0, "bound": 1e-14}]
+    cfg = K.CONF["C"]
+    periodic = {K.key("V1", "C", nu, n, dt): {"divergence_max": 1e-13, "a2_ii_ratio_max": 0.5,
+                                               "a2_delta_final": 1e-13 * (1 + 0.1 * k), "helmholtz_solves": 100}
+                for nu in K.NU[("a", "C")] for n in cfg["grids"] for k, dt in enumerate(cfg["dts"])}
+    box = {"V1|D|nu=0.05|n=64|dt=1/1024": {"divergence_max": 1e-13}}
+    planned = list(periodic) + list(box)
+    good = {**periodic, **box}
+    a = v1.a_rows(good, planned, a2i=ok_i)
+    assert a["A1"] == "予測の内" and a["A2"] == "予測の内"
+    miss = dict(good)
+    del miss[planned[0]]
+    assert v1.a_rows(miss, planned, a2i=ok_i)["A2"].startswith("確かめられない")       # an absent periodic run
+    assert v1.a_rows(dict(good, **{planned[-1]: {"error": "diverged"}}), planned, a2i=ok_i)["A1"].startswith("不成立")
+    big = dict(good, **{planned[0]: dict(periodic[planned[0]], a2_ii_ratio_max=2.0)})       # A2-ii over
+    assert v1.a_rows(big, planned, a2i=ok_i)["A2"].startswith("悪い側")
+    bad_i = [dict(ok_i[0], mean_change=1e-12)]                                              # A2-i over
+    assert v1.a_rows(good, planned, a2i=bad_i)["A2"].startswith("悪い側")
+    dep = dict(good, **{planned[0]: dict(periodic[planned[0]], a2_delta_final=1e-10)})      # A2-iii only
+    assert v1.a_rows(dep, planned, a2i=ok_i)["A2"] == "確かめられない（A2-iii）"
+    d3 = "D3|D|nu=0.05|n=64|dt=1/1024"                                                    # record only: not counted
+    r = v1.a_rows(dict(good, **{d3: {"error": "diverged"}}), planned + [d3], a2i=ok_i)
+    assert r["A1"] == "予測の内" and r["record_only_missing_or_diverged"] == [d3]
 
 
 def test_overall_and_b1_and_e1_and_c4():

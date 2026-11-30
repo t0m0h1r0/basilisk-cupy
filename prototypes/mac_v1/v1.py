@@ -38,7 +38,9 @@ from prototypes.mac_v1 import controls as K
 RECORDS = str(K.ROOT / "docs" / "figures" / "mac_v1_main.json")
 READ_OUT = str(K.ROOT / "docs" / "figures" / "mac_v1_main_read.json")
 S1 = dict(scheme="sdirk2", advect=True)
-FLOOR_V1 = {"tol": ("V1", "V1t13"), "round": [("V1", "V1_r1"), ("V1", "V1_r2")]}
+FLOOR_V1 = {"tol": [("V1", "V1t13"), ("K1a", "K5a")],            # design/319 10.13: the main runs' own floor and the
+            "round": [("V1", "V1_r1"), ("V1", "V1_r2"),               # same setting's K1a floor, the larger
+                      ("K1a", "K1a_r1"), ("K1a", "K1a_r2")]}
 LID_C = (0.5, 0.25, 0.125, 0.0625, 1.0 / 64)
 LID_NU = (0.1, 4.0)
 LID_N = (32, 64)
@@ -186,6 +188,8 @@ def read():
     R = K._reading_module()
     recs = json.load(open(RECORDS))
     K.RUNS.clear()
+    if os.path.exists(K.RECORDS):                          # the controls' records (the K1a floor of each setting)
+        K.RUNS.update(json.load(open(K.RECORDS))["runs"])
     K.RUNS.update(recs["runs"])
     errors = {k: r["error"] for k, r in recs["runs"].items() if r.get("error")}
     rows = []
@@ -250,30 +254,106 @@ def _status(r):
     return "diverged" if r.get("error") else "ok"
 
 
-def a_rows(runs, planned=None):
+def a_rows(runs, planned=None, a2i=None):
     """A1 (every run: the projected divergence / U_ref <= 1e-9) and A2 (every periodic run: the total momentum change
     / the initial total momentum <= 1e-12, every step), against the planned list (PR #356: an absent run -> not
     confirmed, a diverged run -> fails)."""
     planned = [j["key"] for j in jobs()] if planned is None else planned
     st = {k: _status(runs.get(k)) for k in planned}
-    out = {"planned": len(planned), "missing": sorted(k for k, v in st.items() if v == "missing"),
-           "diverged": sorted(k for k, v in st.items() if v == "diverged")}
+    # design/319 10.13 (D on PR #356): the values of every finished run are read; the divergence / absence of the
+    # record-only runs (B2, D3: one pass carrying the pressure) are recorded and back to D, not counted in V-1
+    record_only = lambda k: k.split("|")[0] in ("B2", "D3")          # noqa: E731
+    out = {"planned": len(planned),
+           "missing": sorted(k for k, v in st.items() if v == "missing" and not record_only(k)),
+           "diverged": sorted(k for k, v in st.items() if v == "diverged" and not record_only(k)),
+           "record_only_missing_or_diverged": sorted(k for k, v in st.items() if v != "ok" and record_only(k))}
+    st_main = {k: v for k, v in st.items() if not record_only(k)}
     ok = [runs[k] for k, v in st.items() if v == "ok"]
     div = max(((r.get("divergence_max") or 0.0) for r in ok), default=None)
-    p0 = math.hypot(1.0, 0.37)                            # the periodic flows' total momentum / area (the boost)
-    mom = [r["momentum_change"] / p0 for r in ok if r.get("momentum_change") is not None]
     out["A1_divergence_max_over_uref"] = div
-    out["A2_momentum_change_max"] = max(mom) if mom else None
-    for row, val, lim in (("A1", div, 1e-9), ("A2", out["A2_momentum_change_max"], 1e-12)):
-        if out["diverged"]:
-            out[row] = "不成立（止める）：本が発散した"
-        elif val is not None and val > lim:
-            out[row] = "悪い側の外れ（止める）"
-        elif out["missing"] or val is None:
-            out[row] = "確かめられない（本の欠け）"
-        else:
-            out[row] = "予測の内"
+    if out["diverged"]:
+        out["A1"] = "不成立（止める）：本が発散した"
+    elif div is not None and div > 1e-9:
+        out["A1"] = "悪い側の外れ（止める）"
+    elif out["missing"] or div is None:
+        out["A1"] = "確かめられない（本の欠け）"
+    else:
+        out["A1"] = "予測の内"
+    # A2 (design/319 10.13): A2-i operators, A2-ii every step against 1e-12 + n_H N eps, A2-iii dt independence
+    periodic = [k for k in planned if k.split("|")[1] in ("C", "T")]
+    pst = {k: st_main[k] for k in periodic if k in st_main}
+    a2ii = {k: runs[k].get("a2_ii_ratio_max") for k, v in pst.items() if v == "ok"}
+    out["A2_ii_ratio_max"] = max((x for x in a2ii.values() if x is not None), default=None)
+    out["A2_ii_missing_record"] = sorted(k for k, x in a2ii.items() if x is None)
+    out["A2_iii"] = a2_iii(runs)
+    out["A2_i"] = a2_i_reading(a2i if a2i is not None else a2_i())
+    if any(v == "diverged" for v in pst.values()):
+        out["A2"] = "不成立（止める）：本が発散した"
+    elif out["A2_i"]["over"] or (out["A2_ii_ratio_max"] is not None and out["A2_ii_ratio_max"] > 1.0):
+        out["A2"] = "悪い側の外れ（止める）"
+    elif any(v == "missing" for v in pst.values()) or out["A2_ii_missing_record"] or not a2ii:
+        out["A2"] = "確かめられない（本の欠け）"
+    elif out["A2_iii"]["ratio_max"] is None or out["A2_iii"]["ratio_max"] > 3.0:
+        out["A2"] = "確かめられない（A2-iii）"
+    else:
+        out["A2"] = "予測の内"
     return out
+
+
+def a2_iii(runs):
+    """10.13 A2-iii: per (nu, grid) of C1, the per-solve change delta(last) / n_H(last) over the 5 dt: max / min <= 3."""
+    out = {}
+    for nu in K.NU[("a", "C")]:
+        for n in K.CONF["C"]["grids"]:
+            v = []
+            for dt in K.CONF["C"]["dts"]:
+                r = runs.get(K.key("V1", "C", nu, n, dt)) or {}
+                if r.get("helmholtz_solves") and r.get("a2_delta_final") is not None:
+                    v.append(r["a2_delta_final"] / r["helmholtz_solves"])
+            out["nu=%g|n=%d" % (nu, n)] = (max(v) / min(v) if len(v) == 5 and min(v) > 0 else
+                                           (1.0 if len(v) == 5 and max(v) == 0 else None))
+    vals = list(out.values())
+    return {"per_setting": out, "ratio_max": None if any(x is None for x in vals) else max(vals)}
+
+
+def a2_i(grids=(64, 128), samples=10, seed=1):
+    """10.13 A2-i: one application of each operator to random fields of size 1 on the periodic grid: the change of
+    the mean, against N eps x (the field's max |.|)."""
+    from prototypes.mac_v1.mac import Grid
+
+    rng = np.random.default_rng(seed)
+    out = []
+    for n in grids:
+        g = Grid(n, True)
+        for _ in range(samples):
+            u, v = g.zeros()
+            u[...] = rng.uniform(-1, 1, u.shape)
+            v[...] = rng.uniform(-1, 1, v.shape)
+            p = rng.uniform(-1, 1, (n, n))
+            items = {}
+            gu, gv = g.grad(p)
+            items["a_grad"] = (max(abs(gu.mean()), abs(gv.mean())), max(np.abs(gu).max(), np.abs(gv).max()))
+            lu, lv = g.lap(u, v)
+            items["b_lap"] = (max(abs(lu.mean()), abs(lv.mean())), max(np.abs(lu).max(), np.abs(lv).max()))
+            su, sv, _ = g.project(u, v)                   # (c) on a divergence-free field (S1 transports with the
+            au, av = g.advect(su, sv)                     # projected U^h; A's proposal on #357, D to fix)
+            items["c_advect"] = (max(abs(au.mean()), abs(av.mean())), max(np.abs(au).max(), np.abs(av).max()))
+            pu, pv, _ = g.project(u, v)
+            items["d_project"] = (max(abs(pu.mean() - u.mean()), abs(pv.mean() - v.mean())),
+                                  max(np.abs(u).max(), np.abs(v).max()))
+            a, c = 1.0 / (0.5 / n), 0.05
+            xu, xv = g.helmholtz(u, v, a, c)
+            items["e_helmholtz"] = (max(abs(a * xu.mean() - u.mean()), abs(a * xv.mean() - v.mean())),
+                                    max(np.abs(u).max(), np.abs(v).max()))
+            for k, (d, m) in items.items():
+                out.append({"n": n, "item": k, "mean_change": float(d), "field_max": float(m),
+                            "bound": n * K.EPS_M * float(m)})
+    return out
+
+
+def a2_i_reading(rows):
+    over = [r for r in rows if r["mean_change"] > r["bound"]]
+    return {"rows": rows, "over": over, "worst_ratio": max(r["mean_change"] / r["bound"] for r in rows)}
 
 
 def b_rows(runs):

@@ -144,8 +144,11 @@ class Grid:
             den[k] = np.inf                                                   # the constant mode: set to 0
         return ex.Q @ (bh / den) @ ey.Q.T
 
+    helmholtz_calls = 0                                  # design/319 10.13 A2-ii: the number of Helmholtz solves
+
     def helmholtz(self, bu, bv, a, c):
         """(a - c L) U = b, component by component (box: unknowns only; the wall faces stay 0)."""
+        Grid.helmholtz_calls += 1
         h2 = self.h ** 2
         xu, xv = self.zeros()
         if self.periodic:
