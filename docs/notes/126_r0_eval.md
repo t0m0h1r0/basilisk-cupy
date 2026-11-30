@@ -142,7 +142,8 @@ python -m cases.r0_eval --rejudge docs/figures/v3_r0.json.gz --out <新しい JS
 - `--out` に `.json.gz` を指定すると gzip で書く（C の重要 1 の直しの後。直しの前の道具では平文で書かれ、次に読めなかった）。
 
 - 実行：分離した写し（実装のコミットは各 JSON の `meta.implementation`、全て `dirty: false`）、CPU、スレッド数 1。完了 r0 11-29 22:40、r0-min 11-30 02:06、conserving-base 08:17、basilisk 08:23（UTC）。4 構成とも正常に完了（完了の印・ログの最後の行・JSON の `_overall`）。
-- 本の数：r0 690 本（比べる構成の本を含む）。
+- 本の数：r0 690、r0-min 690、conserving-base 622、basilisk 619 本（r0 は比べる構成の本を含む。E の集計）。
+- **設計の版**（記録の `meta.inputs_sha256` の `design/168`）：r0・conserving-base・basilisk は `1978d054`、**r0-min だけ `699937ba`**（#264 の擾乱つきの条件を足した版。実装のコミットが新しいため）。判定の版は 4 本とも `2026-11-29e` で、足した条件は判定に入っていない（E の Minor 1）。
 
 | 行 | `r0` | `r0-min` | `conserving-base` | `basilisk` |
 | --- | --- | --- | --- | --- |
@@ -150,7 +151,7 @@ python -m cases.r0_eval --rejudge docs/figures/v3_r0.json.gz --out <新しい JS
 | R2 液滴の並進 | **PASS**（72） | **PASS** | FAIL（FAIL 6） | **PASS** |
 | R3 総運動量 | INVALID（PASS 24・INVALID 3） | INVALID（同じ） | INVALID（同じ） | NOT RUN（PASS 18・FAIL 6・NOT RUN 1） |
 | R4 離散の発散 | INVALID（PASS 460・FAIL 153・INVALID 35） | INVALID（547・97・4） | INVALID（437・121・35） | INVALID（434・126・30） |
-| R5 静水圧 | NOT RUN（#178 で保留：PASS 5・FAIL 1。擾乱つきの判定はノート145） | 同じ | 同じ | 同じ |
+| R5 静水圧 | NOT RUN（#178 で保留：PASS 5・FAIL 1・NOT RUN 1。擾乱つきの判定はノート145） | 同じ | 同じ | 同じ |
 | R6 静止液滴・厳密な曲率 | **PASS**（8） | **PASS** | **PASS** | **PASS** |
 | R7 静止液滴・数値の曲率 | FAIL（FAIL 1・PASS 6） | **PASS**（7） | FAIL（1・6） | FAIL（1・6） |
 | R8 せん断層 | INVALID（PASS 3・INVALID 6） | INVALID（同じ） | INVALID（同じ） | FAIL（FAIL 10・PASS 1） |
