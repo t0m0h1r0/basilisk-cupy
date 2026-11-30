@@ -1,0 +1,4 @@
+  a thread dies with an exception, the program ends with status 0 -> DONE    exit 0 | traceback_in_log True
+    the same with --done 'finished'                              -> DONE    exit 0 | traceback_in_log True
+  traceback printed by a caught error, status 0                  -> DONE    exit 0 | traceback_in_log True
+  uncaught error                                                 -> FAILED  exit 1 | traceback_in_log True
