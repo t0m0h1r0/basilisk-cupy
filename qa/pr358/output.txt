@@ -1,0 +1,69 @@
+== judge.py (published)
+C1 rows 24 {'inside': 24} -> pass   r 3.98..4.00 q 1.00..1.01 phi_fine 0.0001..0.0006
+D1 rows 16 {'inside': 16} -> pass   r 3.96..4.00 q 0.97..1.00 phi_fine 0.0007..0.0041
+D2 rows 16 {'inside': 16} -> pass   r 3.69..4.00 q 1.11..2.22 phi_fine 0.0005..0.0265
+smallest (4th difference / floor) 1028
+planned (E's list) 222, record 222, missing 0, error 0
+A1 max 9.64e-11 (B1|lid|nu=0.1|n=64|c=0.5) pass
+A2 periodic runs 82: ii ratio max 0.064; iii ['1.003', '1.009', '1.009', '1.072']; A2-i rows 160 over 0; solves/step {6.0: 82}; delta_max > 1e-12 in 82 runs, max 2.63e-11
+final bound exceeded: 0
+lid: steady 20 / 20 (B1); not steady B2: ['nu=4|n=32|c=0.5', 'nu=4|n=32|c=0.25', 'nu=4|n=32|c=0.125', 'nu=4|n=64|c=0.5', 'nu=4|n=64|c=0.25', 'nu=4|n=64|c=0.125']
+tool conclusion: 成立 {'A1': '予測の内', 'A2': '予測の内', 'B1': '予測の内', 'C1': '予測の内', 'D1': '予測の内', 'D2': '予測の内'}
+D3 32 Counter({'予測の内': 30, '確かめられない': 2})
+   C4|mix|nu=0.01|t=0.125 {'L2': 3.95, 'max': 3.93, 'reading': '予測の内'}
+   C4|mix|nu=0.01|t=0.25 {'L2': 3.95, 'max': 3.95, 'reading': '予測の内'}
+   C4|mix|nu=0.01|t=0.5 {'L2': 3.98, 'max': 4.0, 'reading': '予測の内'}
+   C4|mix|nu=0.05|t=0.125 {'L2': 3.69, 'max': 3.69, 'reading': '予測の内'}
+   C4|mix|nu=0.05|t=0.25 {'L2': 3.7, 'max': 3.7, 'reading': '予測の内'}
+   C4|mix|nu=0.05|t=0.5 {'L2': 3.76, 'max': 3.73, 'reading': '予測の内'}
+   C4|tg|nu=0|t=0.125 {'L2': 4.05, 'max': 4.1, 'reading': '予測の内'}
+   C4|tg|nu=0|t=0.25 {'L2': 4.04, 'max': 4.06, 'reading': '予測の内'}
+   C4|tg|nu=0|t=0.5 {'L2': 4.02, 'max': 4.07, 'reading': '予測の内'}
+   D4|nu=0.05|t=0.5 {'band_max': 6.95, 'interior_max': 3.16, 'reading': '外れ（記録して D に戻す）'}
+   D4|nu=0.05|t=1 {'band_max': 6.54, 'interior_max': 2.8, 'reading': '外れ（記録して D に戻す）'}
+   D4|nu=0.18|t=0.5 {'band_max': 7.42, 'interior_max': 3.71, 'reading': '外れ（記録して D に戻す）'}
+   D4|nu=0.18|t=1 {'band_max': 7.46, 'interior_max': 3.75, 'reading': '外れ（記録して D に戻す）'}
+F ('F1', '予測の内') 24 ratio 0.90..1.08 ['nu=0.01|n=128', 'nu=0.01|n=64', 'nu=0.05|n=128', 'nu=0.05|n=64']
+F ('F1', '悪い側の外れ（記録して D に戻す）') 6 ratio 1.13..1.14 ['nu=0.05|n=128']
+F ('F2', '予測の内') 6 ratio 0.71..0.98 ['nu=0.05|n=128']
+F ('F2', '悪い側の外れ（記録して D に戻す）') 12 ratio 1.43..1.84 ['nu=0.18|n=128', 'nu=0.18|n=64']
+F ('F2', '良い側の外れ（記録。利点に数えない）') 6 ratio 0.57..0.68 ['nu=0.05|n=64']
+== judge.py (E's re-run)
+C1 rows 24 {'inside': 24} -> pass   r 3.98..4.00 q 1.00..1.01 phi_fine 0.0001..0.0006
+D1 rows 16 {'inside': 16} -> pass   r 3.96..4.00 q 0.97..1.00 phi_fine 0.0007..0.0041
+D2 rows 16 {'inside': 16} -> pass   r 3.69..4.00 q 1.11..2.22 phi_fine 0.0005..0.0265
+smallest (4th difference / floor) 1028
+planned (E's list) 222, record 222, missing 0, error 0
+A1 max 9.64e-11 (B1|lid|nu=0.1|n=64|c=0.5) pass
+A2 periodic runs 82: ii ratio max 0.064; iii ['1.003', '1.009', '1.009', '1.072']; A2-i rows 160 over 0; solves/step {6.0: 82}; delta_max > 1e-12 in 82 runs, max 2.63e-11
+final bound exceeded: 0
+lid: steady 20 / 20 (B1); not steady B2: ['nu=4|n=32|c=0.5', 'nu=4|n=32|c=0.25', 'nu=4|n=32|c=0.125', 'nu=4|n=64|c=0.5', 'nu=4|n=64|c=0.25', 'nu=4|n=64|c=0.125']
+tool conclusion: 成立 {'A1': '予測の内', 'A2': '予測の内', 'B1': '予測の内', 'C1': '予測の内', 'D1': '予測の内', 'D2': '予測の内'}
+D3 32 Counter({'予測の内': 30, '確かめられない': 2})
+   C4|mix|nu=0.01|t=0.125 {'L2': 3.95, 'max': 3.93, 'reading': '予測の内'}
+   C4|mix|nu=0.01|t=0.25 {'L2': 3.95, 'max': 3.95, 'reading': '予測の内'}
+   C4|mix|nu=0.01|t=0.5 {'L2': 3.98, 'max': 4.0, 'reading': '予測の内'}
+   C4|mix|nu=0.05|t=0.125 {'L2': 3.69, 'max': 3.69, 'reading': '予測の内'}
+   C4|mix|nu=0.05|t=0.25 {'L2': 3.7, 'max': 3.7, 'reading': '予測の内'}
+   C4|mix|nu=0.05|t=0.5 {'L2': 3.76, 'max': 3.73, 'reading': '予測の内'}
+   C4|tg|nu=0|t=0.125 {'L2': 4.05, 'max': 4.1, 'reading': '予測の内'}
+   C4|tg|nu=0|t=0.25 {'L2': 4.04, 'max': 4.06, 'reading': '予測の内'}
+   C4|tg|nu=0|t=0.5 {'L2': 4.02, 'max': 4.07, 'reading': '予測の内'}
+   D4|nu=0.05|t=0.5 {'band_max': 6.95, 'interior_max': 3.16, 'reading': '外れ（記録して D に戻す）'}
+   D4|nu=0.05|t=1 {'band_max': 6.54, 'interior_max': 2.8, 'reading': '外れ（記録して D に戻す）'}
+   D4|nu=0.18|t=0.5 {'band_max': 7.42, 'interior_max': 3.71, 'reading': '外れ（記録して D に戻す）'}
+   D4|nu=0.18|t=1 {'band_max': 7.46, 'interior_max': 3.75, 'reading': '外れ（記録して D に戻す）'}
+F (None, '確かめられない（本か現行の場の欠け）') 54  ['nu=0.01|n=128', 'nu=0.01|n=64', 'nu=0.05|n=128', 'nu=0.05|n=64', 'nu=0.18|n=128', 'nu=0.18|n=64']
+== readmine.py
+rows             non-float differences 0 [] | largest relative float difference 0.0e+00 ()
+conclusion       non-float differences 0 [] | largest relative float difference 0.0e+00 ()
+A                non-float differences 0 [] | largest relative float difference 0.0e+00 ()
+B                non-float differences 0 [] | largest relative float difference 0.0e+00 ()
+B1_row           non-float differences 0 [] | largest relative float difference 0.0e+00 ()
+V-1              non-float differences 0 [] | largest relative float difference 0.0e+00 ()
+C4_D4            non-float differences 0 [] | largest relative float difference 0.0e+00 ()
+E1               non-float differences 0 [] | largest relative float difference 0.0e+00 ()
+absolute_errors  non-float differences 0 [] | largest relative float difference 0.0e+00 ()
+records          non-float differences 222 [(('V1_r1|D|nu=0.05|n=64|dt=1/1024', 'commit'), 'fae7afd12c7b100ccc0f1eea5555f17152b97467', 'fae7afd'), (('V1_r1|D|nu=0.18|n=64|dt=1/16384', 'commit'), 'fae7afd12c7b100ccc0f1eea5555f17152b97467', 'fae7afd')] | largest relative float difference 0.0e+00 ()
+== fcheck.py
+F pairs 54 prototype errors vs the re-run: worst relative 0.0 | ratio arithmetic worst 0.0
