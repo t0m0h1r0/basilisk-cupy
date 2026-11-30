@@ -208,6 +208,7 @@ def read():
     out["C4_D4"] = spatial(recs["runs"])
     out["E1"] = e1_reading(e1())
     out["F"] = f_rows(recs["runs"])
+    out["F_same_points"] = f_rows_same(recs["runs"])
     out["absolute_errors"] = absolute(recs["runs"])
     with open(READ_OUT, "w") as fh:
         json.dump(out, fh, indent=1, default=float)
@@ -567,6 +568,93 @@ def absolute(runs):
                         if f is None:
                             continue
                         out["%s|t=%g" % (k, t)] = _err(f, _exact(flow, n, nu, t), K.region_masks(flow, n))
+    return out
+
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# F1 / F2 at the same points and the same quantity (#319, B's decision for V-2; F's assignment): the two errors
+# measured on one common set of points, both against the same exact values. Existing fields only (no new run).
+#   "cell": both at the cell centres. Prototype: the average of the two faces of each cell per component. Current:
+#           its cell values. Exact: the point value of the exact velocity at the cell centre.
+#   "face": both at the prototype's faces. Current: the average of the two cells beside each face (walls: the
+#           boundary value 0 on a wall face, which is not an unknown and is left out). Prototype: its face values.
+#           Exact: the prototype's exact face values (stream-function differences).
+# The regions as in F: periodic whole domain (F1, L2); box interior >= 0.125 from the walls (F2, max).
+def _current_field(flow, nu, n, dt, t):
+    cfl = dt * (4 if flow == "box" else 2) * n
+    name = "case-%s_cfl-%s_n-%d_nu-%s.npz" % (flow, repr(cfl) if cfl != int(cfl) else cfl, n, nu)
+    path = os.path.join(CURRENT_FIELDS, name)
+    if not os.path.exists(path):
+        return None, name
+    return np.load(path)["t%g" % t], name
+
+
+def _exact_point(flow, nu, X, Y, t):
+    if flow == "box":
+        from cases.r0_box_exact import velocity
+        return velocity(X, Y, t)
+    from cases.r0p1_unsteady_viscous import BOOST, mix
+    _, fu, fv, _, _ = mix(nu, BOOST)
+    return fu(X, Y, t) + 0.0 * X, fv(X, Y, t) + 0.0 * X
+
+
+def same_point_errors(flow, nu, n, dt, t, runs_loaded=True):
+    """{"cell": {"prototype": {max, L2}, "current": {...}, "ratio_L2", "ratio_max"}, "face": {...}} or None."""
+    c = "C" if flow == "mix" else "D"
+    f = K.load(K.key("V1", c, nu, n, dt), t)
+    cur, name = _current_field(flow, nu, n, dt, t)
+    if f is None or cur is None:
+        return None
+    pu, pv = f
+    h = 1.0 / n
+    xc = (np.arange(n) + 0.5) * h
+    X, Y = np.meshgrid(xc, xc, indexing="ij")
+    interior = (np.minimum(np.minimum(X, 1 - X), np.minimum(Y, 1 - Y)) >= 0.125) if flow == "box" else \
+        np.ones((n, n), bool)
+    # cell centres
+    if flow == "mix":
+        pcu, pcv = 0.5 * (pu + np.roll(pu, -1, 0)), 0.5 * (pv + np.roll(pv, -1, 1))
+    else:
+        pcu, pcv = 0.5 * (pu[:-1, :] + pu[1:, :]), 0.5 * (pv[:, :-1] + pv[:, 1:])
+    eu, ev = _exact_point(flow, nu, X, Y, t)
+
+    def stats(a, b):
+        x = np.concatenate([(a[0] - eu)[interior], (a[1] - ev)[interior]]) if b is None else b
+        return {"max": float(np.abs(x).max()), "L2": float(np.sqrt((x ** 2).mean()))}
+    out = {"current_file": name}
+    cp, cc = stats((pcu, pcv), None), stats((cur[0], cur[1]), None)
+    out["cell"] = {"prototype": cp, "current": cc, "ratio_L2": cp["L2"] / cc["L2"], "ratio_max": cp["max"] / cc["max"]}
+    # faces
+    eu_f, ev_f = _exact(flow, n, nu, t)
+    if flow == "mix":
+        cfu, cfv = 0.5 * (cur[0] + np.roll(cur[0], 1, 0)), 0.5 * (cur[1] + np.roll(cur[1], 1, 1))
+    else:
+        cfu, cfv = np.zeros((n + 1, n)), np.zeros((n, n + 1))
+        cfu[1:-1, :] = 0.5 * (cur[0][:-1, :] + cur[0][1:, :])
+        cfv[:, 1:-1] = 0.5 * (cur[1][:, :-1] + cur[1][:, 1:])
+    m = K.region_masks(flow, n)["all" if flow == "mix" else "interior"]
+    fp = _err((pu, pv), (eu_f, ev_f), {"r": m})["r"]
+    fc = _err((cfu, cfv), (eu_f, ev_f), {"r": m})["r"]
+    out["face"] = {"prototype": fp, "current": fc, "ratio_L2": fp["L2"] / fc["L2"], "ratio_max": fp["max"] / fc["max"]}
+    return out
+
+
+def f_rows_same(runs):
+    out = {}
+    for flow, nu, n, dt, t in F_PAIRS:
+        key = "%s|nu=%g|n=%d|dt=1/%d|t=%g" % (flow, nu, n, round(1 / dt), t)
+        r = same_point_errors(flow, nu, n, dt, t)
+        if r is None:
+            out[key] = {"reading": "確かめられない（本か現行の場の欠け）"}
+            continue
+        q = "ratio_L2" if flow == "mix" else "ratio_max"
+        r["row"] = "F1" if flow == "mix" else "F2"
+        for where in ("cell", "face"):
+            x = r[where][q]
+            r[where]["reading"] = ("予測の内" if 0.7 <= x <= 1.1 else
+                                   ("悪い側の外れ" if x > 1.1 else "良い側の外れ"))
+        out[key] = r
     return out
 
 
