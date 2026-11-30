@@ -1,0 +1,6 @@
+  dt^2 (second order)                      A -1.33e-18 B +1.33e+00 | ratio   -0.000 | '<= 0.1' as written: True  | ratios r ['4.00', '4.00']
+  dt (first order)                         A +1.00e+00 B +5.72e-19 | ratio +873487668950884679680.000 | '<= 0.1' as written: False | ratios r ['2.00', '2.00']
+  dt^0.6 (as read near walls)              A +1.27e-01 B -9.95e+00 | ratio   -6.404 | '<= 0.1' as written: True  | ratios r ['1.52', '1.52']
+  dt^2 + 0.05 dt^1 small linear part       A +2.00e-05 B +1.33e+00 | ratio   +0.007 | '<= 0.1' as written: True  | ratios r ['3.99', '3.98']
+  dt^3 (third order)                       A -1.11e-05 B +9.98e-03 | ratio   -0.556 | '<= 0.1' as written: True  | ratios r ['8.00', '8.00']
+  dt^1.5                                   A +3.04e-02 B +1.01e+01 | ratio   +1.500 | '<= 0.1' as written: False | ratios r ['2.83', '2.83']
