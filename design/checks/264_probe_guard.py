@@ -267,6 +267,73 @@ def drift_check(window, label, n=20000, seed=2, ratio=30.0):
     return own, other
 
 
+def extra_verification(model, t, sigma, beta, c, A, nu, gamma, zero_u, mu, info, spike=0.0):
+    """Section 9.9: the additional verification of a PASS whose n0 came from the probe. Two series, never both at
+    once: T (the probe at tolerance / 10, / 100, / 1000; the model: the noise scales, the response does not) and
+    A (seeds eps / 10, eps / 100 ... down to 10 n0, at the nominal tolerance). Returns (T, A) readings."""
+    tfirst = t[0, -1]
+    base = nu * (t / tfirst) ** gamma
+    base[3] += spike * nu
+    eps, n0, m_0, m_1 = info["eps"], info["n0"], info["m0"], info["m1"]
+    # T: the probe with less solver noise
+    reading_t, last = "unresolved", m_0.max()
+    for j in (1, 2, 3):
+        f = 10.0 ** -j
+        m = (response(model, EPS0, t, sigma, beta, c, A, mu) + f * base).max(axis=1)
+        m_u = np.zeros(8) if zero_u else (f * base).max(axis=1)
+        e1 = EPS0 * (c + beta * math.exp(min(sigma * DT, 600.0))) + f * nu * (DT / tfirst) ** gamma
+        ref = np.maximum(min(e1, 10.0 * EPS0), m_u)
+        if np.all(m <= 1.5 * ref):
+            reading_t = "ok"
+            break
+        if m.max() > last / 3.0:
+            reading_t = "plateau"
+            break
+        last = m.max()
+    # A: smaller seeds at the nominal tolerance
+    reading_a, seed = "ok", eps / 10.0
+    while seed >= 10.0 * n0 and seed >= EPS0:
+        m = (response(model, seed, t, sigma, beta, c, A, mu) + base).max(axis=1)
+        rho = m - m_1 * (seed / eps)
+        if np.any(rho > 3.0 * m_0):
+            reading_a = "flag"
+            break
+        seed /= 10.0
+    return reading_t, reading_a
+
+
+def verification_check(window, label, n=50000, seed=1):
+    """How the additional verification reads the PASS configurations whose n0 came from the probe: the visible
+    instabilities of the model `cover` (they should be flagged) and stable configurations (they should not)."""
+    t = grid(window)
+    span = window[1] - window[0]
+    rng = np.random.default_rng(seed)
+    lo = np.log(1.5) / (6.0 * span / 8.0)
+    out = {"unstable": {}, "stable": {}}
+    for _ in range(n):
+        beta, c = 10.0 ** rng.uniform(-2, 0), 10.0 ** rng.uniform(-1, 0)
+        A, nu = 10.0 ** rng.uniform(-8, -1), 10.0 ** rng.uniform(-15, -8.5)
+        gamma, zu = rng.choice((0.0, 0.5, 1.0)), bool(rng.integers(2))
+        for kind in ("unstable", "stable"):
+            sg = lo * 10.0 ** rng.uniform(-0.3, 2.6) if kind == "unstable" else 0.0
+            if kind == "unstable" and g_index((c + beta * np.exp(np.minimum(sg * t, 600.0))).max(axis=1), 0.0) <= 1.5:
+                continue
+            st, fired, info, lin = f2_state("new", "cover", t, sg, beta, c, A, nu, gamma, zu, 0.0)
+            if st != "PASS" or fired or lin or f2_state.entry3:
+                continue
+            m_u0 = 0.0 if zu else nu
+            if info["m0"][0] <= m_u0 * (1 + 1e-12):
+                continue                                        # n0 from U: not the object of limit (3)
+            key = extra_verification("cover", t, sg, beta, c, A, nu, gamma, zu, 0.0, info)
+            out[kind][key] = out[kind].get(key, 0) + 1
+    for kind in ("unstable", "stable"):
+        tot = sum(out[kind].values())
+        print("%s：追加の検証（9.9 節）。n0 が探りの本から決まった PASS のうち、%s %d：" % (
+            label, "見えるはずの不安定" if kind == "unstable" else "安定な配置", tot)
+            + "；".join("T %s・A %s %d" % (k + (v,)) for k, v in sorted(out[kind].items())))
+    return out
+
+
 def stable_check(window, label):
     """The second rule (+L) must not change any stable configuration: neutral, decaying, with noise and spikes."""
     t = grid(window)
@@ -332,6 +399,10 @@ if __name__ == "__main__":
     for window, label in (((0.0, 20.0), "R5 にあたる窓"), ((0.5, 1.0), "R6 にあたる窓")):
         res = search(window, label)
         assert stable_check(window, label) == 0                                         # +L は安定な配置を変えない
+        ver = verification_check(window, label)
+        assert all(k[0] != "plateau" for k in ver["stable"])                            # 安定な配置に、許容誤差に依らない水準は出ない
+        flagged = sum(v for k, v in ver["stable"].items() if k[1] == "flag")
+        assert flagged < 0.01 * sum(ver["stable"].values())                             # 振幅の系列の誤った疑いは 1 % 未満
         own, other = drift_check(window, label)
         assert other > 2 * own                                                          # 入口は量ごとに取る（9.8.2 節）
         assert res["cover"][0]["was_not_pass"] > 0                                      # 9.7 節のままでは、E の反例の形が PASS になる
