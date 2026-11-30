@@ -422,7 +422,10 @@ def current_error(flow, nu, n, dt, t):
         ue, ve = exact_cells("mix", n, t, nu, BOOST)
         m = np.ones((n, n), bool)
     x = np.concatenate([(f[0] - ue)[m], (f[1] - ve)[m]])
-    return {"max": float(np.abs(x).max()), "L2": float(np.sqrt((x ** 2).mean()))}
+    import hashlib
+    with open(path, "rb") as fh:                          # PR #356 C's note: the version of the current field
+        sha = hashlib.sha256(fh.read()).hexdigest()
+    return {"max": float(np.abs(x).max()), "L2": float(np.sqrt((x ** 2).mean())), "file": name, "sha256": sha}
 
 
 def f_rows(runs):
