@@ -1,0 +1,72 @@
+== r0     | design 1978d05
+  R2  row in the record PASS  | mine ({'PASS': 72}, {'velocity_error': '2e-10', 'mass': '3e-13', 'momentum': '2.8e-12', 'divergence': '2e-10'})
+  R6  row in the record PASS  | mine ({'PASS': 8}, {'parasitic': '4.1e-14', 'drift': '4.8e-16'}, 'series = steps: False')
+  A1  row in the record PASS  | mine ({'PASS': 24}, '2.9e-10')
+  A8  row in the record PASS  | mine ({'A8': 2, 'R6': 4, 'R7': 15, 'R9': 15}, 'broken 0 []')
+  differences / notes: 17
+     R2 R2|(1.0, 0.0)|0.01|32 momentum: field 2.8e-12 monitor 2.81e-12
+     R2 R2|(1.0, 0.0)|0.01|64 momentum: field 4.08e-13 monitor 4.33e-13
+     R2 R2|(1.0, 0.0)|0.01|128 momentum: field 3.82e-13 monitor 3.95e-13
+     R2 R2|(1.0, 1.0)|0.0|32 momentum: field 3.56e-15 monitor 4.18e-15
+     R2 R2|(1.0, 1.0)|0.0|64 momentum: field 1.65e-13 monitor 2.32e-13
+     R2 R2|(1.0, 1.0)|0.0|128 momentum: field 2.1e-13 monitor 2.94e-13
+     R2 R2|(1.0, 1.0)|0.01|32 momentum: field 7.95e-13 monitor 1.09e-12
+     R2 R2|(1.0, 1.0)|0.01|64 momentum: field 5.55e-13 monitor 5.84e-13
+     R2 R2|(1.0, 1.0)|0.01|128 momentum: field 2.22e-13 monitor 2.22e-13
+     R2 R2|(1.0, 0.37)|0.0|32 momentum: field 4.54e-15 monitor 4.72e-15
+     R2 R2|(1.0, 0.37)|0.0|64 momentum: field 2.26e-13 monitor 2.41e-13
+     R2 R2|(1.0, 0.37)|0.0|128 momentum: field 1.56e-13 monitor 1.67e-13
+== r0min  | design 699937b
+  R2  row in the record PASS  | mine ({'PASS': 72}, {'velocity_error': '2e-10', 'mass': '3e-13', 'momentum': '2.9e-13', 'divergence': '2e-10'})
+  R6  row in the record PASS  | mine ({'PASS': 8}, {'parasitic': '4.2e-14', 'drift': '1.5e-16'}, 'series = steps: False')
+  A1  row in the record PASS  | mine ({'PASS': 24}, '2.9e-10')
+  A8  row in the record PASS  | mine ({'A8': 2, 'R6': 4, 'R7': 15, 'R9': 15}, 'broken 0 []')
+  differences / notes: 17
+     R2 R2|(1.0, 0.0)|0.01|32 momentum: field 5.81e-16 monitor 5.81e-16
+     R2 R2|(1.0, 0.0)|0.01|64 momentum: field 3.88e-16 monitor 3.88e-16
+     R2 R2|(1.0, 0.0)|0.01|128 momentum: field 9.86e-14 monitor 1.14e-13
+     R2 R2|(1.0, 1.0)|0.0|32 momentum: field 3.56e-15 monitor 4.18e-15
+     R2 R2|(1.0, 1.0)|0.0|64 momentum: field 1.65e-13 monitor 2.32e-13
+     R2 R2|(1.0, 1.0)|0.0|128 momentum: field 2.1e-13 monitor 2.94e-13
+     R2 R2|(1.0, 1.0)|0.01|32 momentum: field 9.59e-16 monitor 1.36e-15
+     R2 R2|(1.0, 1.0)|0.01|64 momentum: field 1.51e-15 monitor 2.13e-15
+     R2 R2|(1.0, 1.0)|0.01|128 momentum: field 2e-13 monitor 2e-13
+     R2 R2|(1.0, 0.37)|0.0|32 momentum: field 4.54e-15 monitor 4.72e-15
+     R2 R2|(1.0, 0.37)|0.0|64 momentum: field 2.26e-13 monitor 2.41e-13
+     R2 R2|(1.0, 0.37)|0.0|128 momentum: field 1.56e-13 monitor 1.67e-13
+== cb     | design 1978d05
+  R2  row in the record FAIL  | mine ({'PASS': 66, 'FAIL': 6}, {'velocity_error': '3e-05', 'mass': '1.1e-12', 'momentum': '1.3e-12', 'divergence': '2e-10'})
+  R6  row in the record PASS  | mine ({'PASS': 8}, {'parasitic': '4.1e-14', 'drift': '4.8e-16'}, 'series = steps: False')
+  A1  row in the record FAIL  | mine ({'FAIL': 16, 'PASS': 8}, '0.29')
+  A8  row in the record PASS  | mine ({'A8': 2, 'R6': 4, 'R7': 15, 'R9': 15}, 'broken 0 []')
+  differences / notes: 17
+     R2 R2|(1.0, 0.0)|0.01|32 momentum: field 1.13e-12 monitor 1.29e-12
+     R2 R2|(1.0, 0.0)|0.01|64 momentum: field 8.99e-13 monitor 9.51e-13
+     R2 R2|(1.0, 0.0)|0.01|128 momentum: field 1.81e-13 monitor 1.97e-13
+     R2 R2|(1.0, 1.0)|0.0|32 momentum: field 5.07e-15 monitor 7.08e-15
+     R2 R2|(1.0, 1.0)|0.0|64 momentum: field 2.46e-13 monitor 3.45e-13
+     R2 R2|(1.0, 1.0)|0.0|128 momentum: field 2.08e-13 monitor 2.91e-13
+     R2 R2|(1.0, 1.0)|0.01|32 momentum: field 5.79e-13 monitor 7.22e-13
+     R2 R2|(1.0, 1.0)|0.01|64 momentum: field 2.7e-13 monitor 3.06e-13
+     R2 R2|(1.0, 1.0)|0.01|128 momentum: field 1.92e-13 monitor 2.08e-13
+     R2 R2|(1.0, 0.37)|0.0|32 momentum: field 6.28e-13 monitor 6.7e-13
+     R2 R2|(1.0, 0.37)|0.0|64 momentum: field 9.67e-14 monitor 1.03e-13
+     R2 R2|(1.0, 0.37)|0.0|128 momentum: field 2.87e-13 monitor 3.05e-13
+== bas    | design 1978d05
+  R2  row in the record PASS  | mine ({'PASS': 72}, {'velocity_error': '0', 'mass': '2.2e-15', 'momentum': '9.5e-15', 'divergence': '0'})
+  R6  row in the record PASS  | mine ({'PASS': 8}, {'parasitic': '4.1e-14', 'drift': '6.1e-16'}, 'series = steps: False')
+  A1  row in the record PASS  | mine ({'PASS': 24}, '0')
+  A8  row in the record PASS  | mine ({'A8': 2, 'R6': 4, 'R7': 15, 'R9': 15}, 'broken 0 []')
+  differences / notes: 13
+     R2 R2|(1.0, 1.0)|0.0|32 momentum: field 9.59e-16 monitor 1.36e-15
+     R2 R2|(1.0, 1.0)|0.0|64 momentum: field 1.51e-15 monitor 2.13e-15
+     R2 R2|(1.0, 1.0)|0.0|128 momentum: field 1.1e-15 monitor 1.55e-15
+     R2 R2|(1.0, 1.0)|0.01|32 momentum: field 9.59e-16 monitor 1.36e-15
+     R2 R2|(1.0, 1.0)|0.01|64 momentum: field 1.51e-15 monitor 2.13e-15
+     R2 R2|(1.0, 1.0)|0.01|128 momentum: field 1.1e-15 monitor 1.55e-15
+     R2 R2|(1.0, 0.37)|0.0|32 momentum: field 9.09e-16 monitor 9.37e-16
+     R2 R2|(1.0, 0.37)|0.0|64 momentum: field 7.27e-16 monitor 7.49e-16
+     R2 R2|(1.0, 0.37)|0.0|128 momentum: field 8.91e-15 monitor 9.47e-15
+     R2 R2|(1.0, 0.37)|0.01|32 momentum: field 9.09e-16 monitor 9.37e-16
+     R2 R2|(1.0, 0.37)|0.01|64 momentum: field 7.27e-16 monitor 7.49e-16
+     R2 R2|(1.0, 0.37)|0.01|128 momentum: field 8.91e-15 monitor 9.47e-15
