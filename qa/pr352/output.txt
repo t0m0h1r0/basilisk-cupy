@@ -1,0 +1,47 @@
+floor present, large      : {'読めない（r・q：床の 30 倍未満）': 12}
+one floor run absent      : {'予測の内': 12} floor = None
+   judge: {'K1a|C': {'counts': {'予測の内': 12}, 'condition_met': True}}
+diverged in record, stale file: {'counts': {'予測の内': 24}, 'condition_met': True} | errors listed: ['K1a|C|nu=0.01|n=128|dt=1/512']
+configurations in summary when D never ran: ['C']
+K5 entries in summary: []
+re-run 269 errors 14 status/message mismatch 0
+rows compared 220 worst relative difference {'d': 0.0, 'floor': 0.0, 'phi': np.float64(8.061459559702444e-13)}
+rows 440 mismatch 0 [] {}
+('K1a', 'C') {'inside': 24} r 4.00..4.06 q 1.00..1.00 phiF 0.00017..0.0042
+('K1a', 'D') {'inside': 28, 'unread': 4} r 3.99..4.00 q 1.00..2.01 phiF 0.00084..0.028
+('K1b', 'C') {'inside': 12} r 4.00..4.01 q 0.99..1.00 phiF 0.00012..0.00092
+('K2a', 'C') {'stop': 24} r 1.99..2.00 q 1.00..1.00 phiF 6.8e+02..1.3e+03
+('K2a', 'D') {'stop': 32} r 2.00..2.00 q 1.00..2.01 phiF 4e+03..1.4e+04
+('K2b', 'C') {'stop': 12} r 2.00..2.19 q 0.96..1.00 phiF 64..2e+02
+('K3a|0.001', 'C') {'stop': 24} r 1.49..4.61 q 1.00..1.00 phiF 3.3..10
+('K3a|0.001', 'D') {'stop': 32} r 0.15..1.96 q 0.98..2.01 phiF 7.7..39
+('K3a|0.003', 'C') {'stop': 24} r 1.48..2.05 q 1.00..1.00 phiF 9.7..30
+('K3a|0.003', 'D') {'stop': 32} r 1.57..1.99 q 1.00..2.01 phiF 23..1.2e+02
+('K3a|0.01', 'C') {'stop': 24} r 1.81..2.00 q 1.00..1.00 phiF 31..97
+('K3a|0.01', 'D') {'stop': 32} r 1.88..2.00 q 1.00..2.01 phiF 73..3.7e+02
+('K3a|0.03', 'C') {'stop': 24} r 1.92..2.00 q 1.00..1.00 phiF 82..2.6e+02
+('K3a|0.03', 'D') {'stop': 32} r 1.96..2.00 q 1.00..2.01 phiF 1.9e+02..9.8e+02
+('K3b|0.001', 'C') {'stop': 12} r 3.57..3.98 q 0.99..1.00 phiF 0.46..0.54
+('K3b|0.003', 'C') {'stop': 12} r 2.66..3.84 q 1.00..1.00 phiF 1.4..1.6
+('K3b|0.01', 'C') {'stop': 12} r 2.09..3.02 q 1.00..1.00 phiF 4.7..5.5
+('K3b|0.03', 'C') {'stop': 12} r 2.01..2.21 q 1.00..1.00 phiF 15..18
+('K4', 'D') {'stop': 32} r 1.96..2.00 q 0.87..0.99 phiF 1.4e+02..7.8e+02
+--- K5 (4th difference / floor, max norm), K1a and K1b
+K1a ('D', 0.05, 64, 0.5, 'band') floor 6.239195358276328e-13 ratio 1140 d4 7.1e-10
+K1a ('D', 0.05, 64, 0.5, 'interior') floor 1.9095836023552692e-13 ratio 11497 d4 2.2e-09
+K1a ('D', 0.05, 64, 1.0, 'band') floor 3.57793710024229e-13 ratio 1741 d4 6.2e-10
+K1a ('D', 0.05, 64, 1.0, 'interior') floor 9.592326932761353e-14 ratio 36734 d4 3.5e-09
+K1a ('D', 0.05, 128, 0.5, 'band') floor 1.4380965629489165e-12 ratio 272 d4 3.9e-10
+K1a ('D', 0.05, 128, 0.5, 'interior') floor 2.6684210396865637e-13 ratio 8228 d4 2.2e-09
+K1a ('D', 0.05, 128, 1.0, 'band') floor 1.0114669925188544e-12 ratio 311 d4 3.1e-10
+K1a ('D', 0.05, 128, 1.0, 'interior') floor 5.915268275202834e-13 ratio 5958 d4 3.5e-09
+K1a ('D', 0.18, 64, 0.5, 'band') floor 6.603849411757068e-13 ratio 1028 d4 6.8e-10
+K1a ('D', 0.18, 64, 0.5, 'interior') floor 8.759659664292485e-14 ratio 47016 d4 4.1e-09
+K1a ('D', 0.18, 64, 1.0, 'band') floor 1.2781104842020385e-12 ratio 308 d4 3.9e-10
+K1a ('D', 0.18, 64, 1.0, 'interior') floor 5.2666204730655863e-14 ratio 45414 d4 2.4e-09
+K1a ('D', 0.18, 128, 0.5, 'band') floor 1.0067927394552534e-12 ratio 346 d4 3.5e-10
+K1a ('D', 0.18, 128, 0.5, 'interior') floor 6.217248937900877e-14 ratio 66261 d4 4.1e-09
+K1a ('D', 0.18, 128, 1.0, 'band') floor 1.5437518884747758e-12 ratio 130 d4 2e-10
+K1a ('D', 0.18, 128, 1.0, 'interior') floor 2.4158453015843406e-13 ratio 9905 d4 2.4e-09
+K1a C floor values [0.0] min d4 5.9222937405574986e-09
+K1b C floor values [0.0] min d4 1.051964807616213e-06
