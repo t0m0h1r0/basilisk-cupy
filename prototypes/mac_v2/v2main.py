@@ -356,6 +356,17 @@ def row_a(runs):
     return out
 
 
+def abs_compare(err_proto, err_current):
+    """12.6 Q4 / 12.7: the absolute errors of the two methods, each against the exact value of its own
+    representation (the prototype's face values, the current's cell values), as error fields first; returns the
+    norms and the ratios (prototype / current). Error-free methods give 0."""
+    a, b = np.asarray(err_proto, float).ravel(), np.asarray(err_current, float).ravel()
+    na = {"max": float(np.abs(a).max()), "L2": float(np.sqrt((a ** 2).mean()))}
+    nb = {"max": float(np.abs(b).max()), "L2": float(np.sqrt((b ** 2).mean()))}
+    return {"prototype": na, "current": nb,
+            "ratio": {q: (na[q] / nb[q] if nb[q] > 0 else (0.0 if na[q] == 0 else math.inf)) for q in na}}
+
+
 def q_rows(runs):
     """12.6: Q2 ("伸びない"), Q3 ((b) grows or breaks; (a) recorded), Q5 (n0 per W4 configuration)."""
     out = {}
@@ -365,7 +376,8 @@ def q_rows(runs):
             out[k] = {"status": _status(r)}
             continue
         if k.startswith("Q5"):
-            out[k] = {"n0": r.get("n0"), "blew": r.get("blew"), "steps": r["steps"], "steps_planned": r["steps_planned"]}
+            out[k] = {"n0": r.get("n0"), "blew": r.get("blew"), "steps": r.get("steps"),
+                      "steps_planned": r.get("steps_planned")}
             continue
         v = r.get("reading")
         if not r.get("records_complete", True):
