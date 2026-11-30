@@ -8,6 +8,9 @@
 後半の細かい探索（乱数）では、さらに 9.7.5 節の 2 つ目の規則を足した形も数える：
   +L     : PASS の前に、線形性の比を「S1 が 30 n0 以上の全ての区間」に当てる（S2 が 30 n0 を割った区間も含める）
   +G+L   : 2 つの規則の両方
+  +E     : さらに、9.8 節の規則 E（探りの本の入口の読み）：S0 の最初の区間の最大が、
+           10 × max(最初のステップの後の S0 の水準 eps1_0, U の最初の区間の最大) を超えたら PASS にしない
+           （模型の eps1_0 = 種 1e-12 の応答の t = DT での値 + その時刻の雑音。DT = 1/64）
 
 模型（1 つの不安定なモード + 中立の成分 + 雑音）
   線形の応答     x(t; s) = s (c + beta exp(sigma t))        s は種、c は中立の成分、beta は不安定なモードへの射影
@@ -15,6 +18,8 @@
     sat   : 種に依らない水準 A で飽和（単調）            r = x / sqrt(1 + (x / A)^2)
     burst : A に届いた後、率 mu で崩れて静かになる        r = A exp(-mu (t - t*))（t* は x = A の時刻）
     pow   : A を超えると、種に依る水準（指数 p = 0.6）    r = A (x / A)^p
+    cover : 不安定なモードだけが A で飽和し、育たない成分 s c はそのまま残る（E の反例の形、PR #297）
+                                                          r = s c + y / sqrt(1 + (y / A)^2)、 y = s beta exp(sigma t)
   雑音（種に比例しない） nu (t / t1)^gamma + 跳ね
     gamma = 0：一定、0.5：無相関の蓄積、1：時間に比例。t1 は窓の最初の区間の端。
     跳ね：区間 4 だけに、高さ spike × nu（ノート143 の「1 区間だけの跳ね」の形）
@@ -26,10 +31,11 @@
 """
 
 import itertools
+import math
 
 import numpy as np
 
-EPS0, CAP, M = 1e-12, 1e-6, 33
+EPS0, CAP, M, DT = 1e-12, 1e-6, 33, 1.0 / 64.0
 
 
 def grid(window):
@@ -42,6 +48,9 @@ def response(model, s, t, sigma, beta, c, A, mu, p=0.6):
     x = s * (c + beta * np.exp(np.minimum(sigma * t, 600.0)))
     if model == "sat":
         return x / np.sqrt(1.0 + (x / A) ** 2)
+    if model == "cover":
+        y = s * beta * np.exp(np.minimum(sigma * t, 600.0))
+        return s * c + y / np.sqrt(1.0 + (y / A) ** 2)
     if model == "pow":
         return np.where(x <= A, x, A * (np.maximum(x, A) / A) ** p)
     arg = (A / s - c) / beta                                                           # burst
@@ -70,6 +79,9 @@ def f2_state(procedure, model, t, sigma, beta, c, A, nu, gamma, zero_u, mu, spik
     m_0 = run(EPS0)
     n0 = m_u[0] if procedure == "old" else max(m_u[0], m_0[0])
     fired = n0 > 0 and m_0[1:].max() > 10.0 * n0
+    # rule E: the probe's level after its first step (the response at t = DT plus the noise present by then)
+    eps1_0 = EPS0 * (c + beta * math.exp(min(sigma * DT, 600.0))) + nu * (DT / tfirst) ** gamma
+    f2_state.entry = procedure != "old" and m_0[0] > 10.0 * max(eps1_0, m_u[0])
     eps = min(CAP, max(1e-12, 100.0 * n0))
     while True:
         m_1, m_2 = run(eps), run(10.0 * eps)
@@ -143,10 +155,11 @@ def search(window, label, n=100000, seed=1):
     rng = np.random.default_rng(seed)
     lo = np.log(1.5) / (6.0 * span / 8.0)                       # the slowest rate the reading can see
     print("\n%s：細かい探索（乱数）。「見えるはずの不安定な配置」の PASS の数" % label)
-    print("%-7s%-9s%-8s%-8s%-8s%-8s%-s" % ("模型", "配置の数", "new", "+G", "+L", "+G+L", "+G+L で残る PASS の内訳"))
+    print("%-7s%-9s%-8s%-8s%-8s%-8s%-8s%-14s%-s" % ("模型", "配置の数", "new", "+G", "+L", "+G+L", "+G+L+E", "版 g で PASS でない",
+                                              "+G+L+E で残る PASS の内訳"))
     out = {}
-    for model, count in (("sat", n // 4), ("burst", n), ("pow", n // 4)):
-        cnt = dict(n=0, new=0, G=0, L=0, GL=0, fail=0)
+    for model, count in (("sat", n // 4), ("burst", n), ("pow", n // 4), ("cover", n // 2)):
+        cnt = dict(n=0, new=0, G=0, L=0, GL=0, GLE=0, fail=0, was_not_pass=0, was_not_pass_E=0)
         kinds = dict(linear=0, before=0, power=0, other=0)
         worst, others = 0.0, []
         for _ in range(count):
@@ -169,11 +182,21 @@ def search(window, label, n=100000, seed=1):
             if fired or lin:
                 continue
             cnt["GL"] += 1
+            entry = f2_state.entry
+            old_pass = f2_state("old", model, t, sg, beta, c, A, nu, gamma, zu, mu)[0] == "PASS"
+            cnt["was_not_pass"] += not old_pass                 # version g: not PASS; the new procedure: PASS
+            if entry:
+                continue
+            cnt["GLE"] += 1
+            cnt["was_not_pass_E"] += not old_pass
             # what kind of PASS is left?
             arg = (A / info["eps"] - c) / beta                  # when does S1 reach the nonlinear level?
             ts = np.log(arg) / sg if arg > 1.0 else 0.0
             if model == "pow":
                 kinds["power"] += 1
+            elif model == "cover":
+                kinds["other"] += 1
+                others.append((sg, beta, c, A, nu, gamma, zu, mu, info))
             elif ts > window[1]:
                 kinds["linear"] += 1                            # S1 stays linear in the window: g is just below 1.5
                 worst = max(worst, glin)
@@ -184,7 +207,8 @@ def search(window, label, n=100000, seed=1):
                 others.append((sg, beta, c, A, nu, gamma, zu, mu, info))
         assert worst < 1.6                                      # 線形のまま残る PASS は、見える限界のすぐ上だけ
         out[model] = (cnt, kinds, others)
-        print("%-7s%-9d%-8d%-8d%-8d%-8d" % (model, cnt["n"], cnt["new"], cnt["G"], cnt["L"], cnt["GL"])
+        print("%-7s%-9d%-8d%-8d%-8d%-8d%-8d%-14s" % (model, cnt["n"], cnt["new"], cnt["G"], cnt["L"], cnt["GL"], cnt["GLE"],
+                                                     "%d → %d" % (cnt["was_not_pass"], cnt["was_not_pass_E"]))
               + "S1 が窓の中で線形のまま %d（雑音なしの g は最大 %.2f）／窓の前に線形を外れた %d／種に依る水準 %d／その他 %d"
               % (kinds["linear"], worst, kinds["before"], kinds["power"], kinds["other"]))
     return out
@@ -195,6 +219,7 @@ def stable_check(window, label):
     t = grid(window)
     span = window[1] - window[0]
     total = changed = 0
+    entry_cost = {}
     states = dict(PASS=0, FAIL=0, INVALID=0)
     for lam, c, nu, gamma, zu, spike in itertools.product((0.0, 3.0 / span, 30.0 / span), (1.0, 0.1, 0.001),
                                                           (1e-15, 1e-13, 1e-11, 1e-10, 1e-9), (0.0, 0.5, 1.0),
@@ -204,8 +229,14 @@ def stable_check(window, label):
         total += 1
         states[st] += 1
         changed += st == "PASS" and lin
+        if st == "PASS" and not fired:
+            key = ("U が 0" if zu else "U が 0 でない", "雑音が最初から" if gamma == 0.0 else "雑音が後から増える")
+            a, b = entry_cost.get(key, (0, 0))
+            entry_cost[key] = (a + 1, b + bool(f2_state.entry))
     print("%s：安定な配置（中立・減衰、雑音の形 3 通り、跳ね 0〜50 倍）%d のうち、+L で状態が変わるもの %d（new の状態：PASS %d / FAIL %d / INVALID %d）"
           % (label, total, changed, states["PASS"], states["FAIL"], states["INVALID"]))
+    print("   規則 E の費用（PASS のうち、E で INVALID になる数）：" + "；".join("%s・%s %d / %d" % (k + (v[1], v[0]))
+                                                                 for k, v in sorted(entry_cost.items())))
     return changed
 
 
@@ -245,13 +276,14 @@ if __name__ == "__main__":
     for window, label in (((0.0, 20.0), "R5 にあたる窓"), ((0.5, 1.0), "R6 にあたる窓")):
         res = search(window, label)
         assert stable_check(window, label) == 0                                         # +L は安定な配置を変えない
+        assert res["cover"][0]["was_not_pass"] > 0                                      # 9.7 節のままでは、E の反例の形が PASS になる
         for model in ("sat", "burst"):                                                  # 残る PASS は、説明のつく形だけ
             kinds = res[model][1]
             assert kinds["other"] == 0
             if window[0] == 0.0:                                                        # 窓が t = 0 から：窓の前は無い
                 assert kinds["before"] == 0
-        for sg, beta, c, A, nu, gamma, zu, mu, info in res["burst"][2][:3]:
-            print("   その他の例：sigma = %.3g, beta = %.2g, c = %.2g, A = %.1e, 雑音 = %.1e, mu = %.3g, eps = %.1e, n0 = %.1e"
+        for sg, beta, c, A, nu, gamma, zu, mu, info in res["cover"][2][:4]:
+            print("   cover の残りの例：sigma = %.3g, beta = %.2g, c = %.2g, A = %.1e, 雑音 = %.1e, mu = %.3g, eps = %.1e, n0 = %.1e"
                   % (sg, beta, c, A, nu, mu, info["eps"], info["n0"]))
             for name, key2 in (("S0", "m0"), ("S1", "m1"), ("S2", "m2")):
                 print("      %s / n0: " % name + " ".join("%.2g" % (v / info["n0"]) for v in info[key2]))
