@@ -1,0 +1,127 @@
+"""#310: tools/ops/job_state.py judges a job's state from its files and process (short real processes)."""
+
+import importlib.util
+import json
+import os
+import sys
+import time
+
+import pytest
+
+_spec = importlib.util.spec_from_file_location(
+    "job_state", os.path.join(os.path.dirname(__file__), "..", "tools", "ops", "job_state.py"))
+J = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(J)
+PY = sys.executable
+
+
+def _wait_end(jobdir, timeout=20.0):
+    t = time.time() + timeout
+    while time.time() < t:
+        if os.path.exists(os.path.join(jobdir, "exit")):
+            return
+        time.sleep(0.05)
+    raise AssertionError("the job did not end")
+
+
+def test_crash_at_start_is_failed_not_waiting(tmp_path):
+    """The #291 case: the program stops at start-up with an error; the state is FAILED (not 'no result yet')."""
+    d = str(tmp_path / "j")
+    J.launch(d, [PY, "-c", "print('%d' % '2p')"])
+    _wait_end(d)
+    state, facts = J.check_dir(d)
+    assert state == J.FAILED and facts["exit"] != 0 and facts["traceback_in_log"] and facts["alive"] is False
+
+
+def test_normal_end_is_done_and_done_pattern(tmp_path):
+    d = str(tmp_path / "j")
+    J.launch(d, [PY, "-c", "print('run 1'); print('_overall INVALID')"])
+    _wait_end(d)
+    assert J.check_dir(d)[0] == J.DONE
+    assert J.check_dir(d, done=r"^_overall")[0] == J.DONE
+    assert J.check_dir(d, done=r"^ALL FINISHED")[0] == J.FAILED      # exit 0 without the done line
+
+
+def test_submitted_started_running(tmp_path):
+    d = str(tmp_path / "j")
+    code = "import time, sys\ntime.sleep(1.0)\nprint('first', flush=True)\ntime.sleep(1.0)\n" \
+           "print('second', flush=True)\ntime.sleep(30)"
+    J.launch(d, [PY, "-c", code])
+    try:
+        assert J.check_dir(d)[0] == J.SUBMITTED                       # alive, no mark yet
+        t = time.time() + 10
+        while J.check_dir(d)[1]["marks"] < 1 and time.time() < t:
+            time.sleep(0.05)
+        assert J.check_dir(d)[0] == J.STARTED
+        while J.check_dir(d)[1]["marks"] < 2 and time.time() < t:
+            time.sleep(0.05)
+        assert J.check_dir(d)[0] == J.RUNNING
+        assert J.check_dir(d, stall=0.0)[0] == J.STALLED              # alive but no update for the stall time
+    finally:
+        os.killpg(int(open(os.path.join(d, "pid")).read()), 9)
+
+
+def test_killed_without_status_is_failed(tmp_path):
+    d = str(tmp_path / "j")
+    J.launch(d, [PY, "-c", "import time; print('x', flush=True); time.sleep(30)"])
+    pid = int(open(os.path.join(d, "pid")).read())
+    time.sleep(0.3)
+    os.killpg(pid, 9)
+    t = time.time() + 10
+    while J.alive(pid) and time.time() < t:
+        time.sleep(0.05)
+    state, facts = J.check_dir(d)
+    assert state == J.FAILED and facts["exit"] is None
+
+
+def test_no_first_mark_within_start_timeout_is_stalled(tmp_path):
+    d = str(tmp_path / "j")
+    J.launch(d, [PY, "-c", "import time; time.sleep(30)"])
+    try:
+        assert J.check_dir(d, start_timeout=60)[0] == J.SUBMITTED
+        assert J.check_dir(d, start_timeout=0.0)[0] == J.STALLED
+    finally:
+        os.killpg(int(open(os.path.join(d, "pid")).read()), 9)
+
+
+def test_no_pid_is_not_run(tmp_path):
+    assert J.check_dir(str(tmp_path / "never"))[0] == J.NOT_RUN
+
+
+def test_external_job_by_pid_and_log(tmp_path):
+    """A job not launched by the tool: no exit status; a dead process is DONE only by the done pattern."""
+    log = tmp_path / "x.log"
+    log.write_text("run 1\nrun 2\nfinished\n")
+    dead = 2 ** 22 + 12345                                            # no such process
+    assert J.judge(dead, str(log))[0] == J.FAILED
+    assert J.judge(dead, str(log), done=r"^finished$")[0] == J.DONE
+    assert J.judge(os.getpid(), str(log), progress=r"^run")[0] == J.RUNNING
+
+
+def test_out_file_counts_as_progress(tmp_path):
+    log, out = tmp_path / "x.log", tmp_path / "x.json"
+    log.write_text("a\nb\n")
+    out.write_text("{}")
+    old = time.time() - 3600
+    os.utime(log, (old, old))
+    assert J.judge(os.getpid(), str(log), stall=600)[0] == J.STALLED
+    assert J.judge(os.getpid(), str(log), stall=600, out=str(out))[0] == J.RUNNING
+
+
+def test_cli_exit_status_and_wait_start(tmp_path, capsys):
+    d = str(tmp_path / "j")
+    assert J.main(["launch", d, "--", PY, "-c", "import time; time.sleep(0.5); print('go', flush=True); "
+                                                 "time.sleep(1)"]) == 0
+    capsys.readouterr()
+    assert J.main(["check", d, "--wait-start", "20"]) == 0
+    assert json.loads(capsys.readouterr().out)["state"] in (J.STARTED, J.DONE)
+    _wait_end(d)
+    assert J.main(["check", d]) == 0
+    d2 = str(tmp_path / "k")
+    J.main(["launch", d2, "--", PY, "-c", "raise SystemExit(3)"])
+    _wait_end(d2)
+    capsys.readouterr()
+    assert J.main(["check", d2]) == 1
+    assert json.loads(capsys.readouterr().out)["exit"] == 3
+    with pytest.raises(SystemExit):
+        J.main(["check"])
