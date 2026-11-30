@@ -1,0 +1,12 @@
+K1a vs K5a C pairs 10 bit-identical 10
+K1a vs K5a D pairs 10 bit-identical 1
+K1b vs K5b C pairs 10 bit-identical 10
+K1b vs K5b D pairs 5 bit-identical 5
+old Heun + eps Euler    eps 0      d4 5.935e-05 r 4.262 4.174 4.098 phi3 coarse 0.0365 fine 0.007877
+old Heun + eps Euler    eps 0.001  d4 6.420e-05 r 4.219 4.088 3.934 phi3 coarse 0.06814 fine 0.1289
+old Heun + eps Euler    eps 0.003  d4 7.391e-05 r 4.138 3.933 3.670 phi3 coarse 0.1886 fine 0.3796
+old Heun + eps Euler    eps 0.01   d4 1.079e-04 r 3.889 3.528 3.121 phi3 coarse 0.6225 fine 1.281
+new SSPRK32 + eps Eul x2 eps 0      d4 2.942e-05 r 4.210 4.125 4.067 phi3 coarse 0.01616 fine 0.003546
+new SSPRK32 + eps Eul x2 eps 0.001  d4 3.188e-05 r 4.166 4.039 3.904 phi3 coarse 0.06663 fine 0.1268
+new SSPRK32 + eps Eul x2 eps 0.003  d4 3.679e-05 r 4.083 3.886 3.644 phi3 coarse 0.1903 fine 0.3778
+new SSPRK32 + eps Eul x2 eps 0.01   d4 5.399e-05 r 3.834 3.489 3.105 phi3 coarse 0.6313 fine 1.272
