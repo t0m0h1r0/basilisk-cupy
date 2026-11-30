@@ -1,0 +1,752 @@
+{
+ "version_g": {
+  "judge": "2026-11-29g",
+  "commit": {
+   "commit": "281bf9e2c39865110b98cc8d0887b4978f8f6f32",
+   "dirty": false
+  }
+ },
+ "section_9": {
+  "judge": "2026-11-30h",
+  "commit": {
+   "commit": "f172f2b96e4364ca332acf5a0ca421fd2cc9ce40",
+   "dirty": false
+  }
+ },
+ "placements": {
+  "placement|R5|32|face": {
+   "version_g": {
+    "F2": "INVALID",
+    "why": null,
+    "placement": "INVALID",
+    "F1": "PASS",
+    "breakdown": "X",
+    "n0": {
+     "speed": 0.0
+    },
+    "n0_parts": null,
+    "eps": [
+     1e-12
+    ],
+    "g": {
+     "speed": [
+      1.0142165887644512,
+      1.0219221731616759
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {},
+    "rule_E_path": {}
+   },
+   "section_9": {
+    "F2": "PASS",
+    "why": null,
+    "placement": "PASS (limit 3)",
+    "F1": "PASS",
+    "breakdown": "none",
+    "n0": {
+     "speed": 5.881798046601175e-10
+    },
+    "n0_parts": {
+     "U": {
+      "speed": 0.0
+     },
+     "S0": {
+      "speed": 5.881798046601175e-10
+     }
+    },
+    "eps": [
+     5.8817980466011744e-08
+    ],
+    "g": {
+     "speed": [
+      1.0115920851716869,
+      1.0113817364139939
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {
+     "speed": 0.5198621797304581
+    },
+    "rule_E_path": {
+     "speed": "E-2 rose, fell with the tolerance"
+    }
+   },
+   "placement_verdict": "PASS (limit 3)",
+   "carried_over_fail": false,
+   "F1_values_identical": {
+    "u_t1": true,
+    "u_t20": true
+   }
+  },
+  "placement|R5|32|centre": {
+   "version_g": {
+    "F2": "PASS",
+    "why": null,
+    "placement": "PASS",
+    "F1": "PASS",
+    "breakdown": "none",
+    "n0": {
+     "speed": 0.0
+    },
+    "n0_parts": null,
+    "eps": [
+     1e-12
+    ],
+    "g": {
+     "speed": [
+      1.068890941667686,
+      1.0688521588320958
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {},
+    "rule_E_path": {}
+   },
+   "section_9": {
+    "F2": "INVALID",
+    "why": null,
+    "placement": "INVALID",
+    "F1": "PASS",
+    "breakdown": "X",
+    "n0": {
+     "speed": 1.68637277022943e-11
+    },
+    "n0_parts": {
+     "U": {
+      "speed": 0.0
+     },
+     "S0": {
+      "speed": 1.68637277022943e-11
+     }
+    },
+    "eps": [
+     1.6863727702294299e-09
+    ],
+    "g": {
+     "speed": [
+      1.0684131806560997,
+      1.068176980602754
+     ]
+    },
+    "rule": {
+     "speed": "E"
+    },
+    "S0_over_n0_max": {
+     "speed": 0.10230604965512581
+    },
+    "rule_E_path": {}
+   },
+   "placement_verdict": "INVALID",
+   "carried_over_fail": false,
+   "F1_values_identical": {
+    "u_t1": true,
+    "u_t20": true
+   }
+  },
+  "placement|R5|32|0.3h": {
+   "version_g": {
+    "F2": "PASS",
+    "why": null,
+    "placement": "FAIL",
+    "F1": "FAIL",
+    "breakdown": "A",
+    "n0": {
+     "speed": 3.1886201853429425e-10
+    },
+    "n0_parts": null,
+    "eps": [
+     3.188620185342942e-08
+    ],
+    "g": {
+     "speed": [
+      1.1802910043225208,
+      1.1793968678814073
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {},
+    "rule_E_path": {}
+   },
+   "section_9": {
+    "F2": "PASS",
+    "why": null,
+    "placement": "FAIL",
+    "F1": "FAIL",
+    "breakdown": "A",
+    "n0": {
+     "speed": 3.279986062241824e-10
+    },
+    "n0_parts": {
+     "U": {
+      "speed": 3.1886201853429425e-10
+     },
+     "S0": {
+      "speed": 3.279986062241824e-10
+     }
+    },
+    "eps": [
+     3.279986062241824e-08
+    ],
+    "g": {
+     "speed": [
+      1.180290183736732,
+      1.1793956954023899
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {
+     "speed": 0.9795442500002199
+    },
+    "rule_E_path": {
+     "speed": "E-1 not raised"
+    }
+   },
+   "placement_verdict": "FAIL",
+   "carried_over_fail": true,
+   "F1_values_identical": {
+    "u_t1": true,
+    "u_t20": true
+   }
+  },
+  "placement|R5|64|face": {
+   "version_g": {
+    "F2": "INVALID",
+    "why": null,
+    "placement": "INVALID",
+    "F1": "PASS",
+    "breakdown": "X",
+    "n0": {
+     "speed": 0.0
+    },
+    "n0_parts": null,
+    "eps": [
+     1e-12
+    ],
+    "g": {
+     "speed": [
+      1.0053507310097112,
+      1.0134576829566044
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {},
+    "rule_E_path": {}
+   },
+   "section_9": {
+    "F2": "PASS",
+    "why": null,
+    "placement": "PASS (limit 3)",
+    "F1": "PASS",
+    "breakdown": "none",
+    "n0": {
+     "speed": 5.267511767357375e-10
+    },
+    "n0_parts": {
+     "U": {
+      "speed": 0.0
+     },
+     "S0": {
+      "speed": 5.267511767357375e-10
+     }
+    },
+    "eps": [
+     5.267511767357375e-08
+    ],
+    "g": {
+     "speed": [
+      1.0006600472291995,
+      1.0005384255286138
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {
+     "speed": 0.6473665023775266
+    },
+    "rule_E_path": {
+     "speed": "E-2 rose, fell with the tolerance"
+    }
+   },
+   "placement_verdict": "PASS (limit 3)",
+   "carried_over_fail": false,
+   "F1_values_identical": {
+    "u_t1": true,
+    "u_t20": true
+   }
+  },
+  "placement|R5|64|centre": {
+   "version_g": {
+    "F2": "INVALID",
+    "why": null,
+    "placement": "INVALID",
+    "F1": "PASS",
+    "breakdown": "X",
+    "n0": {
+     "speed": 0.0
+    },
+    "n0_parts": null,
+    "eps": [
+     1e-12
+    ],
+    "g": {
+     "speed": [
+      1.0013764110263974,
+      1.0062065789137595
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {},
+    "rule_E_path": {}
+   },
+   "section_9": {
+    "F2": "PASS",
+    "why": null,
+    "placement": "PASS (limit 3)",
+    "F1": "PASS",
+    "breakdown": "none",
+    "n0": {
+     "speed": 4.183049998482069e-10
+    },
+    "n0_parts": {
+     "U": {
+      "speed": 0.0
+     },
+     "S0": {
+      "speed": 4.183049998482069e-10
+     }
+    },
+    "eps": [
+     4.183049998482069e-08
+    ],
+    "g": {
+     "speed": [
+      1.000395339514024,
+      1.0003082745049436
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {
+     "speed": 1.001014614295831
+    },
+    "rule_E_path": {
+     "speed": "E-2 rose, fell with the tolerance"
+    }
+   },
+   "placement_verdict": "PASS (limit 3)",
+   "carried_over_fail": false,
+   "F1_values_identical": {
+    "u_t1": true,
+    "u_t20": true
+   }
+  },
+  "placement|R5|64|0.3h": {
+   "version_g": {
+    "F2": "PASS",
+    "why": null,
+    "placement": "PASS",
+    "F1": "PASS",
+    "breakdown": "none",
+    "n0": {
+     "speed": 3.919266567122272e-10
+    },
+    "n0_parts": null,
+    "eps": [
+     3.9192665671222724e-08
+    ],
+    "g": {
+     "speed": [
+      1.089279564791427,
+      1.0882835358998062
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {},
+    "rule_E_path": {}
+   },
+   "section_9": {
+    "F2": "PASS",
+    "why": null,
+    "placement": "PASS (limit 3)",
+    "F1": "PASS",
+    "breakdown": "none",
+    "n0": {
+     "speed": 3.9779921115625613e-10
+    },
+    "n0_parts": {
+     "U": {
+      "speed": 3.919266567122272e-10
+     },
+     "S0": {
+      "speed": 3.9779921115625613e-10
+     }
+    },
+    "eps": [
+     3.977992111562561e-08
+    ],
+    "g": {
+     "speed": [
+      1.0892794632900629,
+      1.088281225824736
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {
+     "speed": 0.9776278880230337
+    },
+    "rule_E_path": {
+     "speed": "E-1 not raised"
+    }
+   },
+   "placement_verdict": "PASS (limit 3)",
+   "carried_over_fail": false,
+   "F1_values_identical": {
+    "u_t1": true,
+    "u_t20": true
+   }
+  },
+  "placement|R6|r0|32|(0.0, 0.0)": {
+   "version_g": {
+    "F2": "PASS",
+    "why": null,
+    "placement": "PASS",
+    "F1": "PASS",
+    "breakdown": "none",
+    "n0": {
+     "parasitic": 5.9644054704508e-15,
+     "drift": 2.9107862345454725e-17
+    },
+    "n0_parts": null,
+    "eps": [
+     1e-12,
+     1e-11
+    ],
+    "g": {
+     "parasitic": [
+      0.955240133307342,
+      0.9552848493619018
+     ],
+     "drift": [
+      1.0004372882189723,
+      1.0004181780893855
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {},
+    "rule_E_path": {}
+   },
+   "section_9": {
+    "F2": "PASS",
+    "why": null,
+    "placement": "PASS (limit 3)",
+    "F1": "PASS",
+    "breakdown": "none",
+    "n0": {
+     "parasitic": 1.585477214791158e-13,
+     "drift": 7.070769644791953e-14
+    },
+    "n0_parts": {
+     "U": {
+      "parasitic": 5.9644054704508e-15,
+      "drift": 2.9107862345454725e-17
+     },
+     "S0": {
+      "parasitic": 1.585477214791158e-13,
+      "drift": 7.070769644791953e-14
+     }
+    },
+    "eps": [
+     1.585477214791158e-11,
+     1.5854772147911581e-10
+    ],
+    "g": {
+     "parasitic": [
+      0.9554967503620936,
+      0.9714974162600734
+     ],
+     "drift": [
+      1.0004177843395514,
+      1.0001752923628369
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {
+     "parasitic": 0.9258586935489651,
+     "drift": 1.0000125457018065
+    },
+    "rule_E_path": {
+     "parasitic": "E-1 not raised",
+     "drift": "E-1 not raised"
+    }
+   },
+   "placement_verdict": "PASS (limit 3)",
+   "carried_over_fail": false,
+   "F1_values_identical": {
+    "parasitic": true,
+    "drift": true
+   }
+  },
+  "placement|R6|r0|32|(0.3, 0.2)": {
+   "version_g": {
+    "F2": "PASS",
+    "why": null,
+    "placement": "PASS",
+    "F1": "PASS",
+    "breakdown": "none",
+    "n0": {
+     "parasitic": 4.0687371181808755e-14,
+     "drift": 1.5986177287099628e-16
+    },
+    "n0_parts": null,
+    "eps": [
+     4.0687371181808755e-12,
+     4.068737118180876e-11
+    ],
+    "g": {
+     "parasitic": [
+      0.9719015047135949,
+      0.9719602609987446
+     ],
+     "drift": [
+      1.0001950088545586,
+      1.0001866966659692
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {},
+    "rule_E_path": {}
+   },
+   "section_9": {
+    "F2": "PASS",
+    "why": null,
+    "placement": "PASS (limit 3)",
+    "F1": "PASS",
+    "breakdown": "none",
+    "n0": {
+     "parasitic": 1.6014379036074907e-13,
+     "drift": 7.259989104794634e-14
+    },
+    "n0_parts": {
+     "U": {
+      "parasitic": 4.0687371181808755e-14,
+      "drift": 1.5986177287099628e-16
+     },
+     "S0": {
+      "parasitic": 1.6014379036074907e-13,
+      "drift": 7.259989104794634e-14
+     }
+    },
+    "eps": [
+     1.6014379036074906e-11,
+     1.6014379036074906e-10
+    ],
+    "g": {
+     "parasitic": [
+      0.9720323413293482,
+      0.9719721019985752
+     ],
+     "drift": [
+      1.0001867307593832,
+      1.0001868385521047
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {
+     "parasitic": 0.9254604954494811,
+     "drift": 1.0002868999315768
+    },
+    "rule_E_path": {
+     "parasitic": "E-1 not raised",
+     "drift": "E-1 not raised"
+    }
+   },
+   "placement_verdict": "PASS (limit 3)",
+   "carried_over_fail": false,
+   "F1_values_identical": {
+    "parasitic": true,
+    "drift": true
+   }
+  },
+  "placement|R6|r0|64|(0.0, 0.0)": {
+   "version_g": {
+    "F2": "PASS",
+    "why": null,
+    "placement": "PASS",
+    "F1": "PASS",
+    "breakdown": "none",
+    "n0": {
+     "parasitic": 4.893522526254723e-15,
+     "drift": 2.747938967825206e-17
+    },
+    "n0_parts": null,
+    "eps": [
+     1e-12,
+     1e-11
+    ],
+    "g": {
+     "parasitic": [
+      0.9812799991189137,
+      0.981219480322923
+     ],
+     "drift": [
+      1.0003896382762243,
+      1.000367524643365
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {},
+    "rule_E_path": {}
+   },
+   "section_9": {
+    "F2": "PASS",
+    "why": null,
+    "placement": "PASS (limit 3)",
+    "F1": "PASS",
+    "breakdown": "none",
+    "n0": {
+     "parasitic": 9.15278322301944e-14,
+     "drift": 3.3705861897666814e-14
+    },
+    "n0_parts": {
+     "U": {
+      "parasitic": 4.893522526254723e-15,
+      "drift": 2.747938967825206e-17
+     },
+     "S0": {
+      "parasitic": 9.15278322301944e-14,
+      "drift": 3.3705861897666814e-14
+     }
+    },
+    "eps": [
+     9.152783223019439e-12,
+     9.15278322301944e-11
+    ],
+    "g": {
+     "parasitic": [
+      0.9812807483362386,
+      0.9812644785475412
+     ],
+     "drift": [
+      1.0003680731643678,
+      1.0003703318403703
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {
+     "parasitic": 0.9576704217156324,
+     "drift": 1.0011927612202882
+    },
+    "rule_E_path": {
+     "parasitic": "E-1 not raised",
+     "drift": "E-1 not raised"
+    }
+   },
+   "placement_verdict": "PASS (limit 3)",
+   "carried_over_fail": false,
+   "F1_values_identical": {
+    "parasitic": true,
+    "drift": true
+   }
+  },
+  "placement|R6|r0|64|(0.3, 0.2)": {
+   "version_g": {
+    "F2": "PASS",
+    "why": null,
+    "placement": "PASS",
+    "F1": "PASS",
+    "breakdown": "none",
+    "n0": {
+     "parasitic": 7.220435271102504e-15,
+     "drift": 4.793521228378968e-16
+    },
+    "n0_parts": null,
+    "eps": [
+     1e-12,
+     1e-11
+    ],
+    "g": {
+     "parasitic": [
+      0.981068505273875,
+      0.9811267101339
+     ],
+     "drift": [
+      1.000128812891154,
+      1.00011914452031
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {},
+    "rule_E_path": {}
+   },
+   "section_9": {
+    "F2": "PASS",
+    "why": null,
+    "placement": "PASS (limit 3)",
+    "F1": "PASS",
+    "breakdown": "none",
+    "n0": {
+     "parasitic": 8.677473478178207e-14,
+     "drift": 3.6700891183060046e-14
+    },
+    "n0_parts": {
+     "U": {
+      "parasitic": 7.220435271102504e-15,
+      "drift": 4.793521228378968e-16
+     },
+     "S0": {
+      "parasitic": 8.677473478178207e-14,
+      "drift": 3.6700891183060046e-14
+     }
+    },
+    "eps": [
+     8.677473478178208e-12,
+     8.677473478178208e-11
+    ],
+    "g": {
+     "parasitic": [
+      0.9811412244335549,
+      0.981110336416196
+     ],
+     "drift": [
+      1.0001154825532665,
+      1.0001155853762667
+     ]
+    },
+    "rule": {},
+    "S0_over_n0_max": {
+     "parasitic": 0.9561746878982288,
+     "drift": 1.0001665040759717
+    },
+    "rule_E_path": {
+     "parasitic": "E-1 not raised",
+     "drift": "E-1 not raised"
+    }
+   },
+   "placement_verdict": "PASS (limit 3)",
+   "carried_over_fail": false,
+   "F1_values_identical": {
+    "parasitic": true,
+    "drift": true
+   }
+  }
+ },
+ "pass_by_rule_E_path": {
+  "PASS (limit 3): E-2 rose, fell with the tolerance": {
+   "count": 3,
+   "placements": [
+    "placement|R5|32|face",
+    "placement|R5|64|face",
+    "placement|R5|64|centre"
+   ]
+  },
+  "PASS (limit 3): E-1 not raised": {
+   "count": 5,
+   "placements": [
+    "placement|R5|64|0.3h",
+    "placement|R6|r0|32|(0.0, 0.0)",
+    "placement|R6|r0|32|(0.3, 0.2)",
+    "placement|R6|r0|64|(0.0, 0.0)",
+    "placement|R6|r0|64|(0.3, 0.2)"
+   ]
+  }
+ }
+}
