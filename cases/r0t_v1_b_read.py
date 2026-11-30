@@ -102,6 +102,20 @@ def _q(d, a, b, reg, j):
     return None, None
 
 
+def fit_ab(pairs, n, dt_of, p):
+    """design/240 16.4 (the record, not the classes): d(dt) = A (1 - 2^-p) dt^p + (3/4) B dt^2 fitted by least
+    squares to the grid's pairs (dt of the pair's larger step); only for grids with at least 3 pairs (p = 1 periodic,
+    0.6 walls)."""
+    import numpy as np
+
+    pts = sorted((dt_of(n, x["cfl"]), x["d"]) for x in pairs)
+    if len(pts) < 3:
+        return None
+    M = np.array([[(1 - 2 ** -p) * t ** p, 0.75 * t * t] for t, _ in pts])
+    A, B = np.linalg.lstsq(M, np.array([d for _, d in pts]), rcond=None)[0]
+    return {"A": float(A), "B": float(B), "p": p, "points": len(pts)}
+
+
 def r1b(case, nu, t=0.5):
     """design/168 R1 (b): a1 = d / (dt - dt/2), dt = CFL / (2 N); the orders in h of both pairs."""
     out = {}
@@ -147,6 +161,16 @@ def main():
                                    t, regions=True)
                 res["rows"] += rows
                 res["pairs"] += pairs
+    res["fits"] = []                               # 16.4's record: A, B per grid (3 or more pairs)
+    p_of = 0.6 if which == "V1-4b" else 1.0
+    dt_of = (lambda n, c: c / (4.0 * n)) if which == "V1-4b" else (lambda n, c: c / (2.0 * n))
+    groups = {}
+    for x in res["pairs"]:
+        groups.setdefault((x.get("kappa"), x["nu"], x["n"], x["t"], x["region"], x["quantity"]), []).append(x)
+    for (k, nu, n, t, reg, q), xs in sorted(groups.items(), key=lambda kv: [str(v) for v in kv[0]]):
+        f = fit_ab(xs, n, dt_of, p_of)
+        if f:
+            res["fits"].append(dict(f, kappa=k, nu=nu, n=n, t=t, region=reg, quantity=q))
     path = os.path.join("docs", "figures", "r0t_v1_b_%s_read.json" % which)
     with open(path, "w") as fh:
         json.dump(res, fh, indent=1)
