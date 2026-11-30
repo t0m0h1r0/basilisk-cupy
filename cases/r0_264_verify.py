@@ -96,6 +96,8 @@ def run_verification(conf, key, rec):
             S, _ = one(e, ref, 1.0)
             out["A"].append({"seed": e, "S": S})
             e /= 10
+    out["note"] = ("the version h full rerun's runs carry no iteration counts; stage 0 (the version h tolerance) is "
+                   "run here with them, and every stage is run here (F, PR #309)")
     out["seconds"] = time.time() - t0
     return out
 
@@ -136,7 +138,8 @@ def read_T(v, rec, q):
         return {"result": "could not verify", "why": why0}
     prev_cycles = sum(((t0[r].get("solves") or {}).get(k) or {}).get("cycles_total", 0) or 0
                       for r in ("U", "S0") for k in ("pressure", "viscous"))
-    stages = [{"tol_scale": 1.0, "m": t0["S0"]["probe"]["intervals"][q], "cycles": prev_cycles}]
+    stages = [{"tol_scale": 1.0, "m": t0["S0"]["probe"]["intervals"][q], "cycles": prev_cycles,
+               "field": t0["S0"]["probe"].get("field_sha256")}]
     for st in v["T"]:
         why = _usable(st["U"], 0.0, "U") or _usable(st["S0"], S0_EPS, "S0")
         if why:
@@ -149,8 +152,12 @@ def read_T(v, rec, q):
         mu = st["U"]["probe"]["intervals"][q]
         cyc = sum(((st[r].get("solves") or {}).get(k) or {}).get("cycles_total", 0) or 0
                   for r in ("U", "S0") for k in ("pressure", "viscous"))
-        if prev_cycles is not None and cyc == prev_cycles and m == stages[-1]["m"]:
-            stages.append({"tol_scale": st["tol_scale"], "unusable": "the tolerance did not act"})
+        fld = st["S0"]["probe"].get("field_sha256")
+        # F's rule (PR #309, fixed before the measurement): a stage acted only when its iterations differ from the
+        # previous stage's AND its final field is not bit-for-bit the same; otherwise it and the later are not read
+        if fld is None or stages[-1].get("field") is None or cyc == prev_cycles or fld == stages[-1]["field"]:
+            stages.append({"tol_scale": st["tol_scale"], "unusable": "the tolerance did not act (iterations %s -> %s, "
+                           "field %s)" % (prev_cycles, cyc, "same" if fld == stages[-1].get("field") else "differs")})
             break
         e1 = (st["S0"]["probe"].get("eps1_q") or {}).get(q)
         if not _fin(e1):
@@ -158,7 +165,7 @@ def read_T(v, rec, q):
             break
         eh = min(e1, ENTRY * S0_EPS)
         r = [max(eh, x) for x in mu]
-        stages.append({"tol_scale": st["tol_scale"], "m": m, "r": r, "L": max(m), "cycles": cyc})
+        stages.append({"tol_scale": st["tol_scale"], "m": m, "r": r, "L": max(m), "cycles": cyc, "field": fld})
         prev_cycles = cyc
         if all(m[k] <= RISE * r[k] for k in range(8)):
             return {"result": "T-back", "stages": stages[1:]}

@@ -23,6 +23,7 @@ def _rec():
 
 def _run(m, seed=0.0, ref="U@0.1", tol=1e-11, cycles=10):
     r = fake_sub({"speed": list(m)}, seed, seed if seed else None)
+    r["probe"]["field_sha256"] = "f-%g-%g-%s" % (tol, seed, m[0])               # a distinct digest per run
     r["probe"]["eps1_ref"] = ref
     r["probe"]["eps1_q"] = {"speed": seed} if seed else {}
     r["tolerance"] = tol
@@ -62,7 +63,7 @@ def test_t_stage_unusable_or_not_acting():
     for r in ("U", "S0"):
         v["T"][1][r]["solves"]["viscous"]["cycles_total"] = v["T"][0][r]["solves"]["viscous"]["cycles_total"]
     t = V.read_T(v, rec, "speed")
-    assert t["result"] == "T-midway" and t["stopped"] == "the tolerance did not act"
+    assert t["result"] == "T-midway" and t["stopped"].startswith("the tolerance did not act")
     v = _v([(0.1, [3e-11] * 8)])
     v["T"][0]["S0"]["probe"]["eps1"] = 0.0                                  # the seed did not go in
     assert V.read_T(v, rec, "speed")["result"] == "could not verify"       # never "T-back" from it
@@ -81,6 +82,12 @@ def test_c_important_1_the_first_stage_did_not_act():
             v["T"][0][r]["solves"][k]["cycles_total"] = v["T0"][r]["solves"][k]["cycles_total"]
     t = V.read_T(v, rec, "speed")
     assert t["result"] == "could not verify"
+    w = _v([(0.1, [3e-11] * 8)])                                            # iterations differ, field bit-identical
+    w["T"][0]["S0"]["probe"]["field_sha256"] = w["T0"]["S0"]["probe"]["field_sha256"]
+    assert V.read_T(w, rec, "speed")["result"] == "could not verify"       # F's rule: both must differ
+    w = _v([(0.1, [3e-11] * 8)])
+    w["T"][0]["S0"]["probe"]["field_sha256"] = None                         # no digest: not shown to have acted
+    assert V.read_T(w, rec, "speed")["result"] == "could not verify"
     s1 = rec["attempts"][-1]["S1"]["probe"]["intervals"]["speed"]
     prop = [{"seed": 3e-9, "S": _run([x / 10 for x in s1], 3e-9, ref="U@1", tol=1e-10)}]
     v["A"] = prop
