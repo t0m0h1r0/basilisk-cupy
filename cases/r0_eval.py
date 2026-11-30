@@ -1049,7 +1049,8 @@ def j_r2(conf, res, quick, keys):
     for k in _sel(keys, "R2"):
         ms[k + "|velocity_error"] = threshold(res, k, ("velocity_error",), TOL_LEVEL)
         for q, lim in (("mass", 1e-10), ("momentum", 1e-9), ("divergence", TOL_LEVEL)):
-            ms[k + "|" + q] = threshold(res, k, ("monitor", q + "_max"), lim)
+            m = threshold(res, k, ("monitor", q + "_max"), lim)
+            ms[k + "|" + q] = _t0_missing(m, res.get(k)) if q == "divergence" else m
     return row(ms, quick)
 
 
@@ -1526,7 +1527,10 @@ def j_s3(conf, res, quick, keys):
                 ms[tag + "|i"] = measure(None, status=INVALID)
             else:
                 ok = max(vals["mass"]) <= 1e-10 and max(vals["momentum"]) <= 1e-9 and max(vals["divergence"]) <= TOL_LEVEL
-                ms[tag + "|i"] = measure(max(vals["momentum"]), status=PASS if ok else FAIL)
+                m = measure(max(vals["momentum"]), status=PASS if ok else FAIL)
+                if ok and any(_no_t0(r) for r in runs.values()):     # PR #325 E's Major 1: divergence without t = 0
+                    m = measure(m.get("value"), status=MISSING, note=R4_NO_T0)
+                ms[tag + "|i"] = m
             l2 = {N: [get(x, "all", "L2") for x in r["rows"]] for N, r in runs.items()}
             if any(not finite(v) for vs in l2.values() for v in vs):
                 ms[tag + "|ii"] = measure(None, status=INVALID)
