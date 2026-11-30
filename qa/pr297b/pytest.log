@@ -1,0 +1,4 @@
+    item.add_marker(pytest.mark.xdist_group("gpu"))
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+228 passed, 5 warnings in 108.01s (0:01:48)

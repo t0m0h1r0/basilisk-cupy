@@ -1,0 +1,24 @@
+149 unstable forms (g not PASS, h without rule E PASS), through the implementation:
+   ('U exactly 0', 'INVALID') 100
+   ('U exactly 0', 'PASS (limit 3)') 14
+   ('U round-off, not 0', 'INVALID') 28
+   ('U round-off, not 0', 'PASS') 7
+one counted as an ordinary PASS: fam delayed As 0.0024 noise_u 4e-17 noise_s 0 | U max 4.4e-17 | limit3_quantities []
+== record manipulations on a placement stopped by rule E
+   as recorded                                      INVALID 
+   S0t absent                                       MISSING 
+   eps1_q absent in S0                              MISSING 
+   S0t unconverged                                  INVALID 
+   S0t diverged                                     INVALID 
+   S0t intervals absent                             MISSING 
+   S0t perturbation not entered (eps1 = 0)          INVALID S0t's precondition (1): eps1 = 0.0 < 0.1 eps0
+   S0t is an unperturbed run (eps 0, eps1 1e-11)    PASS 
+   rec['rule_E'] key and S0t absent                 PASS 
+== the ordinary PASS ones: which limit, and does U show the movement
+   delayed     As 2.4e-03 eps 6e-11 | probe above 1.5 base: False | unstable part in probe / base 1 | S1's unstable part max 3.2e-11 | U max 4.4e-17
+   delayed     As 4.0e-11 eps 1e-09 | probe above 1.5 base: False | unstable part in probe / base 1 | S1's unstable part max 4.4e-10 | U max 4.0e-11
+   delayed     As 1.2e-08 eps 6e-11 | probe above 1.5 base: False | unstable part in probe / base 1 | S1's unstable part max 4.1e-11 | U max 5.9e-17
+   delayed     As 1.7e-09 eps 5e-11 | probe above 1.5 base: False | unstable part in probe / base 1 | S1's unstable part max 2.3e-11 | U max 1.8e-16
+   delayed     As 6.5e-03 eps 5e-11 | probe above 1.5 base: False | unstable part in probe / base 1 | S1's unstable part max 2.0e-11 | U max 6.7e-16
+   delayed     As 5.6e-11 eps 1e-09 | probe above 1.5 base: False | unstable part in probe / base 0.96 | S1's unstable part max 2.7e-10 | U max 3.5e-11
+   delayed     As 3.4e-03 eps 1e-10 | probe above 1.5 base: False | unstable part in probe / base 0.64 | S1's unstable part max 9.4e-11 | U max 1.1e-17
