@@ -32,6 +32,7 @@
        1 段（流束の和を、古い値の提供側で一度に当てる）は、1 を超える場合があり、最大は密度比 1e3 で 10 以上。
 
 実行：python design/checks/349_transport_bounds.py        （約 1 分）
+      python design/checks/349_transport_bounds.py --post （結果の後に追加した切り分け。予測は無い）
 """
 
 import itertools
@@ -61,6 +62,8 @@ def limit(dh, w, beta, out, mm, C, kind, theta):
     if kind == "mass":
         cap = beta * np.maximum(np.abs(du), np.abs(dd))
         return np.sign(dh) * np.minimum(np.abs(dh), cap), int((cap < np.abs(dh)).sum())
+    if kind == "mass_du":                                                     # 結果の後に追加：上限は上流の差だけ（符号の条件なし）
+        return np.sign(dh) * np.minimum(np.abs(dh), beta * np.abs(du)), 0
     if kind == "strict":
         ok = (du * dd > 0) & (dh * dd > 0)
         cap = np.minimum(np.abs(dd), beta * np.abs(du))
@@ -160,7 +163,7 @@ def part_b():
         print("  (B4) L1 の誤差の比 dual ÷ geo（N = 256、密度比 1e3、%s）：%.3f" % (kind, keep[(1e3, "dual", kind, 256)] / keep[(1e3, "geo", kind, 256)]))
 
 
-def led2d(nx, ny, ratio, rng):
+def led2d(nx, ny, ratio, rng, gamma_exp=6):
     """One random case on a periodic grid of control volumes. Returns the violations of (C1), (C2) and the growth of 'none'."""
     f = rng.choice([0.0, 1.0, -1.0], size=(nx, ny))
     f = np.where(f < 0, rng.random((nx, ny)), f)
@@ -173,7 +176,7 @@ def led2d(nx, ny, ratio, rng):
     def outsum(Fx, Fy):
         return np.maximum(Fx, 0) + np.maximum(-np.roll(Fx, 1, 0), 0) + np.maximum(Fy, 0) + np.maximum(-np.roll(Fy, 1, 1), 0)
     gam = rng.random((nx, ny))
-    gam = np.where(rng.random((nx, ny)) < 1 / 3, 1.0 - 10.0 ** (-6 * rng.random((nx, ny))), gam)
+    gam = np.where(rng.random((nx, ny)) < 1 / 3, 1.0 - 10.0 ** (-gamma_exp * rng.random((nx, ny))), gam)
     scale = gam * m / np.maximum(outsum(Fx, Fy), 1e-300)
     Fx = np.where(Fx > 0, Fx * scale, Fx * np.roll(scale, -1, 0))             # each flux is scaled by its donor
     Fy = np.where(Fy > 0, Fy * scale, Fy * np.roll(scale, -1, 1))
@@ -266,7 +269,62 @@ def part_d():
             ratio, rs[:, 0].max(), rs[:, 1].max(), (rs[:, 1] > 1 + 1e-9).mean()))
 
 
+def post():
+    """結果の後に追加（予測は無い。外れの原因の切り分けと、記録のための値）。"""
+    n = 64
+    h = 1.0 / n
+    noise = 1e-3 * np.random.default_rng(0).standard_normal(n)
+    print("E1. A の strict・donor の、1 からの超過の最大（全ての形・密度比・C・位置）")
+    for kind in ("donor", "strict"):
+        worst = -np.inf
+        for form, ratio, C, off in itertools.product(("cell", "dual", "geo"), (1.0, 10.0, 100.0, 1e3, 1e6), (0.1, 0.25, 0.5), (0.0, 0.3, 0.5)):
+            w0 = lambda x: np.sin(2 * np.pi * x) + noise                       # noqa: E731
+            worst = max(worst, run1d(n, ratio, C, form, kind, int(30 / C), (8 + off) * h, (24 + off) * h, w0)[0] - 1.0)
+        print("  %-6s %.2e" % (kind, worst))
+    print("E2. mass が増える場所（cell、密度比 1e3、C = 0.25、位置 0.3）：最大の |w| の場所と、帯の後ろの端・前の端（セルの単位）")
+    a, b, C = (8.3) * h, (24.3) * h, 0.25
+    w0 = lambda x: np.sin(2 * np.pi * x) + noise                               # noqa: E731
+    for steps in (4, 8, 16, 32, 64, 120):
+        g, w, x, tr, _ = run1d(n, 1e3, C, "cell", "mass", steps, a, b, w0)
+        i = np.abs(w).argmax()
+        print("  %3d ステップ  max|w| ÷ 初め %-8.3f（その時点の最大 %.3f）場所 %.1f  後ろの端 %.2f  前の端 %.2f" % (
+            steps, g, np.abs(w).max() / np.abs(w0(x)).max(), x[i] / h, (a + tr) / h, (b + tr) / h))
+    print("E3. donor の、界面の重い相の側の層（dual、密度比 1e3、N = 256、帯 [0.2, 0.6]）：最大の誤差と、2 |w'| √(D t/π)、D t = h (1 − C)/2 × 並進")
+    wsm = lambda x: np.sin(2 * np.pi * x)                                      # noqa: E731
+    slope = 2 * np.pi * abs(np.cos(2 * np.pi * 0.6))
+    for tr, C in itertools.product((0.05, 0.1, 0.2, 0.4, 0.8), (0.1, 0.4)):
+        _, w, x, t2, _ = run1d(256, 1e3, C, "dual", "donor", int(tr * 256 / C), 0.2, 0.6, wsm)
+        e = np.abs(w - wsm(x - t2)).max()
+        est = 2 * slope * np.sqrt((1 - C) / 2 / 256 * t2 / np.pi)
+        print("  並進 %.2f C %.1f  最大の誤差 %.3e  式 %.3e  比 %.2f" % (tr, C, e, est, e / est))
+    print("E4. 2 次元の (C1) の外れは、丸めか：γ の上限を変える（密度比 1e6、200 通り）")
+    for expo in (6, 3, 1):
+        rng = np.random.default_rng(1)
+        print("  1 − γ ≥ 1e-%d ： 外れ %.1e" % (expo, max(led2d(12, 10, 1e6, rng, expo)["C1"] for _ in range(200))))
+    print("E6. 上限を上流の差だけにした形（mass_du。結果の後の確認で、予測は無い）：A と同じ 9 通りの最大（密度比 1・10・100・1e3・1e6）")
+    for form in ("cell", "dual", "geo"):
+        row = []
+        for ratio in (1.0, 10.0, 100.0, 1e3, 1e6):
+            w0 = lambda x: np.sin(2 * np.pi * x) + noise                       # noqa: E731
+            row.append(max(run1d(n, ratio, C, form, "mass_du", int(30 / C), (8 + off) * h, (24 + off) * h, w0)[0]
+                           for C, off in itertools.product((0.1, 0.25, 0.5), (0.0, 0.3, 0.5))))
+        print("  %-5s %s" % (form, " ".join("%.5f" % v for v in row)))
+    print("E5. 既にある切り替え（d2）の精度（B と同じ配置、dual、密度比 1e3）：L1 と最大の誤差")
+    for theta in (1.0, 3.0):
+        errs = []
+        for nn in (64, 128, 256, 512):
+            with np.errstate(over="ignore", invalid="ignore"):
+                _, w, x, t2, _ = run1d(nn, 1e3, 0.4, "dual", "d2", int(0.37 * nn / 0.4), 0.2, 0.6, wsm, theta)
+            e = np.abs(w - wsm(x - t2))
+            errs.append((e.mean(), e.max()))
+        print("  θ = %g  L1 %s | 最大 %s" % (theta, " ".join("%.2e" % v[0] for v in errs), " ".join("%.2e" % v[1] for v in errs)))
+
+
 if __name__ == "__main__":
+    import sys
+    if "--post" in sys.argv:
+        post()
+        sys.exit(0)
     part_a()
     part_b()
     part_c()
