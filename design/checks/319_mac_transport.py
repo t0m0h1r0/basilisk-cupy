@@ -16,6 +16,12 @@
 (W3) 壁に垂直な成分の総運動量の変化は、壁の半分との間の双対の面の流束（𝓜_1/2 × u_1/2）の和に等しい。
 (W4) 中心の û（壁の速度 0 を含む）なら、運動エネルギーの総和は、壁があっても輸送で変わらない。
 
+小さい質量の側（関数 small_mass。1 次元、一様な速度で動く重い相の帯、VOF の質量の流束は厳密、運ばれる速度の成分 w）：
+  セルの形（接線の成分にあたる：質量はセル、流束はセルの面）と、双対の形（法線の成分：質量は両側のセルの平均、流束は両側の面の平均）
+  面の値：上流（提供側の値）、傾きつき（w + (1 − C)/2 × 中心の傾き。一様密度では安定な Fromm の形）、傾きつき + 制限
+  （提供側に残る質量に対して、出ていく質量 × (1 − C)/2 が θ 倍を超える面で傾きを切る：現行の D2 の限定の適用と同じ型）
+(T5) 上流なら、新しい値は古い値の凸結合（最大値の原理）。(T6) 傾きつきは、密度比が大きいと成長する。
+
 実行：python design/checks/319_mac_transport.py        （numpy。1 秒）
 """
 
@@ -127,6 +133,38 @@ def wall_loss_order(power):
     return [np.log2(out[i] / out[i + 1]) for i in range(len(out) - 1)]
 
 
+def small_mass(ratio, C, form, face, theta=None, offset=0.0, n=64, travel=30):
+    """max |w| over the run / max |w| at the start. The slab's edges start on grid faces (offset 0) or inside cells."""
+    h = 1.0 / n
+    rho1, rho2 = 1.0, 1.0 / ratio
+    xf = np.arange(n + 1) * h
+    overlap = lambda lo, hi, a, b: np.clip(np.minimum(hi, b) - np.maximum(lo, a), 0.0, None)   # noqa: E731
+    a, b = (8 + offset) * h, (24 + offset) * h
+    x = (np.arange(n) + 0.5) * h
+    w = np.sin(2 * np.pi * (x if form == "cell" else x + 0.5 * h)) + 1e-3 * np.random.default_rng(0).standard_normal(n)
+    w0 = peak = np.abs(w).max()
+    for _ in range(int(travel / C)):
+        m = h * (rho2 + (rho1 - rho2) * overlap(xf[:-1], xf[1:], a, b) / h)
+        phi1 = overlap(xf[1:] - C * h, xf[1:], a, b)             # the volume of phase 1 through the right face of cell i
+        Mr = rho1 * phi1 + rho2 * (C * h - phi1)
+        a, b = a + C * h, b + C * h
+        m1 = h * (rho2 + (rho1 - rho2) * overlap(xf[:-1], xf[1:], a, b) / h)
+        assert np.abs(m1 - (m - Mr + np.roll(Mr, 1))).max() < 1e-13 * h
+        if form == "cell":
+            mm, mm1, out = m, m1, Mr
+        else:
+            mm, mm1 = 0.5 * (m + np.roll(m, -1)), 0.5 * (m1 + np.roll(m1, -1))
+            out = 0.5 * (Mr + np.roll(Mr, -1))                   # through the centre of cell i + 1
+        assert (mm - out).min() > -1e-15 * h                     # the outflow never exceeds the donor's mass
+        slope = np.zeros(n) if face == "donor" else 0.5 * (np.roll(w, -1) - np.roll(w, 1))
+        if theta is not None:
+            slope = np.where(out * (1 - C) / 2 > theta * np.maximum(mm - out, 0.0), 0.0, slope)
+        wh = w + 0.5 * (1 - C) * slope
+        w = (mm * w - out * wh + np.roll(out * wh, 1)) / mm1
+        peak = max(peak, np.abs(w).max())
+    return peak / w0
+
+
 if __name__ == "__main__":
     rng = np.random.default_rng(0)
     worst = dict(T1=0.0, T2=0.0, T3=0.0, T4=0.0, T4up=-np.inf)
@@ -161,4 +199,13 @@ if __name__ == "__main__":
     print("  壁の半分への流束の大きさ（乱数の速度、相対）：%.2f。滑らかな場での次数：すべる壁（v ~ y）%s、粘着の壁（v ~ y^2）%s"
           % (ww[4], ", ".join("%.2f" % o for o in wall_loss_order(1)), ", ".join("%.2f" % o for o in wall_loss_order(2))))
     assert ww[:4].max() < 1e-12
+    print("小さい質量の側（1 次元の帯。最大の |w| ÷ 初めの最大。CFL 0.5・0.3、帯の端が面の上・0.3 セルずれ、の 4 通りの最大）")
+    print("  %-8s %-6s %-10s %-12s %-14s %-14s" % ("形", "密度比", "上流", "傾きつき", "+ 制限 θ = 1", "+ 制限 θ = 3"))
+    for form in ("cell", "dual"):
+        for ratio in (1.0, 10.0, 100.0, 1000.0):
+            r = [max(small_mass(ratio, C, form, fc, th, off) for C in (0.5, 0.3) for off in (0.0, 0.3))
+                 for fc, th in (("donor", None), ("slope", None), ("slope", 1.0), ("slope", 3.0))]
+            print("  %-8s %-6g %-10.3f %-12.2e %-14.3f %-14.3f" % (({"cell": "セル", "dual": "双対"}[form], ratio) + tuple(r)))
+            assert r[0] <= 1.0 + 1e-12 and r[2] < 1.01                       # (T5); the limited form stays bounded
+            assert r[1] < 1.01 if ratio == 1.0 else (r[1] > 1e3 if ratio >= 100.0 else True)   # (T6)
     print("ok")
