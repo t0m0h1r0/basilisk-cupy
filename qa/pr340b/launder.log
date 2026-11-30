@@ -1,0 +1,4 @@
+b = 0.05  h*dt part / dt^2 part at the smallest dt, N = 64:  1.07 | classes ['T2', 'T12', 'T2', 'T2'] | q ['1.12', '1.21', '1.35'] | after the extrapolation r = ['4.00', '4.00'] -> T2
+b = 0.1   h*dt part / dt^2 part at the smallest dt, N = 64:  2.13 | classes ['T12', 'M', 'T2', 'M'] | q ['1.21', '1.35', '1.52'] | after the extrapolation r = ['4.00', '4.00'] -> T2
+b = 0.2   h*dt part / dt^2 part at the smallest dt, N = 64:  4.27 | classes ['M', 'M', 'M', 'M'] | q ['1.35', '1.52', '1.68'] | after the extrapolation r = ['4.00', '4.00'] -> T2
+b = 0.4   h*dt part / dt^2 part at the smallest dt, N = 64:  8.53 | classes ['M', 'M', 'M', 'M'] | q ['1.52', '1.68', '1.81'] | after the extrapolation r = ['4.00', '4.00'] -> T2
