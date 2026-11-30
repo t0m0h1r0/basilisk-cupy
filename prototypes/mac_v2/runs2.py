@@ -78,14 +78,14 @@ def w1(n=32, tol=1e-10):
     dt = 0.25 * h
     steps = _nsteps(T, dt)
     I = S1TwoPhase(g, tol=tol, uref=1.0)
-    m0, uy = g.cell_mass(f).sum(), 0.37
+    m0, uy = f.sum(), 0.37                                   # design/168: the phase mass |sum f(t) - sum f(0)| / sum f(0)
     mu0, mv0 = g.face_mass(f)
     P0 = np.array([(mu0 * u).sum(), (mv0 * v).sum()])
 
     def measure(f, u, v, t):
         mu_, mv = g.face_mass(f)
         P = np.array([(mu_ * u).sum(), (mv * v).sum()])
-        return (t, float(np.abs(v - uy).max()), float(abs(g.cell_mass(f).sum() - m0) / m0),
+        return (t, float(np.abs(v - uy).max()), float(abs(f.sum() - m0) / m0),
                 g.h * float(np.abs(g.div(u, v)).max()), float(np.abs(P - P0).max() / np.abs(P0).max()))
     t0 = time.time()
     f, u, v, series, blew = _loop(g, I, f, u, v, dt, steps, measure)
@@ -108,7 +108,7 @@ def w2(n=32, layer="cell", U=(1.0, 0.0), viscous=False, dt_rule="0.25h", cfl=Non
     dt = 0.25 * h if dt_rule == "0.25h" else cfl * h / max(abs(U[0]), abs(U[1]))
     steps = _nsteps(t_end, dt)
     I = S1TwoPhase(g, tol=tol, uref=1.0)
-    m0 = g.cell_mass(f).sum()
+    m0 = f.sum()                                              # the phase mass (design/168)
     mu0, mv0 = g.face_mass(f)
     P0 = np.array([(mu0 * u).sum(), (mv0 * v).sum()])
 
@@ -116,7 +116,7 @@ def w2(n=32, layer="cell", U=(1.0, 0.0), viscous=False, dt_rule="0.25h", cfl=Non
         mu_, mv = g.face_mass(f)
         P = np.array([(mu_ * u).sum(), (mv * v).sum()])
         return (t, float(max(np.abs(u - U[0]).max(), np.abs(v - U[1]).max())),
-                float(abs(g.cell_mass(f).sum() - m0) / m0), float(np.abs(P - P0).max() / max(np.abs(P0).max(), 1e-300)),
+                float(abs(f.sum() - m0) / m0), float(np.abs(P - P0).max() / max(np.abs(P0).max(), 1e-300)),
                 g.h * float(np.abs(g.div(u, v)).max()))
     t0 = time.time()
     f, u, v, series, blew = _loop(g, I, f, u, v, dt, steps, measure)

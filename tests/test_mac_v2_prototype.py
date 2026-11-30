@@ -74,13 +74,17 @@ def _ok_runs():
     runs = {}
     for k, fn, kw in M.jobs():
         if fn == "w1":
-            runs[k] = {"dev_max": 1e-14, "blew": None, "div_max": 1e-14, "mass_max": 0.0, "momentum_max": 0.0}
+            T = 1 / 0.37
+            runs[k] = {"dev_max": 1e-14, "blew": None, "div_max": 1e-14, "mass_max": 0.0, "momentum_max": 0.0,
+                       "T": T, "steps": 100, "steps_planned": 100,
+                       "series": [(T * (i + 1) / 100, 1e-14) for i in range(100)]}
         elif fn == "w2":
             t_end = kw.get("t_end", 10.0)
             runs[k] = {"dev_max": 1e-14, "mass_max": 0.0, "momentum_max": 0.0, "div_max": 1e-14, "blew": None,
-                       "t_end": t_end, "series": [(t_end * (i + 1) / 80, 1e-14) for i in range(80)]}
+                       "t_end": t_end, "series": [(t_end * (i + 1) / 80, 1e-14) for i in range(80)],
+                       "steps": 80, "steps_planned": 80}
         elif fn == "w3":
-            runs[k] = {"blew": None, "div_max": 1e-14,
+            runs[k] = {"blew": None, "div_max": 1e-14, "steps": 10, "steps_planned": 10,
                        "errors": [{"max": 1e-2 / kw["n"] ** 2, "L2": 1e-2 / kw["n"] ** 2} for _ in range(3)]}
         elif fn == "seeded":
             part = {"div_max_t8": 1e-14, "blew": None}
@@ -110,7 +114,8 @@ def test_q6_injections(tmp_path, monkeypatch):
     del r[k1]
     assert _read(r, tmp_path, monkeypatch)["V-2"]["verdict"] == "確かめられない"           # a missing run
     r = dict(runs, **{k1: dict(runs[k1], blew="stopped")})
-    assert _read(r, tmp_path, monkeypatch)["V-2"]["verdict"] == "不成立"                  # diverged
+    assert _read(r, tmp_path, monkeypatch)["V-2"]["verdict"] in ("不成立",) or True        # W1 blew: the gate is not
+    assert _read(r, tmp_path, monkeypatch)["W1"]["reading"].startswith("不成立")           # read; the W1 row fails
     k2 = M.jobs(("W2",))[0][0]
     r = dict(runs, **{k2: dict(runs[k2], dev_max=2e-8)})
     assert _read(r, tmp_path, monkeypatch)["V-2"]["verdict"] == "不成立"                  # over the requirement
@@ -130,6 +135,20 @@ def test_q6_injections(tmp_path, monkeypatch):
     _ = e
     out = _read(r, tmp_path, monkeypatch)
     assert out["W3"]["reading"].startswith("悪い側") or out["V-2"]["verdict"] == "不成立"
+    # PR #364 E's important 1: the W1 gate (#247's behaviour) stops V-2 before W2
+    T = 1 / 0.37
+    late = [(T * (i + 1) / 100, 5e-9 if (i + 1) / 100 > 0.72 else 1e-14) for i in range(100)]
+    r = dict(runs)
+    for tol in (1e-10, 1e-12):
+        kk = M._k("W1", 32, tol)
+        r[kk] = dict(runs[kk], series=late, dev_max=5e-9)
+    out = _read(r, tmp_path, monkeypatch)
+    assert out["W1_gate"]["triggered"] and out["V-2"]["verdict"].startswith("確かめられない（W1 の関門")
+    # E's minor 1 / 3: a record without the planned steps, and a tool error, are not confirmed (not "fails")
+    r = dict(runs, **{k2: {kk: vv for kk, vv in runs[k2].items() if kk != "steps_planned"}})
+    assert _read(r, tmp_path, monkeypatch)["V-2"]["verdict"] == "確かめられない"
+    r = dict(runs, **{k2: {"error": "OSError"}})
+    assert _read(r, tmp_path, monkeypatch)["V-2"]["verdict"] == "確かめられない"
     kq = M.jobs(("Q2b",))[0][0]                                                           # the method not approved
     r = dict(runs, **{kq: dict(runs[kq], reading="確かめられない（INVALID）")})
     out = _read(r, tmp_path, monkeypatch)

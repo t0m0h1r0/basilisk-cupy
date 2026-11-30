@@ -143,7 +143,24 @@ def run(np_=16, only=None):
                  "design": "design/319 section 12 (+ 12.13)"}, "runs": {}}
     todo = [j for j in jobs() if j[0] not in done["runs"] and (only is None or j[0].startswith(only))]
     todo.sort(key=lambda j: -_cost(j))
+    if only is None:                                          # 12.4: W1 first; the gate decides whether to go on
+        w1 = [j for j in todo if j[0].startswith("W1|")]
+        rest = [j for j in todo if not j[0].startswith("W1|")]
+        if w1:
+            _pool(np_, w1, done)
+        gate = w1_gate(done["runs"])
+        print("W1 gate:", json.dumps(gate, default=_js), flush=True)
+        if gate["triggered"] or not gate["complete"]:
+            print("W1 gate triggered or incomplete: the remaining runs are NOT started (back to D)", flush=True)
+            return
+        todo = rest
     print("jobs to run: %d (done %d)" % (len(todo), len(done["runs"])), flush=True)
+    _pool(np_, todo, done)
+
+
+def _pool(np_, todo, done):
+    import multiprocessing as mp
+
     with mp.get_context("spawn").Pool(np_) as pool:
         for r in pool.imap_unordered(run_one, todo):
             done["runs"][r["key"]] = r
@@ -190,10 +207,11 @@ def _status(r):
 
 
 def _steps_complete(r):
-    """12.6 Q6 (PR #362): the number of recorded points equals the number of steps (no gap in a record)."""
-    if "steps_planned" in r:
-        return r["steps"] == r["steps_planned"] or bool(r.get("blew"))
-    return True
+    """12.6 Q6 (PR #362): the number of recorded points equals the number of steps (no gap in a record). A record
+    without the planned number is not complete (PR #364 E's minor 1)."""
+    if "steps_planned" not in r or "steps" not in r:
+        return False
+    return r["steps"] == r["steps_planned"] or bool(r.get("blew"))
 
 
 def row_w1(runs):
@@ -208,16 +226,44 @@ def row_w1(runs):
             continue
         out["runs"][k] = {"dev_max": r["dev_max"], "blew": r["blew"], "prediction_10r_eps": r["dev_max"] <= 10 * 1000 * EPS}
     st = [v for v in out["runs"].values()]
-    if any(v.get("status") == "gap" for v in st) and not any(v.get("status") == "error" for v in st):
+    if any(v.get("blew") for v in st):
+        out["reading"] = FAIL
+    elif any(v.get("status") == "gap" for v in st):
         out["reading"] = UNCONF + "（記録の抜け）"
     elif any(v.get("status") in ("missing", "error") for v in st):
-        out["reading"] = UNCONF + "（本の欠け）" if all(v.get("status") != "error" for v in st) else FAIL
-    elif any(v.get("blew") for v in st):
-        out["reading"] = FAIL
+        out["reading"] = UNCONF + "（本の欠け・道具の失敗）"
     elif all(v["dev_max"] <= 1e-8 for v in st):
         out["reading"] = WITHIN
     else:
         out["reading"] = STOP
+    return out
+
+
+def w1_gate(runs):
+    """design/319 12.4: W1 "the same behaviour as #247": the max over t in (0.72 T, T] >= 10 x the max over
+    [0, 0.72 T], and >= 1e-10, and the tolerance 1e-12 run's value > 1/10 of the 1e-10 run's. Then stop before W2
+    and back to D. Per grid; None when the runs are absent."""
+    out = {}
+    for n in GRIDS:
+        a, b = runs.get(_k("W1", n, 1e-10)), runs.get(_k("W1", n, 1e-12))
+        if _status(a) != "ok" or _status(b) != "ok" or a.get("blew") or b.get("blew"):
+            out[n] = None
+            continue
+
+        def late_early(r):
+            T = r["T"]
+            t = np.array([s[0] for s in r["series"]])
+            x = np.array([s[1] for s in r["series"]])
+            late = x[t > 0.72 * T].max() if (t > 0.72 * T).any() else 0.0
+            early = x[t <= 0.72 * T].max() if (t <= 0.72 * T).any() else 0.0
+            return float(late), float(early)
+        la, ea = late_early(a)
+        lb, _ = late_early(b)
+        out[n] = {"late": la, "early": ea, "late_tol12": lb,
+                  "same_as_247": bool(la >= 10 * ea and la >= 1e-10 and lb > la / 10)}
+    known = [v for v in out.values() if v is not None]
+    out["triggered"] = any(v["same_as_247"] for v in known)
+    out["complete"] = len(known) == len(GRIDS)
     return out
 
 
@@ -229,7 +275,7 @@ def _generic(rows_key, check, runs):
         s = _status(r)
         if s != "ok":
             out["runs"][k] = {"status": s}
-            readings.append(FAIL if s == "error" else UNCONF + "（本の欠け）")
+            readings.append(UNCONF + "（本の欠け・道具の失敗）")
             continue
         if r.get("blew"):
             out["runs"][k] = {"blew": r["blew"]}
@@ -292,7 +338,7 @@ def row_w3(runs):
                 rs = [runs.get(_k("W3", kind, ratio, pos, n, "harmonic_line")) for n in (16, 32, 64, 128)]
                 key = _k(kind, ratio, pos)
                 if any(_status(r) != "ok" for r in rs):
-                    readings.append(FAIL if any(_status(r) == "error" for r in rs) else UNCONF + "（本の欠け）")
+                    readings.append(UNCONF + "（本の欠け・道具の失敗）")
                     out["groups"][key] = {"reading": readings[-1]}
                     continue
                 if any(r.get("blew") for r in rs):
@@ -328,11 +374,11 @@ def row_w4(runs):
         r = runs.get(k)
         s = _status(r)
         if s != "ok":
-            readings.append(FAIL if s == "error" else UNCONF + "（本の欠け）")
+            readings.append(UNCONF + "（本の欠け・道具の失敗）")
             out["runs"][k] = {"status": s}
             continue
         v = r.get("reading", "")
-        if not r.get("records_complete", True):
+        if not r.get("records_complete", False):              # absent: not complete (PR #364 E's minor 1)
             v = UNCONF + "（記録の抜け）"
         mapped = {"伸びない": WITHIN, "伸びる": STOP, "絶対の条件を超える": STOP, "不成立（発散）": FAIL}.get(v, UNCONF)
         readings.append(mapped)
@@ -351,10 +397,12 @@ def row_a(runs):
             if row == "W3" and kw.get("shear") != "harmonic_line":
                 continue
             if _status(r) != "ok":
-                readings.append(UNCONF + "（本の欠け）" if _status(r) == "missing" else FAIL)
+                readings.append(UNCONF + "（本の欠け・道具の失敗）")
                 continue
             if r.get("div_max") is not None:
                 div.append(r["div_max"])
+            elif not r.get("blew"):
+                readings.append(UNCONF + "（発散の記録が無い）")         # PR #364 E's minor 1
             if row != "W3" and r.get("mass_max") is not None:
                 mass.append(r["mass_max"])
             if row in ("W1", "W2", "W2a") and kw.get("tol", 1e-10) == 1e-10:
@@ -441,6 +489,7 @@ def read():
     runs = recs["runs"]
     out = {"meta": recs.get("meta")}
     out["W1"] = row_w1(runs)
+    out["W1_gate"] = w1_gate(runs)
     out["W2"] = _generic("W2", check_w2, runs)
     out["W2a"] = _generic("W2a", check_w2a, runs)
     out["W3"] = row_w3(runs)
@@ -449,7 +498,9 @@ def read():
     stops = {k: out[k]["reading"] for k in ("W1", "W2", "W2a", "W3", "W4", "A")}
     out["Q"] = q_rows(runs)
     approved = approval(out["Q"])                             # 12.5: "成立" needs the method's approval (PR #364 C's 3)
-    if any(v.startswith((FAIL, STOP)) for v in stops.values()):
+    if out["W1_gate"]["triggered"]:                           # 12.4: stopped before W2, back to D
+        verdict = "確かめられない（W1 の関門：#247 と同じ振る舞い。W2 以降の前に止めて D に戻す）"
+    elif any(v.startswith((FAIL, STOP)) for v in stops.values()):
         verdict = "不成立"
     elif all(v == WITHIN for v in stops.values()) and approved["met"]:
         verdict = "成立"
