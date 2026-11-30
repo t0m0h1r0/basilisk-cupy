@@ -143,7 +143,7 @@ python -m cases.r0_eval --rejudge docs/figures/v3_r0.json.gz --out <新しい JS
 
 - 実行：分離した写し（実装のコミットは各 JSON の `meta.implementation`、全て `dirty: false`）、CPU、スレッド数 1。完了 r0 11-29 22:40、r0-min 11-30 02:06、conserving-base 08:17、basilisk 08:23（UTC）。4 構成とも正常に完了（完了の印・ログの最後の行・JSON の `_overall`）。
 - 本の数：r0 690、r0-min 690、conserving-base 622、basilisk 619 本（r0 は比べる構成の本を含む。E の集計）。
-- **設計の版**（記録の `meta.inputs_sha256` の `design/168`）：r0・conserving-base・basilisk は `1978d054`、**r0-min だけ `699937ba`**（#264 の擾乱つきの条件を足した版。実装のコミットが新しいため）。判定の版は 4 本とも `2026-11-29e` で、足した条件は判定に入っていない（E の Minor 1）。
+- **設計の版**（記録の `meta.inputs_sha256` の `design/168`）：r0・conserving-base・basilisk は sha256 `d0b995d2…`（設計の最後の変更はコミット `1978d05`）、**r0-min だけ `ee69d8b1…`（コミット `699937b`：#264 の擾乱つきの条件を足した版。r0-min は新しい実装のコミット `458e105` で流したため）**。判定の版は 4 本とも `2026-11-29e` で、足した条件は判定に入っていない（E の Minor 1）。
 
 | 行 | `r0` | `r0-min` | `conserving-base` | `basilisk` |
 | --- | --- | --- | --- | --- |
