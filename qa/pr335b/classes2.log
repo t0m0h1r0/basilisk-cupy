@@ -1,0 +1,14 @@
+  dt^2                 (inside the condition)          r  4.00 q  1.00 -> T2  
+  h dt                 (inside)                        r  2.00 q  2.00 -> P1  
+  h^2 dt               (inside)                        r  2.00 q  4.00 -> P2  
+  dt                   (outside)                       r  2.00 q  1.00 -> T1  
+  dt / h               (outside)                       r  2.00 q  0.50 -> M   
+  dt^2 / h             (outside: grows with N)         r  4.00 q  0.50 -> M   
+  dt^2 / h^2           (outside: stiff form)           r  4.00 q  0.25 -> M   
+  dt^3 / h^2           (outside)                       r  8.00 q  0.25 -> M   
+  h^2 / dt             (outside: grows as dt -> 0)     r  0.50 q  4.00 -> M   
+  h^2 / sqrt(dt)       (outside: grows as dt -> 0)     r  0.71 q  4.00 -> M   
+differences from 4 values of dt: d(dt) = u(dt) - u(dt/2) gives 3 differences and 2 ratios r
+scan e = dt^p h^s, accepted although p < 0, s < 0 or p + s < 1.55: 92 {'P2': 23, 'T2': 69}
+   T2: p 1.8..4.0, s -0.3..-0.1
+   P2: p -0.1..-0.1, s 1.8..4.0
