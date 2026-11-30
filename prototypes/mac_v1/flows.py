@@ -1,0 +1,77 @@
+"""The manufactured flows of design/319 10.3a on the MAC faces (prototype, outside the library).
+
+  mix  (C1, K1, K2, K3): periodic, cases.r0p1_unsteady_viscous.mix (two waves, boost U = (1, 0.37), pressure 0)
+  box  (D1, D2, K1, ..., K4): no-slip box, cases.r0_box_exact (E-6: psi = sin^2(pi x) sin^2(pi y) A(t), OMEGA = 3)
+
+Face values of the velocity from the stream function at the nodes, u = (psi(x_i, y_{j+1}) - psi(x_i, y_j)) / h
+(the face average of psi_y), v = -(psi(x_{i+1}, y_j) - psi(x_i, y_j)) / h: discretely divergence free (D U = 0
+exactly). The body force: the point value at the face centre (A's choice, recorded).
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+BOOST = (1.0, 0.37)
+PI = math.pi
+
+
+def _psi_mix(nu):
+    from cases.r0p1_unsteady_viscous import mix
+
+    fpsi, _, _, fax, fay = mix(nu, BOOST)
+    return fpsi, fax, fay
+
+
+def _psi_box():
+    from cases import r0_box_exact as B
+
+    def psi(x, y, t):
+        A, _ = B._A(t)
+        return np.sin(PI * x) ** 2 * np.sin(PI * y) ** 2 * A + 0.0 * x
+    return psi, B.force
+
+
+class Flow:
+    def __init__(self, name, grid, nu):
+        self.name, self.g, self.nu = name, grid, nu
+        n, h = grid.n, grid.h
+        nodes = np.arange(n + 1) * h
+        self.X, self.Y = np.meshgrid(nodes, nodes, indexing="ij")
+        (self.Xu, self.Yu), (self.Xv, self.Yv) = grid.face_positions()
+        if name == "mix":
+            self.psi, fax, fay = _psi_mix(nu)
+            self._force = lambda t: (fax(self.Xu, self.Yu, t) + 0.0 * self.Xu, fay(self.Xv, self.Yv, t) + 0.0 * self.Xv)
+            self.boost = BOOST
+        elif name == "box":
+            self.psi, force = _psi_box()
+            self._force = lambda t: (force(self.Xu, self.Yu, t, nu)[0], force(self.Xv, self.Yv, t, nu)[1])
+            self.boost = (0.0, 0.0)
+        else:
+            raise ValueError(name)
+
+    def velocity(self, t):
+        """The exact face values at time t (discretely divergence free)."""
+        g, h = self.g, self.g.h
+        P = self.psi(self.X, self.Y, t) + 0.0 * self.X                     # (n + 1, n + 1) node values
+        u = (P[:, 1:] - P[:, :-1]) / h + self.boost[0]                      # (n + 1, n)
+        v = -(P[1:, :] - P[:-1, :]) / h + self.boost[1]                     # (n, n + 1)
+        if g.periodic:
+            return u[:-1, :].copy(), v[:, :-1].copy()
+        u[0, :] = u[-1, :] = 0.0
+        v[:, 0] = v[:, -1] = 0.0
+        return u, v
+
+    def force(self, t):
+        fu, fv = self._force(t)
+        fu, fv = np.array(fu, dtype=float), np.array(fv, dtype=float)
+        if not self.g.periodic:
+            fu[0, :] = fu[-1, :] = 0.0
+            fv[:, 0] = fv[:, -1] = 0.0
+        return fu, fv
+
+    def speed_ref(self):
+        u, v = self.velocity(0.0)
+        return float(max(np.abs(u).max(), np.abs(v).max()))
