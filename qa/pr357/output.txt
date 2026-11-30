@@ -1,0 +1,20 @@
+== a2i.py (random fields)
+N  64 a grad                             |mean change| 2.50e-16  / (N eps max|in|)     0.02   / (N eps max|out|) 0.000
+N  64 b viscous                          |mean change| 5.60e-14  / (N eps max|in|)     3.97   / (N eps max|out|) 0.000
+N  64 c transport                        |mean change| 6.76e-01  / (N eps max|in|) 48000970806015.27   / (N eps max|out|) 320363835071.881
+N  64 d projection                       |mean change| 4.34e-18  / (N eps max|in|)     0.00   / (N eps max|out|) 0.000
+N  64 e Helmholtz dt=1/512 nu=.05        |mean change| 3.30e-17  / (N eps max|in|)     0.00   / (N eps max|out|) 0.003
+N  64 e Helmholtz dt=1/8192 nu=.01       |mean change| 4.16e-17  / (N eps max|in|)     0.00   / (N eps max|out|) 0.003
+N  64 e Helmholtz stiff nu=1 dt=1/512    |mean change| 5.72e-17  / (N eps max|in|)     0.00   / (N eps max|out|) 0.011
+N 128 a grad                             |mean change| 3.12e-16  / (N eps max|in|)     0.01   / (N eps max|out|) 0.000
+N 128 b viscous                          |mean change| 7.82e-14  / (N eps max|in|)     2.78   / (N eps max|out|) 0.000
+N 128 c transport                        |mean change| 1.11e+00  / (N eps max|in|) 39300763180676.64   / (N eps max|out|) 106523811620.359
+N 128 d projection                       |mean change| 1.73e-18  / (N eps max|in|)     0.00   / (N eps max|out|) 0.000
+N 128 e Helmholtz dt=1/512 nu=.05        |mean change| 3.64e-17  / (N eps max|in|)     0.00   / (N eps max|out|) 0.002
+N 128 e Helmholtz dt=1/8192 nu=.01       |mean change| 3.30e-17  / (N eps max|in|)     0.00   / (N eps max|out|) 0.001
+N 128 e Helmholtz stiff nu=1 dt=1/512    |mean change| 9.63e-17  / (N eps max|in|)     0.00   / (N eps max|out|) 0.016
+== a2i_df.py
+N  64 c transport, projected field   |mean| 1.01e-15  / (N eps max|in|)   0.07   / (N eps max|out|) 0.0013
+N  64 b viscous, uniform random      |mean| 5.60e-14  / (N eps max|in|)   3.97   / (N eps max|out|) 0.0001
+N 128 c transport, projected field   |mean| 1.16e-15  / (N eps max|in|)   0.04   / (N eps max|out|) 0.0004
+N 128 b viscous, uniform random      |mean| 1.08e-13  / (N eps max|in|)   3.85   / (N eps max|out|) 0.0000
