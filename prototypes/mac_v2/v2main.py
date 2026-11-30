@@ -154,6 +154,11 @@ def run(np_=16, only=None):
             print("W1 gate triggered or incomplete: the remaining runs are NOT started (back to D)", flush=True)
             return
         todo = rest
+    elif not only.startswith("Q"):                            # PR #364 E's minor 1: --only (not a control) needs the gate
+        gate = w1_gate(done["runs"])
+        if gate["triggered"] or not gate["complete"]:
+            print("W1 gate triggered or W1 incomplete: --only %s is NOT started" % only, flush=True)
+            return
     print("jobs to run: %d (done %d)" % (len(todo), len(done["runs"])), flush=True)
     _pool(np_, todo, done)
 

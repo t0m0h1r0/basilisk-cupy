@@ -114,7 +114,7 @@ def test_q6_injections(tmp_path, monkeypatch):
     del r[k1]
     assert _read(r, tmp_path, monkeypatch)["V-2"]["verdict"] == "確かめられない"           # a missing run
     r = dict(runs, **{k1: dict(runs[k1], blew="stopped")})
-    assert _read(r, tmp_path, monkeypatch)["V-2"]["verdict"] in ("不成立",) or True        # W1 blew: the gate is not
+    assert _read(r, tmp_path, monkeypatch)["V-2"]["verdict"] == "不成立"                  # W1 blew: the gate is not
     assert _read(r, tmp_path, monkeypatch)["W1"]["reading"].startswith("不成立")           # read; the W1 row fails
     k2 = M.jobs(("W2",))[0][0]
     r = dict(runs, **{k2: dict(runs[k2], dev_max=2e-8)})
