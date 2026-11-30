@@ -268,3 +268,255 @@ def test_unreadable_rows_that_failed_without_the_rounding_floor_are_kept():
     assert res["condition_met"] is False and "4c" in res["note"]
     rows[-1]["verdict_tolerance_floor"] = "止める"
     assert K.judge(rows, ["D"])["K2a|D"]["condition_met"] is True
+
+
+def test_explicit_control_path_uses_the_rounding_floor_and_is_judged(tmp_path, monkeypatch):
+    """PR #355 E's minor 1: the 11.11 explicit controls read with FLOOR_B_SSP (rounding floor only) and are judged."""
+    from prototypes.mac_v1 import controls as K
+
+    assert K.FLOOR_B_SSP["tol"] is None and len(K.FLOOR_B_SSP["round"]) == 2
+    monkeypatch.setattr(K, "FIELDS", str(tmp_path))
+    K.RUNS.clear()
+    cf = K.CONF["C"]
+    for control, off in (("K1b_ssp", 0.0), ("K1b_ssp_r1", 1e-6), ("K1b_ssp_r2", -1e-6)):
+        for n in cf["grids"]:
+            g = Grid(n, True)
+            (xu, yu), (xv, yv) = g.face_positions()
+            for dt in cf["dts"]:
+                k = K.key(control, "C", 0.0, n, dt)
+                f = {"u_t%g" % t: dt ** 2 * (1.0 + 0.5 * np.sin(2 * np.pi * xu)) + off for t in cf["times"]}
+                f.update({"v_t%g" % t: dt ** 2 * np.cos(2 * np.pi * xv) + off for t in cf["times"]})
+                np.savez_compressed(K._path(k), key=np.array(k), **f)
+                K.RUNS[k] = {"steps": 1}
+    rows = K.verdicts("K1b_ssp", "C", 0.0, K.FLOOR_B_SSP, K._reading_module())
+    assert rows and all(r["verdict"].startswith("読めない") for r in rows)     # the rounding floor is used
+    assert K._requirement("K1b_ssp")("予測の内") and K._requirement("K2b_e2")("止める")
+    assert K._requirement("K3b_ssp|0.01")("止める") and not K._requirement("K3b_ssp|0.003")("予測の内")
+    assert K.judge(rows, ["C"])["K1b_ssp|C"]["condition_met"] is False
+    del K.RUNS[K.key("K1b_ssp_r2", "C", 0.0, 64, cf["dts"][0])]               # (4a): a floor run absent
+    rows = K.verdicts("K1b_ssp", "C", 0.0, K.FLOOR_B_SSP, K._reading_module())
+    assert all(r["verdict"] == "読めない（床が測れない）" for r in rows if r.get("n") == 64)
+
+
+# --- the main V-1 reading (prototypes/mac_v1/v1.py, design/319 10.6) -------------------------------------------------
+def _v1_fields(K, tmp_path, monkeypatch, power=2, diverged=(), absent=()):
+    monkeypatch.setattr(K, "FIELDS", str(tmp_path))
+    K.RUNS.clear()
+    cf = K.CONF["C"]
+    for control, off in (("V1", 0.0), ("V1t13", 0.0), ("V1_r1", 1e-17), ("V1_r2", -1e-17),
+                         ("K1a", 0.0), ("K5a", 0.0), ("K1a_r1", 1e-17), ("K1a_r2", -1e-17)):
+        for n in cf["grids"]:
+            g = Grid(n, True)
+            (xu, yu), (xv, yv) = g.face_positions()
+            for dt in cf["dts"]:
+                k = K.key(control, "C", 0.01, n, dt)
+                if k in absent:
+                    continue
+                f = {"u_t%g" % t: dt ** power * (1.0 + 0.5 * np.sin(2 * np.pi * xu)) + off for t in cf["times"]}
+                f.update({"v_t%g" % t: dt ** power * np.cos(2 * np.pi * xv) + off for t in cf["times"]})
+                np.savez_compressed(K._path(k), key=np.array(k), **f)
+                K.RUNS[k] = {"error": "diverged at step 2"} if k in diverged else {"steps": 1}
+
+
+@pytest.mark.parametrize("case,want", [("dt2", "予測の内"), ("dt1", "悪い側の外れ（止める）"),
+                                       ("diverged", "不成立（止める）：本が発散した"),
+                                       ("absent", "確かめられない（本の欠け）")])
+def test_main_reading_conclusion(tmp_path, monkeypatch, case, want):
+    from prototypes.mac_v1 import controls as K
+    from prototypes.mac_v1 import v1
+
+    k = K.key("V1", "C", 0.01, 128, K.CONF["C"]["dts"][0])
+    _v1_fields(K, tmp_path, monkeypatch, power=1 if case == "dt1" else 2,
+               diverged=(k,) if case == "diverged" else (), absent=(k,) if case == "absent" else ())
+    rows = K.verdicts("V1", "C", 0.01, v1.FLOOR_V1, K._reading_module())
+    for r in rows:
+        r["row"] = "C1"
+    assert v1.conclusion(rows, K.RUNS)["C1"]["reading"] == want
+
+
+def test_main_reading_floor_absent_is_not_confirmed(tmp_path, monkeypatch):
+    from prototypes.mac_v1 import controls as K
+    from prototypes.mac_v1 import v1
+
+    _v1_fields(K, tmp_path, monkeypatch, absent=(K.key("V1_r2", "C", 0.01, 64, K.CONF["C"]["dts"][1]),))
+    rows = K.verdicts("V1", "C", 0.01, v1.FLOOR_V1, K._reading_module())
+    for r in rows:
+        r["row"] = "C1"
+    assert v1.conclusion(rows, K.RUNS)["C1"]["reading"].startswith("確かめられない")
+
+
+def test_lid_and_carry_split_reach_the_same_steady_state():
+    """B1/B2 smoke: the lid-driven box (N = 16) is steady and the carried-pressure split agrees with the coupled form."""
+    from prototypes.mac_v1.flows import lid_profile
+    out = {}
+    for split in (False, "carry"):
+        g = Grid(16, False, lid=lid_profile(16))
+        fl = Flow("lid", g, 0.1)
+        I = Integrator(g, 0.1, fl.force, tol=1e-12, split=split)
+        u, v = g.zeros()
+        dt = 0.5 / 16
+        for s in range(5000):
+            un, vn = I.step(u, v, s * dt, dt)
+            ch = max(np.abs(un - u).max(), np.abs(vn - v).max()) / dt
+            u, v = un, vn
+            if ch <= 1e-9:
+                break
+        assert ch <= 1e-9
+        out[split] = u
+    assert np.abs(out[False] - out["carry"]).max() < 1e-6
+
+
+# --- PR #356 E's minor 2: every branch of the main reading ------------------------------------------------------------
+def _row(verdict, region="all", tolv=None, row="C1"):
+    return dict(control="V1", conf="C", nu=0.01, n=64, t=0.5, region=region, norm="max", row=row, verdict=verdict,
+                verdict_tolerance_floor=tolv if tolv is not None else verdict)
+
+
+def test_conclusion_branches():
+    from prototypes.mac_v1 import v1
+
+    ok = [_row("予測の内") for _ in range(8)]
+    assert v1.conclusion(ok, {})["C1"]["reading"] == "予測の内"
+    assert v1.conclusion([], {})["C1"]["reading"].startswith("確かめられない")             # no rows
+    one_bad = ok[:6] + [_row("読めない（φ3：床の 300 倍未満）")] * 2                         # 2 / 8: left out
+    assert v1.conclusion(one_bad, {})["C1"]["reading"] == "予測の内"
+    many = ok[:5] + [_row("読めない（φ3：床の 300 倍未満）")] * 3                            # 3 / 8 > 1/4
+    assert v1.conclusion(many, {})["C1"]["reading"].startswith("確かめられない")
+    floorless = ok[:7] + [_row("読めない（床が測れない）")]                                  # never left out
+    assert v1.conclusion(floorless, {})["C1"]["reading"].startswith("確かめられない")
+    c4 = ok[:7] + [_row("読めない（r・q：床の 30 倍未満）", tolv="確かめられない")]          # (4c)
+    assert v1.conclusion(c4, {})["C1"]["reading"].startswith("確かめられない")
+    unconfirmed = ok[:7] + [_row("確かめられない")]
+    assert v1.conclusion(unconfirmed, {})["C1"]["reading"] == "確かめられない"
+    assert v1.conclusion(ok[:7] + [_row("止める")], {})["C1"]["reading"].startswith("悪い側")
+    assert v1.conclusion(ok[:7] + [_row("diverged")], {})["C1"]["reading"].startswith("不成立")
+    band = [_row("止める", region="band", row="D2")] + [_row("予測の内", region="interior", row="D1")]
+    c = v1.conclusion(band, {})
+    assert c["D2"]["reading"].startswith("悪い側") and c["D1"]["reading"] == "予測の内"
+
+
+def test_a_rows_against_the_planned_list():
+    from prototypes.mac_v1 import controls as K
+    from prototypes.mac_v1 import v1
+
+    ok_i = [{"n": 64, "item": "x", "mean_change": 0.0, "field_max": 1.0, "bound": 1e-14}]
+    cfg = K.CONF["C"]
+    periodic = {K.key("V1", "C", nu, n, dt): {"divergence_max": 1e-13, "a2_ii_ratio_max": 0.5,
+                                               "a2_delta_final": 2e-12 * (1 + 0.1 * k), "helmholtz_solves": 100}
+                for nu in K.NU[("a", "C")] for n in cfg["grids"] for k, dt in enumerate(cfg["dts"])}
+    box = {"V1|D|nu=0.05|n=64|dt=1/1024": {"divergence_max": 1e-13}}
+    planned = list(periodic) + list(box)
+    good = {**periodic, **box}
+    a = v1.a_rows(good, planned, a2i=ok_i)
+    assert a["A1"] == "予測の内" and a["A2"] == "予測の内"
+    miss = dict(good)
+    del miss[planned[0]]
+    assert v1.a_rows(miss, planned, a2i=ok_i)["A2"].startswith("確かめられない")       # an absent periodic run
+    assert v1.a_rows(dict(good, **{planned[-1]: {"error": "diverged"}}), planned, a2i=ok_i)["A1"].startswith("不成立")
+    big = dict(good, **{planned[0]: dict(periodic[planned[0]], a2_ii_ratio_max=2.0)})       # A2-ii over
+    assert v1.a_rows(big, planned, a2i=ok_i)["A2"].startswith("悪い側")
+    bad_i = [dict(ok_i[0], mean_change=1e-12)]                                              # A2-i over
+    assert v1.a_rows(good, planned, a2i=bad_i)["A2"].startswith("悪い側")
+    dep = dict(good, **{planned[0]: dict(periodic[planned[0]], a2_delta_final=1e-9)})       # A2-iii only
+    assert v1.a_rows(dep, planned, a2i=ok_i)["A2"] == "確かめられない（A2-iii）"
+    d3 = "D3|D|nu=0.05|n=64|dt=1/1024"                                                    # record only: not counted
+    r = v1.a_rows(dict(good, **{d3: {"error": "diverged"}}), planned + [d3], a2i=ok_i)
+    assert r["A1"] == "予測の内" and r["record_only_missing_or_diverged"] == [d3]
+
+
+def test_overall_and_b1_and_e1_and_c4():
+    from prototypes.mac_v1 import v1
+
+    c = {k: {"reading": "予測の内"} for k in ("C1", "D1", "D2")}
+    a = {"A1": "予測の内", "A2": "予測の内"}
+    assert v1.overall(c, a, "予測の内")["V-1"] == "成立"
+    assert v1.overall(c, a, "確かめられない")["V-1"] == "確かめられない"
+    assert v1.overall(c, dict(a, A2="悪い側の外れ（止める）"), "予測の内")["V-1"] == "不成立（止める）"
+    assert v1.b1_row({}) .startswith("確かめられない")
+    assert v1.b1_row({"B1|x": {"reading": "予測の内"}, "B2|x": {"reading": "外れ"}}) == "予測の内"
+    assert v1.b1_row({"B1|x": {"reading": "不成立（発散）"}}).startswith("不成立")
+    e = v1.e1_reading([{"iterations": 6}, {"iterations": 14}])
+    assert e["reading"].startswith("外れ")
+    assert v1.e1_reading([{"iterations": 6}, {"iterations": 8}])["reading"] == "予測の内"
+    assert v1._c4([None, None])["reading"].startswith("確かめられない")
+    assert v1._c4([{"all": {"L2": 4.0, "max": 4.0}}, {"all": {"L2": 1.0, "max": 1.0}}])["reading"] == "予測の内"
+
+
+def test_read_end_to_end_wiring(tmp_path, monkeypatch):
+    """PR #356 E's minor 2: read() maps the band to D2, uses the planned list and the real B1 row, and builds V-1."""
+    import json as _json
+    from prototypes.mac_v1 import controls as K
+    from prototypes.mac_v1 import v1
+
+    planned = [j["key"] for j in v1.jobs()]
+    runs = {k: {"divergence_max": 1e-13, "a2_ii_ratio_max": 0.1, "a2_delta_final": 1e-13, "helmholtz_solves": 10}
+            for k in planned[1:]}                                            # the first planned run is absent
+    rec = tmp_path / "main.json"
+    rec.write_text(_json.dumps({"meta": {}, "runs": runs}))
+    monkeypatch.setattr(v1, "RECORDS", str(rec))
+    monkeypatch.setattr(v1, "READ_OUT", str(tmp_path / "out.json"))
+    monkeypatch.setattr(K, "RECORDS", str(tmp_path / "none.json"))
+
+    def fake_verdicts(control, c, nu, fc, R):
+        regs = ("all",) if c == "C" else ("band", "interior")
+        return [dict(control=control, conf=c, nu=nu, n=64, t=0.5, region=reg, norm="max",
+                     verdict="止める" if reg == "band" else "予測の内", verdict_tolerance_floor="予測の内")
+                for reg in regs]
+    monkeypatch.setattr(K, "verdicts", fake_verdicts)
+    for name in ("spatial", "absolute", "f_rows"):
+        monkeypatch.setattr(v1, name, lambda runs: {})
+    monkeypatch.setattr(v1, "e1", lambda: [{"iterations": 6}])
+    monkeypatch.setattr(v1, "a2_i", lambda: [{"n": 64, "item": "x", "mean_change": 0.0, "field_max": 1.0,
+                                              "bound": 1e-14}])
+    out = v1.read()
+    assert out["conclusion"]["D2"]["reading"].startswith("悪い側") and out["conclusion"]["D1"]["reading"] == "予測の内"
+    assert out["A"]["A1"].startswith("確かめられない") and out["A"]["missing"] == [planned[0]]
+    assert out["B1_row"].startswith("確かめられない")                           # no lid fields: B not confirmed
+    assert out["V-1"]["V-1"] == "不成立（止める）"
+
+
+def test_lid_run_stops_a_finite_blow_up(tmp_path, monkeypatch):
+    from prototypes.mac_v1 import controls as K
+    from prototypes.mac_v1 import mac
+    from prototypes.mac_v1 import v1
+
+    monkeypatch.setattr(K, "FIELDS", str(tmp_path))
+    monkeypatch.setattr(mac.Integrator, "step", lambda self, u, v, t, dt: (u + 5e3, v))
+    j = dict(key="B1|lid|nu=4|n=16|c=0.5", lid=True, flow="lid", nu=4.0, n=16, dt=0.5 / 16, c=0.5, tol=1e-10,
+             kw=dict(scheme="sdirk2", advect=True, split=False))
+    r = v1.run_lid(j)
+    assert r.get("error", "").startswith("diverged")
+
+
+def test_main_floor_tol_excludes_the_k1a_floor(tmp_path, monkeypatch):
+    """PR #356 C's important 1: a first-order group whose rows become unreadable through a large K1a floor is not
+    left out by (4c): the reading without the rounding floor uses the main run's own tolerance floor only."""
+    from prototypes.mac_v1 import controls as K
+    from prototypes.mac_v1 import v1
+
+    monkeypatch.setattr(K, "FIELDS", str(tmp_path))
+    K.RUNS.clear()
+    cf = K.CONF["C"]
+    for nu in K.NU[("a", "C")]:
+        for control in ("V1", "V1t13", "V1_r1", "V1_r2", "K1a", "K5a", "K1a_r1", "K1a_r2"):
+            for n in cf["grids"]:
+                g = Grid(n, True)
+                (xu, yu), (xv, yv) = g.face_positions()
+                for dt in cf["dts"]:
+                    k = K.key(control, "C", nu, n, dt)
+                    p = 1 if (nu == 0.01 and n == 64) else 2                # one first-order group
+                    off = 1.0 if (control == "K5a" and nu == 0.01 and n == 64) else 0.0   # a large K1a floor there
+                    f = {"u_t%g" % t: dt ** p * (1.0 + 0.5 * np.sin(2 * np.pi * xu)) + off for t in cf["times"]}
+                    f.update({"v_t%g" % t: dt ** p * np.cos(2 * np.pi * xv) + off for t in cf["times"]})
+                    np.savez_compressed(K._path(k), key=np.array(k), **f)
+                    K.RUNS[k] = {"steps": 1}
+    R = K._reading_module()
+    rows = []
+    for nu in K.NU[("a", "C")]:
+        rows += K.verdicts("V1", "C", nu, v1.FLOOR_V1, R)
+    for r in rows:
+        r["row"] = "C1"
+    bad = [r for r in rows if r["nu"] == 0.01 and r["n"] == 64]
+    assert bad and all(r["verdict"].startswith("読めない") for r in bad)
+    assert all(r["verdict_tolerance_floor"] == "止める" for r in bad)          # own floor: still read as stop
+    assert not v1.conclusion(rows, K.RUNS)["C1"]["reading"] == "予測の内"

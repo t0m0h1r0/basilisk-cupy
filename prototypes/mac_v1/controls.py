@@ -69,6 +69,7 @@ def groups(confs=("C", "D")):
 
 
 ETA = 2.0 ** -50
+EPS_M = 2.220446049250313e-16                           # design/319 10.13: N eps per Helmholtz solve
 
 
 def groups_11_11(confs=("C", "D")):
@@ -114,7 +115,7 @@ def run_job(j):
     stale = _path(j["key"])
     if os.path.exists(stale):                         # PR #352 E's critical 2: a failed rerun never leaves old fields
         os.remove(stale)
-    g = Grid(j["n"], j["flow"] == "mix")
+    g = Grid(j["n"], j["flow"] in ("mix", "tg"))
     fl = Flow(j["flow"], g, j["nu"])
     uref = fl.speed_ref()
     kw = dict(j["kw"])
@@ -124,8 +125,10 @@ def run_job(j):
     u1, v1 = fl.velocity(0.0)
     init_diff = float(max(np.abs(u - u1).max(), np.abs(v - v1).max()))     # 11.11 (3): the initial difference
     dt = j["dt"]
-    fields, divmax, mom = {}, 0.0, []
+    fields, divmax, mom, a2 = {}, 0.0, [], []
     P0 = (float(u.sum()), float(v.sum()))
+    p0abs = math.hypot(*P0) * g.h ** 2 if g.periodic else 1.0
+    nh0 = Grid.helmholtz_calls
     tmax = max(j["times"])
     steps = int(round(tmax / dt))
     stops = {int(round(t / dt)): t for t in j["times"]}
@@ -135,16 +138,24 @@ def run_job(j):
             if not (np.isfinite(u).all() and np.isfinite(v).all()) or max(np.abs(u).max(), np.abs(v).max()) > 1e3 * uref:
                 return dict(j, kw=j["kw"], error="diverged at step %d" % (s + 1), seconds=time.time() - t0)
             divmax = max(divmax, g.h * float(np.abs(g.div(u, v)).max()))
+            if g.periodic:                                # design/319 10.3a A2: every step (PR #356 C's minor 2)
+                mom.append(max(abs(float(u.sum()) - P0[0]), abs(float(v.sum()) - P0[1])) * g.h ** 2)
+                # 10.13 A2-ii: delta(n) = |P_n - P_0| / |P_0| against 1e-12 + n_H(n) N eps
+                dl = mom[-1] / p0abs
+                nh = Grid.helmholtz_calls - nh0
+                a2.append(dl / (1e-12 + nh * g.n * EPS_M))
             if s + 1 in stops:
                 fields["u_t%g" % stops[s + 1]], fields["v_t%g" % stops[s + 1]] = u.copy(), v.copy()
-                if g.periodic:
-                    mom.append(max(abs(float(u.sum()) - P0[0]), abs(float(v.sum()) - P0[1])) * g.h ** 2)
     except RuntimeError as exc:
         return dict(j, error=repr(exc)[:200], seconds=time.time() - t0)
     os.makedirs(FIELDS, exist_ok=True)
     np.savez_compressed(_path(j["key"]), key=np.array(j["key"]), tol=np.array(j["tol"]), **fields)
     it = I.stage.iterations
-    return dict(j, uref=uref, init_diff=init_diff, commit=COMMIT, divergence_max=divmax / uref, momentum_change=max(mom) if mom else None,
+    a2_fields = {}
+    if mom:
+        a2_fields = {"a2_delta_final": mom[-1] / p0abs, "a2_delta_max": max(mom) / p0abs,
+                     "helmholtz_solves": Grid.helmholtz_calls - nh0, "a2_ii_ratio_max": max(a2)}
+    return dict(j, uref=uref, init_diff=init_diff, commit=COMMIT, divergence_max=divmax / uref, **a2_fields, momentum_change=max(mom) if mom else None,
                 stage_iterations_max=max(it) if it else 0, stage_iterations_mean=float(np.mean(it)) if it else 0.0,
                 stage_solves=len(it), seconds=time.time() - t0, steps=steps)
 
@@ -228,7 +239,7 @@ def region_masks(flow, n):
     """Boolean masks on the unknown faces: 'all' (periodic), or 'band' (within 2 cells of a wall) and 'interior'
     (at least 0.125 from the walls) for the box (design/319 10.3a). The wall faces are excluded."""
     h = 1.0 / n
-    if flow == "mix":
+    if flow in ("mix", "tg"):
         return {"all": (np.ones((n, n), bool), np.ones((n, n), bool))}
     xu, yu = np.meshgrid(np.arange(n + 1) * h, (np.arange(n) + 0.5) * h, indexing="ij")
     xv, yv = np.meshgrid((np.arange(n) + 0.5) * h, np.arange(n + 1) * h, indexing="ij")
@@ -263,7 +274,8 @@ def read_group(control, c, nu, floor_control, R):
             sts = [status_of(key(control, c, nu, n, dt)) for dt in dts]
             fs = [load(key(control, c, nu, n, dt), t) for dt in dts]
             spec = floor_spec(floor_control)
-            pairs = ([("tol",) + spec["tol"]] if spec["tol"] else []) + [("round",) + p for p in spec["round"]]
+            tols = spec["tol"] if isinstance(spec["tol"], list) else ([spec["tol"]] if spec["tol"] else [])
+            pairs = [("tol",) + tuple(p) for p in tols] + [("round",) + tuple(p) for p in spec["round"]]
             loaded = {p: ([load(key(p[1], c, nu, n, dt), t) for dt in dts], [load(key(p[2], c, nu, n, dt), t)
                                                                             for dt in dts]) for p in pairs}
             for reg, m in masks.items():
@@ -281,7 +293,10 @@ def read_group(control, c, nu, floor_control, R):
                         parts["%s:%s-%s" % p] = {q: max(norm(x, q) for x in diffs) for q in ("max", "rms")}
                     for q in ("max", "rms"):
                         floor[q] = max(v[q] for v in parts.values())
-                        tv = [v[q] for k, v in parts.items() if k.startswith("tol:")]
+                        # (4c)'s "reading without the rounding floor": the run's OWN tolerance floor only (the first
+                        # "tol" pair; design/319 10.13 (2), PR #356 C's important 1): not the K1a floor
+                        own = "tol:%s-%s" % tuple(tols[0]) if tols else None
+                        tv = [v[q] for k, v in parts.items() if k == own]
                         floor_tol[q] = max(tv) if tv else 0.0
                 phi_c = R.fit_fields3(d[0:3], dts[2])        # C's minor: dt3 = the smallest dt of the triple
                 phi_f = R.fit_fields3(d[1:4], dts[3])

@@ -60,8 +60,12 @@ class Eig1D:
 
 
 class Grid:
-    def __init__(self, n, periodic):
+    def __init__(self, n, periodic, lid=None):
+        """``lid``: the tangential velocity of the top wall at the u-face positions x_i (box only; the lid-driven
+        cavity of design/319 B1, #233). Enters the advection's ghost values; its viscous term is the constant
+        right-hand side ``lid_rhs`` (the Laplacian here is the homogeneous one)."""
         self.n, self.periodic, self.h = n, bool(periodic), 1.0 / n
+        self.lid = None if lid is None else np.asarray(lid, dtype=float)
         n_ = n
         if periodic:
             self.eu = (Eig1D(n_, "periodic"), Eig1D(n_, "periodic"))
@@ -140,8 +144,11 @@ class Grid:
             den[k] = np.inf                                                   # the constant mode: set to 0
         return ex.Q @ (bh / den) @ ey.Q.T
 
+    helmholtz_calls = 0                                  # design/319 10.13 A2-ii: the number of Helmholtz solves
+
     def helmholtz(self, bu, bv, a, c):
         """(a - c L) U = b, component by component (box: unknowns only; the wall faces stay 0)."""
+        Grid.helmholtz_calls += 1
         h2 = self.h ** 2
         xu, xv = self.zeros()
         if self.periodic:
@@ -174,6 +181,9 @@ class Grid:
         a[-2, :], a[-1, :] = -a[-4, :], -a[-5, :]
         a[:, 1], a[:, 0] = -a[:, 2], -a[:, 3]                                 # y: ghost j = -1 -> -u[j=0], -2 -> -u[1]
         a[:, -2], a[:, -1] = -a[:, -3], -a[:, -4]
+        if self.lid is not None:                                              # top wall moving: ghost = 2 U - value
+            U = np.pad(self.lid, (2, 2))
+            a[:, -2], a[:, -1] = 2 * U - a[:, -3], 2 * U - a[:, -4]
         return a
 
     def _pad_v(self, v):
@@ -231,6 +241,14 @@ class Grid:
             av[:, 0] = av[:, -1] = 0.0
         return au, av
 
+    def lid_rhs(self):
+        """L u = L0 u + lid_rhs: the lid's contribution to the 5-point Laplacian of u (top row), zero elsewhere."""
+        bu, bv = self.zeros()
+        if self.lid is not None:
+            bu[:, -1] = 2.0 * self.lid / self.h ** 2
+            bu[0, :] = bu[-1, :] = 0.0
+        return bu, bv
+
     def _v_at_u_nodes(self, CV, nxu, nyu):
         """At the north node of the u-face (i, j), i.e. (i h, (j+1) h): the average of v[i-1, j+1] and v[i, j+1].
         Padded v index: (i + 2, j + 2). Returns (north, south) arrays of the u shape."""
@@ -251,6 +269,7 @@ class StageSolver:
     def __init__(self, grid, nu, tol, maxit=500):
         self.g, self.nu, self.tol, self.maxit = grid, nu, tol, maxit
         self.iterations = []
+        self.p_carry = None                               # the carried pressure of split="carry"
 
     def _Ainv(self, bu, bv, tau):
         return self.g.helmholtz(bu, bv, 1.0 / tau, self.nu)
@@ -267,6 +286,14 @@ class StageSolver:
             bu, bv = bu.copy(), bv.copy()
             bu[0, :] = bu[-1, :] = 0.0
             bv[:, 0] = bv[:, -1] = 0.0
+        if split == "carry":                              # design/319 B2, D3: one pass with the carried pressure force
+            gu, gv = g.grad(self.p_carry) if self.p_carry is not None else g.zeros()
+            u, v = self._Ainv(bu - gu, bv - gv, tau)
+            u, v, phi = g.project(u, v)
+            p = (self.p_carry if self.p_carry is not None else 0.0) + phi / tau
+            self.p_carry = p
+            self.iterations.append(0)
+            return u, v, p
         u, v = self._Ainv(bu, bv, tau)
         if split:                                        # design/319 11.6 K4: one pass, no carried pressure: A^-1 b, project
             u, v, p = g.project(u, v)
