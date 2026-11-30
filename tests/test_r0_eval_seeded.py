@@ -887,6 +887,9 @@ def _rule_e_rec(rise=20.0, drop=None, s0t=True):
             mt[1] = m0[1] * drop
         rec["S0t"] = fake_sub({"speed": mt}, 1e-12, 1e-12)
         rec["S0t"]["tolerance"] = 1e-11
+        rec["S0t"]["probe"]["eps1_ref"] = "Ut"                           # 9.8.2: read against Ut
+        rec["Ut"] = fake_sub({"speed": list(rec["U"]["probe"]["intervals"]["speed"])})
+        rec["Ut"]["tolerance"] = 1e-11
     return rec
 
 
@@ -1070,3 +1073,63 @@ def test_a_section_9_record_without_the_rule_e_mark_is_missing():
     rec = fake_seeded(s0=True)
     del rec["rule_E"]
     assert status(rec) == MISSING
+
+
+# 14. design/264 9.8.2 with PR #305: S0t's precondition (1) is read against Ut (the same tolerance, no seed)
+@pytest.mark.parametrize("what, want", [("ok", PASS), ("Ut absent", MISSING), ("Ut unconverged", INVALID),
+                                        ("Ut no completion", MISSING), ("read against U", INVALID),
+                                        ("Ut tolerance", INVALID), ("Ut diverged", INVALID)])
+def test_s0t_against_ut(what, want):
+    rec = _rule_e_rec(8.0, 0.1)
+    rec["n0"] = {"speed": 1e-12}
+    if what == "Ut absent":
+        del rec["Ut"]
+    elif what == "Ut unconverged":
+        rec["Ut"]["solves"]["pressure"]["unconverged"] = 1
+    elif what == "Ut no completion":
+        del rec["Ut"]["completion"]
+    elif what == "read against U":
+        rec["S0t"]["probe"]["eps1_ref"] = "U"
+    elif what == "Ut tolerance":
+        rec["Ut"]["tolerance"] = 1e-10
+    elif what == "Ut diverged":
+        rec["Ut"]["diverged"] = [{"reason": "speed"}]
+    st = S.seeded_state(rec)
+    assert st["status"] == want, (what, st)
+    if want != PASS:
+        assert st["quantities"]["speed"]["rule"] == "E"
+
+
+def test_a_ut_problem_does_not_turn_a_fail_into_invalid():
+    rec = _rule_e_rec(8.0, 0.1)
+    rec["n0"] = {"speed": 1e-12}
+    for s in ("S1", "S2"):
+        _att(rec, s)["probe"]["intervals"]["speed"][7] *= 100
+    rec["Ut"]["solves"]["pressure"]["unconverged"] = 1
+    assert status(rec) == FAIL
+
+
+def test_the_loop_runs_ut_then_s0t_against_it(monkeypatch):
+    calls = []
+
+    def run_one(conf, fn, kw):
+        p = E._PROBE["p"]
+        calls.append((p.eps, kw.get("tolerance"), p.ref_name))
+        p.nsid, p.first = 1, np.zeros(1)
+        p.t = [k / 8.0 for k in range(1, 9)]
+        v = 0.0 if p.eps == 0 else p.eps
+        p.q = {"speed": [v] * 8, "component": [v] * 8}
+        if p.eps == 1e-12 and kw.get("tolerance") is None:
+            p.q["speed"][3] = 9e-12
+        p.eps1, p.eps1_q = p.eps, {"speed": p.eps}
+        out = fake_sub(dict(p.q))
+        out["tolerance"] = kw.get("tolerance") or 1e-10
+        return out
+    monkeypatch.setattr(E, "run_one", run_one)
+    r = S.run_seeded(CONF, "R5", "hydrostatic", {}, (0.0, 1.0), ("speed",), abs_quantities=("component",),
+                     probe_s0=True, rule_e=True)
+    assert "Ut" in r and "S0t" in r
+    assert calls[2] == (0.0, pytest.approx(1e-11), None)                  # U, S0, then Ut: no seed, the tolerance / 10
+    assert calls[3] == (1e-12, pytest.approx(1e-11), "Ut")                # S0t: compared with Ut
+    assert r["S0t"]["probe"]["eps1_ref"] == "Ut"
+    assert ("Ut", r["Ut"]) in S.sub_runs(r)
