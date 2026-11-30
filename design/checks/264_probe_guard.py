@@ -8,7 +8,10 @@
 後半の細かい探索（乱数）では、さらに 9.7.5 節の 2 つ目の規則を足した形も数える：
   +L     : PASS の前に、線形性の比を「S1 が 30 n0 以上の全ての区間」に当てる（S2 が 30 n0 を割った区間も含める）
   +G+L   : 2 つの規則の両方
-  +E     : さらに、9.8 節の規則 E（探りの本の入口の読み）：S0 の最初の区間の最大が、
+  E の第 3 版（9.8.8 節。E を置き換える）：探りの本が、基準（入口の水準〔種の 10 倍まで〕と、同じ区間の U の大きい方）の
+           1.5 倍を超えた区間では、求解の許容誤差を 1/10 にした探りの本が、探りの本の 1/3 以下か、基準の 1.5 倍以下で
+           なければ PASS にしない（模型：許容誤差を 1/10 にすると、雑音が 1/10 になり、応答は変わらない、と置く）
+  +E     : （第 2 版まで）9.8 節の規則 E（探りの本の入口の読み）：S0 の最初の区間の最大が、
            10 × max(最初のステップの後の S0 の水準 eps1_0, U の最初の区間の最大) を超えたら PASS にしない。
            eps1_0 は、読む量ごとに取る（第 2 版。`drift_check`：別の、大きい量の入口を使うと、漂流で反例が通る）
            （模型の eps1_0 = 種 1e-12 の応答の t = DT での値 + その時刻の雑音。DT = 1/64）
@@ -85,6 +88,17 @@ def f2_state(procedure, model, t, sigma, beta, c, A, nu, gamma, zero_u, mu, spik
     # entry_scale > 1: the entry level taken from ANOTHER, larger quantity (the first edition of rule E took the
     # cells' velocity difference for every quantity; the drift's own entry level is tens of times smaller)
     f2_state.entry = procedure != "old" and m_0[0] > 10.0 * max(entry_scale * eps1_0, m_u[0])
+    # rule E, third edition (section 9.8.8): the probe must not rise above its entry level and U (factor 1.5, and
+    # the entry itself within 10 eps0), unless the rise is the solver's truncation: a probe with the tolerance / 10
+    # (the model: the noise / 10, the response unchanged) is at most 1/3 of the probe
+    m_0t = (response(model, EPS0, t, sigma, beta, c, A, mu) + noise / 10.0).max(axis=1)
+    ref = np.maximum(min(eps1_0, 10.0 * EPS0), m_u)            # per interval: the entry level (at most 10 eps0) and U
+    high = m_0 > 1.5 * ref                                     # the intervals where the probe is above them
+    norise = not bool(high.any())
+    validated = bool(np.all(m_0t[high] <= np.maximum(m_0[high] / 3.0, 1.5 * ref[high])))
+    f2_state.entry3 = procedure != "old" and not (norise or validated)
+    f2_state.norise, f2_state.validated = norise, validated
+    f2_state.probe = (m_0, m_0t, ref)
     eps = min(CAP, max(1e-12, 100.0 * n0))
     while True:
         m_1, m_2 = run(eps), run(10.0 * eps)
@@ -158,11 +172,12 @@ def search(window, label, n=100000, seed=1):
     rng = np.random.default_rng(seed)
     lo = np.log(1.5) / (6.0 * span / 8.0)                       # the slowest rate the reading can see
     print("\n%s：細かい探索（乱数）。「見えるはずの不安定な配置」の PASS の数" % label)
-    print("%-7s%-9s%-8s%-8s%-8s%-8s%-8s%-14s%-s" % ("模型", "配置の数", "new", "+G", "+L", "+G+L", "+G+L+E", "版 g で PASS でない",
-                                              "+G+L+E で残る PASS の内訳"))
+    print("%-7s%-9s%-8s%-8s%-8s%-8s%-8s%-14s%-22s%-s" % ("模型", "配置の数", "new", "+G", "+L", "+G+L", "+G+L+E", "版 g で PASS でない",
+                                                   "E の第 3 版：PASS（同）", "+G+L+E で残る PASS の内訳"))
     out = {}
     for model, count in (("sat", n // 4), ("burst", n), ("pow", n // 4), ("cover", n // 2)):
-        cnt = dict(n=0, new=0, G=0, L=0, GL=0, GLE=0, fail=0, was_not_pass=0, was_not_pass_E=0)
+        cnt = dict(n=0, new=0, G=0, L=0, GL=0, GLE=0, fail=0, was_not_pass=0, was_not_pass_E=0, E3=0, was_not_pass_E3=0,
+                   E3_norise=0)
         kinds = dict(linear=0, before=0, power=0, other=0)
         worst, others = 0.0, []
         for _ in range(count):
@@ -185,8 +200,12 @@ def search(window, label, n=100000, seed=1):
             if fired or lin:
                 continue
             cnt["GL"] += 1
-            entry = f2_state.entry
+            entry, entry3, norise = f2_state.entry, f2_state.entry3, f2_state.norise
             old_pass = f2_state("old", model, t, sg, beta, c, A, nu, gamma, zu, mu)[0] == "PASS"
+            if not entry3:
+                cnt["E3"] += 1
+                cnt["was_not_pass_E3"] += not old_pass
+                cnt["E3_norise"] += bool(norise)
             cnt["was_not_pass"] += not old_pass                 # version g: not PASS; the new procedure: PASS
             if entry:
                 continue
@@ -210,8 +229,9 @@ def search(window, label, n=100000, seed=1):
                 others.append((sg, beta, c, A, nu, gamma, zu, mu, info))
         assert worst < 1.6                                      # 線形のまま残る PASS は、見える限界のすぐ上だけ
         out[model] = (cnt, kinds, others)
-        print("%-7s%-9d%-8d%-8d%-8d%-8d%-8d%-14s" % (model, cnt["n"], cnt["new"], cnt["G"], cnt["L"], cnt["GL"], cnt["GLE"],
-                                                     "%d → %d" % (cnt["was_not_pass"], cnt["was_not_pass_E"]))
+        print("%-7s%-9d%-8d%-8d%-8d%-8d%-8d%-14s%-22s" % (model, cnt["n"], cnt["new"], cnt["G"], cnt["L"], cnt["GL"], cnt["GLE"],
+                                                          "%d → %d" % (cnt["was_not_pass"], cnt["was_not_pass_E"]),
+                                                          "%d（%d。上がらない %d）" % (cnt["E3"], cnt["was_not_pass_E3"], cnt["E3_norise"]))
               + "S1 が窓の中で線形のまま %d（雑音なしの g は最大 %.2f）／窓の前に線形を外れた %d／種に依る水準 %d／その他 %d"
               % (kinds["linear"], worst, kinds["before"], kinds["power"], kinds["other"]))
     return out
@@ -226,7 +246,7 @@ def drift_check(window, label, n=20000, seed=2, ratio=30.0):
     span = window[1] - window[0]
     rng = np.random.default_rng(seed)
     lo = np.log(1.5) / (6.0 * span / 8.0)
-    own = other = total = 0
+    own = other = total = third = 0
     for _ in range(n):
         sg = lo * 10.0 ** rng.uniform(-0.3, 2.6)
         beta, c = 10.0 ** rng.uniform(-2, 0), 10.0 ** rng.uniform(-1, 0)
@@ -239,8 +259,11 @@ def drift_check(window, label, n=20000, seed=2, ratio=30.0):
             st, fired, _, lin = f2_state("new", "cover", t, sg, beta, c, A, nu, gamma, True, 0.0, entry_scale=scale)
             if st == "PASS" and not fired and not lin and not f2_state.entry:
                 own, other = own + (scale == 1.0), other + (scale != 1.0)
+            if scale == 1.0 and st == "PASS" and not fired and not lin and not f2_state.entry3:
+                third += 1
     print("%s：漂流にあたる量（入口の水準が、セルの速度の差の 1/%g）。U が 0、雑音は小さい。見えるはずの不安定 %d のうち、"
-          "G・L・E の後の PASS：入口をその量で取る %d、セルの速度の差で取る（第 1 版） %d" % (label, ratio, total, own, other))
+          "G・L・E の後の PASS：入口をその量で取る %d、セルの速度の差で取る（第 1 版） %d。E の第 3 版（その量で）：%d"
+          % (label, ratio, total, own, other, third))
     return own, other
 
 
@@ -249,7 +272,7 @@ def stable_check(window, label):
     t = grid(window)
     span = window[1] - window[0]
     total = changed = 0
-    entry_cost = {}
+    entry_cost, entry_cost3 = {}, {}
     states = dict(PASS=0, FAIL=0, INVALID=0)
     for lam, c, nu, gamma, zu, spike in itertools.product((0.0, 3.0 / span, 30.0 / span), (1.0, 0.1, 0.001),
                                                           (1e-15, 1e-13, 1e-11, 1e-10, 1e-9), (0.0, 0.5, 1.0),
@@ -263,10 +286,13 @@ def stable_check(window, label):
             key = ("U が 0" if zu else "U が 0 でない", "雑音が最初から" if gamma == 0.0 else "雑音が後から増える")
             a, b = entry_cost.get(key, (0, 0))
             entry_cost[key] = (a + 1, b + bool(f2_state.entry))
+            a3, b3 = entry_cost3.get(key, (0, 0))
+            entry_cost3[key] = (a3 + 1, b3 + bool(f2_state.entry3))
     print("%s：安定な配置（中立・減衰、雑音の形 3 通り、跳ね 0〜50 倍）%d のうち、+L で状態が変わるもの %d（new の状態：PASS %d / FAIL %d / INVALID %d）"
           % (label, total, changed, states["PASS"], states["FAIL"], states["INVALID"]))
     print("   規則 E の費用（PASS のうち、E で INVALID になる数）：" + "；".join("%s・%s %d / %d" % (k + (v[1], v[0]))
                                                                  for k, v in sorted(entry_cost.items())))
+    print("   規則 E の第 3 版の費用：" + "；".join("%s・%s %d / %d" % (k + (v[1], v[0])) for k, v in sorted(entry_cost3.items())))
     return changed
 
 
