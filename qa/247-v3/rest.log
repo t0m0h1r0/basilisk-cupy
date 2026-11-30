@@ -1,0 +1,47 @@
+== r0     rows in the record {'R10': 'INVALID', 'R11': 'INVALID', 'S3': 'INVALID', 'A5': 'MISSING'}
+  measures recomputed 72 | differences 0 []
+     R10 {'PASS': 24, 'INVALID': 8, 'FAIL': 8}
+     R11 {'FAIL': 4, 'PASS': 8, 'MISSING': 1}
+     S3  {'PASS': 14, 'FAIL': 2, 'INVALID': 2}
+     A5  {'PASS': 1}
+  S3 (iii): the gap values it judges (largest at T over N; largest in the long runs):
+     (0, 1)|False   FAIL monotone False not accumulating True  | max gap 1.2e-11, long 8.7e-11
+     (0, 1)|True    FAIL monotone False not accumulating True  | max gap 1.3e-09, long 5.8e-09
+     (1, 1)|False   PASS monotone True  not accumulating True  | max gap 1.3e-04, long 2.4e-04
+     (1, 2)|True    PASS monotone True  not accumulating True  | max gap 2.4e-03, long 1.0e-02
+== r0min  rows in the record {'R10': 'NOT RUN', 'R11': 'INVALID', 'S3': 'FAIL', 'A5': 'MISSING'}
+  measures recomputed 72 | differences 0 []
+     R10 {'PASS': 38, 'FAIL': 2}
+     R11 {'FAIL': 4, 'PASS': 8, 'MISSING': 1}
+     S3  {'PASS': 17, 'FAIL': 1}
+     A5  {'PASS': 1}
+  S3 (iii): the gap values it judges (largest at T over N; largest in the long runs):
+     (0, 1)|False   FAIL monotone False not accumulating True  | max gap 1.2e-11, long 8.7e-11
+     (0, 1)|True    PASS monotone True  not accumulating True  | max gap 9.5e-10, long 5.5e-09
+     (1, 1)|False   PASS monotone True  not accumulating True  | max gap 1.8e-04, long 2.4e-04
+     (1, 1)|True    PASS monotone True  not accumulating True  | max gap 1.9e-06, long 8.3e-05
+     (1, 2)|False   PASS monotone True  not accumulating True  | max gap 4.0e-03, long 1.1e-02
+     (1, 2)|True    PASS monotone True  not accumulating True  | max gap 2.4e-03, long 1.0e-02
+== cb     rows in the record {'R10': 'INVALID', 'R11': 'INVALID', 'S3': 'INVALID', 'A5': 'MISSING'}
+  measures recomputed 72 | differences 1 [('R11|case2|128|umax', 'PASS', None)]
+     R10 {'PASS': 24, 'INVALID': 8, 'FAIL': 8}
+     R11 {'FAIL': 4, 'PASS': 8, 'INVALID': 1}
+     S3  {'PASS': 14, 'FAIL': 2, 'INVALID': 2}
+     A5  {'PASS': 1}
+  S3 (iii): the gap values it judges (largest at T over N; largest in the long runs):
+     (0, 1)|False   FAIL monotone False not accumulating True  | max gap 8.0e-12, long 8.7e-11
+     (0, 1)|True    FAIL monotone False not accumulating True  | max gap 9.2e-09, long 1.2e-08
+     (1, 1)|False   PASS monotone True  not accumulating True  | max gap 1.9e-04, long 2.3e-04
+     (1, 2)|True    PASS monotone True  not accumulating True  | max gap 2.4e-03, long 1.0e-02
+== bas    rows in the record {'R10': 'INVALID', 'R11': 'INVALID', 'S3': 'INVALID', 'A5': 'FAIL'}
+  measures recomputed 72 | differences 1 [('R11|case2|128|umax', 'PASS', None)]
+     R10 {'PASS': 24, 'INVALID': 8, 'FAIL': 8}
+     R11 {'FAIL': 4, 'PASS': 8, 'INVALID': 1}
+     S3  {'PASS': 9, 'FAIL': 8, 'INVALID': 1}
+     A5  {'FAIL': 1}
+  S3 (iii): the gap values it judges (largest at T over N; largest in the long runs):
+     (0, 1)|False   FAIL monotone False not accumulating True  | max gap 5.0e-13, long 8.7e-11
+     (0, 1)|True    FAIL monotone False not accumulating True  | max gap 1.3e-09, long 4.6e-09
+     (1, 1)|False   PASS monotone True  not accumulating True  | max gap 3.5e-08, long 2.8e-08
+     (1, 1)|True    FAIL monotone False not accumulating False | max gap 1.1e-06, long 2.0e-08
+     (1, 2)|True    PASS monotone True  not accumulating True  | max gap 2.4e-03, long 1.0e-02
