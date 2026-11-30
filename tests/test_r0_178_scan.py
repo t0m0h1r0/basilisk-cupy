@@ -197,3 +197,36 @@ def test_stage_2p_jobs():
     f = [j for j in J if j["group"] == "f"][0]
     assert f["dt_scale"] == 0.5 and f["form"] == "P0x" and f["offset_cells"] == 6.25 and key(f).endswith("0.5")
     assert {j["form"] for j in J if j["group"] in ("d", "e")} == {"P0xg", "P0g"}
+
+
+# design/178 15.5: the reading of stage 2' (cases.r0_178_scan2p_read)
+def test_stage_2p_hit_rules():
+    from cases.r0_178_scan2p_read import hit
+    from cases.r0_178_scan_read import GROWS, NOT, UNDEC
+
+    assert hit(GROWS, (0.1, 0.4), GROWS, 0.2) and not hit(GROWS, (0.1, 0.4), GROWS, 0.5)
+    assert not hit(GROWS, (0.1, 0.4), NOT, 0.2) and hit(NOT, None, NOT, None) and not hit(NOT, None, GROWS, 0.1)
+    assert hit(GROWS, None, UNDEC, 0.2) is None
+    assert hit(GROWS, (0.08, 0.34), GROWS, 0.18, extra=False) is False
+
+
+def test_stage_2p_reading_and_incomplete():
+    import copy
+    import json
+    import os
+
+    from cases.r0_178_scan2p_read import read
+
+    path = os.path.join("docs", "figures", "r0_178_scan_2p.json")
+    if not os.path.exists(path):
+        pytest.skip("the stage 2' record is not in this tree")
+    doc = json.load(open(path))
+    s1 = _doc()
+    res = read(doc, s1)
+    assert res["complete"] and res["R1_3"].startswith("(R-3)") and res["R4_5"].startswith("(R-4)")
+    assert sum(v["hit"] is True for v in res["predictions"].values()) == 16
+    k = next(x for x in doc["jobs"] if "offset_cells=6.75|form=P0x" in x)
+    part = copy.deepcopy(doc)
+    del part["jobs"][k]
+    res = read(part, s1)
+    assert not res["complete"] and res["R1_3"].startswith("incomplete") and res["R4_5"].startswith("incomplete")
