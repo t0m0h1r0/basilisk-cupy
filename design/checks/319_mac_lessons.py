@@ -25,6 +25,10 @@
   (X4) の最初の実行は、加速度 a = 2 + sin(2 pi x) の傾きが界面（x = 1/4・3/4）でちょうど 0 になる、退化した配置だった。
        位相をずらした a = 2 + sin(2 pi x + 1) に替えた（界面の面の 1 次の誤差が見える）。
 
+  (X5)（監修の反例を受けて足した。関数 cut_face）界面が格子に平行で、接線の成分の面（x の面）を y = s で切る。下が重い相。
+       層の流れ（応力 τ が一定、速度は界面で連続、勾配は 1/μ に比例）の、面の中心の点の値 (i)、面の平均 (ii)、
+       双対の制御体積の質量平均 (iv) の差を、式で出す（h = 1、τ/μ_1 = 1 の単位）。予測ではなく、反例の再現と大きさの記録。
+
 実行：python design/checks/319_mac_lessons.py        （numpy。数秒）
 """
 
@@ -107,6 +111,17 @@ def transform(n, ratio, pos):
     return float(np.abs(inv).sum(axis=1).max()), float(np.linalg.norm(s[:, None] * inv / s[None, :], 2)), float(np.abs(d).max())
 
 
+def cut_face(s, ratio, mu_ratio):
+    """((ii) - (i), (iv) - (i)) for the layered profile u = g1 (y - s) below y = s, g2 (y - s) above, g_k = 1 / mu_k,
+    on the face [-1/2, 1/2]; heavy phase (rho 1, mu 1) below, light (1 / ratio, 1 / mu_ratio) above."""
+    g1, g2, r2 = 1.0, mu_ratio, 1.0 / ratio
+    a, b = s + 0.5, 0.5 - s                                          # the lengths of the two phases on the face
+    point = -g1 * s if s > 0 else -g2 * s
+    mean = -g1 * a * a / 2 + g2 * b * b / 2
+    mass = (-g1 * a * a / 2 + r2 * g2 * b * b / 2) / (a + r2 * b)
+    return mean - point, mass - point
+
+
 def high_order_metric(n, ratio):
     """1-D, periodic, the density jumps on grid faces (heavy cells n/4 .. 3n/4 - 1). The acceleration a(x) = 2 + sin(2 pi x)
     is smooth, p' = -rho a; cell averages of p by exact integration; faces at x_j = j h (between cells j - 1 and j)."""
@@ -167,4 +182,13 @@ if __name__ == "__main__":
             x4[(ratio, n)] = r = high_order_metric(n, ratio)
             print("   密度比 %-6g N %-4d 固有値 [%.3f, %.3f]  加速度の誤差：低次 %.2e  M_H（対称）%.2e  M_0 H（非対称）%.2e   |M_H 1 − M_0 1|/M_0 1 %.2e   総運動量 %.2e"
                   % (ratio, n, r["ev"][0], r["ev"][1], r["low"], r["sym"], r["nonsym"], r["ones"], r["mom"]))
+    print("\n(X5) 切られた面の 3 つの量（層の流れ。単位は h × 重い相の側の速度の勾配）")
+    c = cut_face(0.2, 1e3, 1.0)
+    print("   監修の反例（一様なせん断、密度比 1000、s = 0.2 h）：面の平均 − 中心 %.4f、質量平均 − 中心 %.4f" % c)
+    assert abs(c[0]) < 1e-14 and abs(c[1] + 0.1498) < 1e-4
+    for ratio, mu_ratio in ((1e3, 1.0), (1e3, 55.0), (1.0, 55.0)):
+        sc = [cut_face(x, ratio, mu_ratio) for x in np.linspace(-0.49, 0.49, 99)]
+        g = max(1.0, mu_ratio)                                       # the larger of the two velocity gradients
+        print("   密度比 %-5g 粘度比 %-3g：s を走査した最大（h × 大きい方の勾配の単位）  |面の平均 − 中心| %.3f   |質量平均 − 中心| %.3f   |質量平均 − 面の平均| %.3f"
+              % (ratio, mu_ratio, max(abs(x[0]) for x in sc) / g, max(abs(x[1]) for x in sc) / g, max(abs(x[1] - x[0]) for x in sc) / g))
     print("ok（予測との照合は F 節）")
