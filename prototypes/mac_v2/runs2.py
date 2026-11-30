@@ -21,6 +21,14 @@ from prototypes.mac_v2.s1 import S1TwoPhase
 from prototypes.mac_v2.tp import TwoPhaseGrid
 
 
+def _nsteps(t_end, dt):
+    """design/319 12 (PR #363): n = ceil(t_end / dt), dt fixed (the last step not shortened); a ratio within 1e-9
+    (relative) of an integer is that integer (C's note)."""
+    x = t_end / dt
+    k = round(x)
+    return int(k) if abs(x - k) <= 1e-9 * max(1.0, abs(x)) else int(math.ceil(x))
+
+
 def _band(n, lo, hi):
     h = 1.0 / n
     f = np.zeros((n, n))
@@ -68,7 +76,7 @@ def w1(n=32, tol=1e-10):
     u, v = np.array(u0, float), np.array(v0, float)
     h = 1.0 / n
     dt = 0.25 * h
-    steps = int(math.ceil(T / dt))
+    steps = _nsteps(T, dt)
     I = S1TwoPhase(g, tol=tol, uref=1.0)
     m0, uy = g.cell_mass(f).sum(), 0.37
     mu0, mv0 = g.face_mass(f)
@@ -97,7 +105,7 @@ def w2(n=32, layer="cell", U=(1.0, 0.0), viscous=False, dt_rule="0.25h", cfl=Non
     u += U[0]
     v += U[1]
     dt = 0.25 * h if dt_rule == "0.25h" else cfl * h / max(abs(U[0]), abs(U[1]))
-    steps = int(math.ceil(t_end / dt))
+    steps = _nsteps(t_end, dt)
     I = S1TwoPhase(g, tol=tol, uref=1.0)
     m0 = g.cell_mass(f).sum()
     mu0, mv0 = g.face_mass(f)
@@ -137,7 +145,7 @@ def w3(kind="couette", n=16, ratio=(1000.0, 55.0), position="face", shear="harmo
     t0 = time.time()
     try:
         for fr in fractions:
-            target = int(math.ceil(fr * ex.slowest_time() / dt - 1e-9))   # PR #363
+            target = _nsteps(fr * ex.slowest_time(), dt)   # PR #363
             while steps < target:
                 f, u, v = I.step(f, u, v, steps * dt, dt)
                 steps += 1
@@ -176,7 +184,7 @@ def w4m(n=32, V=0.1, t_end=20.0, dtn=0.098, seed=0.0, tol=1e-10):
     u, v = g.zeros()
     v += V
     dt = dtn / n
-    steps = int(math.ceil(t_end / dt - 1e-9))                  # PR #363: ceil, dt fixed
+    steps = _nsteps(t_end, dt)                  # PR #363: ceil, dt fixed
 
     def measure(f, u, v, t):
         amps = np.abs(np.fft.rfft(f.mean(1) * 0 + f[:, j0]))[5:9] * 2 / n

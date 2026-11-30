@@ -21,6 +21,14 @@ from prototypes.mac_v2.tp import TwoPhaseGrid
 M_MODE = 8
 
 
+def _nsteps(t_end, dt):
+    """design/319 12 (PR #363): n = ceil(t_end / dt), dt fixed (the last step not shortened); a ratio within 1e-9
+    (relative) of an integer is that integer (C's note)."""
+    x = t_end / dt
+    k = round(x)
+    return int(k) if abs(x - k) <= 1e-9 * max(1.0, abs(x)) else int(math.ceil(x))
+
+
 def layer_fraction(n, yi):
     h = 1.0 / n
     return np.tile(np.clip((yi - np.arange(n) * h) / h, 0.0, 1.0), (n, 1))
@@ -42,7 +50,7 @@ def w4(n=32, ratio=1000.0, visc=55.0, offset=0.0, dtn=0.098, t_end=8.0, seed=0.0
     I = S1TwoPhase(g, force=force, tol=tol, uref=1.0, explicit_force=explicit_force)
     u, v = g.zeros()
     dt = dtn / n
-    steps = int(math.ceil(t_end / dt - 1e-9))                  # design/319 12 (PR #363): ceil, dt fixed
+    steps = _nsteps(t_end, dt)                  # design/319 12 (PR #363): ceil, dt fixed
     jf = min(j0 + 1, n - 1)
     series, blew, prev = [], None, None
     t0 = time.time()
