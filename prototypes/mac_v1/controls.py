@@ -114,7 +114,7 @@ def run_job(j):
     stale = _path(j["key"])
     if os.path.exists(stale):                         # PR #352 E's critical 2: a failed rerun never leaves old fields
         os.remove(stale)
-    g = Grid(j["n"], j["flow"] == "mix")
+    g = Grid(j["n"], j["flow"] in ("mix", "tg"))
     fl = Flow(j["flow"], g, j["nu"])
     uref = fl.speed_ref()
     kw = dict(j["kw"])
@@ -228,7 +228,7 @@ def region_masks(flow, n):
     """Boolean masks on the unknown faces: 'all' (periodic), or 'band' (within 2 cells of a wall) and 'interior'
     (at least 0.125 from the walls) for the box (design/319 10.3a). The wall faces are excluded."""
     h = 1.0 / n
-    if flow == "mix":
+    if flow in ("mix", "tg"):
         return {"all": (np.ones((n, n), bool), np.ones((n, n), bool))}
     xu, yu = np.meshgrid(np.arange(n + 1) * h, (np.arange(n) + 0.5) * h, indexing="ij")
     xv, yv = np.meshgrid((np.arange(n) + 0.5) * h, np.arange(n + 1) * h, indexing="ij")

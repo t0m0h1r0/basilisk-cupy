@@ -296,3 +296,70 @@ def test_explicit_control_path_uses_the_rounding_floor_and_is_judged(tmp_path, m
     del K.RUNS[K.key("K1b_ssp_r2", "C", 0.0, 64, cf["dts"][0])]               # (4a): a floor run absent
     rows = K.verdicts("K1b_ssp", "C", 0.0, K.FLOOR_B_SSP, K._reading_module())
     assert all(r["verdict"] == "読めない（床が測れない）" for r in rows if r.get("n") == 64)
+
+
+# --- the main V-1 reading (prototypes/mac_v1/v1.py, design/319 10.6) -------------------------------------------------
+def _v1_fields(K, tmp_path, monkeypatch, power=2, diverged=(), absent=()):
+    monkeypatch.setattr(K, "FIELDS", str(tmp_path))
+    K.RUNS.clear()
+    cf = K.CONF["C"]
+    for control, off in (("V1", 0.0), ("V1t13", 0.0), ("V1_r1", 1e-17), ("V1_r2", -1e-17)):
+        for n in cf["grids"]:
+            g = Grid(n, True)
+            (xu, yu), (xv, yv) = g.face_positions()
+            for dt in cf["dts"]:
+                k = K.key(control, "C", 0.01, n, dt)
+                if k in absent:
+                    continue
+                f = {"u_t%g" % t: dt ** power * (1.0 + 0.5 * np.sin(2 * np.pi * xu)) + off for t in cf["times"]}
+                f.update({"v_t%g" % t: dt ** power * np.cos(2 * np.pi * xv) + off for t in cf["times"]})
+                np.savez_compressed(K._path(k), key=np.array(k), **f)
+                K.RUNS[k] = {"error": "diverged at step 2"} if k in diverged else {"steps": 1}
+
+
+@pytest.mark.parametrize("case,want", [("dt2", "予測の内"), ("dt1", "悪い側の外れ（止める）"),
+                                       ("diverged", "不成立（止める）：本が発散した"),
+                                       ("absent", "確かめられない（本の欠け）")])
+def test_main_reading_conclusion(tmp_path, monkeypatch, case, want):
+    from prototypes.mac_v1 import controls as K
+    from prototypes.mac_v1 import v1
+
+    k = K.key("V1", "C", 0.01, 128, K.CONF["C"]["dts"][0])
+    _v1_fields(K, tmp_path, monkeypatch, power=1 if case == "dt1" else 2,
+               diverged=(k,) if case == "diverged" else (), absent=(k,) if case == "absent" else ())
+    rows = K.verdicts("V1", "C", 0.01, v1.FLOOR_V1, K._reading_module())
+    for r in rows:
+        r["row"] = "C1"
+    assert v1.conclusion(rows, K.RUNS)["C1"]["reading"] == want
+
+
+def test_main_reading_floor_absent_is_not_confirmed(tmp_path, monkeypatch):
+    from prototypes.mac_v1 import controls as K
+    from prototypes.mac_v1 import v1
+
+    _v1_fields(K, tmp_path, monkeypatch, absent=(K.key("V1_r2", "C", 0.01, 64, K.CONF["C"]["dts"][1]),))
+    rows = K.verdicts("V1", "C", 0.01, v1.FLOOR_V1, K._reading_module())
+    for r in rows:
+        r["row"] = "C1"
+    assert v1.conclusion(rows, K.RUNS)["C1"]["reading"].startswith("確かめられない")
+
+
+def test_lid_and_carry_split_reach_the_same_steady_state():
+    """B1/B2 smoke: the lid-driven box (N = 16) is steady and the carried-pressure split agrees with the coupled form."""
+    from prototypes.mac_v1.flows import lid_profile
+    out = {}
+    for split in (False, "carry"):
+        g = Grid(16, False, lid=lid_profile(16))
+        fl = Flow("lid", g, 0.1)
+        I = Integrator(g, 0.1, fl.force, tol=1e-12, split=split)
+        u, v = g.zeros()
+        dt = 0.5 / 16
+        for s in range(5000):
+            un, vn = I.step(u, v, s * dt, dt)
+            ch = max(np.abs(un - u).max(), np.abs(vn - v).max()) / dt
+            u, v = un, vn
+            if ch <= 1e-9:
+                break
+        assert ch <= 1e-9
+        out[split] = u
+    assert np.abs(out[False] - out["carry"]).max() < 1e-6
