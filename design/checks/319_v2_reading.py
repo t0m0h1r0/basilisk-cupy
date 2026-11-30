@@ -13,6 +13,11 @@ V-2 の読み（12.5 節）
    g ≤ 1.5 かつ 種に依らない成長なし   → 「伸びない」            （要件の内）
    それ以外（g と成長の読みが食い違う） → 「食い違い」            （確かめられない。値を書いて F に上げる）
    前提を満たさない                   → 「INVALID」             （種を 10 倍にして 1 回だけ流し直す。それでも満たさなければ、確かめられない）
+   読みの前に見ること（第 2 版。品質保証の指摘：途中で終わった本が「伸びない」になっていた）
+   値に非有限がある（発散）            → 「不成立（発散）」        （止める。種の流し直しには入れない）
+   どちらかの本が t_end に届いていない  → 「確かめられない（未完了）」
+   雑音の水準 n0 > 1e-9                → 「確かめられない（雑音）」  （種つきの本を流さずに F に上げる）
+   読む区間：要件の読みは t ∈ [0, 8]。t = 16 まで流した本は、t ≤ 8 の部分で要件を読み、t ∈ [0, 16] の 8 区間の読みは記録にする。
 
 対照 Q1 の合成（測定の前に固定）
    n0 = 1e-11。種 s1 = max(1e-12, 100 n0) = 1e-9、s2 = 1e-8。t ∈ [0, 8]、800 点。
@@ -44,10 +49,22 @@ def slope(m, tc):
 
 
 def verdict(run1, run2, n0, t_end=8.0):
-    """run = (t, xu, df) for the seeds s1 and s2 = 10 s1. Returns (the reading, the details)."""
+    """run = (t, xu, df) for the seeds s1 and s2 = 10 s1. Returns (the reading, the details).
+    Only the part t <= t_end is read (a run that goes on to t = 16 is read on [0, 8] for the requirement)."""
     out = {}
     ms = []
-    for name, (t, xu, df) in (("s1", run1), ("s2", run2)):
+    runs = []
+    for t, xu, df in (run1, run2):
+        t, xu, df = np.asarray(t, float), np.asarray(xu, float), np.asarray(df, float)
+        if not (np.isfinite(xu).all() and np.isfinite(df).all() and np.isfinite(t).all()):
+            return "不成立（発散）", out
+        if t.size == 0 or t.max() < t_end * (1.0 - 1e-9):
+            return "確かめられない（未完了）", out
+        keep = t <= t_end * (1.0 + 1e-9)
+        runs.append((t[keep], xu[keep], df[keep]))
+    if n0 > 1e-9:
+        return "確かめられない（雑音）", out
+    for name, (t, xu, df) in (("s1", runs[0]), ("s2", runs[1])):
         m, tc = intervals(t, xu, t_end)
         ms.append(m)
         out[name] = dict(m=m, g=floored_g(m), sigma=slope(m, tc), abs_ok=bool(xu.max() <= ABS and df.max() <= ABS), valid=bool(m[0] > 0 and m[0] >= 30 * n0))
@@ -87,4 +104,22 @@ if __name__ == "__main__":
     v, _ = verdict(synthetic(0.1, 1e-12, 3), synthetic(0.1, 1e-11, 4), n0)
     print("  種 1e-12・1e-11（雑音の下）、率 0.1：読み %s（期待 INVALID）" % v)
     assert v == "INVALID"
+    # the injections (Q6): truncated, non-finite, volume-fraction change only, noise too high, a run continued to t = 16
+    a, b2 = synthetic(0.0, s1, 5), synthetic(0.0, 10 * s1, 6)
+    cut = lambda r, tc: tuple(x[r[0] <= tc] for x in r)               # noqa: E731
+    checks = [
+        ("片方の本を t = 7.2 で打ち切る", verdict(a, cut(b2, 7.2), n0)[0], "確かめられない（未完了）"),
+        ("片方の本を t = 3 で打ち切る", verdict(cut(a, 3.0), b2, n0)[0], "確かめられない（未完了）"),
+        ("最初の区間に NaN", verdict((a[0], np.where(a[0] < 0.5, np.nan, a[1]), a[2]), b2, n0)[0], "不成立（発散）"),
+        ("途中から inf", verdict(a, (b2[0], np.where(b2[0] > 5.0, np.inf, b2[1]), b2[2]), n0)[0], "不成立（発散）"),
+        ("体積率の変化だけが 1e-6 を超える", verdict(a, (b2[0], b2[1], np.where(b2[0] > 4.0, 2e-6, b2[2])), n0)[0], "絶対の条件を超える"),
+        ("雑音の水準 2e-9", verdict(a, b2, 2e-9)[0], "確かめられない（雑音）"),
+    ]
+    t16 = np.linspace(0.0, 16.0, 1600)
+    grow_late = lambda seed, k: (t16, seed * np.exp(0.5 * np.maximum(t16 - 8.0, 0.0)) + n0 * np.random.default_rng(k).uniform(0.7, 1.9, t16.size), 1e-12 + 0 * t16)   # noqa: E731
+    checks.append(("t = 16 まで流した本（t > 8 だけで伸びる）を、t ≤ 8 で読む", verdict(grow_late(s1, 7), grow_late(10 * s1, 8), n0)[0], "伸びない"))
+    checks.append(("同じ本を t ∈ [0, 16] で読む（記録の読み）", verdict(grow_late(s1, 7), grow_late(10 * s1, 8), n0, t_end=16.0)[0], "伸びる"))
+    for name, got, want in checks:
+        print("  注入：%-44s 読み %-16s 期待 %s" % (name, got, want))
+        assert got == want, (name, got, want)
     print("ok")
