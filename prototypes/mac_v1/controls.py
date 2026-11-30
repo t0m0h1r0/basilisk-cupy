@@ -192,7 +192,9 @@ def norm(x, kind):
 
 
 def read_group(control, c, nu, floor_control, R):
-    """The verdict of one group per (grid, time, region, norm), with the noise floor from the tolerance pair."""
+    """The verdict of one group per (grid, time, region, norm), with the noise floor from the tolerance pair.
+    ``floor_control``: (the 1e-12 control, its 1e-13 rerun), e.g. ("K1a", "K5a"): the floor of the same setting
+    (configuration, nu, grid, dt), used for every control of that setting (design/319 11.6 K5)."""
     cf = CONF[c]
     flow, dts = cf["flow"], cf["dts"]
     out = {}
@@ -200,16 +202,17 @@ def read_group(control, c, nu, floor_control, R):
         masks = region_masks(flow, n)
         for t in cf["times"]:
             fs = [load(key(control, c, nu, n, dt), t) for dt in dts]
-            fl = [load(key(floor_control, c, nu, n, dt), t) for dt in dts] if floor_control else [None] * len(dts)
+            f12 = [load(key(floor_control[0], c, nu, n, dt), t) for dt in dts] if floor_control else [None] * len(dts)
+            fl = [load(key(floor_control[1], c, nu, n, dt), t) for dt in dts] if floor_control else [None] * len(dts)
             for reg, m in masks.items():
                 if any(f is None for f in fs):
                     out[(n, t, reg)] = {"missing": True}
                     continue
                 d = [_vals(fs[k], m) - _vals(fs[k + 1], m) for k in range(4)]
-                fl_ok = all(f is not None for f in fl)
+                fl_ok = all(f is not None for f in fl) and all(f is not None for f in f12)
                 floor = {}
                 if fl_ok:
-                    diffs = [_vals(fs[k], m) - _vals(fl[k], m) for k in range(5)]
+                    diffs = [_vals(f12[k], m) - _vals(fl[k], m) for k in range(5)]
                     floor = {q: max(norm(x, q) for x in diffs) for q in ("max", "rms")}
                 phi_c = R.fit_fields3(d[0:3], dts[2] / 2)
                 phi_f = R.fit_fields3(d[1:4], dts[3] / 2)
@@ -267,11 +270,7 @@ def read():
     for control, c, nu, kw, tol in groups(confs):
         if control.startswith("K5"):
             continue
-        fc = {"K1a": "K5a", "K1b": "K5b"}.get(control.split("|")[0])
-        if control.startswith(("K2a", "K3a", "K4")):
-            fc = "K5a"
-        if control.startswith(("K2b", "K3b")):
-            fc = "K5b"
+        fc = ("K1a", "K5a") if control.startswith(("K1a", "K2a", "K3a", "K4")) else ("K1b", "K5b")
         allrows += verdicts(control, c, nu, fc, R)
     summary = judge(allrows, confs)
     out = {"meta": recs.get("meta"), "errors": errors, "summary": summary, "rows": allrows,
@@ -293,6 +292,10 @@ def judge(rows, confs):
     for (control, c), rs0 in sorted(by.items()):
         cnt = Counter(r.get("verdict", r.get("status")) for r in rs0)
         base = control.split("|")[0]
+        if any(r.get("status") == "missing" for r in rs0):                 # 10.6: a missing / diverged run: not met
+            res["%s|%s" % (control, c)] = {"counts": dict(cnt), "condition_met": False,
+                                           "note": "rows missing (a run diverged or is absent)"}
+            continue
         # 10.6: the unreadable rows (floor) are left out when they are at most 1/4 of a region's rows
         rs, too_many = [], []
         for reg in sorted({r["region"] for r in rs0}):

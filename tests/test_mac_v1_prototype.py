@@ -112,5 +112,5 @@ def test_reader_on_synthetic_fields(monkeypatch, power, want):
         return (e + (1e-16 if floor else 0.0), dt ** power * np.cos(2 * np.pi * xv) + (1e-16 if floor else 0.0))
 
     monkeypatch.setattr(K, "load", fake_load)
-    rows = K.verdicts("K1a", "C", 0.01, "K5a", K._reading_module())
+    rows = K.verdicts("K1a", "C", 0.01, ("K1a", "K5a"), K._reading_module())
     assert rows and all(r["verdict"] == want for r in rows), {r["verdict"] for r in rows}
