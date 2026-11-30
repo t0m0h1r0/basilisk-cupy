@@ -1,0 +1,142 @@
+== records.py
+old 510 new total 830 removed 0 changed 0 meta same True
+added 320 commits Counter({'f1c16c0': 320}) errors 0
+Counter({'K3b_ssp': 120, 'K1a_r2': 40, 'K1a_r1': 40, 'K1b_ssp_r2': 30, 'K2b_e2': 30, 'K1b_ssp_r1': 30, 'K1b_ssp': 30})
+rows old 482 new 722 old rows missing now 0
+old rows with changed verdict/d/r 0 []
+rows with a zero rounding pair 0 Counter()
+K1a C floor max range 6.8e-14..1.8e-13 min d4/floor 89880 min d4 1.5e-08
+K1a D floor max range 5.9e-14..1.5e-12 min d4/floor 130 min d4 2.0e-10
+K1b_ssp C floor max range 2.7e-15..8.7e-15 min d4/floor 181599441 min d4 1.3e-06
+K1b_ssp D floor max range 7.5e-16..1.4e-14 min d4/floor 502656 min d4 5.9e-10
+K1a|C True {'予測の内': 24} 
+K1a|D True {'予測の内': 28, '読めない（φ3：床の 300 倍未満）': 4} 
+K1b|C False {'予測の内': 12, 'diverged': 3} rows ['diverged'] (a run diverged or is absent)
+K1b|D False {'diverged': 4} rows ['diverged'] (a run diverged or is absent)
+K1b_ssp|C True {'予測の内': 24} 
+K1b_ssp|D True {'予測の内': 16} 
+K2a|C True {'止める': 24} 
+K2a|D True {'止める': 32} 
+K2b|C False {'止める': 12, 'diverged': 3} rows ['diverged'] (a run diverged or is absent)
+K2b|D False {'diverged': 4} rows ['diverged'] (a run diverged or is absent)
+K2b_e2|C True {'止める': 24} 
+K2b_e2|D True {'止める': 16} 
+K3a|0.001|C None {'止める': 24} 
+K3a|0.001|D None {'止める': 32} 
+K3a|0.003|C True {'止める': 24} 
+K3a|0.003|D True {'止める': 32} 
+K3a|0.01|C True {'止める': 24} 
+K3a|0.01|D True {'止める': 32} 
+K3a|0.03|C True {'止める': 24} 
+K3a|0.03|D True {'止める': 32} 
+K3b_ssp|0.001|C None {'止める': 24} 
+K3b_ssp|0.001|D None {'止める': 16} 
+K3b_ssp|0.003|C True {'止める': 24} 
+K3b_ssp|0.003|D True {'止める': 16} 
+K3b_ssp|0.01|C True {'止める': 24} 
+K3b_ssp|0.01|D True {'止める': 16} 
+K3b_ssp|0.03|C True {'止める': 24} 
+K3b_ssp|0.03|D True {'止める': 16} 
+K3b|0.001|C False {'止める': 12, 'diverged': 3} rows ['diverged'] (a run diverged or is absent)
+K3b|0.001|D False {'diverged': 4} rows ['diverged'] (a run diverged or is absent)
+K3b|0.003|C False {'止める': 12, 'diverged': 3} rows ['diverged'] (a run diverged or is absent)
+K3b|0.003|D False {'diverged': 4} rows ['diverged'] (a run diverged or is absent)
+K3b|0.01|C False {'止める': 12, 'diverged': 3} rows ['diverged'] (a run diverged or is absent)
+K3b|0.01|D False {'diverged': 4} rows ['diverged'] (a run diverged or is absent)
+K3b|0.03|C False {'止める': 12, 'diverged': 3} rows ['diverged'] (a run diverged or is absent)
+K3b|0.03|D False {'diverged': 4} rows ['diverged'] (a run diverged or is absent)
+K4|D True {'止める': 32} 
+K5|K1a|C True {'all': [0, 12]} 
+K5|K1a|D True {'band': [2, 8], 'interior': [0, 8]} 
+K5|K1b|C False None floor not measured for every group
+K5|K1b|D False None floor not measured for every group
+K5|K1b_ssp|C True {'all': [0, 12]} 
+K5|K1b_ssp|D True {'band': [0, 4], 'interior': [0, 4]} 
+floor runs 140 init diff 1.3e-15..1.4e-14 zero init diff 0 []
+== myjudge2.py
+approval rows 608 mismatch 0 [] rows changed by the rounding floor 0
+K1a              C rows  24 used  24 {'inside': 24} -> True
+K1a              D rows  32 used  28 {'inside': 28, 'unread': 4} -> True
+K1b_ssp          C rows  24 used  24 {'inside': 24} -> True
+K1b_ssp          D rows  16 used  16 {'inside': 16} -> True
+K2a              C rows  24 used  24 {'stop': 24} -> True
+K2a              D rows  32 used  32 {'stop': 32} -> True
+K2b_e2           C rows  24 used  24 {'stop': 24} -> True
+K2b_e2           D rows  16 used  16 {'stop': 16} -> True
+K3a|0.001        C rows  24 used  24 {'stop': 24} -> None
+K3a|0.001        D rows  32 used  32 {'stop': 32} -> None
+K3a|0.003        C rows  24 used  24 {'stop': 24} -> True
+K3a|0.003        D rows  32 used  32 {'stop': 32} -> True
+K3a|0.01         C rows  24 used  24 {'stop': 24} -> True
+K3a|0.01         D rows  32 used  32 {'stop': 32} -> True
+K3a|0.03         C rows  24 used  24 {'stop': 24} -> True
+K3a|0.03         D rows  32 used  32 {'stop': 32} -> True
+K3b_ssp|0.001    C rows  24 used  24 {'stop': 24} -> None
+K3b_ssp|0.001    D rows  16 used  16 {'stop': 16} -> None
+K3b_ssp|0.003    C rows  24 used  24 {'stop': 24} -> True
+K3b_ssp|0.003    D rows  16 used  16 {'stop': 16} -> True
+K3b_ssp|0.01     C rows  24 used  24 {'stop': 24} -> True
+K3b_ssp|0.01     D rows  16 used  16 {'stop': 16} -> True
+K3b_ssp|0.03     C rows  24 used  24 {'stop': 24} -> True
+K3b_ssp|0.03     D rows  16 used  16 {'stop': 16} -> True
+K4               D rows  32 used  32 {'stop': 32} -> True
+approval mismatch []
+K5 K1a C short / groups per region {'all': (0, 12)}
+K5 K1a D short / groups per region {'band': (2, 8), 'interior': (0, 8)}
+K5 K1b_ssp C short / groups per region {'all': (0, 12)}
+K5 K1b_ssp D short / groups per region {'band': (0, 4), 'interior': (0, 4)}
+K3b_ssp 0.001 C: r 3.57..4.00 phi_fine 0.46..0.55
+== inject3.py
+clean
+    K1a|C          (True, '')
+    K1b_ssp|C      (True, '')
+    K2b_e2|C       (True, '')
+    K3b_ssp|0.01|C (True, '')
+    K5|K1a|C       (True, '')
+    K5|K1b_ssp|C   (True, '')
+one rounding run of the explicit controls absent
+    K1a|C          (True, '')
+    K1b_ssp|C      (False, 'the floor could not be measured for some rows')
+    K2b_e2|C       (False, 'the floor could not be measured for some rows')
+    K3b_ssp|0.01|C (False, 'the floor could not be measured for some rows')
+    K5|K1a|C       (True, '')
+    K5|K1b_ssp|C   (False, 'floor not measured for every group')
+the same run diverged (old file kept)
+    K1a|C          (True, '')
+    K1b_ssp|C      (False, 'the floor could not be measured for some rows')
+    K2b_e2|C       (False, 'the floor could not be measured for some rows')
+    K3b_ssp|0.01|C (False, 'the floor could not be measured for some rows')
+    K5|K1a|C       (True, '')
+    K5|K1b_ssp|C   (False, 'floor not measured for every group')
+one rounding run of K1a absent
+    K1a|C          (False, 'the floor could not be measured for some rows')
+    K1b_ssp|C      (True, '')
+    K2b_e2|C       (True, '')
+    K3b_ssp|0.01|C (True, '')
+    K5|K1a|C       (False, 'floor not measured for every group')
+    K5|K1b_ssp|C   (True, '')
+one 1e-13 run (K5a) absent
+    K1a|C          (False, 'the floor could not be measured for some rows')
+    K1b_ssp|C      (True, '')
+    K2b_e2|C       (True, '')
+    K3b_ssp|0.01|C (True, '')
+    K5|K1a|C       (False, 'floor not measured for every group')
+    K5|K1b_ssp|C   (True, '')
+all K3b_ssp eps 0.01 absent
+    K1a|C          (True, '')
+    K1b_ssp|C      (True, '')
+    K2b_e2|C       (True, '')
+    K3b_ssp|0.01|C (False, "rows ['missing'] (a run diverged or is absent)")
+    K5|K1a|C       (True, '')
+    K5|K1b_ssp|C   (True, '')
+all explicit controls of 11.11 absent
+    K1a|C          (True, '')
+    K1b_ssp|C      (False, "rows ['missing'] (a run diverged or is absent)")
+    K2b_e2|C       (False, "rows ['missing'] (a run diverged or is absent)")
+    K3b_ssp|0.01|C (False, "rows ['missing'] (a run diverged or is absent)")
+    K5|K1a|C       (True, '')
+    K5|K1b_ssp|C   (False, 'floor not measured for every group')
+== compare.py
+re-run 200 init_diff mismatch 0 status mismatch 0
+K1a/K5a N=64: 686b394 vs f1c16c0+ fields bit-identical 40 / 40
+rows compared 148 worst relative difference {'d': 0.0, 'floor': 0.0}
