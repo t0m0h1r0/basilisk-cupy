@@ -202,6 +202,8 @@ def search(window, label, n=100000, seed=1):
             cnt["GL"] += 1
             entry, entry3, norise = f2_state.entry, f2_state.entry3, f2_state.norise
             old_pass = f2_state("old", model, t, sg, beta, c, A, nu, gamma, zu, mu)[0] == "PASS"
+            # section 9.9.1: a PASS of the new procedure that the old one did not pass has its n0 from the probe
+            assert old_pass or info["m0"][0] > (0.0 if zu else nu)
             if not entry3:
                 cnt["E3"] += 1
                 cnt["was_not_pass_E3"] += not old_pass
