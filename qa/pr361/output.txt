@@ -1,0 +1,21 @@
+seed s = 1e-12
+    rate 0    -> no growth
+    rate 0.02 -> no growth
+    rate 0.05 -> no growth
+    rate 0.1  -> DISAGREEMENT (to F)
+    rate 0.5  -> DISAGREEMENT (to F)
+    rate 2    -> absolute condition violated
+seed s = 2e-09
+    rate 0    -> no growth
+    rate 0.02 -> no growth
+    rate 0.05 -> no growth
+    rate 0.1  -> grows
+    rate 0.5  -> absolute condition violated
+    rate 2    -> absolute condition violated
+seed s = 1e-08
+    rate 0    -> no growth
+    rate 0.02 -> no growth
+    rate 0.05 -> no growth
+    rate 0.1  -> grows
+    rate 0.5  -> absolute condition violated
+    rate 2    -> absolute condition violated
