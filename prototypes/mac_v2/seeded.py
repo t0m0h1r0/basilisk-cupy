@@ -56,6 +56,8 @@ def run_seeded(cfg, t_end=8.0, read_t_end=8.0, one_seed=False):
         a = w4(seed=s1, t_end=t_end, **cfg)
         b = w4(seed=10 * s1, t_end=t_end, **cfg)
         v, d = R.verdict(series_of(a), series_of(b), n0, t_end=read_t_end)
+        if a["blew"] or b["blew"]:                            # 12.5: a run recorded as diverged (stopped): fails
+            v = "不成立（発散）"
         out["attempts"].append({"s1": s1, "S1": a, "S2": b, "reading": v,
                                 "details": {k: (x if not isinstance(x, dict) else {kk: (list(vv) if isinstance(vv, np.ndarray) else vv) for kk, vv in x.items()}) for k, x in d.items()}})
         if v != "INVALID" or 10 * 10 * s1 > 1e-7:
