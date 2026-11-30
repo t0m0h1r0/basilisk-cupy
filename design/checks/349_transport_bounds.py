@@ -31,8 +31,20 @@
   (D2) 乱数の輪（16 個、1 万通り、密度比 1e3・1e6）：2 段（どちらも提供側の値、段ごとに Σ_出 ≤ その時点の質量）は max|w*| ÷ max|w| ≤ 1 + 1e-12。
        1 段（流束の和を、古い値の提供側で一度に当てる）は、1 を超える場合があり、最大は密度比 1e3 で 10 以上。
 
+第 2 版で追加（監修の判定、対象 14c79ba の重要 1：方向ごとの掃過と、膨張の補正。予測は、実行の前のコミットに固定）
+ S. 掃過の形：m' = m − Σ_出 + Σ_入 + K（K は膨張の補正の質量）、運動量には K × w を足す。
+    前提 (O′)：m − Σ_出 + min(K, 0) ≥ 0。  β′_F = (m_F − Σ_出 + min(K_F, 0))/Σ_出
+  (S1) 監修の反例（m = 1、流出 0.5、流入 0.9、K = −0.4、w_F = 1、w_U = 0、w_D = 2、流入の値 0）：β では w* = −0.40、β′ では 0.00。
+  (S2) 2 次元の代数の確認（C と同じ作り。K は乱数で、(O′) を満たす範囲。運動量の補正は K × w_F。1 − γ ≥ 1e-3、200 通り、密度比 1e3）：
+       β′ の strict は、F と隣の値の最小と最大の間（外れ ≤ 1e-11）。β のままの strict は、外れが 0.01 を超える場合がある。
+  (S3) 2 回の掃過（1 つの制御体積、提供側の値、K² = −K¹。乱数 2 万通り、掃過ごとに (O′) を満たす）
+       「その時点の値」の形（K × その掃過の始めの w_F）：常に凸結合（外れ ≤ 1e-12）。ただし 2 回の補正の和 K¹ (w⁰_F − w¹_F) は 0 でない（保存が破れる）。
+       「始めの値」の形（K × ステップの始めの w⁰_F：補正の和は 0 で、保存する）：w⁰_F の係数は W = m⁰ − Σ_出¹ − Σ_出² (m⁰ − Σ_出¹ + K¹)/m¹ に等しい（差 ≤ 1e-12）。
+       W ≥ 0 の場合は凸結合（外れ ≤ 1e-12）。W < 0 の場合があり（K¹ > 0 のときだけ）、そのとき外れが 0.01 を超える場合がある。
+
 実行：python design/checks/349_transport_bounds.py        （約 1 分）
       python design/checks/349_transport_bounds.py --post （結果の後に追加した切り分け。予測は無い）
+      python design/checks/349_transport_bounds.py --sweep（第 2 版の S）
 """
 
 import itertools
@@ -269,6 +281,93 @@ def part_d():
             ratio, rs[:, 0].max(), rs[:, 1].max(), (rs[:, 1] > 1 + 1e-9).mean()))
 
 
+def sweep2d(nx, ny, ratio, rng):
+    """One sweep with a dilation term K on a periodic grid (fluxes in both directions are kept: the algebra is the same)."""
+    f = rng.choice([0.0, 1.0, -1.0], size=(nx, ny))
+    f = np.where(f < 0, rng.random((nx, ny)), f)
+    m = 1.0 / ratio + (1.0 - 1.0 / ratio) * f
+    w = rng.standard_normal((nx, ny))
+    Fx = rng.standard_normal((nx, ny)) * rng.choice([1.0, 1.0 / ratio], size=(nx, ny))
+    Fy = rng.standard_normal((nx, ny)) * rng.choice([1.0, 1.0 / ratio], size=(nx, ny))
+
+    def outsum(Fx, Fy):
+        return np.maximum(Fx, 0) + np.maximum(-np.roll(Fx, 1, 0), 0) + np.maximum(Fy, 0) + np.maximum(-np.roll(Fy, 1, 1), 0)
+    gam = rng.random((nx, ny))
+    gam = np.where(rng.random((nx, ny)) < 1 / 3, 1.0 - 10.0 ** (-3 * rng.random((nx, ny))), gam)
+    scale = gam * m / np.maximum(outsum(Fx, Fy), 1e-300)
+    Fx = np.where(Fx > 0, Fx * scale, Fx * np.roll(scale, -1, 0))
+    Fy = np.where(Fy > 0, Fy * scale, Fy * np.roll(scale, -1, 1))
+    out = outsum(Fx, Fy)
+    K = np.where(rng.random((nx, ny)) < 0.5, -rng.random((nx, ny)) * (m - out) * (1 - 1e-3), rng.random((nx, ny)) * 0.5 * m)
+    inn = np.maximum(np.roll(Fx, 1, 0), 0) + np.maximum(-Fx, 0) + np.maximum(np.roll(Fy, 1, 1), 0) + np.maximum(-Fy, 0)
+    m1 = m - out + inn + K
+    res = {}
+    for name, beta in (("beta", np.maximum(m - out, 0.0) / np.maximum(out, 1e-300)),
+                       ("beta'", np.maximum(m - out + np.minimum(K, 0.0), 0.0) / np.maximum(out, 1e-300))):
+        dp = K * w
+        for ax, F in ((0, Fx), (1, Fy)):
+            wp = np.roll(w, -1, ax)
+            for sgn in (1, -1):
+                Fm = np.maximum(sgn * F, 0.0)
+                if sgn == 1:
+                    wF, wD, wU, bF = w, wp, np.roll(w, 1, ax), beta
+                else:
+                    wF, wD, wU, bF = wp, w, np.roll(w, -2, ax), np.roll(beta, -1, ax)
+                du, dd = wF - wU, wD - wF
+                d = np.where(du * dd > 0, np.sign(dd) * np.minimum(np.abs(0.5 * dd), np.minimum(np.abs(dd), bF * np.abs(du))), 0.0)
+                flux = Fm * (wF + d)
+                dp += (-flux + np.roll(flux, 1, ax)) if sgn == 1 else (-np.roll(flux, 1, ax) + flux)
+        ws = (m * w + dp) / m1
+        nb = np.stack([w, np.roll(w, 1, 0), np.roll(w, -1, 0), np.roll(w, 1, 1), np.roll(w, -1, 1)])
+        res[name] = max((ws - nb.max(axis=0)).max(), (nb.min(axis=0) - ws).max(), 0.0)
+    return res
+
+
+def two_sweeps(rng, ratio):
+    """One control volume, two sweeps with K2 = −K1, donor values. Returns the violations and the weight identity."""
+    m0 = rng.choice([1.0, 1.0 / ratio, 1.0 / ratio + rng.random()])
+    w0, a, b = rng.random(3)                                                  # w_F, the x-inflow value, the y-inflow value
+    K1 = (rng.random() - 0.5) * m0
+    out1 = rng.random() * (m0 + min(K1, 0.0))
+    in1 = rng.random() * rng.choice([1.0, 1.0 / ratio])
+    m1 = m0 - out1 + in1 + K1
+    K2 = -K1
+    if m1 + min(K2, 0.0) <= 0:
+        return None
+    out2 = rng.random() * (m1 + min(K2, 0.0))
+    in2 = rng.random() * rng.choice([1.0, 1.0 / ratio])
+    m2 = m1 - out2 + in2 + K2
+    if m1 <= 1e-9 or m2 <= 1e-9:
+        return None
+    p1 = m0 * w0 - out1 * w0 + in1 * a + K1 * w0
+    w1 = p1 / m1
+    w_cur = (p1 - out2 * w1 + in2 * b + K2 * w1) / m2
+    w_sta = (p1 - out2 * w1 + in2 * b + K2 * w0) / m2
+    lo, hi = min(w0, a, b), max(w0, a, b)
+    viol = lambda v: max(v - hi, lo - v, 0.0)                                 # noqa: E731
+    W = m0 - out1 - out2 * (m0 - out1 + K1) / m1
+    coef = (m1 - out2) * (m0 - out1 + K1) / m1 + K2                           # the weight of w0 in m2 w_sta
+    return viol(w_cur), viol(w_sta), W, abs(coef - W), K1, abs(K1 * (w0 - w1))
+
+
+def part_s():
+    print("S. 掃過の形（膨張の補正つき）")
+    m, out, inn, K, wF, wU, wD, win = 1.0, 0.5, 0.9, -0.4, 1.0, 0.0, 2.0, 0.0
+    for name, beta in (("β", (m - out) / out), ("β′", (m - out + min(K, 0.0)) / out)):
+        d = min(abs(0.5 * (wD - wF)) * 2, abs(wD - wF), beta * abs(wF - wU))  # the cap itself (the counterexample uses δ at the cap)
+        print("  (S1) %s = %.2f：w* = %.2f" % (name, beta, (m * wF - out * (wF + d) + inn * win + K * wF) / (m - out + inn + K)))
+    rng = np.random.default_rng(3)
+    rs = [sweep2d(12, 10, 1e3, rng) for _ in range(200)]
+    print("  (S2) strict の外れの最大：β′ %.1e   β のまま %.3e" % (max(r["beta'"] for r in rs), max(r["beta"] for r in rs)))
+    rng = np.random.default_rng(4)
+    rows = [r for r in (two_sweeps(rng, 1e3) for _ in range(20000)) if r is not None]
+    R = np.array(rows)
+    neg = R[:, 2] < 0
+    print("  (S3) 有効な %d 通り。「その時点の値」の外れの最大 %.1e、補正の和 |K¹ (w⁰ − w¹)| の最大 %.3f" % (len(R), R[:, 0].max(), R[:, 5].max()))
+    print("       「始めの値」：係数と W の差の最大 %.1e。W ≥ 0 の外れの最大 %.1e。W < 0 は %d 通り（うち K¹ > 0 が %d）、その外れの最大 %.3f" % (
+        R[:, 3].max(), R[~neg, 1].max(), neg.sum(), (neg & (R[:, 4] > 0)).sum(), R[neg, 1].max() if neg.any() else 0.0))
+
+
 def post():
     """結果の後に追加（予測は無い。外れの原因の切り分けと、記録のための値）。"""
     n = 64
@@ -324,6 +423,9 @@ if __name__ == "__main__":
     import sys
     if "--post" in sys.argv:
         post()
+        sys.exit(0)
+    if "--sweep" in sys.argv:
+        part_s()
         sys.exit(0)
     part_a()
     part_b()
