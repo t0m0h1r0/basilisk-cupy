@@ -195,6 +195,12 @@
   "K5|K1a|C": {
    "groups": 12,
    "below_300x": [],
+   "per_region": {
+    "all": [
+     0,
+     12
+    ]
+   },
    "condition_met": true
   },
   "K5|K1a|D": {
@@ -215,6 +221,16 @@
      129.81986456812672
     ]
    ],
+   "per_region": {
+    "band": [
+     2,
+     8
+    ],
+    "interior": [
+     0,
+     8
+    ]
+   },
    "condition_met": true
   },
   "K5|K1b|C": {

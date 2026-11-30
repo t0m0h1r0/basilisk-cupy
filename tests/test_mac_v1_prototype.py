@@ -151,8 +151,20 @@ def test_floor_runs_absent_is_unreadable(tmp_path, monkeypatch):
     rows = K.verdicts("K1a", "C", 0.01, ("K1a", "K5a"), K._reading_module())
     n64 = [r for r in rows if r.get("n") == 64]
     assert n64 and all(r["verdict"] == "読めない（床が測れない）" for r in n64)
-    assert K.judge(rows, ["C"])["K1a|C"]["condition_met"] is False
+    res = K.judge(rows, ["C"])["K1a|C"]
+    assert res["condition_met"] is False and "floor" in res["note"]       # not left out by the 1/4 rule
     assert K.k5(rows)["K5|K1a|C"]["condition_met"] is False
+
+
+def test_k5_counts_per_region():
+    from prototypes.mac_v1 import controls as K
+
+    def row(reg, ratio, nu=0.05):
+        return dict(control="K1a", conf="D", nu=nu, n=128, t=1.0, region=reg, norm="max", d=[1, 1, 1, ratio],
+                    floor_max=1.0)
+    rows = [row("band", 10, nu) for nu in (0.05, 0.18) for _ in range(2)] + [row("interior", 1e3) for _ in range(12)]
+    res = K.k5(rows)["K5|K1a|D"]
+    assert res["condition_met"] is False and res["per_region"]["band"] == (4, 4)
 
 
 def test_a_diverged_record_is_not_read_even_with_an_old_file(tmp_path, monkeypatch):

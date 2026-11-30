@@ -330,6 +330,10 @@ def judge(rows, confs):
                                                x for x in sts if x in ("diverged", "missing"))}
             continue
         # 10.6: the unreadable rows (floor) are left out when they are at most 1/4 of a region's rows
+        if any(r.get("verdict") == "読めない（床が測れない）" for r in rs0):  # E's re-review minor 1: an absent floor
+            res["%s|%s" % (control, c)] = {"counts": dict(cnt), "condition_met": False,  # run is not left out by 1/4
+                                           "note": "the floor could not be measured for some rows"}
+            continue
         rs, too_many = [], []
         for reg in sorted({r["region"] for r in rs0}):
             rr = [r for r in rs0 if r["region"] == reg]
@@ -374,8 +378,11 @@ def k5(rows):
             continue
         short = [(r["nu"], r["n"], r["t"], r["region"], r["d"][3] / r["floor_max"] if r["floor_max"] else math.inf)
                  for r in rs if r["d"][3] < 300 * r["floor_max"]]
-        out["K5|%s|%s" % (control, c)] = {"groups": len(rs), "below_300x": short,
-                                          "condition_met": len(short) <= len(rs) / 4}
+        # 11.2a: the floor is read per row and region (D1 interior, D2 band): the 1/4 per region (E's minor 2)
+        per = {reg: (sum(1 for x in short if x[3] == reg), sum(1 for r in rs if r["region"] == reg))
+               for reg in sorted({r["region"] for r in rs})}
+        out["K5|%s|%s" % (control, c)] = {"groups": len(rs), "below_300x": short, "per_region": per,
+                                          "condition_met": all(a <= b / 4 for a, b in per.values())}
     return out
 
 
