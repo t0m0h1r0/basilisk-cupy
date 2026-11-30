@@ -1,0 +1,18 @@
+== 1. unstable forms that are PASS in h with rule E: 21; (target by 9.9.1, T, A, verdict) -> count
+   (True, 'T-back', 'A-off', 'suspect') 2
+   (True, 'T-back', 'A-prop', 'confirmed') 19
+   not suspect: delayed     As 3.7e-07 eps 3e-11 n0 3.1e-13 | unstable part max in S1 9.6e-12 / S1 max 9.5e-12 | T-back A-prop
+   not suspect: delayed     As 2.4e-03 eps 6e-11 n0 5.6e-13 | unstable part max in S1 3.2e-11 / S1 max 3.1e-11 | T-back A-prop
+   not suspect: delayed     As 3.2e-10 eps 1e-10 n0 9.7e-13 | unstable part max in S1 9.4e-11 / S1 max 9.4e-11 | T-back A-prop
+   not suspect: delayed     As 5.8e-04 eps 3e-09 n0 2.8e-11 | unstable part max in S1 5.6e-10 / S1 max 2.8e-08 | T-back A-prop
+   not suspect: delayed     As 2.9e-08 eps 4e-09 n0 4.5e-11 | unstable part max in S1 3.7e-09 / S1 max 5.8e-09 | T-back A-prop
+   not suspect: delayed     As 1.9e-04 eps 1e-09 n0 1.0e-11 | unstable part max in S1 4.6e-10 / S1 max 9.9e-09 | T-back A-prop
+   not suspect: delayed     As 6.0e-09 eps 3e-09 n0 3.0e-11 | unstable part max in S1 2.7e-09 / S1 max 3.0e-08 | T-back A-prop
+   not suspect: delayed     As 1.5e-03 eps 1e-09 n0 1.1e-11 | unstable part max in S1 6.3e-10 / S1 max 1.1e-08 | T-back A-prop
+   not suspect: delayed     As 4.8e-04 eps 7e-10 n0 7.3e-12 | unstable part max in S1 3.4e-10 / S1 max 8.0e-10 | T-back A-prop
+   not suspect: delayed     As 3.0e-10 eps 5e-10 n0 5.0e-12 | unstable part max in S1 3.6e-10 / S1 max 6.1e-10 | T-back A-prop
+   not suspect: delayed     As 4.0e-11 eps 1e-09 n0 9.9e-12 | unstable part max in S1 4.4e-10 / S1 max 9.8e-09 | T-back A-prop
+   not suspect: delayed     As 1.2e-08 eps 6e-11 n0 6.5e-13 | unstable part max in S1 4.1e-11 / S1 max 4.1e-11 | T-back A-prop
+== 2. stable (no growth) target PASS placements: 600
+   ('T-back', 'A-off', 'suspect') 55
+   ('T-back', 'A-prop', 'confirmed') 545
