@@ -57,11 +57,11 @@ def test_t_back_stays_midway():
 
 def test_t_stage_unusable_or_not_acting():
     rec = _rec()
-    v = _v([(0.1, [3e-11] * 8), (0.01, [3e-11] * 8)])
-    v["T"][1]["U"]["solves"]["pressure"]["cycles_total"] = v["T"][0]["U"]["solves"]["pressure"]["cycles_total"]
-    v["T"][1]["S0"]["solves"]["pressure"]["cycles_total"] = v["T"][0]["S0"]["solves"]["pressure"]["cycles_total"]
+    v = _v([(0.1, [3e-11] * 8), (0.01, [3e-11] * 8)])                       # stage 2 = the baseline: did not act
+    v["T"][1]["S0"]["probe"]["field_sha256"] = v["T0"]["S0"]["probe"]["field_sha256"]
     for r in ("U", "S0"):
-        v["T"][1][r]["solves"]["viscous"]["cycles_total"] = v["T"][0][r]["solves"]["viscous"]["cycles_total"]
+        for k in ("pressure", "viscous"):
+            v["T"][1][r]["solves"][k]["cycles_total"] = v["T0"][r]["solves"][k]["cycles_total"]
     t = V.read_T(v, rec, "speed")
     assert t["result"] == "T-midway" and t["stopped"].startswith("the tolerance did not act")
     v = _v([(0.1, [3e-11] * 8)])
@@ -77,6 +77,7 @@ def test_c_important_1_the_first_stage_did_not_act():
     never "not found" (and never "suspected")."""
     rec = _rec()
     v = _v([(0.1, [3e-10] * 8)])                                            # S0 as at the version h tolerance
+    v["T"][0]["S0"]["probe"]["field_sha256"] = v["T0"]["S0"]["probe"]["field_sha256"]
     for r in ("U", "S0"):
         for k in ("pressure", "viscous"):
             v["T"][0][r]["solves"][k]["cycles_total"] = v["T0"][r]["solves"][k]["cycles_total"]
@@ -84,7 +85,19 @@ def test_c_important_1_the_first_stage_did_not_act():
     assert t["result"] == "could not verify"
     w = _v([(0.1, [3e-11] * 8)])                                            # iterations differ, field bit-identical
     w["T"][0]["S0"]["probe"]["field_sha256"] = w["T0"]["S0"]["probe"]["field_sha256"]
-    assert V.read_T(w, rec, "speed")["result"] == "could not verify"       # F's rule: both must differ
+    assert V.read_T(w, rec, "speed")["result"] != "could not verify"       # F's final rule: either differing = acted
+    w = _v([(0.1, [3e-11] * 8)])                                            # iterations equal, field differs: acted
+    for r in ("U", "S0"):
+        for k in ("pressure", "viscous"):
+            w["T"][0][r]["solves"][k]["cycles_total"] = w["T0"][r]["solves"][k]["cycles_total"]
+    assert V.read_T(w, rec, "speed")["result"] != "could not verify"
+    w = _v([(0.1, [3e-11] * 8), (0.01, [9e-12] * 8)])                       # stage 2 as the BASELINE (not stage 1)
+    w["T"][1]["S0"]["probe"]["field_sha256"] = w["T0"]["S0"]["probe"]["field_sha256"]
+    for r in ("U", "S0"):
+        for k in ("pressure", "viscous"):
+            w["T"][1][r]["solves"][k]["cycles_total"] = w["T0"][r]["solves"][k]["cycles_total"]
+    t = V.read_T(w, rec, "speed")
+    assert t["result"] == "T-midway" and t["upper_bound"] == pytest.approx(3e-11)   # read up to stage 1
     w = _v([(0.1, [3e-11] * 8)])
     w["T"][0]["S0"]["probe"]["field_sha256"] = None                         # no digest: not shown to have acted
     assert V.read_T(w, rec, "speed")["result"] == "could not verify"

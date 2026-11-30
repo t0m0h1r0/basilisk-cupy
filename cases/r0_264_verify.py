@@ -153,11 +153,17 @@ def read_T(v, rec, q):
         cyc = sum(((st[r].get("solves") or {}).get(k) or {}).get("cycles_total", 0) or 0
                   for r in ("U", "S0") for k in ("pressure", "viscous"))
         fld = st["S0"]["probe"].get("field_sha256")
-        # F's rule (PR #309, fixed before the measurement): a stage acted only when its iterations differ from the
-        # previous stage's AND its final field is not bit-for-bit the same; otherwise it and the later are not read
-        if fld is None or stages[-1].get("field") is None or cyc == prev_cycles or fld == stages[-1]["field"]:
-            stages.append({"tol_scale": st["tol_scale"], "unusable": "the tolerance did not act (iterations %s -> %s, "
-                           "field %s)" % (prev_cycles, cyc, "same" if fld == stages[-1].get("field") else "differs")})
+        # F's rule (PR #309, fixed before the measurement, final form): every stage is compared with the BASELINE
+        # (stage 0: the version h tolerance, with iteration counts). It did not act when its iterations AND its final
+        # field (bit for bit) are both the baseline's; if either differs, it acted. A stage that did not act, and the
+        # later ones, are not read; no stage that acted: could not verify.
+        base_cyc, base_fld = stages[0]["cycles"], stages[0].get("field")
+        if fld is None or base_fld is None:
+            stages.append({"tol_scale": st["tol_scale"], "unusable": "the field's digest absent: not shown to act"})
+            break
+        if cyc == base_cyc and fld == base_fld:
+            stages.append({"tol_scale": st["tol_scale"], "unusable": "the tolerance did not act (iterations %s and the "
+                           "field as the baseline's)" % cyc})
             break
         e1 = (st["S0"]["probe"].get("eps1_q") or {}).get(q)
         if not _fin(e1):
