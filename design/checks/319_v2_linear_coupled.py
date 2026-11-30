@@ -24,7 +24,8 @@
   (L3) 粘度比 55・密度比 1000・定常の基底：**予測しない**（粘度の跳びの位置と基底のせん断の結合：物理の界面の不安定と同じ経路が入る）。
        1 時間あたりの成長率と、その Δt・N への依存を記録する。
 
-実行：python design/checks/319_v2_linear_coupled.py
+実行：python design/checks/319_v2_linear_coupled.py          （予測つき）
+      python design/checks/319_v2_linear_coupled.py --post   （結果の後に追加した走査と、8.1 節の模型との突き合わせ）
 """
 
 import numpy as np
@@ -180,7 +181,41 @@ def worst(n, dtn, **kw):
     return best
 
 
+def post():
+    """結果の後に追加（予測は無い）：界面の位置と密度比の走査、8.1 節の模型との突き合わせ。"""
+    import importlib.util
+    import pathlib
+    spec = importlib.util.spec_from_file_location("P", pathlib.Path(__file__).with_name("319_mac_poiseuille.py"))
+    P = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(P)
+    dts = (0.031, 0.098, 0.29, 1.0)
+    print("P1. 立ち上がりの瞬間（α = 1、基底の速度 0）、密度比 1000、N = 32：界面の位置 off の走査。半径（モード）〔1 時間あたり〕")
+    for mu in ((1.0, 1.0 / 55.0), (1.0, 1.0)):
+        for off in (1e-6, 1e-4, 1e-3, 1e-2):
+            vals = [worst(32, d, off=off, mu=mu, alpha=1.0, base_flow=False) for d in dts]
+            print("   粘度比 %-3g off %-6g " % (mu[0] / mu[1], off) + "  ".join("%.5f (%d)〔%.2f〕" % (v[0], v[1], np.log(v[0]) * 32 / d) for d, v in zip(dts, vals)))
+    print("P2. 定常の基底（α = 0）、粘度比 55：密度比と off の走査。半径（モード）〔1 時間あたり〕")
+    for n in (32, 64):
+        for ratio in (100.0, 300.0, 1000.0):
+            for off in (1e-6, 1e-3, 1e-2):
+                vals = [worst(n, d, off=off, ratio=ratio) for d in dts]
+                print("   N %-3d 密度比 %-5g off %-6g " % (n, ratio, off) + "  ".join("%.6f (%d)〔%+.3f〕" % (v[0], v[1], np.log(v[0]) * n / d) for d, v in zip(dts, vals)))
+    print("P3. 8.1 節の模型との突き合わせ（N = 32、密度比 1000、界面が面の上／off = 1e-6、α = 1、基底の速度 0）：1 時間あたりの成長率")
+    for dtn in (0.098, 0.0098, 0.00098):
+        for m in (1, 2, 4, 8):
+            f = 32 / dtn
+            ro = np.log(float(np.abs(np.linalg.eigvals(P.mac_step_matrix(32, m, dtn))).max())) * f
+            roi = np.log(float(np.abs(np.linalg.eigvals(P.mac_step_matrix(32, m, dtn, viscous=False))).max())) * f
+            rn = np.log(float(np.abs(np.linalg.eigvals(step_matrix(32, m, dtn, off=1e-6, alpha=1.0, base_flow=False))).max())) * f
+            rni = np.log(float(np.abs(np.linalg.eigvals(step_matrix(32, m, dtn, off=1e-6, alpha=1.0, base_flow=False, mu=(1e-8, 1e-8)))).max())) * f
+            print("   Δt N = %-8g モード %d：8.1 節の模型 %.2f（粘性なし %.2f） | 連成の線形化 %.2f（粘性なし %.2f）" % (dtn, m, ro, roi, rn, rni))
+
+
 if __name__ == "__main__":
+    import sys
+    if "--post" in sys.argv:
+        post()
+        sys.exit(0)
     dts = (0.031, 0.098, 0.29, 1.0)
     print("(L1) 粘度比 1・密度比 1000・定常の基底：スペクトル半径 − 1 の最大（モード）")
     top = 0.0
