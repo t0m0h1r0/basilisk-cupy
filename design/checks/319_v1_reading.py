@@ -24,7 +24,12 @@
        小さい ε で起きる（少なくとも 3 倍小さい ε）。
   (R6) 壁の分離の誤差を持つ形（SDIRK2 の各段を 1 回の分割で、圧力を持ち越さない）：帯も内部も「止める」。
 
-実行：python design/checks/319_v1_reading.py        （numpy。約 1 分）
+実行の後に足したもの（予測は固定していない。記録は 11 節）
+  場の上の当てはめを 3 項（Δt・Δt²・Δt³。3 つの差から厳密に解く）にした φ3：2 項の当てはめは、正しい 2 次の方式でも、
+  Δt³ の項を Δt の成分と読んで φ が 0.04〜0.06 になった（閾値 0.1 に近い）。3 項では 0.002〜0.004。代わりに雑音に約 3 倍敏感。
+  混ぜる割合 ε = 0.0003・0.001 と、ν = 0.18 を足した。
+
+実行：python design/checks/319_v1_reading.py        （numpy。約 2 分）
 """
 
 import importlib.util
@@ -53,6 +58,15 @@ def fit_fields(d, dt3):
     coef = np.linalg.lstsq(X, np.stack(d), rcond=None)[0]
     alpha, beta = coef[0], coef[1]
     return float(np.abs(alpha).max() * dt3 / 2 / (np.abs(beta).max() * 0.75 * dt3**2))
+
+
+def fit_fields3(d, dt3):
+    """Three terms, solved exactly from the three differences: d_k = alpha dt_k / 2 + 0.75 beta dt_k^2 + 0.875 gamma dt_k^3."""
+    dts = dt3 * np.array([4.0, 2.0, 1.0])
+    X = np.stack([dts / 2, 0.75 * dts**2, 0.875 * dts**3], axis=1)
+    c = np.linalg.solve(X, np.stack(d))
+    den = np.abs(c[1]).max() * 0.75 * dt3**2
+    return float(np.abs(c[0]).max() * dt3 / 2 / den) if den > 0 else float("inf")
 
 
 def fit_norms(d, dt3, norm):
@@ -109,7 +123,7 @@ def read(form, **kw):
     rs = [n128[0] / n128[1], n128[1] / n128[2], n64[0] / n64[1], n64[1] / n64[2]]
     qs = [a / b for a, b in zip(n64, n128)]
     dd = [use(d, band128) for d in d128]
-    return verdict(rs, qs), min(rs), max(rs), min(qs), fit_fields(dd, dt3), fit_norms(dd, dt3, MAX)
+    return verdict(rs, qs), min(rs), max(rs), min(qs), fit_fields(dd, dt3), fit_norms(dd, dt3, MAX), fit_fields3(dd, dt3)
 
 
 def model_run(n, nu, steps, scheme, eps=0.0, T=0.5, omega=6.0):
@@ -168,13 +182,13 @@ def model_read(scheme, eps=0.0, nu=0.05):
         rs = [nn[32][0] / nn[32][1], nn[32][1] / nn[32][2], nn[16][0] / nn[16][1], nn[16][1] / nn[16][2]]
         qv = [a / b for a, b in zip(nn[16], nn[32])]
         dd = [d[sel[32]] for d in res[32][0]]
-        out[name] = (verdict(rs, qv), min(rs), max(rs), min(qv), fit_fields(dd, dt3), fit_norms(dd, dt3, MAX))
+        out[name] = (verdict(rs, qv), min(rs), max(rs), min(qv), fit_fields(dd, dt3), fit_norms(dd, dt3, MAX), fit_fields3(dd, dt3))
     return out
 
 
 if __name__ == "__main__":
     rng = np.random.default_rng(0)
-    fmt = "%-10s r %.2f〜%.2f  q の最小 %.2f  φ（場）%.3f  φ（ノルム）%.3f"
+    fmt = "%-10s r %.2f〜%.2f  q の最小 %.2f  φ（場・2 項）%.3g  φ（ノルム）%.3g  φ3（場・3 項）%.3g"
     print("(R1) 合成の誤差の形と読み")
     for form, label in (("dt2", "Δt²"), ("h_dt2_band", "帯の h Δt²"), ("dt", "Δt"), ("h_dt", "h Δt"), ("h2_dt", "h² Δt"),
                         ("dt0.6", "Δt^0.6"), ("dt1.5", "Δt^1.5"), ("dt2_over_h", "Δt²/h")):
@@ -190,13 +204,15 @@ if __name__ == "__main__":
         print("   f = %-5g " % f + fmt % v)
     print("(R4) Δt² に雑音を足す（雑音の大きさ ÷ 最も小さい Δt の差。20 回の最大）")
     for noise in (1 / 30, 1 / 100, 1 / 300, 1 / 1000):
-        phis = [read("dt2", noise=noise, rng=rng)[4] for _ in range(20)]
-        print("   1/%-5d φ（場）の最大 %.3f" % (round(1 / noise), max(phis)))
+        got = [read("dt2", noise=noise, rng=rng) for _ in range(20)]
+        print("   1/%-5d φ（場・2 項）の最大 %.3f   φ3（場・3 項）の最大 %.3f" % (round(1 / noise), max(x[4] for x in got), max(x[6] for x in got)))
     print("(R5)・(R6) 線形の模型（箱、N = 16・32、ν = 0.05、Δt = T/16〜T/128）")
-    for scheme, eps, label in (("sdirk", 0, "連成の SDIRK2"), ("euler", 0, "連成の後退 Euler"), ("blend", 0.003, "混ぜる ε = 0.003"),
+    for scheme, eps, label in (("sdirk", 0, "連成の SDIRK2"), ("euler", 0, "連成の後退 Euler"), ("blend", 0.0003, "混ぜる ε = 0.0003"),
+                               ("blend", 0.001, "混ぜる ε = 0.001"), ("blend", 0.003, "混ぜる ε = 0.003"),
                                ("blend", 0.01, "混ぜる ε = 0.01"), ("blend", 0.03, "混ぜる ε = 0.03"), ("blend", 0.1, "混ぜる ε = 0.1"),
-                               ("blend", 0.3, "混ぜる ε = 0.3"), ("split0", 0, "分割・圧力を持ち越さない")):
-        r = model_read(scheme, eps)
-        for name in ("帯", "内部"):
-            print("   %-22s %-3s " % (label, name) + fmt % r[name])
+                               ("split0", 0, "分割・圧力を持ち越さない")):
+        for nu in (0.05, 0.18):
+            r = model_read(scheme, eps, nu)
+            for name in ("帯", "内部"):
+                print("   %-22s ν = %-5g %-3s " % (label, nu, name) + fmt % r[name])
     print("ok（予測との照合は 11 節）")
