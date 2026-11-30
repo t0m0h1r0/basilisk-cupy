@@ -1,0 +1,36 @@
+heun (2nd order)   upwind switch  mean 1.5  (one sign) T 0.125 | r 3.94..4.32 q min 0.59 | phi3 N64 0.095 N128 0.183 | 確かめられない  <- phi3 > 0.1: stop
+heun (2nd order)   upwind switch  mean 1.5  (one sign) T 0.25  | r 3.96..80.98 q min 0.03 | phi3 N64 0.0978 N128 0.658 | 確かめられない  <- phi3 > 0.1: stop
+heun (2nd order)   upwind switch  mean 1.5  (one sign) T 0.5   | r 4.00..1698134378746807721598833644877743853032964096.00 q min 0.00 | phi3 N64 0.0539 N128 0.667 | 確かめられない  <- phi3 > 0.1: stop
+heun (2nd order)   upwind switch  mean 0.3  (sign change) T 0.125 | r 3.95..4.48 q min 0.67 | phi3 N64 0.206 N128 0.0296 | 確かめられない  <- phi3 > 0.1: stop
+heun (2nd order)   upwind switch  mean 0.3  (sign change) T 0.25  | r 4.10..4.44 q min 1.00 | phi3 N64 0.023 N128 0.0748 | 予測の内
+heun (2nd order)   upwind switch  mean 0.3  (sign change) T 0.5   | r 4.03..4.13 q min 0.93 | phi3 N64 0.00911 N128 0.0115 | 予測の内
+heun (2nd order)   upwind switch  mean 0    (sign change) T 0.125 | r 3.98..4.06 q min 0.98 | phi3 N64 0.00813 N128 0.0182 | 予測の内
+heun (2nd order)   upwind switch  mean 0    (sign change) T 0.25  | r 4.05..4.18 q min 1.01 | phi3 N64 0.00167 N128 0.0138 | 予測の内
+heun (2nd order)   upwind switch  mean 0    (sign change) T 0.5   | r 3.97..3.99 q min 1.04 | phi3 N64 0.000805 N128 0.0011 | 予測の内
+heun (2nd order)   no switch      mean 1.5  (one sign) T 0.125 | r 3.97..4.24 q min 0.73 | phi3 N64 0.134 N128 0.206 | 確かめられない  <- phi3 > 0.1: stop
+heun (2nd order)   no switch      mean 1.5  (one sign) T 0.25  | r 3.99..4.24 q min 0.91 | phi3 N64 0.117 N128 0.186 | 予測の内  <- phi3 > 0.1: stop
+heun (2nd order)   no switch      mean 1.5  (one sign) T 0.5   | r 4.01..4.13 q min 0.87 | phi3 N64 0.109 N128 0.117 | 予測の内  <- phi3 > 0.1: stop
+heun (2nd order)   no switch      mean 0.3  (sign change) T 0.125 | r 4.04..4.58 q min 0.83 | phi3 N64 0.0183 N128 0.054 | 予測の内
+heun (2nd order)   no switch      mean 0.3  (sign change) T 0.25  | r 4.08..4.45 q min 1.23 | phi3 N64 0.0118 N128 0.0678 | 予測の内
+heun (2nd order)   no switch      mean 0.3  (sign change) T 0.5   | r 4.03..4.15 q min 1.03 | phi3 N64 0.00793 N128 0.0123 | 予測の内
+heun (2nd order)   no switch      mean 0    (sign change) T 0.125 | r 3.99..4.16 q min 1.14 | phi3 N64 0.00951 N128 0.0163 | 予測の内
+heun (2nd order)   no switch      mean 0    (sign change) T 0.25  | r 4.05..4.18 q min 0.93 | phi3 N64 0.00145 N128 0.0114 | 予測の内
+heun (2nd order)   no switch      mean 0    (sign change) T 0.5   | r 3.97..3.99 q min 1.02 | phi3 N64 0.000815 N128 0.00105 | 予測の内
+euler (1st order)  upwind switch  mean 1.5  (one sign) T 0.125 | r 2.32..3.61 q min nan | phi3 N64 0.885 N128 inf | 止める  <- phi3 > 0.1: stop
+euler (1st order)  upwind switch  mean 1.5  (one sign) T 0.25  | r 2.51..9.36 q min nan | phi3 N64 1.18 N128 inf | 確かめられない  <- phi3 > 0.1: stop
+euler (1st order)  upwind switch  mean 1.5  (one sign) T 0.5   | r 1.95..2.51 q min nan | phi3 N64 1.24 N128 inf | 止める  <- phi3 > 0.1: stop
+euler (1st order)  upwind switch  mean 0.3  (sign change) T 0.125 | r 2.07..2.24 q min 1.20 | phi3 N64 28.5 N128 18.7 | 止める  <- phi3 > 0.1: stop
+euler (1st order)  upwind switch  mean 0.3  (sign change) T 0.25  | r 2.01..2.11 q min 1.01 | phi3 N64 37.9 N128 32.9 | 止める  <- phi3 > 0.1: stop
+euler (1st order)  upwind switch  mean 0.3  (sign change) T 0.5   | r 1.99..2.06 q min 0.89 | phi3 N64 46.1 N128 45.8 | 止める  <- phi3 > 0.1: stop
+euler (1st order)  upwind switch  mean 0    (sign change) T 0.125 | r 2.04..2.13 q min 1.21 | phi3 N64 35.2 N128 53.5 | 止める  <- phi3 > 0.1: stop
+euler (1st order)  upwind switch  mean 0    (sign change) T 0.25  | r 2.01..2.03 q min 1.00 | phi3 N64 47 N128 53.2 | 止める  <- phi3 > 0.1: stop
+euler (1st order)  upwind switch  mean 0    (sign change) T 0.5   | r 2.01..2.01 q min 1.02 | phi3 N64 374 N128 363 | 止める  <- phi3 > 0.1: stop
+euler (1st order)  no switch      mean 1.5  (one sign) T 0.125 | r 2.66..66.64 q min nan | phi3 N64 0.629 N128 inf | 確かめられない  <- phi3 > 0.1: stop
+euler (1st order)  no switch      mean 1.5  (one sign) T 0.25  | r nan..nan q min nan | phi3 N64 inf N128 inf | 確かめられない  <- phi3 > 0.1: stop
+euler (1st order)  no switch      mean 1.5  (one sign) T 0.5   | r nan..nan q min nan | phi3 N64 inf N128 inf | 確かめられない  <- phi3 > 0.1: stop
+euler (1st order)  no switch      mean 0.3  (sign change) T 0.125 | r 2.08..2.24 q min 1.41 | phi3 N64 24.4 N128 17.6 | 止める  <- phi3 > 0.1: stop
+euler (1st order)  no switch      mean 0.3  (sign change) T 0.25  | r 2.01..2.12 q min 1.02 | phi3 N64 34.4 N128 32.8 | 止める  <- phi3 > 0.1: stop
+euler (1st order)  no switch      mean 0.3  (sign change) T 0.5   | r 1.99..2.07 q min 0.93 | phi3 N64 45.7 N128 45.8 | 止める  <- phi3 > 0.1: stop
+euler (1st order)  no switch      mean 0    (sign change) T 0.125 | r 2.04..2.14 q min 1.33 | phi3 N64 33 N128 56.8 | 止める  <- phi3 > 0.1: stop
+euler (1st order)  no switch      mean 0    (sign change) T 0.25  | r 2.01..2.03 q min 1.00 | phi3 N64 50.1 N128 53.4 | 止める  <- phi3 > 0.1: stop
+euler (1st order)  no switch      mean 0    (sign change) T 0.5   | r 2.01..2.01 q min 1.01 | phi3 N64 376 N128 362 | 止める  <- phi3 > 0.1: stop

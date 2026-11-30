@@ -1,0 +1,19 @@
+second-order Heun, smooth right-hand side (no upwind switch); dt = dt1 / 2^k, k = 0..3; N = 64, 128; r and q as in 10.6
+  mean 1    nu 0.01  T 0.25  dt1 = 1/512   (CFL at N=128 0.50) | r 3.65..4.01 q min 0.77 | phi3 N64 0.067 N128 0.151 | 確かめられない  <- phi3 > 0.1: stop
+  mean 1    nu 0.01  T 0.25  dt1 = 1/1024  (CFL at N=128 0.25) | r 3.87..4.03 q min 0.83 | phi3 N64 0.018 N128 0.031 | 予測の内
+  mean 1    nu 0.01  T 0.25  dt1 = 1/2048  (CFL at N=128 0.12) | r 3.95..4.03 q min 0.86 | phi3 N64 0.005 N128 0.009 | 予測の内
+  mean 1    nu 0.01  T 0.5   dt1 = 1/512   (CFL at N=128 0.50) | r 4.02..4.08 q min 0.92 | phi3 N64 0.040 N128 0.047 | 予測の内
+  mean 1    nu 0.01  T 0.5   dt1 = 1/1024  (CFL at N=128 0.25) | r 4.03..4.08 q min 0.92 | phi3 N64 0.011 N128 0.011 | 予測の内
+  mean 1    nu 0.01  T 0.5   dt1 = 1/2048  (CFL at N=128 0.12) | r 4.02..4.06 q min 0.91 | phi3 N64 0.003 N128 0.003 | 予測の内
+  mean 1.5  nu 0.01  T 0.25  dt1 = 1/512   (CFL at N=128 0.62) | r 3.99..4.24 q min 0.91 | phi3 N64 0.117 N128 0.186 | 予測の内  <- phi3 > 0.1: stop
+  mean 1.5  nu 0.01  T 0.25  dt1 = 1/1024  (CFL at N=128 0.31) | r 4.17..4.24 q min 0.91 | phi3 N64 0.042 N128 0.074 | 予測の内
+  mean 1.5  nu 0.01  T 0.25  dt1 = 1/2048  (CFL at N=128 0.16) | r 4.04..4.22 q min 0.91 | phi3 N64 0.011 N128 0.022 | 予測の内
+  mean 1.5  nu 0.01  T 0.5   dt1 = 1/512   (CFL at N=128 0.62) | r 4.01..4.13 q min 0.87 | phi3 N64 0.109 N128 0.117 | 予測の内  <- phi3 > 0.1: stop
+  mean 1.5  nu 0.01  T 0.5   dt1 = 1/1024  (CFL at N=128 0.31) | r 3.99..4.02 q min 0.87 | phi3 N64 0.026 N128 0.029 | 予測の内
+  mean 1.5  nu 0.01  T 0.5   dt1 = 1/2048  (CFL at N=128 0.16) | r 3.99..4.00 q min 0.87 | phi3 N64 0.006 N128 0.007 | 予測の内
+  mean 1    nu 0.02  T 0.25  dt1 = 1/512   (CFL at N=128 0.50) | r 4.05..4.16 q min nan | phi3 N64 0.030 N128 inf | blown up
+  mean 1    nu 0.02  T 0.25  dt1 = 1/1024  (CFL at N=128 0.25) | r 4.03..4.16 q min 0.94 | phi3 N64 0.009 N128 0.009 | 予測の内
+  mean 1    nu 0.02  T 0.25  dt1 = 1/2048  (CFL at N=128 0.12) | r 4.02..4.09 q min 0.97 | phi3 N64 0.002 N128 0.002 | 予測の内
+  mean 1    nu 0.02  T 0.5   dt1 = 1/512   (CFL at N=128 0.50) | r 4.04..4.07 q min nan | phi3 N64 0.011 N128 inf | blown up
+  mean 1    nu 0.02  T 0.5   dt1 = 1/1024  (CFL at N=128 0.25) | r 4.03..4.05 q min 1.00 | phi3 N64 0.003 N128 0.003 | 予測の内
+  mean 1    nu 0.02  T 0.5   dt1 = 1/2048  (CFL at N=128 0.12) | r 4.01..4.03 q min 1.00 | phi3 N64 0.001 N128 0.001 | 予測の内
