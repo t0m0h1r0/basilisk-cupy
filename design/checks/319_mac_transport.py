@@ -20,7 +20,7 @@
   セルの形（接線の成分にあたる：質量はセル、流束はセルの面）と、双対の形（法線の成分：質量は両側のセルの平均、流束は両側の面の平均）
   面の値：上流（提供側の値）、傾きつき（w + (1 − C)/2 × 中心の傾き。一様密度では安定な Fromm の形）、傾きつき + 制限
   （提供側に残る質量に対して、出ていく質量 × (1 − C)/2 が θ 倍を超える面で傾きを切る：現行の D2 の限定の適用と同じ型）
-(T5) 上流なら、新しい値は古い値の凸結合（最大値の原理）。(T6) 傾きつきは、密度比が大きいと成長する。
+(T5) 上流なら、新しい値は古い値の凸結合（最大値の原理）で、運動エネルギーの総和 Σ m w² も増えない（凸性）。(T6) 傾きつきは、密度比が大きいと成長する。
 
 実行：python design/checks/319_mac_transport.py        （numpy。1 秒）
 """
@@ -160,7 +160,10 @@ def small_mass(ratio, C, form, face, theta=None, offset=0.0, n=64, travel=30):
         if theta is not None:
             slope = np.where(out * (1 - C) / 2 > theta * np.maximum(mm - out, 0.0), 0.0, slope)
         wh = w + 0.5 * (1 - C) * slope
+        e0 = (mm * w * w).sum()
         w = (mm * w - out * wh + np.roll(out * wh, 1)) / mm1
+        if face == "donor":
+            assert (mm1 * w * w).sum() <= e0 * (1 + 1e-12)       # the energy never grows with the donor value
         peak = max(peak, np.abs(w).max())
     return peak / w0
 
