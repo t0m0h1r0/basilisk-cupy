@@ -20,6 +20,7 @@
   sens = "harmonic"    行の調和平均（並列の移動度）で作る：δa = F (1/ρ_H − 1/ρ_L) cos(kh/2) δf
   sens = "sharp"       面の中心の相の密度で作る：δa = 0（体積率が 1/2 を越えるまで変わらない）
   材料 (i)（力の加速度の、体積率への感度）だけで帰還が閉じているなら、harmonic で大きく下がり、sharp で消えるはず。
+  one_sided = "heavy"  VOF の段で、重い行（j0 − 1）の体積率だけを動かす（界面が下がる向き。監修が足した変種：PR #334）
   one_sided = True     VOF の段で、軽い行（j0）の体積率だけを動かす（重い相が上に入る向きだけ。模型の「上流の切り替えなし」は、
                        重い行にも同じ大きさの逆符号の体積率の擾乱を入れている。harmonic では、その重い行の項が同じ大きさの力の擾乱を作る）
 
@@ -97,7 +98,9 @@ def mac_step_matrix(n, m, dtn, ratio=1000.0, mu=(1.0, 1.0 / 55.0), F=1.0, viscou
         df, u, v = s[:n].copy(), s[n:2 * n].copy(), np.zeros(n + 1, dtype=complex)
         v[1:n] = s[2 * n:]
         df[j0] += dt * v[j0] / h
-        if not one_sided:                                    # one_sided: only the light row gains heavy fluid (v_I > 0)
+        if one_sided == "heavy":                             # only the heavy row loses heavy fluid (the interface moves down)
+            df[j0] -= dt * v[j0] / h
+        if one_sided in (False, "heavy"):                    # one_sided True / "light": only the light row gains heavy fluid
             df[j0 - 1] -= dt * v[j0] / h
         if viscous:
             u = Vu_inv @ (rho0 * u / dt)
@@ -140,7 +143,9 @@ if __name__ == "__main__":
         print("%-40s" % ("固定 MAC：" + name) + "".join("%-14s" % ("%.6f (%d)" % v) for v in new))
         print("%-40s" % ("現行の模型：" + name) + "".join("%-14s" % ("%.3f (%d)" % v) for v in old))
     print("固定 MAC の半径の最大 − 1 = %.1e" % (top - 1.0))
-    for sens, one in (("harmonic", False), ("sharp", False), ("arithmetic", True), ("harmonic", True)):
-        new = [worst(n, d, sens=sens, one_sided=one) for d in dts]
-        print("%-40s" % ("固定 MAC、%s%s：" % (sens, "、軽い行だけ" if one else "")) + "".join("%-14s" % ("%.6f (%d)" % v) for v in new))
+    label = {False: "両方の行", True: "軽い行だけ", "heavy": "重い行だけ"}
+    for sens in ("arithmetic", "harmonic", "sharp"):
+        for one in (False, True, "heavy"):                   # "heavy": the variant added by the reviewer (PR #334)
+            new = [worst(n, d, sens=sens, one_sided=one) for d in dts]
+            print("%-40s" % ("固定 MAC、%s、%s：" % (sens, label[one])) + "".join("%-14s" % ("%.6f (%d)" % v) for v in new))
     print("ok（予測との照合は 8 節）")
