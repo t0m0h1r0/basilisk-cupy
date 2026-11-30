@@ -35,7 +35,9 @@ def _key(kw):
     return "|".join("%s=%s" % (k, kw[k]) for k in sorted(kw))
 
 
-def run(case, nu, n, cfl, t_ends):
+def run(case, nu, n, cfl, t_ends, omega=3.0, tol_scale=1.0):
+    """``omega`` (box): the manufactured solution's time frequency (design/240 17.3, V1-4c). ``tol_scale``: the
+    solvers' tolerances (pressure, viscous, the coupled iteration; 1e-10) times this (17.2, V1-2c c3)."""
     import warnings
 
     warnings.filterwarnings("ignore")
@@ -46,12 +48,16 @@ def run(case, nu, n, cfl, t_ends):
     from cases.r0t_s1 import GAMMA, S1
     from cases.r0t_v0_record import recorded, usable
 
+    import cases.r0_box_exact as box_mod
+
+    box_mod.OMEGA = float(omega)                             # this worker's run only
     h = 1.0 / n
     dt = cfl / ((4.0 if case == "box" else 2.0) * n)   # box: speeds up to ~3.4 -> CFL / (4 N) keeps it <= 0.5
     t0 = time.time()
     with recorded(every_step=False) as rec:
         g = CartesianGrid((n, n), ghosts=2)
-        common = dict(tolerance=1e-10, coupled_iterations=3000, coupled_tolerance=1e-10, coupled_criterion="residual",
+        tol = 1e-10 * tol_scale
+        common = dict(tolerance=tol, coupled_iterations=3000, coupled_tolerance=tol, coupled_criterion="residual",
                       coupled_anderson=5, coupled_on_failure="ignore")
         stage_time = {"t": 0.0}
         if case == "box":
@@ -122,6 +128,7 @@ def run(case, nu, n, cfl, t_ends):
             errs.append({"t": te, "max": float(e.max()), "L2": float(np.sqrt((e * e).mean())), "steps": steps})
         face, cell = ns.divergence_residuals()
     return {"case": case, "nu": nu, "n": n, "cfl": cfl, "dt": dt, "t_ends": list(t_ends), "errors": errs,
+            "omega": omega, "tolerance": tol,
             "advective_cfl_max": umax * dt / h, "usable": usable(rec), "solves": rec["solves"], "R_p_end": cell,
             "pc1_inner_mean": float(np.mean(rec["pc1_inner"])) if rec["pc1_inner"] else None,
             "seconds": time.time() - t0, "fields": saved}
@@ -138,6 +145,25 @@ def jobs(which):
         J = [dict(case="mix", nu=nu_of(k), n=128, cfl=c) for k in KAPPAS for c in (0.5, 0.25, 0.125, 0.0625)]
         J += [dict(case="mix", nu=nu_of(k), n=64, cfl=c) for k in KAPPAS for c in (0.25, 0.125, 0.0625, 0.03125)]
         te = (0.125, 0.25, 0.5)
+    elif which == "V1-2c":                    # design/240 17.2: c2 (N = 32) and c3 (the tolerances / 100)
+        from cases.r0t_v1_2 import nu_of
+
+        J = [dict(case="mix", nu=nu_of(k), n=32, cfl=c) for k in (6.0, 60.0) for c in (0.125, 0.0625, 0.03125, 0.015625)]
+        J += [dict(case="mix", nu=nu_of(6.0), n=64, cfl=c, tol_scale=0.01) for c in (0.125, 0.0625, 0.03125)]
+        J += [dict(case="mix", nu=nu_of(60.0), n=64, cfl=c, tol_scale=0.01) for c in (0.25, 0.125, 0.0625)]
+        te = (0.125, 0.25, 0.5)
+    elif which == "V1-2c-retry":              # 17.2: c3 again at 1/10 when 1/100 leaves unconverged solves
+        from cases.r0t_v1_2 import nu_of
+
+        J = [dict(case="mix", nu=nu_of(6.0), n=64, cfl=c, tol_scale=0.1) for c in (0.125, 0.0625, 0.03125)]
+        J += [dict(case="mix", nu=nu_of(60.0), n=64, cfl=c, tol_scale=0.1) for c in (0.25, 0.125, 0.0625)]
+        te = (0.125, 0.25, 0.5)
+    elif which == "V1-4c":                    # design/240 17.3 d2: omega = 12, 48 (and 3 at N = 32)
+        J = [dict(case="box", nu=nu, n=n, cfl=c, omega=w) for w in (12.0, 48.0) for nu in (0.05, 0.18)
+             for n, cs in ((32, (0.25, 0.125, 0.0625, 0.03125)), (64, (0.5, 0.25, 0.125, 0.0625)),
+                           (128, (0.5, 0.25, 0.125))) for c in cs]
+        J += [dict(case="box", nu=nu, n=32, cfl=c) for nu in (0.05, 0.18) for c in (0.25, 0.125, 0.0625, 0.03125)]
+        te = (0.5, 1.0)
     else:
         J = [dict(case="box", nu=nu, n=64, cfl=c) for nu in (0.05, 0.18) for c in (0.5, 0.25, 0.125, 0.0625)]
         J += [dict(case="box", nu=nu, n=128, cfl=c) for nu in (0.05, 0.18) for c in (0.5, 0.25, 0.125)]
