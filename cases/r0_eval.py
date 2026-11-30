@@ -1745,7 +1745,7 @@ def evaluate(conf, rows, quick=False, procs=24, out=None, refused="stop", stop_a
     t0 = time.time()
     partial = out + ".partial" if out else None          # every finished run, written at once (resumable)
     if out and os.path.exists(out):                      # a finished evaluation: never overwritten by a partial one
-        prev = json.load(open(out))
+        prev = load_json(out)
         if resumable(prev, conf, quick, meta):
             other.update({k: v for k, v in prev.get("runs", {}).items() if k not in seen})
             res.update({k: v for k, v in prev.get("runs", {}).items() if k in seen and not _errored(v)})
@@ -1762,7 +1762,7 @@ def evaluate(conf, rows, quick=False, procs=24, out=None, refused="stop", stop_a
             raise ResumeRefused("%s exists and can not be extended (another configuration, commit, design / reference, "
                                 "environment or a dirty tree); left untouched. Use --fresh to move it aside." % out)
     if partial and os.path.exists(partial):
-        old = json.load(open(partial))
+        old = load_json(partial)
         if resumable(old, conf, quick, meta):          # only from the same clean commit with the same design and references (E's M1)
             other.update({k: v for k, v in old["runs"].items() if k not in seen})
             res.update({k: v for k, v in old["runs"].items() if k in seen and not _errored(v)})   # errors run again
@@ -1812,12 +1812,34 @@ def evaluate(conf, rows, quick=False, procs=24, out=None, refused="stop", stop_a
     return doc
 
 
+def load_json(path):
+    """A record of the entry, ``.json`` or ``.json.gz`` (F's decision on #168: the large records are kept gzipped)."""
+    import gzip
+
+    if str(path).endswith(".gz"):
+        with gzip.open(path, "rt", encoding="utf-8") as fh:
+            return json.load(fh)
+    with open(path) as fh:
+        return json.load(fh)
+
+
+def dump_json(doc, path, **kw):
+    """Write ``doc`` to ``path`` (gzipped when it ends with ``.gz``), through a temporary file."""
+    import gzip
+
+    tmp = str(path) + ".tmp"
+    opener = (lambda: gzip.open(tmp, "wt", encoding="utf-8")) if str(path).endswith(".gz") else (lambda: open(tmp, "w"))
+    with opener() as fh:
+        json.dump(doc, fh, default=lambda x: x.tolist() if hasattr(x, "tolist") else str(x), **kw)
+    os.replace(tmp, path)
+
+
 def rejudge(path, out=None):
     """The verdicts again from a written JSON's runs (no new run). The previous verdicts are kept in ``history``
     (with the judge version and the implementation commit they came from)."""
     from cases.r0_eval_judge import JUDGE_VERSION
 
-    doc = json.load(open(path))
+    doc = load_json(path)
     if out is None and get(doc, "meta", "judge_version") != JUDGE_VERSION:   # E's minor 2 on PR #297
         raise SystemExit("%s was judged with %s, not %s: give --out (a record of another judge version is never "
                          "overwritten)" % (path, get(doc, "meta", "judge_version"), JUDGE_VERSION))
@@ -1827,8 +1849,7 @@ def rejudge(path, out=None):
     doc["rows"] = judge_rows(conf, list(doc.get("rows") or ROWS), res, doc.get("quick", False))
     doc.setdefault("meta", {})["judge_version"] = JUDGE_VERSION
     doc["meta"]["rejudged_with"] = _git("rev-parse", "HEAD")
-    with open(out or path, "w") as fh:
-        json.dump(doc, fh, indent=1, default=lambda x: x.tolist() if hasattr(x, "tolist") else str(x))
+    dump_json(doc, out or path, indent=1)
     return doc
 
 

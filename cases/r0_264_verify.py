@@ -253,7 +253,9 @@ def main():
 
     src = sys.argv[1]
     np_ = int(sys.argv[sys.argv.index("--np") + 1]) if "--np" in sys.argv else 4
-    doc = json.load(open(src))
+    from cases.r0_eval import load_json
+
+    doc = load_json(src)
     if (doc.get("meta") or {}).get("judge_version") != "2026-11-30h":
         raise SystemExit("not a judge 2026-11-30h record")
     conf = doc["config"]
