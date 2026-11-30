@@ -19,9 +19,12 @@ from __future__ import annotations
 import math
 
 PASS, FAIL, MISSING, INVALID, NOT_RUN = "PASS", "FAIL", "MISSING", "INVALID", "NOT RUN"
-ORDER = (INVALID, MISSING, NOT_RUN, FAIL, PASS)
+# #264 (the user's conditions 2 and 6, B 2026-11-30): a PASS that rests on the limit (3) of design/264 9.8.5 is its own
+# status. It is never a PASS of a row or of the overall verdict (R0-S's "pass" is not counted before the user decides).
+PASS_L3 = "PASS (limit 3)"
+ORDER = (INVALID, MISSING, NOT_RUN, FAIL, PASS_L3, PASS)
 STATUSES = set(ORDER)
-JUDGE_VERSION = "2026-11-29g"   # #264: the seeded runs (f), design/264 section 8 and E's minors on PR #288 (g)
+JUDGE_VERSION = "2026-11-30h"   # #264: f seeded runs, g design/264 8 + minors, h design/264 9 (S0, rules G and L)
 TOL_LEVEL = 1e-8
 G_FLOOR = 1e-8            # design/168 section 1: values below the tolerance's level are read as 1e-8 in g
 G_LIMIT, OLD_LIMIT = 1.5, 1.1

@@ -48,7 +48,7 @@ def _fake(key, kw):
     if p in ("R5z", "R6z", "R6zx"):                       # #264: a seeded record that PASSes
         from tests.test_r0_eval_seeded import fake_seeded
 
-        return fake_seeded(tuple(kw["quantities"]))
+        return fake_seeded(tuple(kw["quantities"]), s0=bool(kw.get("probe_s0")))
     if p in ("R6", "R6x", "R7", "R7s", "R7m", "R7x", "A7", "A7x", "A8"):
         return _drop(n)
     if p == "R8":

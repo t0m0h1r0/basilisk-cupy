@@ -45,6 +45,12 @@ LIN_ABOVE = 10.0              # intervals k >= 2 read for the linearity when bot
 G_LIMIT = 1.5
 ABS_LIMIT = 1e-8
 BREAK_84, BREAK_81 = 2.5, 10.0
+S0_EPS = 1e-12                # design/264 section 9 (PR #295, NOT the formal procedure yet): the probe run's seed
+PROCEDURE_S0 = "design/264 section 9 (S0 probe, rules G and L)"
+PROBE_GUARD = 10.0            # rule G: max_{k>=2} m_k(S0) <= 10 n0 (design/264 9.7.5)
+RULE_E = "design/264 9.8.2 (rule E, 3rd edition; PR #298, the user's conditional approval 2026-11-30)"
+RULE_E_ENABLED = True         # judge 2026-11-30h: section 9 with the rules L, G and E
+RULE_E_RISE, RULE_E_ENTRY, RULE_E_DROP, RULE_E_TOL = 1.5, 10.0, 3.0, 0.1
 CRITERIA = {"seed": SEED, "eps": [EPS_MIN, EPS_MAX], "noise_factor": NOISE_FACTOR, "floor_factor": FLOOR_FACTOR,
             "zero_floor": ZERO_FLOOR, "pre_eps1": PRE_EPS1, "pre_m1": PRE_M1, "linearity": list(LIN_RANGE),
             "linearity_above_floor": LIN_ABOVE, "g_limit": G_LIMIT, "abs_limit": ABS_LIMIT,
@@ -57,8 +63,13 @@ class Probe:
     every step. Only the first solver started is read (each case builds one)."""
 
     def __init__(self, eps=0.0, ref_first=None):
+        if isinstance(ref_first, tuple):              # (U's first field, U's first mass-weighted mean) (rule E)
+            ref_first, self.ref_um = ref_first
+        else:
+            self.ref_um = None
         self.eps, self.ref_first = float(eps), ref_first
         self.nsid, self.first, self.eps1, self.f0 = None, None, None, None
+        self.first_um, self.eps1_q = None, {}
         self.t, self.q, self.df = [], {}, 0.0
 
     def start(self, ns):
@@ -93,12 +104,15 @@ class Probe:
         from basilisk_cupy.backend import to_numpy
 
         u = np.stack([to_numpy(c.interior) for c in ns.u.components])
-        if self.first is None:
+        first_step = self.first is None
+        if first_step:
             self.first = u.copy()
             if self.ref_first is not None and self.ref_first.shape == u.shape:
                 self.eps1 = float(np.sqrt(((u - self.ref_first) ** 2).sum(axis=0)).max())
             elif self.ref_first is None:
                 self.eps1 = float(np.sqrt((u ** 2).sum(axis=0)).max())
+            if self.eps1 is not None:
+                self.eps1_q["speed"] = self.eps1          # rule E's entry level in the read quantity (9.8.2)
         self.t.append(float(ns.clock.t))
         vals = {"speed": float(np.sqrt((u ** 2).sum(axis=0)).max()),
                 "component": float(np.abs(u).max())}       # design/264 8.3: R5's absolute condition (A_U)
@@ -108,6 +122,13 @@ class Probe:
 
             P, M = momentum(tp, ns)
             Um = P / M
+            if first_step:
+                self.first_um = Um.copy()
+                if self.ref_first is not None and self.ref_um is not None and self.ref_first.shape == u.shape:
+                    du = (u - Um.reshape((-1,) + (1,) * (u.ndim - 1))) - \
+                        (self.ref_first - self.ref_um.reshape((-1,) + (1,) * (u.ndim - 1)))
+                    self.eps1_q["parasitic"] = float(np.sqrt((du ** 2).sum(axis=0)).max())
+                    self.eps1_q["drift"] = float(np.hypot(*(Um - self.ref_um)[:2]))
             vals["drift"] = float(np.hypot(*Um[:2]))
             vals["parasitic"] = float(np.sqrt(sum((u[k] - Um[k]) ** 2 for k in range(len(Um)))).max())
             if self.f0 is not None:
@@ -119,7 +140,8 @@ class Probe:
         T = np.asarray(self.t)
         a, b = float(window[0]), float(window[1])
         out = {"window": [a, b], "eps": self.eps, "seed": SEED if self.eps > 0 else None,
-               "drawn_shape": getattr(self, "drawn_shape", None), "eps1": self.eps1, "f_change_max": self.df,
+               "drawn_shape": getattr(self, "drawn_shape", None), "eps1": self.eps1, "eps1_q": dict(self.eps1_q),
+               "f_change_max": self.df,
                "t_last": float(T[-1]) if T.size else None, "steps_read": int(T.size), "intervals": {},
                "window_max": {}, "run_max": {}, "series": {}, "series_t": T[:: max(1, T.size // 400)].tolist()}
         reached = T.size and T[-1] >= b * (1 - 1e-9) - 1e-12
@@ -154,30 +176,63 @@ def _checks(S, eps, n0, quantities):
     return {"eps1": e1, "eps1_ok": ok1, "m1": m1, "m1_ok": ok2, "ok": bool(ok1 and all(ok2.values()))}
 
 
-def run_seeded(conf, row, fn, kw, window, quantities, record_only=False, abs_quantities=None):
+def run_seeded(conf, row, fn, kw, window, quantities, record_only=False, abs_quantities=None, probe_s0=False,
+               rule_e=False):
     from cases import r0_eval
 
     t0 = time.time()
     quantities = list(quantities)
     absq = list(abs_quantities or quantities)       # design/264 8.3: the absolute condition's quantity (R5: A_U)
 
-    def one(eps, ref):
+    def one(eps, ref, tol_scale=1.0):
         p = Probe(eps, ref)
         r0_eval._PROBE["p"] = p
+        k = dict(kw)
+        if tol_scale != 1.0:                        # rule E's S0t: the solvers' tolerance only, x tol_scale
+            k["tolerance"] = tol_scale * (kw.get("tolerance") or conf.get("tolerance") or 1e-10)
         try:
-            out = r0_eval.run_one(conf, fn, dict(kw))
+            out = r0_eval.run_one(conf, fn, k)
         finally:
             r0_eval._PROBE["p"] = None
         out["probe"] = p.summary(window, list(dict.fromkeys(quantities + absq)))
-        return out, p.first
+        return out, (p.first, p.first_um)
 
     rec = {"seeded": True, "row": row, "case": fn, "case_args": dict(kw), "window": list(window),
            "quantities": quantities, "abs_quantities": absq, "record_only": record_only, "criteria": CRITERIA,
            "attempts": []}
-    return seeded_loop(rec, one, quantities, absq, t0)
+    return seeded_loop(rec, one, quantities, absq, t0, probe_s0=probe_s0, rule_e=rule_e)
 
 
-def seeded_loop(rec, one, quantities, absq, t0=None):
+def s0t_wiring(rec, t):
+    """S0t's checks (rule E only; never before the FAIL rows): precondition (1) (eps1 >= 0.1 eps0, > 0), and, since in
+    R6 the first step's difference does not show whether the seed went in (E's minor 1 on PR #297: 2.8e-9 without
+    any seed), the record itself: the seed, eps0 and the tolerance 1/10 of U's. None when all hold."""
+    p = (t or {}).get("probe") or {}
+    e1 = p.get("eps1")
+    if not (_fin(e1) and e1 > 0 and e1 >= PRE_EPS1 * S0_EPS):
+        return "precondition (1): eps1 = %s" % e1
+    if p.get("eps") != S0_EPS or p.get("seed") != SEED:
+        return "was not seeded as S0 (eps %s, seed %s)" % (p.get("eps"), p.get("seed"))
+    tu, tt = (rec.get("U") or {}).get("tolerance"), t.get("tolerance")
+    if not (_fin(tu) and _fin(tt) and abs(tt - RULE_E_TOL * tu) <= 1e-6 * tu):
+        return "tolerance %s is not %g x U's %s" % (tt, RULE_E_TOL, tu)
+    return None
+
+
+def rule_e_raised(rec, q, run="S0"):
+    """design/264 9.8.2: (the intervals where S0 rose above 1.5 r_k, r_k, eps_hat) for the quantity q; None when
+    the entry level in the read quantity is absent (MISSING, never the speed's value: E's minor 3)."""
+    e1 = (((rec.get(run) or {}).get("probe") or {}).get("eps1_q") or {}).get(q)
+    m0 = (((rec.get(run) or {}).get("probe") or {}).get("intervals") or {}).get(q)
+    mu = (((rec.get("U") or {}).get("probe") or {}).get("intervals") or {}).get(q)
+    if not _fin(e1) or not m0 or not mu or None in m0 or None in mu:
+        return None
+    eh = min(e1, RULE_E_ENTRY * S0_EPS)
+    r = [max(eh, x) for x in mu]
+    return [k for k in range(8) if m0[k] > RULE_E_RISE * r[k]], r, eh
+
+
+def seeded_loop(rec, one, quantities, absq, t0=None, probe_s0=False, rule_e=False):
     """The compound job's procedure (design/264 2.2, 8.3) with ``one(eps, ref_first) -> (run record with "probe",
     the first step's field)``: U, n0, eps, S1 / S2 and the retries, written into ``rec``. Shared by the evaluation
     entry and other experiments that read the same test (#178's scan, design/178 section 14)."""
@@ -203,6 +258,29 @@ def seeded_loop(rec, one, quantities, absq, t0=None):
         rec["seconds"] = time.time() - t0
         return rec
     rec["breakdown_only"] = any((U["probe"]["window_max"].get(q) or 0.0) > ABS_LIMIT for q in absq)
+    if probe_s0:                                     # design/264 9.2: n0 = max(U's, S0's first interval)
+        rec["procedure"] = PROCEDURE_S0
+        S0, _ = one(S0_EPS, first)
+        rec["S0"] = S0
+        e1 = (S0.get("probe") or {}).get("eps1")
+        rec["checks_S0"] = {"eps1": e1, "eps1_ok": bool(_fin(e1) and e1 > 0 and e1 >= PRE_EPS1 * S0_EPS)}
+        if _state(S0) is not None:
+            rec["seeded_not_run"] = "the probe run S0 is not usable (%s)" % _state(S0)
+            rec["seconds"] = time.time() - t0
+            return rec
+        s0 = {q: (S0["probe"]["intervals"].get(q) or [None])[0] for q in quantities}
+        if any(v is None or not math.isfinite(v) for v in s0.values()):
+            rec["seeded_not_run"] = "n0 not measured (S0)"
+            rec["seconds"] = time.time() - t0
+            return rec
+        if rule_e:                                   # design/264 9.8.2: S0t only where S0 rose (not formal yet)
+            rec["rule_E"] = RULE_E
+            if any((rule_e_raised(rec, q) or ([1],))[0] for q in quantities) and one_tol_ok(one):
+                rec["S0t"], _ = one(S0_EPS, first, tol_scale=RULE_E_TOL)
+        rec["n0_parts"] = {"U": dict(n0), "S0": s0}
+        n0 = {q: max(n0[q], s0[q]) for q in quantities}
+        rec["n0"], rec["n0_run"] = n0, "max(U, S0)"
+        n0max = max(n0.values())
     eps = min(max(EPS_MIN, NOISE_FACTOR * n0max), EPS_MAX)      # 8.3: n0 above 1e-8 with A_U(1) not: eps = 1e-6
     rec["eps0"] = eps
     while True:
@@ -222,6 +300,12 @@ def seeded_loop(rec, one, quantities, absq, t0=None):
     return rec
 
 
+def one_tol_ok(one):
+    import inspect
+
+    return "tol_scale" in inspect.signature(one).parameters
+
+
 def sub_runs(rec, discarded=True):
     """[(name, run)] of a compound record: U, then each attempt's S1 / S2 ("a<i>|S1"); ``discarded=False``: only the
     last attempt's. None for a record that is not a compound one. A run that should be there and is not (U, an
@@ -231,6 +315,10 @@ def sub_runs(rec, discarded=True):
     if not isinstance(rec, dict) or not rec.get("seeded") or rec.get("error"):
         return None
     out = [("U", rec["U"] if isinstance(rec.get("U"), dict) else None)]
+    if rec.get("procedure") == PROCEDURE_S0 and (rec.get("attempts") or "S0" in rec):   # 9.2 (4): S0 enters R4
+        out.append(("S0", rec["S0"] if isinstance(rec.get("S0"), dict) else None))
+    if "S0t" in rec:                                     # rule E's tolerance probe: a run run, R4 reads it (8.2)
+        out.append(("S0t", rec["S0t"] if isinstance(rec.get("S0t"), dict) else None))
     att = rec.get("attempts") or []
     for i, a in enumerate(att):
         if not discarded and i != len(att) - 1:
@@ -300,12 +388,53 @@ def reading(rec, q):
         return FAIL, dict(d, within_3x_of_U=any(near),
                           note="the m_k that makes g exceed is within 3x of U's: noise above 3 n0 possible"
                           if any(near) else None)
+    if rec.get("procedure") == PROCEDURE_S0:          # design/264 9.7.5: before PASS only (PASS -> INVALID)
+        bad = [k + 1 for k in range(8) if iv[0][k] >= LIN_ABOVE * floor
+               and not (LIN_RANGE[0] <= iv[1][k] / iv[0][k] <= LIN_RANGE[1])]
+        d["rule_L_intervals"] = bad                   # rule L: every interval with S1 >= 30 n0
+        if bad:
+            return INVALID, dict(d, rule="L", note="rule L: the linearity ratio outside 3-30 at intervals %s" % bad)
+        m0 = ((rec.get("S0") or {}).get("probe") or {}).get("intervals", {}).get(q)
+        if m0 is None or len(m0) != 8 or any(v is None for v in m0):
+            return MISSING, dict(d, rule="G", note="rule G: S0's intervals absent")
+        if not all(_fin(v) for v in m0):
+            return INVALID, dict(d, rule="G", note="rule G: a non-finite S0 interval")
+        d["S0_over_n0"] = [v / n0 if n0 > 0 else (math.inf if v > 0 else 1.0) for v in m0]
+        if max(m0[1:]) > PROBE_GUARD * n0:            # rule G: the probe grew above 10 n0 in intervals 2-8
+            return INVALID, dict(d, rule="G", note="rule G: S0 reached %.3g n0 in intervals 2-8"
+                                 % (max(d["S0_over_n0"][1:])))
+        if not rec.get("rule_E"):                     # C's / E's minor (PR #297): a section 9 record of judge h
+            return MISSING, dict(d, rule="E", note="rule E: the record has no rule E mark (judge h needs it)")
+        if rec.get("rule_E"):                         # rule E (9.8.2, 3rd edition)
+            ra = rule_e_raised(rec, q)
+            if ra is None:
+                return MISSING, dict(d, rule="E", note="rule E: S0's entry level in %s absent" % q)
+            raised, r, eh = ra
+            d.update(rule_E_raised=[k + 1 for k in raised], rule_E_entry=eh,
+                     rule_E_rise=[m0[k] / r[k] for k in raised])
+            if raised:
+                t = rec.get("S0t")
+                st_t = _state(t) if isinstance(t, dict) else MISSING
+                if st_t is not None:
+                    return (MISSING if st_t == MISSING else INVALID), dict(d, rule="E",
+                                                                           note="rule E: S0t is %s" % st_t)
+                bad = s0t_wiring(rec, t)                  # C's important 1: S0t's checks only here (before PASS)
+                if bad:
+                    return INVALID, dict(d, rule="E", note="rule E: S0t %s" % bad)
+                mt = ((t.get("probe") or {}).get("intervals") or {}).get(q)
+                if not mt or None in mt or not all(_fin(v) for v in mt):
+                    return MISSING, dict(d, rule="E", note="rule E: S0t's intervals absent")
+                d["rule_E_drop"] = [mt[k] / m0[k] for k in raised]
+                if any(mt[k] > max(m0[k] / RULE_E_DROP, RULE_E_RISE * r[k]) for k in raised):
+                    return INVALID, dict(d, rule="E", note="rule E: S0 rose and did not fall with the tolerance")
+            # #264 (B's recommendation): the PASS's path, so that the PASS of the limits (9.8.5) are counted apart
+            d["rule_E_path"] = "E-2 rose, fell with the tolerance" if raised else "E-1 not raised"
     return PASS, d
 
 
 def _g_part(rec):
     """Rows 5-9 for the last attempt (also used for a breakdown-only pair): (status, per quantity, checks)."""
-    from cases.r0_eval_judge import INVALID, MISSING, worst
+    from cases.r0_eval_judge import INVALID, MISSING, PASS, worst
 
     att = rec["attempts"][-1] if rec.get("attempts") else None
     if att is None or att.get("S2") is None and att["checks_S1"]["ok"] and _state(att["S1"]) is None:
@@ -317,7 +446,13 @@ def _g_part(rec):
         return INVALID, {}, {"note": "the checks (eps1 >= 0.1 eps, m_1 >= 30 n0) not met up to eps = 1e-6",
                              "S1": att["checks_S1"], "S2": att.get("checks_S2")}
     per = {q: reading(rec, q) for q in rec["quantities"]}
-    return worst(st for st, _ in per.values()), {q: dict(v, status=st) for q, (st, v) in per.items()}, None
+    # design/264 9.7.5: the rules L and G move PASS -> INVALID only, for the PLACEMENT (C's important 1 on PR #297):
+    # the quantities are combined first as if no rule had acted (a quantity stopped by a rule counts as PASS);
+    # only if that is PASS do the rules' statuses decide. A FAIL of one quantity is never hidden by a rule on another.
+    pre = worst(PASS if v.get("rule") else st for st, v in per.values())
+    ruled = [st for st, v in per.values() if v.get("rule")]
+    status = worst(ruled) if (pre == PASS and ruled) else pre
+    return status, {q: dict(v, status=st) for q, (st, v) in per.items()}, None
 
 
 def seeded_state(rec):
@@ -332,16 +467,20 @@ def seeded_state(rec):
     qs = rec["quantities"]
     aq = rec.get("abs_quantities") or qs
     att = rec["attempts"][-1] if rec.get("attempts") else None
-    judged = [("U", U)] + ([] if rec.get("breakdown_only") or att is None else
+    s0 = [("S0", rec.get("S0"))] if (rec.get("procedure") == PROCEDURE_S0 and "S0" in rec
+                                    and not rec.get("breakdown_only")) else []
+    judged = [("U", U)] + s0 + ([] if rec.get("breakdown_only") or att is None else
                            [(s, att.get(s)) for s in ("S1", "S2") if att.get(s) is not None])
-    base = {"n0": rec.get("n0"), "eps0": rec.get("eps0"), "attempts": [
+    base = {"procedure": rec.get("procedure", "design/264 sections 2-8"), "n0": rec.get("n0"),
+            "eps0": rec.get("eps0"), "attempts": [
         {"eps": a["eps"], "eps1": a["checks_S1"]["eps1"], "checks_S1_ok": a["checks_S1"]["ok"],
          "checks_S2_ok": (a.get("checks_S2") or {}).get("ok")} for a in rec.get("attempts", [])],
         "U_window_max": (U.get("probe") or {}).get("window_max"), "U_intervals": (U.get("probe") or {}).get("intervals")}
-    for name, r in judged:                                           # 1. diverged
+    present = [(nm, r) for nm, r in judged if isinstance(r, dict)]   # an absent one (S0 = None): row 4
+    for name, r in present:                                          # 1. diverged
         if r.get("diverged"):
             return dict(base, status=FAIL, why="%s diverged" % name, unconverged=_unconverged(r))
-    for name, r in judged:                                           # 2. unconverged / NaN / stopped / error
+    for name, r in present:                                          # 2. unconverged / NaN / stopped / error
         st = _state(r)
         if st not in (None, MISSING, NOT_RUN):
             return dict(base, status=INVALID, why="%s is %s" % (name, st), unconverged=_unconverged(r))
@@ -354,12 +493,23 @@ def seeded_state(rec):
     if any(_fin(wmax.get(q)) and wmax[q] > ABS_LIMIT for q in aq):  # 3. U breaks 1e-8 in the window (A_U)
         return dict(base, status=FAIL, why="U above 1e-8 in the window",
                     seeded=("NOT RUN: " + rec["seeded_not_run"]) if rec.get("seeded_not_run") else "breakdown only")
-    if any(_state(r) is not None for _, r in judged) or rec.get("seeded_not_run") or att is None:   # 4.
+    if len(present) < len(judged) or any(_state(r) is not None for _, r in present) or \
+            rec.get("seeded_not_run") or att is None:                # 4.
         return dict(base, status=MISSING, why=rec.get("seeded_not_run") or "a run is absent")
     if any(not _fin(wmax.get(q)) for q in qs + aq) or any(x is None or len(x) != 8 or None in x for x in uiv):
         return dict(base, status=MISSING, why="U's window not read")
-    if any(rec["n0"].get(q) != x[0] for q, x in zip(qs, uiv)):       # n0 is U's first interval (section 2.2)
+    if rec.get("procedure") == PROCEDURE_S0:                          # 9.2: n0 = max(U, S0) first intervals
+        s0iv = [((rec.get("S0") or {}).get("probe") or {}).get("intervals", {}).get(q) for q in qs]
+        if any(x is None or len(x) != 8 or None in x for x in s0iv):
+            return dict(base, status=MISSING, why="S0's window not read")
+        if any(rec["n0"].get(q) != max(x[0], y[0]) for q, x, y in zip(qs, uiv, s0iv)):
+            return dict(base, status=INVALID, why="n0 is not max(U, S0) of the first interval")
+    elif any(rec["n0"].get(q) != x[0] for q, x in zip(qs, uiv)):     # n0 is U's first interval (section 2.2)
         return dict(base, status=INVALID, why="n0 is not U's first interval")
+    if rec.get("procedure") == PROCEDURE_S0:                          # 9.2 (4): S0's precondition (1)
+        e1 = ((rec.get("S0") or {}).get("probe") or {}).get("eps1")
+        if not (_fin(e1) and e1 > 0 and e1 >= PRE_EPS1 * S0_EPS):
+            return dict(base, status=INVALID, why="S0's precondition (1): eps1 = %s < 0.1 eps0" % e1)
     st, per, chk = _g_part(rec)                                      # 5.-9.
     return dict(base, status=st, quantities=per, checks=chk)
 
@@ -391,7 +541,8 @@ def breakdown(rec, config_status, f2):
         st, per, _ = _g_part(rec)
         g_fail = st == FAIL and any(v.get("status") == FAIL for v in per.values())
         out["g_reading"] = {"status": st, **{q: {"g_S1": v.get("g_S1"), "g_S2": v.get("g_S2")} for q, v in per.items()}}
-    runs = [U] + [a.get(s) for a in ((rec or {}).get("attempts") or []) for s in ("S1", "S2") if a.get(s)]
+    runs = [U] + ([rec["S0"]] if isinstance((rec or {}).get("S0"), dict) else []) + \
+        [a.get(s) for a in ((rec or {}).get("attempts") or []) for s in ("S1", "S2") if a.get(s)]
     div_clean = any(r.get("diverged") and _solves_clean(r) for r in runs)
     wmax = p.get("window_max") or {}
     u_fast = (any(_fin(wmax.get(q)) and wmax[q] > ABS_LIMIT for q in aq) and _solves_clean(U)
@@ -420,13 +571,46 @@ def combine(f1, f2):
     return INVALID
 
 
+def limit3_target(rec):
+    """#264, design/264 9.9.1 (PR #304): a PASS of the section 9 procedure is a limit (3) target when n0 was set by the
+    probe for some quantity, i.e. m_1(S0) > m_1(U) (R6: the parasitic flow or the drift). Returns those quantities
+    ([] = an ordinary PASS)."""
+    if not rec or rec.get("procedure") != PROCEDURE_S0:
+        return []
+    out = []
+    for q in rec.get("quantities") or []:
+        m1u = ((((rec.get("U") or {}).get("probe") or {}).get("intervals") or {}).get(q) or [None])[0]
+        m10 = ((((rec.get("S0") or {}).get("probe") or {}).get("intervals") or {}).get(q) or [None])[0]
+        if _fin(m1u) and _fin(m10) and m10 > m1u:
+            out.append(q)
+    return out
+
+
+def limit3_record(rec):
+    """9.9.1's record per placement (D): m_1(U), m_1(S0), the eps of version g's rule min(1e-6, max(1e-12, 100 m_1(U)))
+    and version h's first eps."""
+    out = {}
+    for q in (rec or {}).get("quantities") or []:
+        m1u = ((((rec.get("U") or {}).get("probe") or {}).get("intervals") or {}).get(q) or [None])[0]
+        m10 = ((((rec.get("S0") or {}).get("probe") or {}).get("intervals") or {}).get(q) or [None])[0]
+        out[q] = {"m1_U": m1u, "m1_S0": m10}
+    m1us = [v["m1_U"] for v in out.values() if _fin(v["m1_U"])]
+    return {"quantities": out, "eps_rule_g": min(EPS_MAX, max(EPS_MIN, NOISE_FACTOR * max(m1us))) if m1us else None,
+            "eps_h_first": (rec or {}).get("eps0")}
+
+
 def placement(rec, f1_status, f1_value=None):
-    """One placement's measure: (F1), (F2), the combined status, the breakdown."""
-    from cases.r0_eval_judge import measure
+    """One placement's measure: (F1), (F2), the combined status, the breakdown. A PASS that is a limit (3) target is
+    the status "PASS (limit 3)" (never counted as a pass of the row: the user decides, #264)."""
+    from cases.r0_eval_judge import PASS, PASS_L3, measure
 
     f2 = seeded_state(rec)
     st = combine(f1_status, f2["status"])
-    return measure(f1_value, status=st, f1=f1_status, f2=f2, breakdown=breakdown(rec, st, f2))
+    l3 = limit3_target(rec) if st == PASS else []
+    if l3:
+        st = PASS_L3
+    return measure(f1_value, status=st, f1=f1_status, f2=f2, breakdown=breakdown(rec, PASS if l3 else st, f2),
+                   limit3_quantities=l3, limit3_record=limit3_record(rec) if rec and rec.get("seeded") else None)
 
 
 # --- R7: the median of the three perturbed runs per position ---------------------------------------------------------------

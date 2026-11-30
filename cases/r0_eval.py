@@ -752,6 +752,9 @@ def r3_jobs(conf, quick):
 
 
 # R5 ---------------------------------------------------------------------------------------------------------------
+from cases.r0_eval_seeded import RULE_E_ENABLED  # noqa: E402  (rule E: prepared, off until B decides)
+
+
 def r5_jobs(conf, quick):
     J = []
     for n in ((32,) if quick else (32, 64)):
@@ -761,7 +764,7 @@ def r5_jobs(conf, quick):
                            t_end=1.0 if quick else 20.0, samples=(0.5, 1.0) if quick else (0.5, 1.0, 10.0, 20.0))))
     if not quick:                 # #264 (F2): every placement, the window t in [0, 20], max |u|
         J += [(_K("R5z", *k.split("|")[1:]), c, "seeded", dict(row="R5", fn=fn, kw=kw, window=(0.0, 20.0),
-                                                               quantities=("speed",), abs_quantities=("component",)))
+                                                               quantities=("speed",), abs_quantities=("component",), probe_s0=True, rule_e=RULE_E_ENABLED))
               for k, c, fn, kw in list(J)]
     return J
 
@@ -779,11 +782,13 @@ def r6_jobs(conf, quick):
         # #264 (F2): this configuration's placements, the window t in [0.5, 1], the parasitic flow and the drift
         J += [(_K("R6z", conf["name"], n, off), conf, "seeded",
                dict(row="R6", fn="static_drop", kw=dict(n=n, curvature="exact", offset=off), window=(0.5, 1.0),
-                    quantities=("parasitic", "drift"))) for n in (32, 64) for off in ((0.0, 0.0), (0.3, 0.2))]
+                    quantities=("parasitic", "drift"), probe_s0=True, rule_e=RULE_E_ENABLED)) for n in (32, 64)
+              for off in ((0.0, 0.0), (0.3, 0.2))]
         # the extended record with the seeded pair (a record, not a verdict): the window the whole run
         J += [(_K("R6zx", c["name"], 32), c, "seeded",
                dict(row="R6x", fn="static_drop", kw=dict(n=32, curvature="exact", t_end=8.8), window=(0.0, 8.8),
-                    quantities=("parasitic", "drift"), record_only=True)) for c in _cmp_confs(conf)]
+                    quantities=("parasitic", "drift"), record_only=True, probe_s0=True, rule_e=RULE_E_ENABLED))
+              for c in _cmp_confs(conf)]
     return J
 
 
@@ -1676,10 +1681,15 @@ def judge_rows(conf, rows, res, quick):
     for r, v in out.items():                             # #168 minor 1: a held row's FAIL measures are shown
         if isinstance(v, dict) and v.get("measures"):
             v["fail_measures"] = sorted(k for k, m in v["measures"].items() if m.get("status") == FAIL)
+    from cases.r0_eval_judge import PASS_L3
+
     out["_overall"] = {"status": "PASS" if statuses and all(x == "PASS" for x in statuses) else
-                       next((x for x in ("INVALID", "MISSING", "NOT RUN", "FAIL") if x in statuses), "INVALID"),
+                       next((x for x in ("INVALID", "MISSING", "NOT RUN", "FAIL", PASS_L3) if x in statuses), "INVALID"),
+                       "pass_limit3_rows": sorted(r for r in dict.fromkeys(every) if r in out
+                                                  and out[r].get("status") == PASS_L3),
                        "not_judged_now": absent,
                        "note": "PASS only if every mandatory row is PASS (B, #168); rows not judged now are MISSING. "
+                               "A row with a PASS (limit 3) placement is not a PASS (#264: the user decides). "
                                "The rows not implemented (%s) are NOT RUN, so the overall verdict can not be PASS "
                                "until they are (#168 minor 4; D / F)" % ", ".join(sorted(NOT_IMPLEMENTED))}
     return out
@@ -1806,6 +1816,9 @@ def rejudge(path, out=None):
     from cases.r0_eval_judge import JUDGE_VERSION
 
     doc = json.load(open(path))
+    if out is None and get(doc, "meta", "judge_version") != JUDGE_VERSION:   # E's minor 2 on PR #297
+        raise SystemExit("%s was judged with %s, not %s: give --out (a record of another judge version is never "
+                         "overwritten)" % (path, get(doc, "meta", "judge_version"), JUDGE_VERSION))
     conf, res = doc["config"], doc["runs"]
     doc.setdefault("history", []).append({"rows": doc.get("rows"), "judge_version": get(doc, "meta", "judge_version"),
                                           "implementation": get(doc, "meta", "implementation")})
