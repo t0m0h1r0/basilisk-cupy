@@ -268,3 +268,31 @@ def test_unreadable_rows_that_failed_without_the_rounding_floor_are_kept():
     assert res["condition_met"] is False and "4c" in res["note"]
     rows[-1]["verdict_tolerance_floor"] = "止める"
     assert K.judge(rows, ["D"])["K2a|D"]["condition_met"] is True
+
+
+def test_explicit_control_path_uses_the_rounding_floor_and_is_judged(tmp_path, monkeypatch):
+    """PR #355 E's minor 1: the 11.11 explicit controls read with FLOOR_B_SSP (rounding floor only) and are judged."""
+    from prototypes.mac_v1 import controls as K
+
+    assert K.FLOOR_B_SSP["tol"] is None and len(K.FLOOR_B_SSP["round"]) == 2
+    monkeypatch.setattr(K, "FIELDS", str(tmp_path))
+    K.RUNS.clear()
+    cf = K.CONF["C"]
+    for control, off in (("K1b_ssp", 0.0), ("K1b_ssp_r1", 1e-6), ("K1b_ssp_r2", -1e-6)):
+        for n in cf["grids"]:
+            g = Grid(n, True)
+            (xu, yu), (xv, yv) = g.face_positions()
+            for dt in cf["dts"]:
+                k = K.key(control, "C", 0.0, n, dt)
+                f = {"u_t%g" % t: dt ** 2 * (1.0 + 0.5 * np.sin(2 * np.pi * xu)) + off for t in cf["times"]}
+                f.update({"v_t%g" % t: dt ** 2 * np.cos(2 * np.pi * xv) + off for t in cf["times"]})
+                np.savez_compressed(K._path(k), key=np.array(k), **f)
+                K.RUNS[k] = {"steps": 1}
+    rows = K.verdicts("K1b_ssp", "C", 0.0, K.FLOOR_B_SSP, K._reading_module())
+    assert rows and all(r["verdict"].startswith("読めない") for r in rows)     # the rounding floor is used
+    assert K._requirement("K1b_ssp")("予測の内") and K._requirement("K2b_e2")("止める")
+    assert K._requirement("K3b_ssp|0.01")("止める") and not K._requirement("K3b_ssp|0.003")("予測の内")
+    assert K.judge(rows, ["C"])["K1b_ssp|C"]["condition_met"] is False
+    del K.RUNS[K.key("K1b_ssp_r2", "C", 0.0, 64, cf["dts"][0])]               # (4a): a floor run absent
+    rows = K.verdicts("K1b_ssp", "C", 0.0, K.FLOOR_B_SSP, K._reading_module())
+    assert all(r["verdict"] == "読めない（床が測れない）" for r in rows if r.get("n") == 64)
