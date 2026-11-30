@@ -138,7 +138,7 @@ python -m cases.r0_eval --config basilisk --np 4 --out docs/figures/v3_bas.json 
 python -m cases.r0_eval --rejudge docs/figures/v3_r0.json.gz --out <新しい JSON>          # 読み手は .json・.json.gz の両方を読む
 ```
 
-- **表を再現するには、記録のコミット（`6cf624d`・`458e105`）の判定器（版 `2026-11-29e`）で `--rejudge` する**（C の軽微 1）。今の main の判定器（版 `2026-11-30h`）で判定し直すと、R5・R6・R7 は `MISSING` になり（版 h は擾乱つきの本を求める）、この表とは違う。
+- **表を再現するには、記録のコミット（`6cf624d`・`458e105`）の判定器（版 `2026-11-29e`）で `--rejudge` する**（C の軽微 1）。今の main の判定器（版 `2026-11-30h`）で判定し直すと、R5・R6・R7 は `MISSING` になり（今の判定器は、v3 の記録に無い本〔R5・R6 の擾乱つきの本、R7 の本など〕を求める）、この表とは違う。
 - `--out` に `.json.gz` を指定すると gzip で書く（C の重要 1 の直しの後。直しの前の道具では平文で書かれ、次に読めなかった）。
 
 - 実行：分離した写し（実装のコミットは各 JSON の `meta.implementation`、全て `dirty: false`）、CPU、スレッド数 1。完了 r0 11-29 22:40、r0-min 11-30 02:06、conserving-base 08:17、basilisk 08:23（UTC）。4 構成とも正常に完了（完了の印・ログの最後の行・JSON の `_overall`）。
