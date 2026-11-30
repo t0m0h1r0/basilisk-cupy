@@ -45,7 +45,11 @@ def _fake(key, kw):
         return {"momentum_change": 1e-13}
     if p == "R5":
         return {"u_t1": 0.0, "u_t20": 0.0}
-    if p in ("R6", "R6x", "R7", "R7s", "R7x", "A7", "A7x", "A8"):
+    if p in ("R5z", "R6z", "R6zx"):                       # #264: a seeded record that PASSes
+        from tests.test_r0_eval_seeded import fake_seeded
+
+        return fake_seeded(tuple(kw["quantities"]))
+    if p in ("R6", "R6x", "R7", "R7s", "R7m", "R7x", "A7", "A7x", "A8"):
         return _drop(n)
     if p == "R8":
         return {"dt_first": 1e-3}
@@ -68,6 +72,8 @@ def _fake(key, kw):
 
 def fake_run(key, kw):
     out = _fake(key, kw)
+    if out.get("seeded"):                    # #264: a compound record as the real one (no top-level completion etc.)
+        return out
     out["completion"] = {"reached": True, "nan": False, "t": 1.0, "t_target": 1.0, "steps": 100, "steps_target": None}
     out["monitor"] = dict(MON)
     out["solves"] = {k: dict(SOLVES) for k in ("viscous", "pressure")}

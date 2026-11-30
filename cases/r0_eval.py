@@ -16,6 +16,14 @@ Configurations (design/168 section 1; ``--config`` also takes a JSON object of t
 Every TwoPhase built inside a run gets the configuration through a patch of TwoPhase.__init__ (the assets build
 their solvers themselves). A row that cannot run yet is written as "missing" with the reason (design/168 section 7).
 ``--quick``: the coarsest grid / shortest run of every row (the regression test, no verdict).
+
+#264 (design/264 section 7, design/168 R5 / R6 / R7; the user's decision (b)): R5 and R6 add, per placement, one
+compound job (keys ``R5z|...``, ``R6z|...``; R6's extended record ``R6zx|...``) with the unperturbed run, the
+seeded pair (eps, 10 eps) and its retries (cases/r0_eval_seeded.py); the placement is PASS only if the fixed
+reading (F1) and the seeded test (F2) both are, and every placement that is not PASS gets its breakdown (I / A /
+X). R7 adds the three runs with the 1e-12 spread perturbation (seeds 1, 2, 3) at the four other positions
+(``R7m|...``; the centre's are the spread runs ``R7s|...``) and reads the same comparison on their median. Not in
+``--quick``.
 """
 
 from __future__ import annotations
@@ -214,6 +222,17 @@ def solves_recorded(rec, clock_of=None):
 
 
 _CURRENT = {"step": None}
+_PROBE = {"p": None}      # #264: cases.r0_eval_seeded.Probe of the current run (the perturbation after start())
+_UREF = {"v": None}       # #264 (design/264 8.1): the placement's U_ref for a run with a perturbed initial velocity
+
+
+def placement_uref(fn, kw):
+    """design/264 8.1: a run whose initial velocity carries the 1e-12 spread perturbation (``perturb``) uses the
+    U_ref of the same placement without it: the uniform flow's speed |U| (static_drop), else 1 (at rest)."""
+    if not kw.get("perturb"):
+        return None
+    sp = math.hypot(*kw.get("U", (0.0, 0.0)))
+    return sp if sp > 0 else 1.0
 
 
 def _monitor_step(ns, mon):
@@ -249,7 +268,10 @@ def _monitor_step(ns, mon):
         mon["nan"] = True
         mon.setdefault("nan_at", (float(ns.clock.t), ns.clock.i))
     if "P0" not in mon:
-        mon.update(P0=P.tolist(), M=M, mass0=mass, ke0=ke, uref=umax if umax > 0 else 1.0)
+        ov = mon.get("uref_placement")                   # #264 (design/264 8.1): a perturbed run's U_ref
+        mon.update(P0=P.tolist(), M=M, mass0=mass, ke0=ke,
+                   uref=ov if ov is not None else (umax if umax > 0 else 1.0),
+                   uref_source="placement (design/264 8.1)" if ov is not None else "initial speed")
         return
     why = _divergence(ns, mon, umax, ok)
     if why is not None:
@@ -277,7 +299,13 @@ def monitored(mons):
 
     def start(self, *a, **k):
         r = orig_start(self, *a, **k)
-        self._mon = {"series": [], "tolerance": self.tolerance,
+        p = _PROBE["p"]
+        if p is not None:                                 # #264: after start(), before the first step
+            p.start(self)
+        ov = _UREF["v"]
+        if p is not None and p.eps > 0 and getattr(p, "uref_placement", None) is not None:
+            ov = p.uref_placement                         # the unperturbed field's (design/264 8.1)
+        self._mon = {"series": [], "tolerance": self.tolerance, "uref_placement": ov,
                      "two_phase": type(_REG[id(self)]).__name__ if id(self) in _REG else None}
         mons.append(self._mon)
         _monitor_step(self, self._mon)                    # the initial state
@@ -286,6 +314,8 @@ def monitored(mons):
     def step(self, *a, **k):
         _CURRENT["step"] = self.clock.i + 1
         r = orig_step(self, *a, **k)
+        if _PROBE["p"] is not None:
+            _PROBE["p"].step(self)
         if getattr(self, "_mon", None) is not None:
             _monitor_step(self, self._mon)
         return r
@@ -345,6 +375,11 @@ def _summary(mons):
         out[k] = (math.nan if any(not math.isfinite(v) for v in vals) else
                   (min(vals) if k == "dt_min" else max(vals)))
     out["tolerance"] = [m.get("tolerance") for m in mons]
+    out["uref"] = [m.get("uref") for m in mons]          # #264 (E's M1): the divergence's normalisation, per run
+    out["uref_source"] = [m.get("uref_source") for m in mons]
+    absd = [m["divergence_max"] * m["uref"] for m in mons if m.get("divergence_max") is not None and m.get("uref")]
+    if absd:                                             # h max|div u_f| without the normalisation
+        out["divergence_abs_max"] = math.nan if any(not math.isfinite(v) for v in absd) else max(absd)
     out["two_phase"] = [m.get("two_phase") for m in mons]
     out["series"] = [m["series"][:: max(1, len(m["series"]) // 400)] for m in mons]
     return out
@@ -353,6 +388,16 @@ def _summary(mons):
 # --- the runs (each one job; the worker enters ``configured`` and ``monitored``) ----------------------------------------
 def run_one(conf, fn, kw):
     os.environ.setdefault("OMP_NUM_THREADS", "1")
+    if fn == "seeded":                                   # #264: U, then the seeded pair (and its retries), one job
+        from cases.r0_eval_seeded import run_seeded
+
+        try:
+            return run_seeded(conf, **kw)
+        except Exception as exc:  # noqa: BLE001  (a program error of the compound job: INVALID, run again on resume)
+            import traceback
+
+            return {"seeded": True, "fn": "seeded", "args": dict(kw), "error": repr(exc)[:300],
+                    "traceback": traceback.format_exc()[-1500:]}
     import warnings
 
     warnings.filterwarnings("ignore")
@@ -363,6 +408,7 @@ def run_one(conf, fn, kw):
     out = {}
     solves = {}
     _CURRENT["step"] = 0
+    _UREF["v"] = placement_uref(fn, kw)
     try:
         check_config(conf)
         if conf["face_density"] == "mean" and fn not in FACE_DENSITY_MEAN:
@@ -713,6 +759,10 @@ def r5_jobs(conf, quick):
             J.append((_K("R5", n, name), conf, "hydrostatic",
                       dict(kind=conf["face_density"], theta_deg=0.0, gravity="reduced", n=n, offset=off,
                            t_end=1.0 if quick else 20.0, samples=(0.5, 1.0) if quick else (0.5, 1.0, 10.0, 20.0))))
+    if not quick:                 # #264 (F2): every placement, the window t in [0, 20], max |u|
+        J += [(_K("R5z", *k.split("|")[1:]), c, "seeded", dict(row="R5", fn=fn, kw=kw, window=(0.0, 20.0),
+                                                               quantities=("speed",), abs_quantities=("component",)))
+              for k, c, fn, kw in list(J)]
     return J
 
 
@@ -726,9 +776,24 @@ def r6_jobs(conf, quick):
     if not quick:                 # the extended record (not a verdict): N = 32, centre, t = 8.8, this and (i), (ii)
         J += [(_K("R6x", c["name"], 32), c, "static_drop", dict(n=32, curvature="exact", t_end=8.8))
               for c in _cmp_confs(conf)]
+        # #264 (F2): this configuration's placements, the window t in [0.5, 1], the parasitic flow and the drift
+        J += [(_K("R6z", conf["name"], n, off), conf, "seeded",
+               dict(row="R6", fn="static_drop", kw=dict(n=n, curvature="exact", offset=off), window=(0.5, 1.0),
+                    quantities=("parasitic", "drift"))) for n in (32, 64) for off in ((0.0, 0.0), (0.3, 0.2))]
+        # the extended record with the seeded pair (a record, not a verdict): the window the whole run
+        J += [(_K("R6zx", c["name"], 32), c, "seeded",
+               dict(row="R6x", fn="static_drop", kw=dict(n=32, curvature="exact", t_end=8.8), window=(0.0, 8.8),
+                    quantities=("parasitic", "drift"), record_only=True)) for c in _cmp_confs(conf)]
     return J
 
 
+
+
+def r7_seed_key(name, n, off, s):
+    """#264: the R7 run with the 1e-12 spread perturbation of seed s at the position off (the centre: R7s)."""
+    if tuple(off) == tuple(DROP_OFFSETS[0]):
+        return _K(_K("R7s", n), name, "seed", s)
+    return _K("R7m", n, name, tuple(off), "seed", s)
 
 
 def r7_jobs(conf, quick):
@@ -739,6 +804,10 @@ def r7_jobs(conf, quick):
                 J.append((_K("R7", c["name"], n, off), c, "static_drop", dict(n=n, curvature="numerical", offset=off)))
             if not quick:
                 J += _spread_jobs(_K("R7s", n), c, "static_drop", dict(n=n, curvature="numerical"))
+                # #264: the same three perturbed runs at the other four positions (the centre's are R7s)
+                J += [(r7_seed_key(c["name"], n, off, s), c, "static_drop",
+                       dict(n=n, curvature="numerical", offset=off, perturb=1e-12, seed=s))
+                      for off in DROP_OFFSETS[1:] for s in SPREAD_SEEDS]
         if not quick:             # the extended record (not a verdict): centre, N = 32 to t = 8.8, N = 64 to t = 3.1
             J += [(_K("R7x", c["name"], n), c, "static_drop", dict(n=n, curvature="numerical", t_end=te))
                   for n, te in ((32, 8.8), (64, 3.1))]
@@ -996,9 +1065,31 @@ def j_r4(conf, res, quick, keys):
     for k in keys:
         if (k.startswith("R11|") or "|tol|" in k) and not k.startswith("R11t|"):
             continue
+        if k.split("|")[0] in SEEDED_PREFIXES:            # #264 (E's M1): a compound record: its runs, one by one
+            from cases.r0_eval_seeded import sub_runs
+
+            rec = res.get(k)
+            if isinstance(rec, dict) and rec.get("error"):    # E's minor 3 on PR #288: a program error: INVALID
+                ms[k] = measure(None, status=INVALID, key=k, note="the compound job failed")
+                continue
+            subs = sub_runs(rec, discarded=R4_DISCARDED_ATTEMPTS)
+            if subs is None:
+                ms[k] = measure(None, status=MISSING, key=k, note="no compound record")
+                continue
+            for name, sub in subs:
+                if sub is None:                           # E's minor 2: an expected run absent: never skipped
+                    ms[k + "|" + name] = measure(None, status=MISSING, record=k, run=name, note="absent")
+                    continue
+                ms[k + "|" + name] = threshold({"r": sub}, "r", ("monitor", "divergence_max"), TOL_LEVEL, record=k,
+                                               run=name, normalisation="the placement's U_ref (design/264 8.1)")
+            continue
         ms[k] = threshold(res, k, ("monitor", "divergence_max"), TOL_LEVEL,
                           divergence_is_fail=k.startswith(("R8|", "A1|", "A7|", "A7x|", "R10|")))
     return row(ms, quick)
+
+
+SEEDED_PREFIXES = ("R5z", "R6z", "R6zx")
+R4_DISCARDED_ATTEMPTS = True     # design/264 8.2: every run run (the discarded attempts too) enters R4
 
 
 def j_r5(conf, res, quick, keys):
@@ -1017,6 +1108,12 @@ def j_r5(conf, res, quick, keys):
             continue
         ok = u1 <= TOL_LEVEL and (u20 is None or u20 <= 1.1 * u1)
         ms[k] = measure(u1, status=PASS if ok else FAIL, u_t20=u20)
+    if not quick:                 # #264: the placement's verdict, (F1) and (F2) (design/264 section 7.1)
+        from cases.r0_eval_seeded import placement
+
+        for k in _sel(keys, "R5"):
+            z = _K("R5z", *k.split("|")[1:])
+            ms["placement|" + k] = placement(res.get(z), ms[k]["status"], ms[k]["value"])
     ms["(b) oblique"] = measure(None, status=NOT_RUN, note="on hold (#178): the row can not PASS (B, E4)")
     return row(ms, quick)
 
@@ -1033,7 +1130,18 @@ def j_r6(conf, res, quick, keys):
         ms[k + "|parasitic"] = threshold(res, k, ("parasitic", "late_max"), TOL_LEVEL)
         ms[k + "|drift"] = threshold(res, k, ("drift", "late_max"), TOL_LEVEL)
     ext = {k: {q: get(res.get(k), q, "intervals") for q in ("drift", "parasitic")} for k in _sel(keys, "R6x")}
-    return row(ms, quick, existing_recorded=rec, extended_record=ext)
+    seeded_ext = {}
+    if not quick:                 # #264: the placement's verdict, (F1) and (F2) (design/264 sections 7.1, 7.3)
+        from cases.r0_eval_seeded import placement, seeded_state
+
+        for k in _sel(keys, "R6"):
+            if k.split("|")[1] != me:
+                continue
+            f1 = worst([ms[k + "|parasitic"]["status"], ms[k + "|drift"]["status"]])
+            ms["placement|" + k] = placement(res.get(_K("R6z", *k.split("|")[1:])), f1,
+                                             {q: ms[k + "|" + q]["value"] for q in ("parasitic", "drift")})
+        seeded_ext = {k: seeded_state(res.get(k)) for k in _sel(keys, "R6zx")}
+    return row(ms, quick, existing_recorded=rec, extended_record=ext, extended_record_seeded=seeded_ext)
 
 
 def get(r, *path):
@@ -1120,7 +1228,62 @@ def j_r7(conf, res, quick, keys):
                                              else FAIL, series=me)
     old, _ = compare_rows(conf, res, "R7", grids, DROP_OFFSETS, ("old", "max"), "R7s", "old", keys)
     rec = {k: {q: get(res.get(k), q, "intervals") for q in ("drift", "parasitic")} for k in _sel(keys, "R7x")}
-    return row(ms, quick, old_reading={k: v["status"] for k, v in old.items()}, extended_record=rec)
+    med, pairs = r7_median(conf, res, grids)
+    ms.update(med)
+    return row(ms, quick, old_reading={k: v["status"] for k, v in old.items()}, extended_record=rec,
+               seeded_differences=pairs)
+
+
+def r7_median(conf, res, grids):
+    """#264 (design/264 section 7.3, design/168 R7): the same reading on the median of the three runs with the 1e-12
+    perturbation (seeds 1, 2, 3) at every position: per position the median (after the runs' states), then the worst
+    of the five positions. Its spread: the larger of the worst position's max - min of the three and the centre's
+    tolerance runs' max - min (the unperturbed base, 1e-8, 1e-12); the larger of the two configurations'."""
+    from cases.r0_eval_seeded import median_worst, pair_record
+
+    names = [c["name"] for c in _cmp_confs(conf)]
+    me = conf["name"]
+    keys_of = lambda nm, n, p: [r7_seed_key(nm, n, p, s) for s in SPREAD_SEEDS]       # noqa: E731
+    ms, pairs = {}, {}
+    for q in ("parasitic", "drift"):
+        series = []
+        for n in grids:
+            vals, sts, spreads, detail = {}, {}, {}, {}
+            for nm in names:
+                st, v, sp, per = median_worst(res, keys_of, nm, n, DROP_OFFSETS, (q, "max"))
+                tol_keys = [_K("R7", nm, n, DROP_OFFSETS[0])] + [_K(_K("R7s", n), nm, "tol", t) for t in SPREAD_TOL]
+                tv = [value_of(res, k, q, "max") for k in tol_keys]
+                if st is None and any(s for s, _ in tv):
+                    st = worst(s for s, _ in tv if s)
+                vals[nm], sts[nm] = v, st
+                if st is None:
+                    tvv = [x for _, x in tv]
+                    spreads["_mine" if nm == me else nm] = max(sp, max(tvv) - min(tvv))
+                detail[nm] = [{"position": list(p), "status": s, "median": m, "spread": w} for p, s, m, w, _ in per]
+            key = "median|%s|N%d" % (q, n)
+            bad = [s for s in sts.values() if s]
+            if sts[me]:                                   # this configuration's positions: FAIL first (section 7.3)
+                ms[key] = measure(None, status=sts[me], worst=vals, positions=detail)
+            elif bad:                                     # (i) / (ii) not usable: no comparison
+                ms[key] = measure(None, status=MISSING if all(x == MISSING for x in bad) else INVALID, worst=vals,
+                                  positions=detail, note="a compared configuration's runs are not usable")
+            else:
+                others = {nm: vals[nm] for nm in names if nm != me}
+                ms[key] = measure(vals[me], status=not_worse(vals[me], others, spreads), worst=vals, spread=spreads,
+                                  positions=detail)
+            series.append(vals.get(me))
+            for nm in names:
+                for p in DROP_OFFSETS:
+                    pairs[_K(q, nm, n, p)] = pair_record(res, keys_of(nm, n, p), q)
+        if q == "parasitic":
+            if any(v is None for v in series):
+                held = [ms["median|parasitic|N%d" % n]["status"] for n, v in zip(grids, series) if v is None]
+                ms["median|parasitic|decreasing"] = measure(None, status=FAIL if all(x == FAIL for x in held)
+                                                            else MISSING)
+            else:
+                ms["median|parasitic|decreasing"] = measure(series[-1], status=PASS if all(
+                    b < a for a, b in zip(series[:-1], series[1:])) else FAIL, series=series)
+    return ms, pairs
 
 
 def j_a7(conf, res, quick, keys):
@@ -1420,7 +1583,7 @@ def _sha256(path):
 
 
 #: the inputs a run's numbers depend on besides the code: the design and the reference solutions (#168, E's M1)
-INPUT_FILES = ("design/168_r0_tests.md", "docs/figures/capwave_exact_10periods.json",
+INPUT_FILES = ("design/168_r0_tests.md", "design/264_seeded_perturbation_readings.md", "docs/figures/capwave_exact_10periods.json",
                "docs/figures/capwave_exact_depths.json")
 
 
@@ -1493,7 +1656,7 @@ def judge_rows(conf, rows, res, quick):
                 others = [c["name"] for c in _cmp_confs(conf)[1:]]
                 for k in keys.get(r, []):
                     pre = k.split("|")[0]
-                    if pre.endswith("x") or pre == "R11t" or (r == "R6" and any("|%s|" % o in k for o in others)):
+                    if pre.endswith(("x", "z")) or pre == "R11t" or (r == "R6" and any("|%s|" % o in k for o in others)):
                         continue              # the extended records and R6's (i), (ii): recorded, not judged
                     st, _ = run_state(res, k, divergence_is_fail=r in ("R8", "R10", "R11", "A1", "A7", "A8"))
                     if st is not None:
@@ -1532,6 +1695,17 @@ def resumable(old, conf, quick, meta):
             and not meta["implementation"]["dirty"])
 
 
+def _errored(v):
+    """A run to run again on resume: a program error, also inside a compound record (#264, E's minor 2)."""
+    if v.get("error"):
+        return True
+    if v.get("seeded"):
+        from cases.r0_eval_seeded import sub_runs
+
+        return any(sub is not None and sub.get("error") for _, sub in (sub_runs(v, discarded=True) or []))
+    return False
+
+
 class ResumeRefused(SystemExit):
     """A partial file exists that can not be resumed (another configuration, commit, design / reference, environment,
     or a dirty tree): the run is not started and the partial file is left as it is (E's M1). ``refused="aside"``
@@ -1562,7 +1736,7 @@ def evaluate(conf, rows, quick=False, procs=24, out=None, refused="stop", stop_a
         prev = json.load(open(out))
         if resumable(prev, conf, quick, meta):
             other.update({k: v for k, v in prev.get("runs", {}).items() if k not in seen})
-            res.update({k: v for k, v in prev.get("runs", {}).items() if k in seen and not v.get("error")})
+            res.update({k: v for k, v in prev.get("runs", {}).items() if k in seen and not _errored(v)})
             meta["previous_rows"] = {"rows": prev.get("rows"), "meta": prev.get("meta")}   # the old verdicts kept
             history = list(prev.get("history") or []) + [{"rows": prev.get("rows"),
                                                           "judge_version": get(prev, "meta", "judge_version"),
@@ -1579,7 +1753,7 @@ def evaluate(conf, rows, quick=False, procs=24, out=None, refused="stop", stop_a
         old = json.load(open(partial))
         if resumable(old, conf, quick, meta):          # only from the same clean commit with the same design and references (E's M1)
             other.update({k: v for k, v in old["runs"].items() if k not in seen})
-            res.update({k: v for k, v in old["runs"].items() if k in seen and not v.get("error")})   # errors run again
+            res.update({k: v for k, v in old["runs"].items() if k in seen and not _errored(v)})   # errors run again
             meta["resumed"] = {"runs": len(res), "from": os.path.basename(partial)}
             print("resumed %d runs from %s" % (len(res), partial), flush=True)
         elif refused == "aside":                         # E's M1: never overwrite it
