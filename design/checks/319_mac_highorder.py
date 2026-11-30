@@ -18,6 +18,11 @@
        面の値の最大の誤差は 1 次（N = 32 → 256 の次数 0.7〜1.3）で、N = 128・256 では T = I（2 次）より大きい。
        界面から 4 面以上離れた法線の面では、次数 3.5 以上。
 
+実行の後に足したもの（(H2) の予測は外れた：誤差は 1 次ではなく約 3 次で、T = I より小さい。原因を確かめるための量）
+  射影の前の面の値 T q*（q* は入力 w の厳密な双対の平均）の、w の面の値に対する誤差：端の行の 1 次のモーメントの欠陥が、
+  ここには 1 次で現れるはず（(h/24) |w'|）。射影の後に消えていれば、欠陥は「界面をはさむ逆符号の対」で、ほぼ離散の勾配として
+  射影が除いている。あわせて、射影の後の q の、厳密な双対の平均（質量平均）に対する誤差も出す。
+
 実行：python design/checks/319_mac_highorder.py        （numpy。数秒）
 """
 
@@ -147,9 +152,12 @@ def layered(n, ratio, kind, a=0.25, b=0.75, m=1):
     q = q0 - (B.conj().T @ np.linalg.solve(S, B @ q0)) / mass
     u = T @ q
     en, et = np.abs(u[n:] - uy_face), np.abs(u[:n] - ux_face)
+    before = np.abs((T @ q0)[n:] - np.cos(2 * np.pi * yf) * sinc).max()
+    q_exact = np.array([average((j - 0.5) * h, (j + 0.5) * h, uy_fun, True)[0] for j in range(n)]) * sinc
+    eq = np.abs(q[n:] - q_exact).max()
     ja, jb = int(round(a * n)), int(round(b * n))
     far = np.array([min(abs(j - ja), abs(j - jb), abs(j - ja - n), abs(j - jb + n)) >= 4 for j in range(n)])
-    return float(en.max()), float(et.max()), float(en[far].max())
+    return float(en.max()), float(et.max()), float(en[far].max()), float(before), float(eq)
 
 
 if __name__ == "__main__":
@@ -167,6 +175,8 @@ if __name__ == "__main__":
         print("   %-3s 法線 %s（次数 %.2f）  接線 %s（%.2f）  界面から 4 面以上離れた法線 %s（%.2f）"
               % (kind, " ".join("%.1e" % x[0] for x in r), o(0), " ".join("%.1e" % x[1] for x in r), o(1),
                  " ".join("%.1e" % x[2] for x in r), o(2)))
+        print("       射影の前の面の値 T q* の誤差 %s（%.2f）   射影の後の q の、厳密な双対の平均との差 %s（%.2f）"
+              % (" ".join("%.1e" % x[3] for x in r), o(3), " ".join("%.1e" % x[4] for x in r), o(4)))
     r1 = [layered(n, 1.0, "T4") for n in NS]
     print("   対照（密度比 1、T_4、切らない）：法線 %s（次数 %.2f）" % (" ".join("%.1e" % x[0] for x in r1), np.log(r1[0][0] / r1[-1][0]) / np.log(8)))
     print("ok（予測との照合は H 節）")
