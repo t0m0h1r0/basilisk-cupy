@@ -1,0 +1,9 @@
+  P0    TwoPhaseVOFJump(cell_coefficient=['mean']) | recorded by run(): mean axis_fixed_x False
+  P0x   TwoPhaseVOFJump(cell_coefficient=['mean']) | recorded by run(): mean axis_fixed_x True
+  P0g   TwoPhaseVOFJump(cell_coefficient=['gfm']) | recorded by run(): gfm axis_fixed_x False
+  P0xg  TwoPhaseVOFJump(cell_coefficient=['gfm']) | recorded by run(): gfm axis_fixed_x True
+needs_run on the committed record: False
+  attempts empty       needs_run False
+  U's probe absent     needs_run False
+  S1 without solves    needs_run False
+  seeded flag lost     needs_run True

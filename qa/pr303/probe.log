@@ -1,0 +1,25 @@
+re-reading equals the committed reading: True (R-3)  (R-4) 
+hits 16 of 17
+not hit: ["('a', 32, 6.98, 'P0x', 1.0)"]
+== the one missed job (6.98), with its record damaged
+as committed                                                   complete=True that job: grows          | (R-1..3) (R-3) the P0x phase predictions miss (1): th
+job absent                                                     complete=False that job: None           | (R-1..3) incomplete: no row
+job has error                                                  complete=False that job: None           | (R-1..3) incomplete: no row
+S1 and S2 absent (attempts[-1])                                KeyError
+attempts empty                                                 complete=True that job: undecided      | (R-1..3) (R-1) the (S3) model holds; the source of M-
+U absent                                                       KeyError
+U's probe absent                                               complete=True that job: undecided      | (R-1..3) (R-1) the (S3) model holds; the source of M-
+S1 without its solve record                                    complete=True that job: undecided      | (R-1..3) (R-1) the (S3) model holds; the source of M-
+seeded flag lost                                               complete=True that job: undecided      | (R-1..3) (R-1) the (S3) model holds; the source of M-
+== stage 1's file (group f's reference) absent, the 6.98 job made a hit (so nothing else misses)
+with stage 1                                                   complete=True that job: does not grow  | (R-1..3) (R-1) the (S3) model holds; the source of M-
+without stage 1 (read(doc, None))                              complete=True that job: does not grow  | (R-1..3) (R-3) the P0x phase predictions miss (1): th
+with stage 1, 6.98 damaged: U absent                           complete=True that job: undecided      | (R-1..3) (R-1) the (S3) model holds; the source of M-
+== records: sizes of what each form ran
+   d P0xg 6.25 steps 1291 {'form': 'P0xg'}
+   d P0xg 6.5 steps 1291 {'form': 'P0xg'}
+   d P0xg 0.25 steps 1291 {'form': 'P0xg'}
+   e P0g 6.25 steps 1291 {'form': 'P0g'}
+   e P0g 6.5 steps 1291 {'form': 'P0g'}
+   f P0x 6.25 steps 2571 {'form': 'P0x'}
+   stage 1 P0x 6.25 steps 1291

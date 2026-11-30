@@ -1,0 +1,43 @@
+"""E: PR 303 — the reading of stage 2' with absent / broken inputs (a record taken from the committed file and
+manipulated), and consistency checks of the committed records. usage: cwd = the PR tree."""
+import copy, json
+from cases.r0_178_scan2p_read import read, PRED
+from cases.r0_178_scan import jobs, key
+doc = json.load(open("docs/figures/r0_178_scan_2p.json")); s1 = json.load(open("docs/figures/r0_178_scan_1.json"))
+base = read(doc, s1)
+saved = json.load(open("docs/figures/r0_178_scan_2p_read.json"))
+print("re-reading equals the committed reading:", json.loads(json.dumps(base, default=float))["predictions"] == saved["predictions"], base["R1_3"][:6], base["R4_5"][:6])
+print("hits", sum(v["hit"] is True for v in base["predictions"].values()), "of", len(PRED))
+miss = [k for k, v in base["predictions"].items() if v["hit"] is not True]; print("not hit:", miss)
+mk = next(k for k in doc["jobs"] if "n=32|offset_cells=6.98|form=P0x" in k)
+def show(label, f, st=s1):
+    d = copy.deepcopy(doc); f(d)
+    try:
+        r = read(d, st)
+    except Exception as e:
+        print("%-62s %s" % (label, type(e).__name__)); return
+    v = r["predictions"][miss[0]]
+    print("%-62s complete=%s that job: %-14s | (R-1..3) %s" % (label, r["complete"], v.get("class"), r["R1_3"][:44]))
+print("== the one missed job (6.98), with its record damaged")
+show("as committed", lambda d: None)
+show("job absent", lambda d: d["jobs"].pop(mk))
+show("job has error", lambda d: d["jobs"][mk].__setitem__("error", "x"))
+show("S1 and S2 absent (attempts[-1])", lambda d: (d["jobs"][mk]["attempts"][-1].pop("S1"), d["jobs"][mk]["attempts"][-1].pop("S2", None)))
+show("attempts empty", lambda d: d["jobs"][mk].__setitem__("attempts", []))
+show("U absent", lambda d: d["jobs"][mk].pop("U"))
+show("U's probe absent", lambda d: d["jobs"][mk]["U"].pop("probe"))
+show("S1 without its solve record", lambda d: d["jobs"][mk]["attempts"][-1]["S1"].pop("solves", None))
+show("seeded flag lost", lambda d: d["jobs"][mk].pop("seeded"))
+print("== stage 1's file (group f's reference) absent, the 6.98 job made a hit (so nothing else misses)")
+def hit698(d):
+    other = next(k for k in doc["jobs"] if "n=32|offset_cells=6.75|form=P0x" in k)
+    rec = copy.deepcopy(doc["jobs"][other]); rec["case_args"] = d["jobs"][mk]["case_args"]; d["jobs"][mk] = rec
+show("with stage 1", hit698)
+show("without stage 1 (read(doc, None))", hit698, None)
+show("with stage 1, 6.98 damaged: U absent", lambda d: (hit698(d), d["jobs"][mk].pop("U")))
+print("== records: sizes of what each form ran")
+for j in jobs("2p"):
+    if j["group"] in ("d", "e", "f"):
+        rec = doc["jobs"][key(j)]; U = rec["U"]
+        print("  ", j["group"], j["form"], j["offset_cells"], "steps", (U.get("probe") or {}).get("steps_read"), {k: U.get(k) for k in ("cell_coefficient", "axis_fixed_x", "dt_scale", "form") if k in U})
+r1 = s1["jobs"]["stage=1|theta=45.0|n=32|offset_cells=6.25|form=P0x"]["U"]["probe"]; print("   stage 1 P0x 6.25 steps", r1.get("steps_read"))
