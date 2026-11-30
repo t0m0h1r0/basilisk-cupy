@@ -523,8 +523,8 @@ def test_main_floor_tol_excludes_the_k1a_floor(tmp_path, monkeypatch):
 
 
 def test_same_point_comparison_on_exact_fields(tmp_path, monkeypatch):
-    """F at the same points: an exact prototype field and an exact current field give errors at interpolation level
-    (both sides the same quantity), and the ratio is computed per point set."""
+    """F at the same points: the error fields are made against each representation's exact values first, so an exact
+    prototype field and an exact current field give 0 at the common points."""
     from prototypes.mac_v1 import controls as K
     from prototypes.mac_v1 import v1
     from prototypes.mac_v1.flows import Flow
@@ -544,6 +544,5 @@ def test_same_point_comparison_on_exact_fields(tmp_path, monkeypatch):
     np.savez_compressed(tmp_path / name, **{"t%g" % t: np.stack([ue, ve])})
     r = v1.same_point_errors("box", nu, n, dt, t)
     assert r is not None and r["current_file"] == name
-    for where in ("cell", "face"):
-        assert r[where]["prototype"]["max"] < 0.1 and r[where]["current"]["max"] < 0.1
-        assert r[where]["ratio_max"] >= 0
+    for where in ("cell", "face"):                     # PR #359 C's important 1: two error-free methods give 0 at both
+        assert r[where]["prototype"]["max"] < 1e-14 and r[where]["current"]["max"] < 1e-14

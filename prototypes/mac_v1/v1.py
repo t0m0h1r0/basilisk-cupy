@@ -573,13 +573,14 @@ def absolute(runs):
 
 
 # ----------------------------------------------------------------------------------------------------------------------
-# F1 / F2 at the same points and the same quantity (#319, B's decision for V-2; F's assignment): the two errors
-# measured on one common set of points, both against the same exact values. Existing fields only (no new run).
-#   "cell": both at the cell centres. Prototype: the average of the two faces of each cell per component. Current:
-#           its cell values. Exact: the point value of the exact velocity at the cell centre.
-#   "face": both at the prototype's faces. Current: the average of the two cells beside each face (walls: the
-#           boundary value 0 on a wall face, which is not an unknown and is left out). Prototype: its face values.
-#           Exact: the prototype's exact face values (stream-function differences).
+# F1 / F2 at the same points (#319, B's decision for V-2; F's assignment; PR #359 C's important 1): each method's ERROR
+# FIELD is made first against the exact values of its own representation (the prototype: face values against the
+# exact face values; the current: cell values against the exact cell averages), and the two error fields are mapped
+# to one common set of points (an error-free method gives 0 there):
+#   "cell": the prototype's face errors averaged to the cell centres (two faces per cell, per component); the
+#           current's cell errors as they are.
+#   "face": the current's cell errors averaged to the faces (two cells beside each face; the wall faces left out);
+#           the prototype's face errors as they are.
 # The regions as in F: periodic whole domain (F1, L2); box interior >= 0.125 from the walls (F2, max).
 def _current_field(flow, nu, n, dt, t):
     cfl = dt * (4 if flow == "box" else 2) * n
@@ -590,53 +591,52 @@ def _current_field(flow, nu, n, dt, t):
     return np.load(path)["t%g" % t], name
 
 
-def _exact_point(flow, nu, X, Y, t):
+def _exact_cells(flow, nu, n, t):
     if flow == "box":
-        from cases.r0_box_exact import velocity
-        return velocity(X, Y, t)
-    from cases.r0p1_unsteady_viscous import BOOST, mix
-    _, fu, fv, _, _ = mix(nu, BOOST)
-    return fu(X, Y, t) + 0.0 * X, fv(X, Y, t) + 0.0 * X
+        from cases.r0_box_exact import cell_averages
+        return cell_averages(n, t)
+    from cases.r0p1_unsteady_viscous import BOOST, exact_cells
+    return exact_cells("mix", n, t, nu, BOOST)
 
 
-def same_point_errors(flow, nu, n, dt, t, runs_loaded=True):
-    """{"cell": {"prototype": {max, L2}, "current": {...}, "ratio_L2", "ratio_max"}, "face": {...}} or None."""
+def same_point_errors(flow, nu, n, dt, t):
+    """{"cell": {"prototype", "current", "ratio_L2", "ratio_max"}, "face": {...}} of the mapped error fields."""
     c = "C" if flow == "mix" else "D"
     f = K.load(K.key("V1", c, nu, n, dt), t)
     cur, name = _current_field(flow, nu, n, dt, t)
     if f is None or cur is None:
         return None
-    pu, pv = f
     h = 1.0 / n
     xc = (np.arange(n) + 0.5) * h
     X, Y = np.meshgrid(xc, xc, indexing="ij")
     interior = (np.minimum(np.minimum(X, 1 - X), np.minimum(Y, 1 - Y)) >= 0.125) if flow == "box" else \
         np.ones((n, n), bool)
-    # cell centres
-    if flow == "mix":
-        pcu, pcv = 0.5 * (pu + np.roll(pu, -1, 0)), 0.5 * (pv + np.roll(pv, -1, 1))
-    else:
-        pcu, pcv = 0.5 * (pu[:-1, :] + pu[1:, :]), 0.5 * (pv[:, :-1] + pv[:, 1:])
-    eu, ev = _exact_point(flow, nu, X, Y, t)
+    eu_f, ev_f = _exact(flow, n, nu, t)
+    epu, epv = f[0] - eu_f, f[1] - ev_f                               # the prototype's error field (faces)
+    ecu_c, ecv_c = _exact_cells(flow, nu, n, t)
+    ecu, ecv = cur[0] - ecu_c, cur[1] - ecv_c                         # the current's error field (cells)
 
-    def stats(a, b):
-        x = np.concatenate([(a[0] - eu)[interior], (a[1] - ev)[interior]]) if b is None else b
+    def st(x):
         return {"max": float(np.abs(x).max()), "L2": float(np.sqrt((x ** 2).mean()))}
     out = {"current_file": name}
-    cp, cc = stats((pcu, pcv), None), stats((cur[0], cur[1]), None)
-    out["cell"] = {"prototype": cp, "current": cc, "ratio_L2": cp["L2"] / cc["L2"], "ratio_max": cp["max"] / cc["max"]}
-    # faces
-    eu_f, ev_f = _exact(flow, n, nu, t)
     if flow == "mix":
-        cfu, cfv = 0.5 * (cur[0] + np.roll(cur[0], 1, 0)), 0.5 * (cur[1] + np.roll(cur[1], 1, 1))
+        pcu, pcv = 0.5 * (epu + np.roll(epu, -1, 0)), 0.5 * (epv + np.roll(epv, -1, 1))
+    else:
+        pcu, pcv = 0.5 * (epu[:-1, :] + epu[1:, :]), 0.5 * (epv[:, :-1] + epv[:, 1:])
+    cp = st(np.concatenate([pcu[interior], pcv[interior]]))
+    cc = st(np.concatenate([ecu[interior], ecv[interior]]))
+    out["cell"] = {"prototype": cp, "current": cc, "ratio_L2": cp["L2"] / cc["L2"] if cc["L2"] else math.inf,
+                   "ratio_max": cp["max"] / cc["max"] if cc["max"] else math.inf}
+    if flow == "mix":
+        cfu, cfv = 0.5 * (ecu + np.roll(ecu, 1, 0)), 0.5 * (ecv + np.roll(ecv, 1, 1))
     else:
         cfu, cfv = np.zeros((n + 1, n)), np.zeros((n, n + 1))
-        cfu[1:-1, :] = 0.5 * (cur[0][:-1, :] + cur[0][1:, :])
-        cfv[:, 1:-1] = 0.5 * (cur[1][:, :-1] + cur[1][:, 1:])
+        cfu[1:-1, :] = 0.5 * (ecu[:-1, :] + ecu[1:, :])
+        cfv[:, 1:-1] = 0.5 * (ecv[:, :-1] + ecv[:, 1:])
     m = K.region_masks(flow, n)["all" if flow == "mix" else "interior"]
-    fp = _err((pu, pv), (eu_f, ev_f), {"r": m})["r"]
-    fc = _err((cfu, cfv), (eu_f, ev_f), {"r": m})["r"]
-    out["face"] = {"prototype": fp, "current": fc, "ratio_L2": fp["L2"] / fc["L2"], "ratio_max": fp["max"] / fc["max"]}
+    fp, fc = st(K._vals((epu, epv), m)), st(K._vals((cfu, cfv), m))
+    out["face"] = {"prototype": fp, "current": fc, "ratio_L2": fp["L2"] / fc["L2"] if fc["L2"] else math.inf,
+                   "ratio_max": fp["max"] / fc["max"] if fc["max"] else math.inf}
     return out
 
 
