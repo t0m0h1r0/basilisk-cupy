@@ -1,0 +1,8 @@
+  dt^2           r  4.00 q  1.00 -> inside
+  h dt           r  2.00 q  2.00 -> stop
+  h^2 dt^2       r  4.00 q  4.00 -> inside
+  dt^2/h         r  4.00 q  0.50 -> unverifiable
+  dt^2/h^2       r  4.00 q  0.25 -> unverifiable
+  h^2/dt         r  0.50 q  4.00 -> stop
+  h^2 (no dt)    r  0.00 q  0.00 -> stop
+  mixture: a dt-proportional part up to 0.54 of the dt^2 part stays inside by r (C2's line is 0.1)
