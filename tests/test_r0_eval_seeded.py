@@ -822,3 +822,39 @@ def test_a_rule_still_stops_a_pass_of_two_quantities():
     rec = fake_seeded(("parasitic", "drift"), s0=True)
     rec["S0"]["probe"]["intervals"]["drift"][4] = 20 * rec["n0"]["drift"]
     assert status(rec) == INVALID
+
+
+# E's minors on PR #297
+def test_compare_keeps_every_old_placement_and_checks_the_pair():
+    from cases.r0_264_compare import check_pair, compare
+    from tests.test_r0_eval_judge import RES
+
+    rows = E.judge_rows(CONF, ["R5", "R6"], RES, False)
+    old = {"config": {"name": "r0"}, "meta": {"judge_version": "2026-11-29g"}, "rows": rows, "runs": RES}
+    new = copy.deepcopy(old)
+    new["meta"]["judge_version"] = "2026-11-30h"
+    k = next(n for n in rows["R5"]["measures"] if n.startswith("placement|"))
+    del new["rows"]["R5"]["measures"][k]
+    old["rows"]["R5"]["measures"][k]["status"] = "FAIL"
+    out = compare(old, new)
+    assert out[k]["section_9"]["placement"] == "MISSING" and out[k]["placement_verdict"] == "FAIL"
+    check_pair(old, new)
+    with pytest.raises(SystemExit):
+        check_pair(old, dict(new, config={"name": "r0-min"}))
+    with pytest.raises(SystemExit):
+        check_pair(new, old)
+
+
+def test_rejudge_never_overwrites_a_record_of_another_version(tmp_path):
+    import json
+
+    from cases.r0_eval_judge import JUDGE_VERSION
+    from tests.test_r0_eval_judge import RES
+
+    p = tmp_path / "g.json"
+    p.write_text(json.dumps({"config": CONF, "runs": {}, "rows": {"R5": {}}, "meta": {"judge_version": "2026-11-29g"}}))
+    with pytest.raises(SystemExit):
+        E.rejudge(str(p))
+    assert json.loads(p.read_text())["meta"]["judge_version"] == "2026-11-29g"
+    E.rejudge(str(p), out=str(tmp_path / "h.json"))
+    assert json.loads((tmp_path / "h.json").read_text())["meta"]["judge_version"] == JUDGE_VERSION

@@ -1808,6 +1808,9 @@ def rejudge(path, out=None):
     from cases.r0_eval_judge import JUDGE_VERSION
 
     doc = json.load(open(path))
+    if out is None and get(doc, "meta", "judge_version") != JUDGE_VERSION:   # E's minor 2 on PR #297
+        raise SystemExit("%s was judged with %s, not %s: give --out (a record of another judge version is never "
+                         "overwritten)" % (path, get(doc, "meta", "judge_version"), JUDGE_VERSION))
     conf, res = doc["config"], doc["runs"]
     doc.setdefault("history", []).append({"rows": doc.get("rows"), "judge_version": get(doc, "meta", "judge_version"),
                                           "implementation": get(doc, "meta", "implementation")})

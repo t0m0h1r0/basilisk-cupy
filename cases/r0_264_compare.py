@@ -30,16 +30,33 @@ def _brief(rec, measure):
     return out
 
 
+def check_pair(old, new):
+    """E's minor 1 on PR #297: the same configuration, the old record of judge g and the new one of h."""
+    if old.get("config", {}).get("name") != new.get("config", {}).get("name"):
+        raise SystemExit("different configurations: %s / %s" % (old.get("config", {}).get("name"),
+                                                                  new.get("config", {}).get("name")))
+    vo, vn = (d.get("meta", {}).get("judge_version") for d in (old, new))
+    if vo != "2026-11-29g" or vn == "2026-11-29g":
+        raise SystemExit("expected the version g record first and a later one second: %s / %s" % (vo, vn))
+
+
 def compare(old, new):
     rows = {}
     for row in ("R5", "R6"):
-        for name, m_new in (new["rows"].get(row) or {}).get("measures", {}).items():
+        names = list(dict.fromkeys(list((old["rows"].get(row) or {}).get("measures", {}))
+                                   + list((new["rows"].get(row) or {}).get("measures", {}))))
+        for name in names:                          # every placement of EITHER record (absent: MISSING)
             if not name.startswith("placement|"):
                 continue
+            m_new = (new["rows"].get(row) or {}).get("measures", {}).get(name)
             k = name.split("|", 1)[1]
             z = k.replace("|", "z|", 1)
             m_old = (old["rows"].get(row) or {}).get("measures", {}).get(name)
             o, n = _brief(old["runs"].get(z), m_old), _brief(new["runs"].get(z), m_new)
+            if m_new is None:
+                n["placement"] = "MISSING"
+            if m_old is None:
+                o["placement"] = "MISSING"
             carried = "FAIL" if o["placement"] == "FAIL" else n["placement"]       # condition 6
             u_old, u_new = (old["runs"].get(k) or {}), (new["runs"].get(k) or {})
             same_u = {q: u_old.get(q) == u_new.get(q) for q in ("u_t1", "u_t20")} if row == "R5" else \
@@ -52,6 +69,7 @@ def compare(old, new):
 
 def main():
     old, new = (json.load(open(p)) for p in sys.argv[1:3])
+    check_pair(old, new)
     res = {"version_g": {"judge": old["meta"].get("judge_version"), "commit": old["meta"]["implementation"]},
            "section_9": {"judge": new["meta"].get("judge_version"), "commit": new["meta"]["implementation"]},
            "placements": compare(old, new)}
