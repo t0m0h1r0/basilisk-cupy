@@ -23,7 +23,7 @@ ROWS_HELD = ("R5", "R10", "R11", "A5")              # a part on hold / not imple
 SOLVES = {"solves": 100, "unconverged": 0, "at_limit": 0, "nonfinite": 0, "max_cycles": 8, "max_residual": 9e-11,
           "max_residual_over_tolerance": 0.9, "first_unconverged_step": None, "unconverged_steps": 0}
 MON = {"momentum_max": 1e-13, "mass_max": 1e-14, "ke_increase_max": 1e-5, "umax_max": 1.0, "divergence_max": 1e-12,
-       "dt_min": 1e-3, "dt_last": 1e-3}
+       "divergence_t0": 1e-12, "dt_min": 1e-3, "dt_last": 1e-3}   # t0: judge 2026-11-30i (#247)
 
 
 def _drop(n):

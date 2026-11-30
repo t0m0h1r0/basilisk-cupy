@@ -409,3 +409,41 @@ def test_evaluate_writes_gz_and_resumes_from_it(tmp_path, monkeypatch):
     with open(out, "rb") as fh:
         assert fh.read(2) == b"\x1f\x8b"
     assert ev.load_json(out)["runs"].keys() == doc["runs"].keys()
+
+
+# #247 E's Major 1: design/168 1's divergence includes t = 0 (after start); judge version 2026-11-30i
+A1_KEY = "A1|square|(1.0, 0.37)|0.5|0.0"
+A1_KW = dict(name="square", ratio=1e3, U=(1.0, 0.37), n=32, cfl=0.5, steps=5, mu=(0.0, 0.0))
+
+
+def test_r4_reads_the_divergence_at_t0(monkeypatch):
+    """A fault injected right after start (h div u_f ~ 1e-2 on one face, removed by the first projection): R4 FAIL."""
+    from basilisk_cupy.time import basilisk_centered as bcm
+
+    orig = bcm.CenteredNS.start
+
+    def start(self, *a, **k):
+        r = orig(self, *a, **k)
+        self.uf.components[0][5, 5] += 1e-2
+        return r
+
+    monkeypatch.setattr(bcm.CenteredNS, "start", start)
+    got = run_one(config("r0"), "free_stream", A1_KW)
+    mon = got["monitor"]
+    assert mon["divergence_t0"] > 1e-3 and mon["divergence_max"] >= mon["divergence_t0"]
+    m = E.j_r4(config("r0"), {A1_KEY: got}, False, [A1_KEY])["measures"][A1_KEY]
+    assert m["status"] == "FAIL"
+
+
+def test_r4_clean_run_records_t0_and_passes():
+    got = run_one(config("r0"), "free_stream", A1_KW)
+    assert got["monitor"]["divergence_t0"] <= 1e-8
+    assert E.j_r4(config("r0"), {A1_KEY: got}, False, [A1_KEY])["measures"][A1_KEY]["status"] == "PASS"
+
+
+def test_r4_an_older_record_without_t0_is_missing():
+    """A record written before 2026-11-30i has no t = 0 value: R4 can not read it (MISSING, not PASS)."""
+    got = run_one(config("r0"), "free_stream", A1_KW)
+    del got["monitor"]["divergence_t0"]
+    m = E.j_r4(config("r0"), {A1_KEY: got}, False, [A1_KEY])["measures"][A1_KEY]
+    assert m["status"] == "MISSING" and "t = 0" in m["note"]

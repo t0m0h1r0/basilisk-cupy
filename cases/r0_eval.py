@@ -274,6 +274,9 @@ def _monitor_step(ns, mon):
         mon.update(P0=P.tolist(), M=M, mass0=mass, ke0=ke,
                    uref=ov if ov is not None else (umax if umax > 0 else 1.0),
                    uref_source="placement (design/264 8.1)" if ov is not None else "initial speed")
+        d0 = div / mon["uref"]                           # design/168 1: the divergence includes t = 0 (after start;
+        mon["divergence_t0"] = d0                        # #247 E's Major 1, judge version 2026-11-30i)
+        mon["divergence_max"] = d0 if not math.isfinite(d0) else max(mon.get("divergence_max", -math.inf), d0)
         return
     why = _divergence(ns, mon, umax, ok)
     if why is not None:
@@ -367,8 +370,8 @@ def _complete(fn, kw, out, mons):
 
 
 def _summary(mons):
-    keys = ("momentum_max", "mass_max", "ke_increase_max", "umax_max", "divergence_max", "dt_min", "dt_last",
-            "rho_floor_hits")
+    keys = ("momentum_max", "mass_max", "ke_increase_max", "umax_max", "divergence_max", "divergence_t0", "dt_min",
+            "dt_last", "rho_floor_hits")
     out = {}
     for k in keys:
         vals = [m.get(k) for m in mons if m.get(k) is not None]
@@ -1087,12 +1090,31 @@ def j_r4(conf, res, quick, keys):
                 if sub is None:                           # E's minor 2: an expected run absent: never skipped
                     ms[k + "|" + name] = measure(None, status=MISSING, record=k, run=name, note="absent")
                     continue
+                if _no_t0(sub):
+                    ms[k + "|" + name] = measure(None, status=MISSING, record=k, run=name, note=R4_NO_T0)
+                    continue
                 ms[k + "|" + name] = threshold({"r": sub}, "r", ("monitor", "divergence_max"), TOL_LEVEL, record=k,
                                                run=name, normalisation="the placement's U_ref (design/264 8.1)")
+            continue
+        if _no_t0(res.get(k)):
+            ms[k] = measure(None, status=MISSING, key=k, note=R4_NO_T0)
             continue
         ms[k] = threshold(res, k, ("monitor", "divergence_max"), TOL_LEVEL,
                           divergence_is_fail=k.startswith(("R8|", "A1|", "A7|", "A7x|", "R10|")))
     return row(ms, quick)
+
+
+R4_NO_T0 = ("the record has no t = 0 divergence (written before judge version 2026-11-30i): design/168 1 includes "
+            "t = 0 (#247 E's Major 1)")
+
+
+def _no_t0(rec):
+    """A finished run's record without the t = 0 divergence (older records). A run that stopped before its monitor
+    started, or a program error, is left to ``threshold`` (its own statuses)."""
+    if not isinstance(rec, dict) or rec.get("error"):
+        return False
+    mon = rec.get("monitor")
+    return isinstance(mon, dict) and mon.get("divergence_max") is not None and "divergence_t0" not in mon
 
 
 SEEDED_PREFIXES = ("R5z", "R6z", "R6zx")
