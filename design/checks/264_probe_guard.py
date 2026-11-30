@@ -9,7 +9,8 @@
   +L     : PASS の前に、線形性の比を「S1 が 30 n0 以上の全ての区間」に当てる（S2 が 30 n0 を割った区間も含める）
   +G+L   : 2 つの規則の両方
   +E     : さらに、9.8 節の規則 E（探りの本の入口の読み）：S0 の最初の区間の最大が、
-           10 × max(最初のステップの後の S0 の水準 eps1_0, U の最初の区間の最大) を超えたら PASS にしない
+           10 × max(最初のステップの後の S0 の水準 eps1_0, U の最初の区間の最大) を超えたら PASS にしない。
+           eps1_0 は、読む量ごとに取る（第 2 版。`drift_check`：別の、大きい量の入口を使うと、漂流で反例が通る）
            （模型の eps1_0 = 種 1e-12 の応答の t = DT での値 + その時刻の雑音。DT = 1/64）
 
 模型（1 つの不安定なモード + 中立の成分 + 雑音）
@@ -67,7 +68,7 @@ def g_index(m, floor):
     return max(mf[k] / mf[j] for j in range(1, 8) for k in range(j + 1, 8))
 
 
-def f2_state(procedure, model, t, sigma, beta, c, A, nu, gamma, zero_u, mu, spike=0.0):
+def f2_state(procedure, model, t, sigma, beta, c, A, nu, gamma, zero_u, mu, spike=0.0, entry_scale=1.0):
     """The state of (F2) by the rules of design/264 (all solves converged, no divergence).
     Also returns whether the two rules of section 9.7.5 would fire on a PASS: `fired` (the probe's reading) and,
     as the last value, the linearity ratio applied to every interval where S1 is at least 30 n0."""
@@ -81,7 +82,9 @@ def f2_state(procedure, model, t, sigma, beta, c, A, nu, gamma, zero_u, mu, spik
     fired = n0 > 0 and m_0[1:].max() > 10.0 * n0
     # rule E: the probe's level after its first step (the response at t = DT plus the noise present by then)
     eps1_0 = EPS0 * (c + beta * math.exp(min(sigma * DT, 600.0))) + nu * (DT / tfirst) ** gamma
-    f2_state.entry = procedure != "old" and m_0[0] > 10.0 * max(eps1_0, m_u[0])
+    # entry_scale > 1: the entry level taken from ANOTHER, larger quantity (the first edition of rule E took the
+    # cells' velocity difference for every quantity; the drift's own entry level is tens of times smaller)
+    f2_state.entry = procedure != "old" and m_0[0] > 10.0 * max(entry_scale * eps1_0, m_u[0])
     eps = min(CAP, max(1e-12, 100.0 * n0))
     while True:
         m_1, m_2 = run(eps), run(10.0 * eps)
@@ -214,6 +217,33 @@ def search(window, label, n=100000, seed=1):
     return out
 
 
+def drift_check(window, label, n=20000, seed=2, ratio=30.0):
+    """Rule E on a quantity whose entry level is `ratio` times smaller than the cells' velocity difference (the drift
+    of R6: the mass-weighted mean of a cell-wise random seed). The model `cover` with U exactly zero; the counts are
+    the visible instabilities that PASS after G, L and E, with the entry level of the quantity itself and with the
+    one of the velocity (the first edition)."""
+    t = grid(window)
+    span = window[1] - window[0]
+    rng = np.random.default_rng(seed)
+    lo = np.log(1.5) / (6.0 * span / 8.0)
+    own = other = total = 0
+    for _ in range(n):
+        sg = lo * 10.0 ** rng.uniform(-0.3, 2.6)
+        beta, c = 10.0 ** rng.uniform(-2, 0), 10.0 ** rng.uniform(-1, 0)
+        A, nu = 10.0 ** rng.uniform(-11, -7), 10.0 ** rng.uniform(-16, -14)
+        gamma = rng.choice((0.0, 0.5, 1.0))
+        if g_index((c + beta * np.exp(np.minimum(sg * t, 600.0))).max(axis=1), 0.0) <= 1.5:
+            continue
+        total += 1
+        for scale in (1.0, ratio):
+            st, fired, _, lin = f2_state("new", "cover", t, sg, beta, c, A, nu, gamma, True, 0.0, entry_scale=scale)
+            if st == "PASS" and not fired and not lin and not f2_state.entry:
+                own, other = own + (scale == 1.0), other + (scale != 1.0)
+    print("%s：漂流にあたる量（入口の水準が、セルの速度の差の 1/%g）。U が 0、雑音は小さい。見えるはずの不安定 %d のうち、"
+          "G・L・E の後の PASS：入口をその量で取る %d、セルの速度の差で取る（第 1 版） %d" % (label, ratio, total, own, other))
+    return own, other
+
+
 def stable_check(window, label):
     """The second rule (+L) must not change any stable configuration: neutral, decaying, with noise and spikes."""
     t = grid(window)
@@ -276,6 +306,8 @@ if __name__ == "__main__":
     for window, label in (((0.0, 20.0), "R5 にあたる窓"), ((0.5, 1.0), "R6 にあたる窓")):
         res = search(window, label)
         assert stable_check(window, label) == 0                                         # +L は安定な配置を変えない
+        own, other = drift_check(window, label)
+        assert other > 2 * own                                                          # 入口は量ごとに取る（9.8.2 節）
         assert res["cover"][0]["was_not_pass"] > 0                                      # 9.7 節のままでは、E の反例の形が PASS になる
         for model in ("sat", "burst"):                                                  # 残る PASS は、説明のつく形だけ
             kinds = res[model][1]
