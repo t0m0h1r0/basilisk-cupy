@@ -1,0 +1,9 @@
+seed 0 N  64  ratio to the bound: (a) 1.6e-04  (b) 9.0e-05  (c) 1.3e-03  (d) 3.7e-04  (e) 5.2e-03
+seed 0 N 128  ratio to the bound: (a) 4.1e-05  (b) 3.4e-05  (c) 3.3e-04  (d) 6.2e-05  (e) 1.2e-03
+seed 0 non-solenoidal carrier: ratio 4.5e+10 (must exceed 1)
+seed 1 N  64  ratio to the bound: (a) 2.0e-04  (b) 1.2e-04  (c) 1.2e-03  (d) 3.1e-04  (e) 4.4e-03
+seed 1 N 128  ratio to the bound: (a) 6.6e-05  (b) 3.9e-05  (c) 3.4e-04  (d) 1.2e-04  (e) 1.1e-03
+seed 1 non-solenoidal carrier: ratio 2.0e+10 (must exceed 1)
+seed 2 N  64  ratio to the bound: (a) 1.8e-04  (b) 1.4e-04  (c) 1.2e-03  (d) 3.2e-04  (e) 4.1e-03
+seed 2 N 128  ratio to the bound: (a) 4.2e-05  (b) 6.9e-05  (c) 3.4e-04  (d) 1.2e-04  (e) 1.7e-03
+seed 2 non-solenoidal carrier: ratio 2.6e+10 (must exceed 1)
