@@ -32,8 +32,9 @@ def fake_sub(intervals, eps=0.0, eps1=None, run_max=None):
     return out
 
 
-def fake_seeded(quantities=("speed",), n0=1e-15, mU=None, m1=None, ratio=10.0, eps=1e-12):
-    """A seeded record that PASSes: U at the noise level, S1 decaying from eps, S2 = ratio x S1."""
+def fake_seeded(quantities=("speed",), n0=1e-15, mU=None, m1=None, ratio=10.0, eps=1e-12, s0=False):
+    """A seeded record that PASSes: U at the noise level, S1 decaying from eps, S2 = ratio x S1. ``s0``: the
+    procedure of design/264 section 9 (the probe S0 flat at n0)."""
     mU = mU or [n0] + [n0 * 0.9] * 7
     m1 = m1 or [eps / (k + 1) for k in range(8)]
     rec = {"seeded": True, "row": "R", "quantities": list(quantities), "window": [0.0, 1.0], "attempts": [],
@@ -43,6 +44,10 @@ def fake_seeded(quantities=("speed",), n0=1e-15, mU=None, m1=None, ratio=10.0, e
     s2 = fake_sub({q: [ratio * v for v in m1] for q in quantities}, 10 * eps, 10 * eps)
     ok = {"eps1": eps, "eps1_ok": True, "m1": {}, "m1_ok": {}, "ok": True}
     rec["attempts"].append({"eps": eps, "S1": s1, "S2": s2, "checks_S1": dict(ok), "checks_S2": dict(ok)})
+    if s0:
+        rec["procedure"] = S.PROCEDURE_S0
+        rec["S0"] = fake_sub({q: [mU[0]] * 8 for q in quantities}, 1e-12, 1e-12)
+        rec["checks_S0"] = {"eps1": 1e-12, "eps1_ok": True}
     return rec
 
 
@@ -416,7 +421,7 @@ def test_the_synthetic_compound_records_have_the_real_shape():
 
     real = E.run_one(CONF, "seeded", dict(row="R6", fn="static_drop", kw=dict(n=16, curvature="exact",
                                                                              offset=(0.3, 0.2), t_end=0.5),
-                                          window=(0.25, 0.5), quantities=("parasitic", "drift")))
+                                          window=(0.25, 0.5), quantities=("parasitic", "drift"), probe_s0=True))
     fake = RES[next(k for k in RES if k.startswith("R6z|"))]
     assert set(fake) <= set(real) and "completion" not in real and "monitor" not in real
     assert "divergence_abs_max" in real["U"]["monitor"] and real["U"]["monitor"]["uref"]
@@ -432,7 +437,7 @@ def test_r4_reads_every_run_of_a_compound_record():
     k = next(x for x in RES if x.startswith("R6z|"))
     v = judge("R4", RES)
     assert v["status"] == PASS
-    assert set(_r4_measures(v, k)) == {k + "|U", k + "|a0|S1", k + "|a0|S2"}
+    assert set(_r4_measures(v, k)) == {k + "|U", k + "|S0", k + "|a0|S1", k + "|a0|S2"}
     for part in ("S1", "S2"):
         bad = copy.deepcopy(RES[k])
         bad["attempts"][-1][part]["monitor"]["divergence_max"] = 1.0
@@ -449,11 +454,11 @@ def test_r4_on_a_real_compound_record():
 
     real = REAL.get("R6") or E.run_one(CONF, "seeded", dict(
         row="R6", fn="static_drop", kw=dict(n=16, curvature="exact", offset=(0.3, 0.2), t_end=0.5),
-        window=(0.25, 0.5), quantities=("parasitic", "drift")))
+        window=(0.25, 0.5), quantities=("parasitic", "drift"), probe_s0=True))
     k = next(x for x in RES if x.startswith("R6z|"))
     v = judge("R4", {**RES, k: real})
     ms = _r4_measures(v, k)
-    names = {k + "|U"} | {k + "|a%d|%s" % (i, s) for i, a in enumerate(real["attempts"]) for s in ("S1", "S2")
+    names = {k + "|U", k + "|S0"} | {k + "|a%d|%s" % (i, s) for i, a in enumerate(real["attempts"]) for s in ("S1", "S2")
                           if a.get(s)}
     assert set(ms) == names and all(m["status"] in (PASS, FAIL) for m in ms.values())
     assert ms[k + "|U"]["status"] == PASS
@@ -547,7 +552,7 @@ def test_n0_must_be_us_first_interval():
 def test_a_perturbed_run_uses_the_placements_uref():
     r = REAL.get("R6") or E.run_one(CONF, "seeded", dict(
         row="R6", fn="static_drop", kw=dict(n=16, curvature="exact", offset=(0.3, 0.2), t_end=0.5),
-        window=(0.25, 0.5), quantities=("parasitic", "drift")))
+        window=(0.25, 0.5), quantities=("parasitic", "drift"), probe_s0=True))
     assert r["U"]["monitor"]["uref"] == [1.0]                            # at rest: 1
     for a in r["attempts"]:
         for s in ("S1", "S2"):
@@ -711,3 +716,86 @@ def test_s0_is_a_judged_run(monkeypatch):
     bad = copy.deepcopy(r)
     bad["n0"]["speed"] = 0.0                                              # n0 must be max(U, S0)
     assert status(bad) == INVALID
+
+
+
+# 10. design/264 section 9 as the formal procedure (judge 2026-11-30h): S0's precondition, rules L and G
+def test_the_rows_use_section_9():
+    for kw in [kw for k, c, fn, kw in E.r5_jobs(CONF, False) + E.r6_jobs(CONF, False) if fn == "seeded"]:
+        assert kw["probe_s0"] is True
+    from cases.r0_eval_judge import JUDGE_VERSION
+    assert JUDGE_VERSION == "2026-11-30h"
+
+
+def test_a_version_g_record_keeps_its_rules():
+    rec = fake_seeded()                                                      # no procedure tag: version g
+    rec["S0"] = fake_sub({"speed": [1.0] * 8})                               # an S0 there is not read by g
+    assert "procedure" not in rec and status(rec) == PASS
+
+
+def test_rule_l():
+    # n0 = 1e-15 (floor 3e-15, 30 n0 = 3e-14): interval 8 has S1 above 30 n0 and S2 below it (ratio < 1)
+    m = [1e-12] * 7 + [1e-12]
+    rec = fake_seeded(m1=m, s0=True)
+    _att(rec, "S2")["probe"]["intervals"]["speed"][7] = 2e-14
+    q = S.seeded_state(rec)
+    assert q["status"] == INVALID and q["quantities"]["speed"]["rule"] == "L"
+    assert q["quantities"]["speed"]["rule_L_intervals"] == [8]
+    old = copy.deepcopy(rec)                                                 # version g: S2 below 30 n0 not read
+    del old["procedure"], old["S0"]
+    assert status(old) == PASS
+    assert S.placement(rec, PASS)["breakdown"]["class"] == "X"
+
+
+@pytest.mark.parametrize("k, ratio, want", [(1, 10.0, PASS), (4, 10.0, PASS), (4, 10.01, INVALID),
+                                            (7, 50.0, INVALID), (0, 50.0, PASS)])
+def test_rule_g(k, ratio, want):
+    rec = fake_seeded(s0=True)
+    n0 = rec["n0"]["speed"]
+    rec["S0"]["probe"]["intervals"]["speed"][k] = ratio * n0                 # interval 1 (k = 0) is n0 itself
+    if k == 0:
+        rec["S0"]["probe"]["intervals"]["speed"][0] = n0                     # n0 = max(U, S0) first interval
+    st = S.seeded_state(rec)
+    assert st["status"] == want, st
+    if want == INVALID:
+        assert st["quantities"]["speed"]["rule"] == "G"
+
+
+def test_rule_g_does_not_touch_fail():
+    rec = fake_seeded(m1=[1e-12] * 7 + [3e-12], s0=True)                     # both g > 1.5: FAIL
+    rec["S0"]["probe"]["intervals"]["speed"][5] = 100 * rec["n0"]["speed"]
+    assert status(rec) == FAIL
+
+
+def test_rule_g_reads_each_quantity_with_its_n0():
+    rec = fake_seeded(("parasitic", "drift"), s0=True)
+    rec["S0"]["probe"]["intervals"]["drift"][3] = 20 * rec["n0"]["drift"]
+    st = S.seeded_state(rec)
+    assert st["status"] == INVALID and st["quantities"]["drift"]["rule"] == "G"
+    assert st["quantities"]["parasitic"]["status"] == PASS
+
+
+@pytest.mark.parametrize("e1, want", [(1e-12, PASS), (1e-13, PASS), (0.99e-13, INVALID), (0.0, INVALID)])
+def test_s0_precondition_one(e1, want):
+    rec = fake_seeded(s0=True)
+    rec["S0"]["probe"]["eps1"] = e1
+    assert status(rec) == want
+
+
+def test_s0_diverged_is_fail_and_breakdown_only_s0_does_not_count():
+    rec = fake_seeded(s0=True)
+    rec["S0"]["diverged"] = [{"reason": "speed"}]
+    assert status(rec) == FAIL
+    rec = fake_seeded(s0=True, mU=[1e-15] * 7 + [2e-8])                      # U above 1e-8: FAIL
+    rec["breakdown_only"] = True
+    rec["S0"]["solves"]["pressure"]["unconverged"] = 1                       # breakdown-only S0: not counted
+    rec["n0"] = {"speed": 1e-15}
+    assert status(rec) == FAIL
+
+
+def test_the_loop_with_s0_records_its_checks(monkeypatch):
+    monkeypatch.setattr(E, "run_one", _noise_run_one())
+    r = S.run_seeded(CONF, "R5", "hydrostatic", {}, (0.0, 1.0), ("speed",), abs_quantities=("component",),
+                     probe_s0=True)
+    assert r["checks_S0"]["eps1_ok"] and "breakdown_only" in r
+    assert len(r["S0"]["probe"]["intervals"]["speed"]) == 8                  # S0 runs the whole window

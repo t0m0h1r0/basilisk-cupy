@@ -21,7 +21,7 @@ import math
 PASS, FAIL, MISSING, INVALID, NOT_RUN = "PASS", "FAIL", "MISSING", "INVALID", "NOT RUN"
 ORDER = (INVALID, MISSING, NOT_RUN, FAIL, PASS)
 STATUSES = set(ORDER)
-JUDGE_VERSION = "2026-11-29g"   # #264: the seeded runs (f), design/264 section 8 and E's minors on PR #288 (g)
+JUDGE_VERSION = "2026-11-30h"   # #264: f seeded runs, g design/264 8 + minors, h design/264 9 (S0, rules G and L)
 TOL_LEVEL = 1e-8
 G_FLOOR = 1e-8            # design/168 section 1: values below the tolerance's level are read as 1e-8 in g
 G_LIMIT, OLD_LIMIT = 1.5, 1.1

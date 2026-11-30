@@ -46,7 +46,8 @@ G_LIMIT = 1.5
 ABS_LIMIT = 1e-8
 BREAK_84, BREAK_81 = 2.5, 10.0
 S0_EPS = 1e-12                # design/264 section 9 (PR #295, NOT the formal procedure yet): the probe run's seed
-PROCEDURE_S0 = "design/264 section 9 (S0 probe; not the formal procedure until B decides)"
+PROCEDURE_S0 = "design/264 section 9 (S0 probe, rules G and L)"
+PROBE_GUARD = 10.0            # rule G: max_{k>=2} m_k(S0) <= 10 n0 (design/264 9.7.5)
 CRITERIA = {"seed": SEED, "eps": [EPS_MIN, EPS_MAX], "noise_factor": NOISE_FACTOR, "floor_factor": FLOOR_FACTOR,
             "zero_floor": ZERO_FLOOR, "pre_eps1": PRE_EPS1, "pre_m1": PRE_M1, "linearity": list(LIN_RANGE),
             "linearity_above_floor": LIN_ABOVE, "g_limit": G_LIMIT, "abs_limit": ABS_LIMIT,
@@ -204,10 +205,13 @@ def seeded_loop(rec, one, quantities, absq, t0=None, probe_s0=False):
             v for v in a1.values() if v is not None)
         rec["seconds"] = time.time() - t0
         return rec
+    rec["breakdown_only"] = any((U["probe"]["window_max"].get(q) or 0.0) > ABS_LIMIT for q in absq)
     if probe_s0:                                     # design/264 9.2: n0 = max(U's, S0's first interval)
         rec["procedure"] = PROCEDURE_S0
         S0, _ = one(S0_EPS, first)
         rec["S0"] = S0
+        e1 = (S0.get("probe") or {}).get("eps1")
+        rec["checks_S0"] = {"eps1": e1, "eps1_ok": bool(_fin(e1) and e1 > 0 and e1 >= PRE_EPS1 * S0_EPS)}
         if _state(S0) is not None:
             rec["seeded_not_run"] = "the probe run S0 is not usable (%s)" % _state(S0)
             rec["seconds"] = time.time() - t0
@@ -221,7 +225,6 @@ def seeded_loop(rec, one, quantities, absq, t0=None, probe_s0=False):
         n0 = {q: max(n0[q], s0[q]) for q in quantities}
         rec["n0"], rec["n0_run"] = n0, "max(U, S0)"
         n0max = max(n0.values())
-    rec["breakdown_only"] = any((U["probe"]["window_max"].get(q) or 0.0) > ABS_LIMIT for q in absq)
     eps = min(max(EPS_MIN, NOISE_FACTOR * n0max), EPS_MAX)      # 8.3: n0 above 1e-8 with A_U(1) not: eps = 1e-6
     rec["eps0"] = eps
     while True:
@@ -321,6 +324,21 @@ def reading(rec, q):
         return FAIL, dict(d, within_3x_of_U=any(near),
                           note="the m_k that makes g exceed is within 3x of U's: noise above 3 n0 possible"
                           if any(near) else None)
+    if rec.get("procedure") == PROCEDURE_S0:          # design/264 9.7.5: before PASS only (PASS -> INVALID)
+        bad = [k + 1 for k in range(8) if iv[0][k] >= LIN_ABOVE * floor
+               and not (LIN_RANGE[0] <= iv[1][k] / iv[0][k] <= LIN_RANGE[1])]
+        d["rule_L_intervals"] = bad                   # rule L: every interval with S1 >= 30 n0
+        if bad:
+            return INVALID, dict(d, rule="L", note="rule L: the linearity ratio outside 3-30 at intervals %s" % bad)
+        m0 = ((rec.get("S0") or {}).get("probe") or {}).get("intervals", {}).get(q)
+        if m0 is None or len(m0) != 8 or any(v is None for v in m0):
+            return MISSING, dict(d, rule="G", note="rule G: S0's intervals absent")
+        if not all(_fin(v) for v in m0):
+            return INVALID, dict(d, rule="G", note="rule G: a non-finite S0 interval")
+        d["S0_over_n0"] = [v / n0 if n0 > 0 else (math.inf if v > 0 else 1.0) for v in m0]
+        if max(m0[1:]) > PROBE_GUARD * n0:            # rule G: the probe grew above 10 n0 in intervals 2-8
+            return INVALID, dict(d, rule="G", note="rule G: S0 reached %.3g n0 in intervals 2-8"
+                                 % (max(d["S0_over_n0"][1:])))
     return PASS, d
 
 
@@ -353,7 +371,8 @@ def seeded_state(rec):
     qs = rec["quantities"]
     aq = rec.get("abs_quantities") or qs
     att = rec["attempts"][-1] if rec.get("attempts") else None
-    s0 = [("S0", rec.get("S0"))] if rec.get("procedure") == PROCEDURE_S0 and "S0" in rec else []
+    s0 = [("S0", rec.get("S0"))] if (rec.get("procedure") == PROCEDURE_S0 and "S0" in rec
+                                    and not rec.get("breakdown_only")) else []
     judged = [("U", U)] + s0 + ([] if rec.get("breakdown_only") or att is None else
                            [(s, att.get(s)) for s in ("S1", "S2") if att.get(s) is not None])
     base = {"procedure": rec.get("procedure", "design/264 sections 2-8"), "n0": rec.get("n0"),
@@ -391,6 +410,10 @@ def seeded_state(rec):
             return dict(base, status=INVALID, why="n0 is not max(U, S0) of the first interval")
     elif any(rec["n0"].get(q) != x[0] for q, x in zip(qs, uiv)):     # n0 is U's first interval (section 2.2)
         return dict(base, status=INVALID, why="n0 is not U's first interval")
+    if rec.get("procedure") == PROCEDURE_S0:                          # 9.2 (4): S0's precondition (1)
+        e1 = ((rec.get("S0") or {}).get("probe") or {}).get("eps1")
+        if not (_fin(e1) and e1 > 0 and e1 >= PRE_EPS1 * S0_EPS):
+            return dict(base, status=INVALID, why="S0's precondition (1): eps1 = %s < 0.1 eps0" % e1)
     st, per, chk = _g_part(rec)                                      # 5.-9.
     return dict(base, status=st, quantities=per, checks=chk)
 
