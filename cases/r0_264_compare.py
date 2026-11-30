@@ -37,10 +37,10 @@ def pass_paths(rows):
     out = {}
     for name, v in rows.items():
         n = v["section_9"]
-        if n["placement"] != "PASS":
+        if n["placement"] not in ("PASS", "PASS (limit 3)"):
             continue
         paths = sorted(set(n.get("rule_E_path", {}).values())) or ["no rule E"]
-        key = " + ".join(paths)
+        key = ("PASS (limit 3): " if n["placement"] == "PASS (limit 3)" else "PASS: ") + " + ".join(paths)
         out.setdefault(key, []).append(name)
     return {k: {"count": len(v), "placements": v} for k, v in out.items()}
 

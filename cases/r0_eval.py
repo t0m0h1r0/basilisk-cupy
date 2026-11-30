@@ -1681,10 +1681,15 @@ def judge_rows(conf, rows, res, quick):
     for r, v in out.items():                             # #168 minor 1: a held row's FAIL measures are shown
         if isinstance(v, dict) and v.get("measures"):
             v["fail_measures"] = sorted(k for k, m in v["measures"].items() if m.get("status") == FAIL)
+    from cases.r0_eval_judge import PASS_L3
+
     out["_overall"] = {"status": "PASS" if statuses and all(x == "PASS" for x in statuses) else
-                       next((x for x in ("INVALID", "MISSING", "NOT RUN", "FAIL") if x in statuses), "INVALID"),
+                       next((x for x in ("INVALID", "MISSING", "NOT RUN", "FAIL", PASS_L3) if x in statuses), "INVALID"),
+                       "pass_limit3_rows": sorted(r for r in dict.fromkeys(every) if r in out
+                                                  and out[r].get("status") == PASS_L3),
                        "not_judged_now": absent,
                        "note": "PASS only if every mandatory row is PASS (B, #168); rows not judged now are MISSING. "
+                               "A row with a PASS (limit 3) placement is not a PASS (#264: the user decides). "
                                "The rows not implemented (%s) are NOT RUN, so the overall verdict can not be PASS "
                                "until they are (#168 minor 4; D / F)" % ", ".join(sorted(NOT_IMPLEMENTED))}
     return out

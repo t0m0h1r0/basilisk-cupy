@@ -48,8 +48,8 @@ BREAK_84, BREAK_81 = 2.5, 10.0
 S0_EPS = 1e-12                # design/264 section 9 (PR #295, NOT the formal procedure yet): the probe run's seed
 PROCEDURE_S0 = "design/264 section 9 (S0 probe, rules G and L)"
 PROBE_GUARD = 10.0            # rule G: max_{k>=2} m_k(S0) <= 10 n0 (design/264 9.7.5)
-RULE_E = "design/264 9.8.2 (rule E, 3rd edition; PR #298 - NOT the formal procedure until B decides)"
-RULE_E_ENABLED = False        # prepared only: the jobs do not run S0t and the verdicts do not read rule E
+RULE_E = "design/264 9.8.2 (rule E, 3rd edition; PR #298, the user's conditional approval 2026-11-30)"
+RULE_E_ENABLED = True         # judge 2026-11-30h: section 9 with the rules L, G and E
 RULE_E_RISE, RULE_E_ENTRY, RULE_E_DROP, RULE_E_TOL = 1.5, 10.0, 3.0, 0.1
 CRITERIA = {"seed": SEED, "eps": [EPS_MIN, EPS_MAX], "noise_factor": NOISE_FACTOR, "floor_factor": FLOOR_FACTOR,
             "zero_floor": ZERO_FLOOR, "pre_eps1": PRE_EPS1, "pre_m1": PRE_M1, "linearity": list(LIN_RANGE),
@@ -551,13 +551,30 @@ def combine(f1, f2):
     return INVALID
 
 
+def limit3_target(rec):
+    """#264 (the user's condition 2): a PASS of the section 9 procedure that may rest on the limit (3) of design/264
+    9.8.5 (a movement that stops below S1's seed response and never shows in the probe). A's proposal of the
+    operational test, to be confirmed by D / C: the unperturbed run U is exactly 0 in the window for a quantity read
+    (where U is not exactly 0, 9.8.5 assumes the movement shows in U and is read by (F1); where it is exactly 0, nothing
+    but the seeded runs can show it). Returns the quantities that make it a target ([] = an ordinary PASS)."""
+    if not rec or rec.get("procedure") != PROCEDURE_S0:
+        return []
+    iv = ((rec.get("U") or {}).get("probe") or {}).get("intervals") or {}
+    return [q for q in rec.get("quantities") or [] if iv.get(q) and all(v == 0.0 for v in iv[q])]
+
+
 def placement(rec, f1_status, f1_value=None):
-    """One placement's measure: (F1), (F2), the combined status, the breakdown."""
-    from cases.r0_eval_judge import measure
+    """One placement's measure: (F1), (F2), the combined status, the breakdown. A PASS that is a limit (3) target is
+    the status "PASS (limit 3)" (never counted as a pass of the row: the user decides, #264)."""
+    from cases.r0_eval_judge import PASS, PASS_L3, measure
 
     f2 = seeded_state(rec)
     st = combine(f1_status, f2["status"])
-    return measure(f1_value, status=st, f1=f1_status, f2=f2, breakdown=breakdown(rec, st, f2))
+    l3 = limit3_target(rec) if st == PASS else []
+    if l3:
+        st = PASS_L3
+    return measure(f1_value, status=st, f1=f1_status, f2=f2, breakdown=breakdown(rec, PASS if l3 else st, f2),
+                   limit3_quantities=l3)
 
 
 # --- R7: the median of the three perturbed runs per position ---------------------------------------------------------------

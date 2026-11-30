@@ -46,7 +46,9 @@ def fake_seeded(quantities=("speed",), n0=1e-15, mU=None, m1=None, ratio=10.0, e
     rec["attempts"].append({"eps": eps, "S1": s1, "S2": s2, "checks_S1": dict(ok), "checks_S2": dict(ok)})
     if s0:
         rec["procedure"] = S.PROCEDURE_S0
+        rec["rule_E"] = S.RULE_E
         rec["S0"] = fake_sub({q: [mU[0]] * 8 for q in quantities}, 1e-12, 1e-12)
+        rec["S0"]["probe"]["eps1_q"] = {q: 1e-12 for q in quantities}
         rec["checks_S0"] = {"eps1": 1e-12, "eps1_ok": True}
     return rec
 
@@ -421,7 +423,7 @@ def test_the_synthetic_compound_records_have_the_real_shape():
 
     real = E.run_one(CONF, "seeded", dict(row="R6", fn="static_drop", kw=dict(n=16, curvature="exact",
                                                                              offset=(0.3, 0.2), t_end=0.5),
-                                          window=(0.25, 0.5), quantities=("parasitic", "drift"), probe_s0=True))
+                                          window=(0.25, 0.5), quantities=("parasitic", "drift"), probe_s0=True, rule_e=True))
     fake = RES[next(k for k in RES if k.startswith("R6z|"))]
     assert set(fake) <= set(real) and "completion" not in real and "monitor" not in real
     assert "divergence_abs_max" in real["U"]["monitor"] and real["U"]["monitor"]["uref"]
@@ -454,7 +456,7 @@ def test_r4_on_a_real_compound_record():
 
     real = REAL.get("R6") or E.run_one(CONF, "seeded", dict(
         row="R6", fn="static_drop", kw=dict(n=16, curvature="exact", offset=(0.3, 0.2), t_end=0.5),
-        window=(0.25, 0.5), quantities=("parasitic", "drift"), probe_s0=True))
+        window=(0.25, 0.5), quantities=("parasitic", "drift"), probe_s0=True, rule_e=True))
     k = next(x for x in RES if x.startswith("R6z|"))
     v = judge("R4", {**RES, k: real})
     ms = _r4_measures(v, k)
@@ -552,7 +554,7 @@ def test_n0_must_be_us_first_interval():
 def test_a_perturbed_run_uses_the_placements_uref():
     r = REAL.get("R6") or E.run_one(CONF, "seeded", dict(
         row="R6", fn="static_drop", kw=dict(n=16, curvature="exact", offset=(0.3, 0.2), t_end=0.5),
-        window=(0.25, 0.5), quantities=("parasitic", "drift"), probe_s0=True))
+        window=(0.25, 0.5), quantities=("parasitic", "drift"), probe_s0=True, rule_e=True))
     assert r["U"]["monitor"]["uref"] == [1.0]                            # at rest: 1
     for a in r["attempts"]:
         for s in ("S1", "S2"):
@@ -880,10 +882,10 @@ def _rule_e_rec(rise=20.0, drop=None, s0t=True):
     return rec
 
 
-def test_rule_e_is_prepared_but_off():
-    assert S.RULE_E_ENABLED is False
+def test_rule_e_is_on_in_version_h():
+    assert S.RULE_E_ENABLED is True
     for kw in [kw for k, c, fn, kw in E.r5_jobs(CONF, False) + E.r6_jobs(CONF, False) if fn == "seeded"]:
-        assert kw["rule_e"] is False
+        assert kw["rule_e"] is True and kw["probe_s0"] is True
 
 
 @pytest.mark.parametrize("rise, drop, want, path", [
@@ -963,4 +965,41 @@ def test_pass_paths_are_counted_apart():
             "b": {"section_9": {"placement": "PASS", "rule_E_path": {"speed": "E-2 rose, fell with the tolerance"}}},
             "c": {"section_9": {"placement": "INVALID"}}}
     out = pass_paths(rows)
-    assert out["E-1 not raised"]["count"] == 1 and out["E-2 rose, fell with the tolerance"]["placements"] == ["b"]
+    assert out["PASS: E-1 not raised"]["count"] == 1
+    assert out["PASS: E-2 rose, fell with the tolerance"]["placements"] == ["b"]
+    rows["d"] = {"section_9": {"placement": "PASS (limit 3)", "rule_E_path": {"speed": "E-1 not raised"}}}
+    assert pass_paths(rows)["PASS (limit 3): E-1 not raised"]["placements"] == ["d"]
+
+
+
+# 12. #264, the user's conditions 2 and 6: the limit (3) targets are their own status, never counted as a pass
+def test_a_limit3_target_is_its_own_status():
+    from cases.r0_eval_judge import PASS_L3, worst
+
+    rec = fake_seeded(s0=True, mU=[0.0] * 8, n0=0.0)                     # U exactly 0: a limit (3) target
+    rec["n0"] = {"speed": 1e-15}
+    rec["S0"]["probe"]["intervals"]["speed"] = [1e-15] * 8                # n0 from S0 (9.2)
+    m = S.placement(rec, PASS)
+    assert m["status"] == PASS_L3 and m["limit3_quantities"] == ["speed"] and m["f2"]["status"] == PASS
+    assert S.placement(fake_seeded(s0=True), PASS)["status"] == PASS     # U not exactly 0: an ordinary PASS
+    assert S.placement(rec, FAIL)["status"] == FAIL                       # only a PASS becomes PASS (limit 3)
+    old = fake_seeded(mU=[0.0] * 8, n0=0.0)                               # version g: no limit (3) status
+    assert S.placement(old, PASS)["status"] == PASS
+    assert worst([PASS, PASS_L3]) == PASS_L3 and worst([FAIL, PASS_L3]) == FAIL
+
+
+def test_a_limit3_row_is_not_a_pass_of_the_row_or_the_overall():
+    from cases.r0_eval_judge import PASS_L3
+    from tests.test_r0_eval_judge import RES
+
+    k = next(x for x in RES if x.startswith("R5z|"))
+    rec = copy.deepcopy(RES[k])
+    rec["U"]["probe"]["intervals"]["speed"] = [0.0] * 8
+    rec["U"]["probe"]["window_max"]["speed"] = 0.0
+    rec["n0"] = {"speed": rec["S0"]["probe"]["intervals"]["speed"][0]}
+    res = {**RES, k: rec}
+    v = E.judge_rows(CONF, ["R5"], res, False)
+    assert v["R5"]["measures"]["placement|" + k.replace("z|", "|", 1)]["status"] == PASS_L3
+    assert v["R5"]["status"] != PASS
+    every = E.judge_rows(CONF, list(E.JUDGES) + list(E.NOT_IMPLEMENTED), res, False)
+    assert every["_overall"]["status"] != PASS
