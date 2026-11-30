@@ -799,3 +799,26 @@ def test_the_loop_with_s0_records_its_checks(monkeypatch):
                      probe_s0=True)
     assert r["checks_S0"]["eps1_ok"] and "breakdown_only" in r
     assert len(r["S0"]["probe"]["intervals"]["speed"]) == 8                  # S0 runs the whole window
+
+
+# C's important 1 on PR #297: a rule (L / G) on one quantity never hides a FAIL of another
+@pytest.mark.parametrize("rule", ["L", "G"])
+def test_a_rule_on_drift_does_not_hide_a_parasitic_fail(rule):
+    rec = fake_seeded(("parasitic", "drift"), s0=True)
+    for s in ("S1", "S2"):                                                 # parasitic: both g > 1.5 -> FAIL
+        _att(rec, s)["probe"]["intervals"]["parasitic"][7] *= 100
+    if rule == "L":
+        _att(rec, "S2")["probe"]["intervals"]["drift"][0] = 9.9 * _att(rec, "S1")["probe"]["intervals"]["drift"][0]
+        _att(rec, "S2")["probe"]["intervals"]["drift"][7] = 2e-14          # S1 >= 30 n0, S2 below
+    else:
+        rec["S0"]["probe"]["intervals"]["drift"][4] = 20 * rec["n0"]["drift"]
+    st = S.seeded_state(rec)
+    assert st["quantities"]["parasitic"]["status"] == FAIL and st["quantities"]["drift"]["rule"] == rule
+    assert st["status"] == FAIL
+    assert S.placement(rec, PASS)["status"] == FAIL
+
+
+def test_a_rule_still_stops_a_pass_of_two_quantities():
+    rec = fake_seeded(("parasitic", "drift"), s0=True)
+    rec["S0"]["probe"]["intervals"]["drift"][4] = 20 * rec["n0"]["drift"]
+    assert status(rec) == INVALID

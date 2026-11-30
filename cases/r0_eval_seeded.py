@@ -344,7 +344,7 @@ def reading(rec, q):
 
 def _g_part(rec):
     """Rows 5-9 for the last attempt (also used for a breakdown-only pair): (status, per quantity, checks)."""
-    from cases.r0_eval_judge import INVALID, MISSING, worst
+    from cases.r0_eval_judge import INVALID, MISSING, PASS, worst
 
     att = rec["attempts"][-1] if rec.get("attempts") else None
     if att is None or att.get("S2") is None and att["checks_S1"]["ok"] and _state(att["S1"]) is None:
@@ -356,7 +356,13 @@ def _g_part(rec):
         return INVALID, {}, {"note": "the checks (eps1 >= 0.1 eps, m_1 >= 30 n0) not met up to eps = 1e-6",
                              "S1": att["checks_S1"], "S2": att.get("checks_S2")}
     per = {q: reading(rec, q) for q in rec["quantities"]}
-    return worst(st for st, _ in per.values()), {q: dict(v, status=st) for q, (st, v) in per.items()}, None
+    # design/264 9.7.5: the rules L and G move PASS -> INVALID only, for the PLACEMENT (C's important 1 on PR #297):
+    # the quantities are combined first as if no rule had acted (a quantity stopped by a rule counts as PASS);
+    # only if that is PASS do the rules' statuses decide. A FAIL of one quantity is never hidden by a rule on another.
+    pre = worst(PASS if v.get("rule") else st for st, v in per.values())
+    ruled = [st for st, v in per.values() if v.get("rule")]
+    status = worst(ruled) if (pre == PASS and ruled) else pre
+    return status, {q: dict(v, status=st) for q, (st, v) in per.items()}, None
 
 
 def seeded_state(rec):
