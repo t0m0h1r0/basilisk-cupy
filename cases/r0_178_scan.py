@@ -36,8 +36,23 @@ FAR = {32: 6, 64: 10}
 FORMS4 = ("P0", "P2", "P0x", "P2x")
 
 
+STAGE_2P = (                                   # design/178 15.5: (group, n, offsets, forms, dt_scale)
+    ("a", 32, (6.02, 6.1, 6.3, 6.75, 6.98), ("P0", "P0x"), 1.0),
+    ("b", 32, (3.02, 3.75, 3.98), ("P0", "P0x"), 1.0),
+    ("c", 32, (0.02, 0.75, 0.98), ("P0x",), 1.0),
+    ("d", 32, (6.25, 6.5, 0.25), ("P0xg",), 1.0),
+    ("e", 32, (6.25, 6.5), ("P0g",), 1.0),
+    ("f", 32, (6.25,), ("P0x",), 0.5),
+    ("g", 32, (6.1, 6.75), ("P2", "P2x"), 1.0),
+    ("h", 64, (10.02, 10.1, 10.75), ("P0", "P0x"), 1.0),
+    ("h", 64, (10.25,), ("P0xg",), 1.0),
+)
+
+
 def placements(stage):
     """[(theta, n, offset_cells, m, s, forms)]."""
+    if stage == "2p":
+        return [(45.0, n, d, int(d), round(d - int(d), 2), forms) for _, n, ds, forms, _ in STAGE_2P for d in ds]
     if stage in (1, 2):
         ss = (0.0, 0.25, 0.5) if stage == 1 else (0.02, 0.75, 0.98)
         return [(45.0, n, m + s, m, s, FORMS4) for n in (32, 64) for m in (0, 3, FAR[n]) for s in ss
@@ -52,12 +67,16 @@ def placements(stage):
 
 
 def jobs(stage):
+    if stage == "2p":
+        return [dict(stage=stage, group=g, theta=45.0, n=n, offset_cells=d, m=int(d), s=round(d - int(d), 2), form=f,
+                     dt_scale=dts) for g, n, ds, forms, dts in STAGE_2P for d in ds for f in forms]
     return [dict(stage=stage, theta=th, n=n, offset_cells=d, m=m, s=s, form=f)
             for th, n, d, m, s, forms in placements(stage) for f in forms]
 
 
 def key(j):
-    return "|".join("%s=%s" % (k, j[k]) for k in ("stage", "theta", "n", "offset_cells", "form"))
+    k = "|".join("%s=%s" % (k, j[k]) for k in ("stage", "theta", "n", "offset_cells", "form"))
+    return k + ("|dt_scale=%s" % j["dt_scale"] if j.get("dt_scale", 1.0) != 1.0 else "")
 
 
 def is_divergence(failed):
@@ -127,7 +146,7 @@ def run_job(j):
     def one(eps, ref):
         p = Probe(eps, ref)
         r = run(j["form"], eps=0.0, kind_p="none", n=j["n"], offset=j["offset_cells"] / j["n"], theta=j["theta"],
-                probe=p)
+                probe=p, dt_scale=j.get("dt_scale", 1.0))
         return _sub(r, p, window, quantities + absq), p.first
 
     rec = {"seeded": True, "row": "178-14.3", "case": "r0_178_p", "case_args": dict(j), "window": list(window),
@@ -174,6 +193,18 @@ def metadata():
             "platform": platform.platform()}
 
 
+def needs_run(rec, j):
+    """E's minor on PR #296 (1504cfe): a job runs again when absent, errored at the top, errored in any of its runs
+    (U, S0, any attempt's S1 / S2), or a record of another job (the same condition as the reading's completeness)."""
+    from cases.r0_eval_seeded import sub_runs
+
+    if not isinstance(rec, dict) or not rec or rec.get("error"):
+        return True
+    if key(rec.get("case_args") or {}) != key(j) if isinstance(rec.get("case_args"), dict) else True:
+        return True
+    return any(sub is None or sub.get("error") for _, sub in (sub_runs(rec) or [("U", None)]))
+
+
 def resumable(old, meta):
     """A partial file is extended only with the same commit, judge and environment, both trees clean, and a commit
     known (E's minor 2 on PR #296; E's minor 1 on 75562cb)."""
@@ -191,7 +222,7 @@ def main():
             print("stage %d: %d placements, %d jobs (x 3 runs = %d runs before retries)"
                   % (st, len(placements(st)), len(J), 3 * len(J)))
         return
-    for st in map(int, args):
+    for st in [a if a == "2p" else int(a) for a in args]:
         path = os.path.join("docs", "figures", "r0_178_scan_%d.json" % st)
         meta = metadata()
         doc = json.load(open(path)) if os.path.exists(path) else {"stage": st, "jobs": {}, "static_K": {}, "meta": meta}
@@ -204,8 +235,7 @@ def main():
             kk = "%s|%s|%s" % (th, n, d)
             if kk not in doc["static_K"]:
                 doc["static_K"][kk] = static_k(th, n, d)
-        todo = [j for j in sorted(jobs(st), key=lambda j: -j["n"]) if key(j) not in doc["jobs"]
-                or doc["jobs"][key(j)].get("error")]
+        todo = [j for j in sorted(jobs(st), key=lambda j: -j["n"]) if needs_run(doc["jobs"].get(key(j)), j)]
         with mp.get_context("spawn").Pool(int(os.environ.get("NP", "3"))) as pool:
             for rec in pool.imap_unordered(run_job, todo):
                 rec["summary"] = summarise(rec) if not rec.get("error") else None

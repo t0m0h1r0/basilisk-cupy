@@ -163,3 +163,37 @@ def test_resume_needs_clean_trees_and_a_commit():
     assert not resumable(dict(m), dict(m, dirty=True))
     assert not resumable(dict(m, commit=""), dict(m, commit=""))     # outside git
     assert not resumable(None, m) and not resumable(dict(m, commit="b"), m)
+
+
+# E's minor on PR #296 (1504cfe): an error inside a job runs it again; design/178 15.5's stage 2'
+def test_needs_run():
+    import copy
+
+    from cases.r0_178_scan import jobs, key, needs_run
+
+    doc = _doc()
+    k, rec = next(iter(doc["jobs"].items()))
+    j = next(x for x in jobs(1) if key(x) == k)
+    assert not needs_run(rec, j)
+    assert needs_run(None, j) and needs_run({}, j) and needs_run(dict(rec, error="x"), j)
+    bad = copy.deepcopy(rec)
+    bad["U"]["error"] = "MemoryError()"
+    assert needs_run(bad, j)
+    bad = copy.deepcopy(rec)
+    bad["attempts"][0]["S1"]["error"] = "x"
+    assert needs_run(bad, j)
+    other = next(x for x in jobs(1) if key(x) != k)
+    assert needs_run(rec, other)                                      # another job's record under this key
+
+
+def test_stage_2p_jobs():
+    from collections import Counter
+
+    from cases.r0_178_scan import jobs, key
+
+    J = jobs("2p")
+    assert len(J) == 36 and len({key(j) for j in J}) == 36
+    assert Counter(j["group"] for j in J) == {"a": 10, "b": 6, "c": 3, "d": 3, "e": 2, "f": 1, "g": 4, "h": 7}
+    f = [j for j in J if j["group"] == "f"][0]
+    assert f["dt_scale"] == 0.5 and f["form"] == "P0x" and f["offset_cells"] == 6.25 and key(f).endswith("0.5")
+    assert {j["form"] for j in J if j["group"] in ("d", "e")} == {"P0xg", "P0g"}
