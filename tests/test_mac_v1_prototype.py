@@ -1,0 +1,208 @@
+"""#319 V-1: the fixed-MAC prototype (prototypes/mac_v1, outside the library) - the properties the controls rely on."""
+
+import os
+
+import numpy as np
+import pytest
+
+from prototypes.mac_v1.flows import Flow
+from prototypes.mac_v1.mac import Grid, Integrator, StageSolver
+
+
+def _rand(g, seed=0):
+    rng = np.random.default_rng(seed)
+    u, v = g.zeros()
+    u[...] = rng.standard_normal(u.shape)
+    v[...] = rng.standard_normal(v.shape)
+    if not g.periodic:
+        u[0], u[-1], v[:, 0], v[:, -1] = 0, 0, 0, 0
+    return u, v
+
+
+def _walls0(g, a, b):
+    if not g.periodic:
+        a[0], a[-1], b[:, 0], b[:, -1] = 0, 0, 0, 0
+    return a, b
+
+
+@pytest.mark.parametrize("periodic", [True, False])
+def test_exact_solves_and_adjoint(periodic):
+    g = Grid(16, periodic)
+    u, v = _rand(g)
+    xu, xv = g.helmholtz(u, v, 3.0, 0.7)
+    lu, lv = g.lap(xu, xv)
+    ru, rv = _walls0(g, 3.0 * xu - 0.7 * lu - u, 3.0 * xv - 0.7 * lv - v)
+    assert max(np.abs(ru).max(), np.abs(rv).max()) < 1e-11
+    pu, pv, _ = g.project(u, v)
+    assert g.h * np.abs(g.div(pu, pv)).max() < 1e-12
+    q = np.random.default_rng(1).standard_normal((16, 16))
+    gu, gv = g.grad(q)
+    assert abs((q * g.div(u, v)).sum() + (gu * u).sum() + (gv * v).sum()) < 1e-10      # D = -G^T
+
+
+@pytest.mark.parametrize("periodic", [True, False])
+def test_stage_solve_meets_both_equations(periodic):
+    g = Grid(16, periodic)
+    u, v = _rand(g, 2)
+    S = StageSolver(g, 0.05, 1e-13)
+    fu, fv = g.zeros()
+    U, V, P = S.solve(u, v, fu, fv, 0.01)
+    assert g.h * np.abs(g.div(U, V)).max() <= 1e-13
+    lu, lv = g.lap(U, V)
+    gu, gv = g.grad(P)
+    ru, rv = _walls0(g, (U - u) / 0.01 - 0.05 * lu + gu, (V - v) / 0.01 - 0.05 * lv + gv)
+    assert max(np.abs(ru).max(), np.abs(rv).max()) < 1e-9
+    if periodic:
+        assert S.iterations == [1]                     # Cahouet-Chabard is exact for the periodic case
+
+
+def test_transport_free_stream_and_momentum():
+    g = Grid(16, True)
+    u, v = g.zeros()
+    au, av = g.advect(u + 1.0, v + 0.37)
+    assert np.abs(au).max() == 0.0 and np.abs(av).max() == 0.0
+    fl = Flow("mix", g, 0.05)
+    u, v = fl.velocity(0.3)
+    au, av = g.advect(u, v)
+    assert abs(au.sum()) < 1e-12 and abs(av.sum()) < 1e-12
+
+
+def test_flows_are_discretely_divergence_free():
+    for name, per in (("mix", True), ("box", False)):
+        g = Grid(16, per)
+        u, v = Flow(name, g, 0.05).velocity(0.4)
+        assert g.h * np.abs(g.div(u, v)).max() < 1e-13
+
+
+def _diffs(name, scheme, dts, T=0.25, n=16, **kw):
+    g = Grid(n, name == "mix")
+    fl = Flow(name, g, 0.05)
+    out = []
+    for dt in dts:
+        I = Integrator(g, 0.05, fl.force, scheme=scheme, tol=1e-12 * fl.speed_ref(), **kw)
+        u, v = fl.velocity(0.0)
+        for s in range(int(round(T / dt))):
+            u, v = I.step(u, v, s * dt, dt)
+        out.append((u, v))
+    d = [max(np.abs(out[k][0] - out[k + 1][0]).max(), np.abs(out[k][1] - out[k + 1][1]).max()) for k in range(len(out) - 1)]
+    return [d[k] / d[k + 1] for k in range(len(d) - 1)]
+
+
+def test_time_orders_of_the_switches():
+    dts = (1 / 64, 1 / 128, 1 / 256)
+    assert 3.3 <= _diffs("box", "sdirk2", dts)[0] <= 4.7
+    assert 1.7 <= _diffs("box", "be", dts)[0] <= 2.5
+    assert 3.3 <= _diffs("box", "sdirk2", dts, advect=False)[0] <= 4.7
+    assert _diffs("box", "sdirk2", dts, advect=False, split=True)[0] <= 2.5      # K4: the wall splitting error
+    fine = (1 / 128, 1 / 256, 1 / 512)                                           # explicit: past the pre-asymptotic dt
+    assert 3.3 <= _diffs("mix", "heun", fine)[0] <= 4.7
+    assert 1.7 <= _diffs("mix", "euler", fine)[0] <= 2.5
+
+
+@pytest.mark.parametrize("power,want", [(2, "予測の内"), (1, "止める")])
+def test_reader_on_synthetic_fields(monkeypatch, power, want):
+    """The reading wiring (controls.verdicts) on fields with a known time error e = dt^power * s(x)."""
+    from prototypes.mac_v1 import controls as K
+
+    def fake_load(k, t):
+        parts = dict(p.split("=") for p in k.split("|") if "=" in p)
+        n, dt = int(parts["n"]), 1.0 / float(parts["dt"].split("/")[1])
+        g = Grid(n, True)
+        (xu, yu), (xv, yv) = g.face_positions()
+        floor = "K5" in k
+        e = dt ** power * (1.0 + 0.5 * np.sin(2 * np.pi * xu) * np.cos(2 * np.pi * yu))
+        return (e + (1e-16 if floor else 0.0), dt ** power * np.cos(2 * np.pi * xv) + (1e-16 if floor else 0.0))
+
+    monkeypatch.setattr(K, "load", fake_load)
+    monkeypatch.setattr(K, "status_of", lambda k: "ok")
+    rows = K.verdicts("K1a", "C", 0.01, ("K1a", "K5a"), K._reading_module())
+    assert rows and all(r["verdict"] == want for r in rows), {r["verdict"] for r in rows}
+    res = K.judge(rows, ["C"])["K1a|C"]
+    assert res["condition_met"] is (want == "予測の内")
+
+
+# --- PR #352 E's review: the reading never confirms on absent / failed inputs ----------------------------------------
+def _write_fields(K, tmp_path, monkeypatch, power=2, floor=1e-16, skip=(), diverged=()):
+    """Real field files (periodic C setting, nu 0.01) for K1a and K5a, written through ``_path``; records in RUNS."""
+    monkeypatch.setattr(K, "FIELDS", str(tmp_path))
+    K.RUNS.clear()
+    cf = K.CONF["C"]
+    for control in ("K1a", "K5a"):
+        for n in cf["grids"]:
+            g = Grid(n, True)
+            (xu, yu), (xv, yv) = g.face_positions()
+            for dt in cf["dts"]:
+                k = K.key(control, "C", 0.01, n, dt)
+                if k in skip:
+                    continue
+                e = dt ** power * (1.0 + 0.5 * np.sin(2 * np.pi * xu))
+                add = floor if control == "K5a" else 0.0
+                f = {"u_t%g" % t: e + add for t in cf["times"]}
+                f.update({"v_t%g" % t: dt ** power * np.cos(2 * np.pi * xv) + add for t in cf["times"]})
+                np.savez_compressed(K._path(k), key=np.array(k), **f)
+                K.RUNS[k] = {"error": "diverged at step 3"} if k in diverged else {"steps": 1}
+
+
+def test_floor_runs_absent_is_unreadable(tmp_path, monkeypatch):
+    from prototypes.mac_v1 import controls as K
+
+    k = K.key("K5a", "C", 0.01, 64, K.CONF["C"]["dts"][2])
+    _write_fields(K, tmp_path, monkeypatch, skip=(k,))
+    rows = K.verdicts("K1a", "C", 0.01, ("K1a", "K5a"), K._reading_module())
+    n64 = [r for r in rows if r.get("n") == 64]
+    assert n64 and all(r["verdict"] == "読めない（床が測れない）" for r in n64)
+    res = K.judge(rows, ["C"])["K1a|C"]
+    assert res["condition_met"] is False and "floor" in res["note"]       # not left out by the 1/4 rule
+    assert K.k5(rows)["K5|K1a|C"]["condition_met"] is False
+
+
+def test_k5_counts_per_region():
+    from prototypes.mac_v1 import controls as K
+
+    def row(reg, ratio, nu=0.05):
+        return dict(control="K1a", conf="D", nu=nu, n=128, t=1.0, region=reg, norm="max", d=[1, 1, 1, ratio],
+                    floor_max=1.0)
+    rows = [row("band", 10, nu) for nu in (0.05, 0.18) for _ in range(2)] + [row("interior", 1e3) for _ in range(12)]
+    res = K.k5(rows)["K5|K1a|D"]
+    assert res["condition_met"] is False and res["per_region"]["band"] == (4, 4)
+
+
+def test_a_diverged_record_is_not_read_even_with_an_old_file(tmp_path, monkeypatch):
+    from prototypes.mac_v1 import controls as K
+
+    k = K.key("K1a", "C", 0.01, 128, K.CONF["C"]["dts"][0])
+    _write_fields(K, tmp_path, monkeypatch, diverged=(k,))
+    assert os.path.exists(K._path(k)) and K.load(k, 0.125) is None
+    rows = K.verdicts("K1a", "C", 0.01, ("K1a", "K5a"), K._reading_module())
+    assert rows and all(r["verdict"] == "diverged" for r in rows)
+    res = K.judge(rows, ["C"])["K1a|C"]
+    assert res["condition_met"] is False and "diverged" in res["note"]
+
+
+def test_judge_conditions_and_k5(tmp_path, monkeypatch):
+    from prototypes.mac_v1 import controls as K
+
+    _write_fields(K, tmp_path, monkeypatch)
+    R = K._reading_module()
+    rows = K.verdicts("K1a", "C", 0.01, ("K1a", "K5a"), R)
+    assert K.judge(rows, ["C"])["K1a|C"]["condition_met"] is True
+    assert K.k5(rows)["K5|K1a|C"]["condition_met"] is True
+    fake = [dict(r, control="K3a|0.003") for r in rows]                   # eps 0.003: a "予測の内" row fails it
+    assert K.judge(fake, ["C"])["K3a|0.003|C"]["condition_met"] is False
+    fake = [dict(r, control="K2a") for r in rows]
+    assert K.judge(fake, ["C"])["K2a|C"]["condition_met"] is False
+    _write_fields(K, tmp_path, monkeypatch, floor=1e-6)                     # a large floor: unreadable, K5 not met
+    rows = K.verdicts("K1a", "C", 0.01, ("K1a", "K5a"), R)
+    assert K.judge(rows, ["C"])["K1a|C"]["condition_met"] is False
+    assert K.k5(rows)["K5|K1a|C"]["condition_met"] is False
+
+
+def test_a_field_file_of_another_key_is_not_read(tmp_path, monkeypatch):
+    from prototypes.mac_v1 import controls as K
+
+    monkeypatch.setattr(K, "FIELDS", str(tmp_path))
+    K.RUNS.clear()
+    k = K.key("K1a", "C", 0.01, 64, 1 / 512)
+    K.RUNS[k] = {"steps": 1}
+    np.savez_compressed(K._path(k), key=np.array("another"), u_t0=np.zeros(2), v_t0=np.zeros(2))
+    assert K.load(k, 0) is None
