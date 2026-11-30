@@ -1,0 +1,13 @@
+N 64 relative change of the mean by one Helmholtz solve of a constant field: u 2.2e-15 v 1.8e-15
+      after 1000 solves: u 1.7e-12 v 1.7e-12
+N 128 relative change of the mean by one Helmholtz solve of a constant field: u 2.2e-15 v 1.8e-15
+      after 1000 solves: u 2.0e-12 v 2.0e-12
+A, all fine         {'A1_divergence_max_over_uref': 1e-13, 'A1_within_1e-9': True, 'A2_momentum_change_max': 9.378618426812279e-16, 'A2_within_1e-12': True}
+A, one diverged     {'A1_divergence_max_over_uref': 1e-13, 'A1_within_1e-9': True, 'A2_momentum_change_max': 9.378618426812279e-16, 'A2_within_1e-12': True}
+A, only one of the planned runs present {'A1_divergence_max_over_uref': 1e-13, 'A1_within_1e-9': True, 'A2_momentum_change_max': 9.378618426812279e-16, 'A2_within_1e-12': True}
+conclusion on an empty row list: {'C1': '予測の内', 'D1': '予測の内', 'D2': '予測の内'}
+K1a nu 0.01 N 64 1/512:1.4e-12(256 steps) 1/1024:2.8e-12(512 steps) 1/2048:5.6e-12(1024 steps) 1/4096:1.1e-11(2048 steps) 1/8192:2.2e-11(4096 steps)
+K1a nu 0.01 N 128 1/512:1.6e-12(256 steps) 1/1024:3.3e-12(512 steps) 1/2048:6.5e-12(1024 steps) 1/4096:1.3e-11(2048 steps) 1/8192:2.6e-11(4096 steps)
+K1a nu 0.05 N 64 1/512:1.4e-12(256 steps) 1/1024:2.8e-12(512 steps) 1/2048:5.5e-12(1024 steps) 1/4096:1.1e-11(2048 steps) 1/8192:2.2e-11(4096 steps)
+K1a nu 0.05 N 128 1/512:1.7e-12(256 steps) 1/1024:3.5e-12(512 steps) 1/2048:6.5e-12(1024 steps) 1/4096:1.3e-11(2048 steps) 1/8192:2.6e-11(4096 steps)
+[{"n":32,"stiffness":0.1,"iterations":6},{"n":32,"stiffness":1.0,"iterations":8},{"n":32,"stiffness":10.0,"iterations":10},{"n":32,"stiffness":100.0,"iterations":14},{"n":64,"stiffness":0.1,"iterations":6},{"n":64,"stiffness":1.0,"iterations":8},{"n":64,"stiffness":10.0,"iterations":11},{"n":64,"stiffness":100.0,"iterations":13},{"n":128,"stiffness":0.1,"iterations":6},{"n":128,"stiffness":1.0,"iterations":8},{"n":128,"stiffness":10.0,"iterations":11},{"n":128,"stiffness":100.0,"iterations":12}]
