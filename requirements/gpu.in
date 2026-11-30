@@ -1,5 +1,5 @@
-# #307: the GPU part (CuPy for CUDA 13), separate from the CPU lock: install after it.
-#   pip-compile --generate-hashes --strip-extras --no-header --output-file requirements/gpu.lock requirements/gpu.in
+# #307: the GPU environment as ONE self-contained lock: everything of cpu.in plus CuPy for CUDA 13.
+#   pip-compile --generate-hashes --strip-extras --allow-unsafe --no-header --output-file requirements/gpu.lock requirements/gpu.in
 #   pip install --require-hashes -r requirements/gpu.lock
+-r cpu.in
 cupy-cuda13x==14.2.0
--c cpu.lock

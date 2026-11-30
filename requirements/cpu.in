@@ -1,6 +1,6 @@
 # #307: the research environment (CPU), every package pinned to the versions the tests ran with (direct and indirect) (2026-11-30).
 # The lock (cpu.lock) is generated from this file with hashes:
-#   pip-compile --generate-hashes --strip-extras --no-header --output-file requirements/cpu.lock requirements/cpu.in
+#   pip-compile --generate-hashes --strip-extras --allow-unsafe --no-header --output-file requirements/cpu.lock requirements/cpu.in
 # Install (no unhashed download): pip install --require-hashes -r requirements/cpu.lock
 contourpy==1.4.0
 cycler==0.12.1
@@ -20,5 +20,6 @@ pytest==9.2.0
 pytest-xdist==3.8.0
 python-dateutil==4.0.0
 PyYAML==6.0.4
+setuptools==84.2.1        # build backend (pyproject [build-system]) for the no-build-isolation editable install
 sympy==1.14.0
 tzdata==2026.6
