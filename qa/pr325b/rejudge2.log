@@ -1,0 +1,17 @@
+judge 2026-11-30i
+== r0
+  R2  record alone: row MISSING  | with t0: row PASS     | PASS from the record alone but not with t0: 0 [] | recorded PASS -> FAIL with t0: 0
+  R4  record alone: row INVALID  | with t0: row INVALID  | PASS from the record alone but not with t0: 0 [] | recorded PASS -> FAIL with t0: 0
+  S3  record alone: row INVALID  | with t0: row INVALID  | PASS from the record alone but not with t0: 0 [] | recorded PASS -> FAIL with t0: 0
+== r0min
+  R2  record alone: row MISSING  | with t0: row PASS     | PASS from the record alone but not with t0: 0 [] | recorded PASS -> FAIL with t0: 0
+  R4  record alone: row INVALID  | with t0: row INVALID  | PASS from the record alone but not with t0: 0 [] | recorded PASS -> FAIL with t0: 0
+  S3  record alone: row MISSING  | with t0: row FAIL     | PASS from the record alone but not with t0: 0 [] | recorded PASS -> FAIL with t0: 0
+== cb
+  R2  record alone: row MISSING  | with t0: row FAIL     | PASS from the record alone but not with t0: 0 [] | recorded PASS -> FAIL with t0: 0
+  R4  record alone: row INVALID  | with t0: row INVALID  | PASS from the record alone but not with t0: 0 [] | recorded PASS -> FAIL with t0: 81
+  S3  record alone: row INVALID  | with t0: row INVALID  | PASS from the record alone but not with t0: 0 [] | recorded PASS -> FAIL with t0: 2
+== bas
+  R2  record alone: row MISSING  | with t0: row PASS     | PASS from the record alone but not with t0: 0 [] | recorded PASS -> FAIL with t0: 0
+  R4  record alone: row INVALID  | with t0: row INVALID  | PASS from the record alone but not with t0: 0 [] | recorded PASS -> FAIL with t0: 81
+  S3  record alone: row INVALID  | with t0: row INVALID  | PASS from the record alone but not with t0: 0 [] | recorded PASS -> FAIL with t0: 0

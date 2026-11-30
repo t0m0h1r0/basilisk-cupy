@@ -1,0 +1,25 @@
+== r0
+jobs from the evaluation's own list 690 | record runs not in it 0 [] | with another configuration than the record's 280
+set up again 690 of 690 | no value 0 []
+over 1e-8: mine 45 | theirs among these 45 | verdict flips 0 [] | over-values differing >0.1% 0 []
+first step (t, max speed) differs from the record's: 0 [] | no first step to compare 16
+all values against theirs: compared 690, differing 0 []
+== r0min
+jobs from the evaluation's own list 690 | record runs not in it 0 [] | with another configuration than the record's 280
+set up again 690 of 690 | no value 0 []
+over 1e-8: mine 45 | theirs among these 45 | verdict flips 0 [] | over-values differing >0.1% 0 []
+first step (t, max speed) differs from the record's: 0 [] | no first step to compare 0
+all values against theirs: compared 690, differing 0 []
+== cb
+jobs from the evaluation's own list 622 | record runs not in it 0 [] | with another configuration than the record's 212
+set up again 622 of 622 | no value 0 []
+over 1e-8: mine 113 | theirs among these 113 | verdict flips 0 [] | over-values differing >0.1% 0 []
+first step (t, max speed) differs from the record's: 0 [] | no first step to compare 16
+all values against theirs: compared 622, differing 0 []
+== bas
+jobs from the evaluation's own list 619 | record runs not in it 0 [] | with another configuration than the record's 212
+set up again 619 of 619 | no value 0 []
+over 1e-8: mine 113 | theirs among these 113 | verdict flips 0 [] | over-values differing >0.1% 0 []
+first step (t, max speed) differs from the record's: 0 [] | no first step to compare 16
+all values against theirs: compared 619, differing 0 []
+ALL-DONE
