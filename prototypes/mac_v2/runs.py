@@ -27,17 +27,18 @@ def layer_fraction(n, yi):
 
 
 def w4(n=32, ratio=1000.0, visc=55.0, offset=0.0, dtn=0.098, t_end=8.0, seed=0.0, explicit_force=False, tol=1e-10,
-       shear="harmonic_line", record_every=1):
+       shear="harmonic_line", record_every=1, kind="poiseuille"):
     h = 1.0 / n
     rho, mu = (1.0, 1.0 / ratio), (1.0, 1.0 / visc)
-    g = TwoPhaseGrid(n, "walls", rho=rho, mu=mu, shear=shear)
+    g = TwoPhaseGrid(n, "walls", rho=rho, mu=mu, shear=shear,
+                     wall_u=(-0.5, 0.5) if kind == "couette" else (0.0, 0.0))   # 12.6 Q2 (a): Couette, no force
     yi = 0.5 + offset * h
     f0 = layer_fraction(n, yi)
     j0 = min(int(yi / h), n - 1)
     xc = (np.arange(n) + 0.5) * h
     f = f0.copy()
     f[:, j0] += seed * (1.0 + np.cos(2 * math.pi * M_MODE * xc))
-    force = lambda t: (np.ones((n, n)), np.zeros((n, n + 1)))            # noqa: E731
+    force = (lambda t: (np.ones((n, n)), np.zeros((n, n + 1)))) if kind == "poiseuille" else None   # noqa: E731
     I = S1TwoPhase(g, force=force, tol=tol, uref=1.0, explicit_force=explicit_force)
     u, v = g.zeros()
     dt = dtn / n
@@ -62,13 +63,14 @@ def w4(n=32, ratio=1000.0, visc=55.0, offset=0.0, dtn=0.098, t_end=8.0, seed=0.0
     except RuntimeError as exc:
         blew = "solver: " + repr(exc)[:150]
     st = g.stats
-    return {"n": n, "ratio": ratio, "visc": visc, "offset": offset, "dtn": dtn, "dt": dt, "t_end": t_end, "seed": seed,
+    return {"kind": kind, "n": n, "ratio": ratio, "visc": visc, "offset": offset, "dtn": dtn, "dt": dt, "t_end": t_end, "seed": seed,
             "explicit_force": explicit_force, "Pi": (1.0 / rho[1]) * dt * dt / h, "steps": len(series), "blew": blew,
             "series": series, "seconds": time.time() - t0,
             "stage_outer_max": max(st["stage_outer"]) if st["stage_outer"] else 0,
             "stage_outer_mean": float(np.mean(st["stage_outer"])) if st["stage_outer"] else 0.0,
             "stage_inner_mean": float(np.mean(st["stage_inner"])) if st["stage_inner"] else 0.0,
             "poisson_iterations": st["poisson_iterations"], "poisson_calls": st["poisson_calls"],
+            "poisson_seconds": st["poisson_seconds"], "inner_seconds": st["inner_seconds"], "steps_planned": steps,
             "margin_min": min((r["margin_min"] for r in I.T.records), default=None),
             "W_min": min((r.get("W_min", np.inf) for r in I.T.records), default=None)}
 

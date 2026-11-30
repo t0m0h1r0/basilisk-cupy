@@ -36,6 +36,7 @@ def _record(g, I, extra):
                 stage_outer_mean=float(np.mean(st["stage_outer"])) if st["stage_outer"] else 0.0,
                 stage_inner_mean=float(np.mean(st["stage_inner"])) if st["stage_inner"] else 0.0,
                 poisson_iterations=st["poisson_iterations"], poisson_calls=st["poisson_calls"],
+                poisson_seconds=st["poisson_seconds"], inner_seconds=st["inner_seconds"],
                 margin_min=min((r["margin_min"] for r in I.T.records), default=None),
                 W_min=min((r.get("W_min", np.inf) for r in I.T.records), default=None),
                 step_seconds_mean=float(np.mean(I.step_seconds)) if I.step_seconds else None)
@@ -70,16 +71,20 @@ def w1(n=32, tol=1e-10):
     steps = int(math.ceil(T / dt))
     I = S1TwoPhase(g, tol=tol, uref=1.0)
     m0, uy = g.cell_mass(f).sum(), 0.37
+    mu0, mv0 = g.face_mass(f)
+    P0 = np.array([(mu0 * u).sum(), (mv0 * v).sum()])
 
     def measure(f, u, v, t):
+        mu_, mv = g.face_mass(f)
+        P = np.array([(mu_ * u).sum(), (mv * v).sum()])
         return (t, float(np.abs(v - uy).max()), float(abs(g.cell_mass(f).sum() - m0) / m0),
-                g.h * float(np.abs(g.div(u, v)).max()))
+                g.h * float(np.abs(g.div(u, v)).max()), float(np.abs(P - P0).max() / np.abs(P0).max()))
     t0 = time.time()
     f, u, v, series, blew = _loop(g, I, f, u, v, dt, steps, measure)
     return _record(g, I, {"row": "W1", "n": n, "tol": tol, "T": T, "dt": dt, "steps": len(series), "blew": blew,
                           "series": series[:: max(1, len(series) // 2000)], "dev_max": max(s[1] for s in series),
                           "mass_max": max(s[2] for s in series), "div_max": max(s[3] for s in series),
-                          "seconds": time.time() - t0})
+                          "momentum_max": max(s[4] for s in series), "seconds": time.time() - t0})
 
 
 def w2(n=32, layer="cell", U=(1.0, 0.0), viscous=False, dt_rule="0.25h", cfl=None, t_end=10.0, tol=1e-10, row="W2"):

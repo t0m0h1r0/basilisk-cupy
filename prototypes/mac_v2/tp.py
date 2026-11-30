@@ -37,7 +37,8 @@ class TwoPhaseGrid:
         self.ub, self.ut = map(float, wall_u)
         self.shear = shear
         self.V = self.h ** 2
-        self.stats = {"poisson_calls": 0, "poisson_iterations": 0, "stage_outer": [], "stage_inner": []}
+        self.stats = {"poisson_calls": 0, "poisson_iterations": 0, "stage_outer": [], "stage_inner": [],
+                      "poisson_seconds": 0.0, "inner_seconds": 0.0}           # 12.13 (6): times by solver kind
         self._lib = None
 
     @property
@@ -183,7 +184,10 @@ class TwoPhaseGrid:
         alpha = FaceField(g, [a0, a1])
         phi = CellField.from_interior(g, np.zeros((n, n)), bc)
         b = rhs - rhs.mean()
+        import time as _t
+        t0 = _t.time()
         st = lib_poisson(phi, b, alpha, tolerance=tol)
+        self.stats["poisson_seconds"] += _t.time() - t0
         self.stats["poisson_calls"] += 1
         self.stats["poisson_iterations"] += int(st.i)
         out = np.array(phi.interior)
@@ -231,6 +235,8 @@ class StageSolver:
 
     def _solve_A(self, bu, bv, x0, mu_, mv, mu_c, mu_n, tau, diag):
         """A x = b by preconditioned (diagonal) conjugate gradients; A is SPD."""
+        import time as _t
+        t_in = _t.time()
         g = self.g
         bu, bv = g.zero_walls(bu.copy(), bv.copy())
         xu, xv = (np.zeros_like(bu), np.zeros_like(bv)) if x0 is None else (x0[0].copy(), x0[1].copy())
@@ -255,6 +261,7 @@ class StageSolver:
         if it >= self.maxinner:
             raise RuntimeError("inner viscous solve did not converge")
         self._inner += it
+        g.stats["inner_seconds"] += _t.time() - t_in
         return xu, xv
 
     def solve(self, ru, rv, f, tau, force_u=None, force_v=None, uref=1.0, explicit_force=False):
