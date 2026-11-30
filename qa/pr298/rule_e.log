@@ -1,0 +1,24 @@
+== 1. the minimal counterexample (constant non-growing part) with rule E, first step dt = 0.016 (N = 32: 0.5/n)
+   A=1e-10  sigma->after rule E: 3:INVA 8:INVA 20:INVA 100:INVA 300:PASS 600:PASS 1000:PASS
+   A=1e-09  sigma->after rule E: 3:INVA 8:INVA 20:INVA 100:INVA 300:PASS 600:PASS 1000:PASS
+   A=1e-08  sigma->after rule E: 3:INVA 8:INVA 20:INVA 100:INVA 300:INVA 600:PASS 1000:PASS
+   A=2e-08  sigma->after rule E: 3:INVA 8:INVA 20:INVA 100:INVA 300:INVA 600:PASS 1000:PASS
+   A=3e-08  sigma->after rule E: 3:INVA 8:INVA 20:INVA 100:INVA 300:INVA 600:PASS 1000:PASS
+== 2. the same with the growth completing within the first step (a seed-independent level reached at step 1)
+   A=1e-09: eps1 = 1e-09, m1(S0) = 1e-09 -> h PASS, with rule E PASS
+   A=1e-08: eps1 = 1e-08, m1(S0) = 1e-08 -> h PASS, with rule E PASS
+   A=2e-08: eps1 = 2e-08, m1(S0) = 2e-08 -> h PASS, with rule E PASS
+== 3. the 149 unstable cases of E's random search (version g not PASS, version h PASS), rule E added
+   first step 0.005: still PASS 67 of 149
+   first step 0.016: still PASS 67 of 149
+      of them saturation >= 1e-8: 12
+      m1(S0)/eps1 of the remaining: max 8.67 | noise-dominated entry (eps1 > 3 x seed): 57 | U exactly zero: 45
+      of the remaining, growth completed within the first step (eps1 >= 0.3 m1(S0) and m1(S0) > 100 x seed): 0
+   first step 0.050: still PASS 67 of 149
+== 4. the remaining at dt = 0.016, by noise, and the design's guarantee (probe <= 100 max(eps1, m1U))
+   remaining 67; with solver noise below 1e-13: 30 (their eps1 / 1e-12 seed: max 10); max probe / entry over the window: 40.9
+     quiet: fam=logistic sigma=1.49 As=5.2e-11 two=10 c=0.27 eps1=1e-11 m1(S0)=1.3e-11
+     quiet: fam=delayed sigma=0.824 As=0.0034 two=1 c=0.76 eps1=1.2e-12 m1(S0)=1.2e-12
+     quiet: fam=bumps sigma=5.47 As=5.6e-11 two=10 c=0.54 eps1=1e-11 m1(S0)=1.3e-11
+     quiet: fam=delayed sigma=4.6 As=5.2e-11 two=10 c=0.98 eps1=1e-11 m1(S0)=1e-11
+     quiet: fam=bumps sigma=3.7 As=7.2e-11 two=10 c=0.87 eps1=1e-11 m1(S0)=7.2e-11
