@@ -65,6 +65,28 @@ def groups(confs=("C", "D")):
             out.append(("K2b", c, nu, dict(scheme="euler", advect=True), 1e-12))
             for e in EPS:
                 out.append(("K3b|%g" % e, c, nu, dict(scheme="heun", advect=True, eps=e), 1e-12))
+    return out + groups_11_11(confs)
+
+
+ETA = 2.0 ** -50
+
+
+def groups_11_11(confs=("C", "D")):
+    """design/319 11.11 (PR #353, #354): the explicit controls again (SSPRK(3,2), explicit Euler x 2, their mix) and
+    the rounding-floor runs (the initial stream function x (1 +- 2^-50)). New names: never mixed with 11.6's."""
+    out = []
+    for c in confs:
+        cc = "D" if c == "Dp" else c
+        for nu in NU[("a", cc)]:
+            for r, sc in (("r1", 1 + ETA), ("r2", 1 - ETA)):
+                out.append(("K1a_" + r, c, nu, dict(scheme="sdirk2", advect=False, scale=sc), 1e-12))
+        for nu in NU[("b", cc)]:
+            out.append(("K1b_ssp", c, nu, dict(scheme="ssprk32", advect=True), 1e-12))
+            out.append(("K2b_e2", c, nu, dict(scheme="euler2", advect=True), 1e-12))
+            for e in EPS:
+                out.append(("K3b_ssp|%g" % e, c, nu, dict(scheme="ssprk32", advect=True, eps=e), 1e-12))
+            for r, sc in (("r1", 1 + ETA), ("r2", 1 - ETA)):
+                out.append(("K1b_ssp_" + r, c, nu, dict(scheme="ssprk32", advect=True, scale=sc), 1e-12))
     return out
 
 
@@ -95,8 +117,12 @@ def run_job(j):
     g = Grid(j["n"], j["flow"] == "mix")
     fl = Flow(j["flow"], g, j["nu"])
     uref = fl.speed_ref()
-    I = Integrator(g, j["nu"], fl.force, tol=j["tol"] * uref, **j["kw"])
-    u, v = fl.velocity(0.0)
+    kw = dict(j["kw"])
+    scale = kw.pop("scale", 1.0)
+    I = Integrator(g, j["nu"], fl.force, tol=j["tol"] * uref, **kw)
+    u, v = fl.velocity(0.0, scale)
+    u1, v1 = fl.velocity(0.0)
+    init_diff = float(max(np.abs(u - u1).max(), np.abs(v - v1).max()))     # 11.11 (3): the initial difference
     dt = j["dt"]
     fields, divmax, mom = {}, 0.0, []
     P0 = (float(u.sum()), float(v.sum()))
@@ -118,9 +144,19 @@ def run_job(j):
     os.makedirs(FIELDS, exist_ok=True)
     np.savez_compressed(_path(j["key"]), key=np.array(j["key"]), tol=np.array(j["tol"]), **fields)
     it = I.stage.iterations
-    return dict(j, uref=uref, divergence_max=divmax / uref, momentum_change=max(mom) if mom else None,
+    return dict(j, uref=uref, init_diff=init_diff, commit=COMMIT, divergence_max=divmax / uref, momentum_change=max(mom) if mom else None,
                 stage_iterations_max=max(it) if it else 0, stage_iterations_mean=float(np.mean(it)) if it else 0.0,
                 stage_solves=len(it), seconds=time.time() - t0, steps=steps)
+
+
+def _git_head():
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True).stdout.strip()
+    except OSError:
+        return None
+
+
+COMMIT = os.environ.get("MAC_V1_COMMIT") or _git_head()                # 11.11 (6): the version of every run
 
 
 def _meta():
@@ -226,23 +262,67 @@ def read_group(control, c, nu, floor_control, R):
         for t in cf["times"]:
             sts = [status_of(key(control, c, nu, n, dt)) for dt in dts]
             fs = [load(key(control, c, nu, n, dt), t) for dt in dts]
-            f12 = [load(key(floor_control[0], c, nu, n, dt), t) for dt in dts] if floor_control else [None] * len(dts)
-            fl = [load(key(floor_control[1], c, nu, n, dt), t) for dt in dts] if floor_control else [None] * len(dts)
+            spec = floor_spec(floor_control)
+            pairs = ([("tol",) + spec["tol"]] if spec["tol"] else []) + [("round",) + p for p in spec["round"]]
+            loaded = {p: ([load(key(p[1], c, nu, n, dt), t) for dt in dts], [load(key(p[2], c, nu, n, dt), t)
+                                                                            for dt in dts]) for p in pairs}
             for reg, m in masks.items():
                 if any(f is None for f in fs):           # 10.6: diverged -> fails (stops); absent -> not confirmed
                     out[(n, t, reg)] = {"missing": "diverged" if "diverged" in sts else "missing"}
                     continue
                 d = [_vals(fs[k], m) - _vals(fs[k + 1], m) for k in range(4)]
-                fl_ok = all(f is not None for f in fl) and all(f is not None for f in f12)
-                floor = {}
-                if fl_ok:
-                    diffs = [_vals(f12[k], m) - _vals(fl[k], m) for k in range(5)]
-                    floor = {q: max(norm(x, q) for x in diffs) for q in ("max", "rms")}
+                # design/319 11.11: floor = max(tolerance floor, rounding floor); tolerance floor 0 by definition for
+                # the explicit controls (spec "tol" None); any run of a pair absent / diverged: no floor (11.11 (4a))
+                floor, floor_tol, parts = {}, {}, {}
+                ok = all(all(f is not None for f in a) and all(f is not None for f in b) for a, b in loaded.values())
+                if ok and pairs:
+                    for p, (a, b) in loaded.items():
+                        diffs = [_vals(a[k], m) - _vals(b[k], m) for k in range(5)]
+                        parts["%s:%s-%s" % p] = {q: max(norm(x, q) for x in diffs) for q in ("max", "rms")}
+                    for q in ("max", "rms"):
+                        floor[q] = max(v[q] for v in parts.values())
+                        tv = [v[q] for k, v in parts.items() if k.startswith("tol:")]
+                        floor_tol[q] = max(tv) if tv else 0.0
                 phi_c = R.fit_fields3(d[0:3], dts[2])        # C's minor: dt3 = the smallest dt of the triple
                 phi_f = R.fit_fields3(d[1:4], dts[3])
                 out[(n, t, reg)] = {"d": {q: [norm(x, q) for x in d] for q in ("max", "rms")}, "floor": floor,
+                                    "floor_tol": floor_tol, "floor_parts": parts,
                                     "phi3_coarse": phi_c, "phi3_fine": phi_f, "phi_rule": R.phi_rule(phi_c, phi_f)}
     return out
+
+
+def _one(rs, base, dd, g, fl, flmax, no_floor):
+    """One row's reading with the floor (fl for the norm, flmax for phi3): design/319 10.6, 11.2, 11.2a."""
+    rq_readable = not no_floor and (fl is None or min(dd) >= 30 * fl)
+    phi_readable = not no_floor and (flmax is None or g["d"]["max"][3] >= 300 * flmax)
+    if no_floor:
+        return "読めない（床が測れない）"
+    if not rq_readable:                                   # 10.6: r <= 2.5 stops only when the floor x 30 holds
+        return "読めない（r・q：床の 30 倍未満）"
+    if min(rs) <= 2.5:
+        return "止める"
+    if phi_readable and g["phi_rule"] == "止める":
+        return "止める"
+    if base == "予測の内" and phi_readable and g["phi_rule"] == "通す":
+        return "予測の内"
+    if base == "予測の内" and not phi_readable:
+        return "読めない（φ3：床の 300 倍未満）"
+    return "確かめられない"
+
+
+def floor_spec(fc):
+    """The floor runs of a control: {"tol": (base, 1e-13 rerun) or None (0 by definition), "round": [(base, r1),
+    (base, r2)]}. ``fc`` may be such a dict, or a (base, rerun) pair (11.6: the tolerance floor only)."""
+    if fc is None:
+        return {"tol": None, "round": []}
+    if isinstance(fc, dict):
+        return fc
+    return {"tol": tuple(fc), "round": []}
+
+
+ROUND_FLOOR = True                                     # 11.11: floor = max(tolerance floor, rounding floor)
+FLOOR_A = {"tol": ("K1a", "K5a"), "round": [("K1a", "K1a_r1"), ("K1a", "K1a_r2")]}
+FLOOR_B_SSP = {"tol": None, "round": [("K1b_ssp", "K1b_ssp_r1"), ("K1b_ssp", "K1b_ssp_r2")]}
 
 
 def verdicts(control, c, nu, floor_control, R):
@@ -265,27 +345,14 @@ def verdicts(control, c, nu, floor_control, R):
                     rs = [dd[k] / dd[k + 1] if dd[k + 1] > 0 else math.inf for k in range(3)]
                     fl = g["floor"].get(q)
                     flmax = g["floor"].get("max")
-                    no_floor = floor_control is not None and fl is None   # PR #352 E's critical 1
-                    rq_readable = not no_floor and (fl is None or min(dd) >= 30 * fl)
-                    phi_readable = not no_floor and (flmax is None or g["d"]["max"][3] >= 300 * flmax)
                     base = R.verdict(rs, qs)
-                    if no_floor:
-                        v = "読めない（床が測れない）"
-                    elif not rq_readable:                  # 10.6: r <= 2.5 stops only when the floor x 30 holds
-                        v = "読めない（r・q：床の 30 倍未満）"
-                    elif min(rs) <= 2.5:
-                        v = "止める"
-                    elif phi_readable and g["phi_rule"] == "止める":
-                        v = "止める"
-                    elif base == "予測の内" and phi_readable and g["phi_rule"] == "通す":
-                        v = "予測の内"
-                    elif base == "予測の内" and not phi_readable:
-                        v = "読めない（φ3：床の 300 倍未満）"
-                    else:
-                        v = "確かめられない"
+                    no_floor = floor_control is not None and fl is None   # PR #352 E's critical 1
+                    v = _one(rs, base, dd, g, fl, flmax, no_floor)
+                    v_tol = _one(rs, base, dd, g, g["floor_tol"].get(q), g["floor_tol"].get("max"), no_floor)
                     rows.append(dict(control=control, conf=c, nu=nu, n=n, t=t, region=reg, norm=q, r=rs, q=qs,
                                      phi3_coarse=g["phi3_coarse"], phi3_fine=g["phi3_fine"], phi_rule=g["phi_rule"],
-                                     rq_verdict=base, floor=fl, floor_max=flmax, d=dd, verdict=v))
+                                     rq_verdict=base, floor=fl, floor_max=flmax, floor_parts=g["floor_parts"], d=dd,
+                                     verdict=v, verdict_tolerance_floor=v_tol))
     return rows
 
 
@@ -298,9 +365,15 @@ def read():
     confs = [c for c in CONF if any(k.split("|")[1] == c for k in recs["runs"])]
     allrows = []
     for control, c, nu, kw, tol in groups(confs):
-        if control.startswith("K5"):
+        base = control.split("|")[0]
+        if base.startswith("K5") or base.endswith(("_r1", "_r2")):
             continue
-        fc = ("K1a", "K5a") if control.startswith(("K1a", "K2a", "K3a", "K4")) else ("K1b", "K5b")
+        if base in ("K1a", "K2a", "K3a", "K4"):
+            fc = FLOOR_A if ROUND_FLOOR else ("K1a", "K5a")
+        elif base in ("K1b_ssp", "K2b_e2", "K3b_ssp"):
+            fc = FLOOR_B_SSP
+        else:
+            fc = ("K1b", "K5b")                                              # 11.6's explicit controls: record only
         allrows += verdicts(control, c, nu, fc, R)
     summary = judge(allrows, confs)
     summary.update(k5(allrows))
@@ -334,10 +407,16 @@ def judge(rows, confs):
             res["%s|%s" % (control, c)] = {"counts": dict(cnt), "condition_met": False,  # run is not left out by 1/4
                                            "note": "the floor could not be measured for some rows"}
             continue
-        rs, too_many = [], []
+        need = _requirement(control)
+        rs, too_many, kept_bad = [], [], []
         for reg in sorted({r["region"] for r in rs0}):
             rr = [r for r in rs0 if r["region"] == reg]
             bad = [r for r in rr if str(r.get("verdict", "")).startswith("読めない")]
+            # 11.11 (4c): a row that turned unreadable with the rounding floor, whose reading without it did not
+            # meet the condition, is not left out
+            kept_bad += [r for r in bad if need is not None and r.get("verdict_tolerance_floor") is not None
+                         and not str(r["verdict_tolerance_floor"]).startswith("読めない")
+                         and not need(r["verdict_tolerance_floor"])]
             if len(bad) > len(rr) / 4:
                 too_many.append(reg)
             rs += [r for r in rr if r not in bad]
@@ -345,9 +424,14 @@ def judge(rows, confs):
             res["%s|%s" % (control, c)] = {"counts": dict(cnt), "condition_met": False,
                                            "note": "unreadable rows above 1/4 in %s" % too_many}
             continue
-        if base in ("K1a", "K1b"):
+        if kept_bad:
+            res["%s|%s" % (control, c)] = {"counts": dict(cnt), "condition_met": False,
+                                           "note": "%d unreadable rows not met without the rounding floor (11.11 (4c))"
+                                                   % len(kept_bad)}
+            continue
+        if base in ("K1a", "K1b", "K1b_ssp"):
             ok = all(r.get("verdict") == "予測の内" for r in rs)
-        elif base in ("K2a", "K2b", "K4"):
+        elif base in ("K2a", "K2b", "K2b_e2", "K4"):
             ok = all(r.get("verdict") == "止める" for r in rs)
         else:
             e = float(control.split("|")[1])
@@ -361,6 +445,21 @@ def judge(rows, confs):
     return res
 
 
+def _requirement(control):
+    """The per-row condition of a control (11.6), or None (eps 0.001: recorded only)."""
+    base = control.split("|")[0]
+    if base in ("K1a", "K1b", "K1b_ssp"):
+        return lambda v: v == "予測の内"
+    if base in ("K2a", "K2b", "K2b_e2", "K4"):
+        return lambda v: v == "止める"
+    e = float(control.split("|")[1])
+    if e >= 0.01:
+        return lambda v: v == "止める"
+    if e >= 0.003:
+        return lambda v: v != "予測の内"
+    return None
+
+
 def k5(rows):
     """design/319 11.6 K5 for the controls that have a floor run (K1a, K1b): per (configuration, nu, grid, time,
     region), the max-norm row's 4th difference against 300 x the floor (max); met when at most 1/4 fall short.
@@ -369,7 +468,7 @@ def k5(rows):
 
     by = defaultdict(list)
     for r in rows:
-        if r["control"] in ("K1a", "K1b") and r.get("norm", "max") == "max":
+        if r["control"] in ("K1a", "K1b", "K1b_ssp") and r.get("norm", "max") == "max":
             by[(r["control"], r["conf"])].append(r)
     out = {}
     for (control, c), rs in sorted(by.items()):

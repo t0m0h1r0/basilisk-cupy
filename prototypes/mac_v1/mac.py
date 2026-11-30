@@ -308,8 +308,10 @@ class Integrator:
     scheme   'sdirk2'   S1: P (half-step coupled backward Euler with A_c(u^n)) -> T (one transport with U^h) ->
                         C1, C2 (coupled SDIRK2, gamma = 1 - 1/sqrt 2)
              'be'       the correction replaced by one backward Euler stage (P and T as in S1): first order
-             'heun'     explicit Heun, each stage followed by the exact projection (K1b)
-             'euler'    explicit Euler + projection (K2 for K1b)
+             'heun'     explicit Heun, each stage followed by the exact projection (K1b of 11.6; record only)
+             'euler'    explicit Euler + projection (K2b of 11.6; record only)
+             'ssprk32'  SSPRK(3,2) (3 stages, order 2), each stage value projected (K1b of design/319 11.11)
+             'euler2'   explicit Euler twice with dt/2, each projected; force at t^n and t^n + dt/2 (K2b of 11.11)
     advect   False: the advection switched off (K1a: a linear Stokes problem; P and T are skipped)
     eps      mix the result with that of the first-order partner per step: (1 - eps) U + eps U_1st (K3a / K3b)
     split    each stage by one pass (Helmholtz, then project), no carried pressure (K4)
@@ -320,7 +322,7 @@ class Integrator:
         self.g, self.nu, self.force = grid, nu, force
         self.scheme, self.adv, self.eps, self.split = scheme, advect, eps, split
         self.stage = StageSolver(grid, nu, tol)
-        self.partner = {"sdirk2": "be", "heun": "euler"}.get(scheme)
+        self.partner = {"sdirk2": "be", "heun": "euler", "ssprk32": "euler2"}.get(scheme)
 
     def _zero_walls(self, u, v):
         if not self.g.periodic:
@@ -344,6 +346,25 @@ class Integrator:
 
     def _step(self, scheme, u, v, t, dt):
         g, S = self.g, self.stage
+        if scheme == "ssprk32":                                               # 11.11: u1, u2, u^{n+1}, each projected
+            h2 = 0.5 * dt
+            ku, kv = self._rhs_explicit(u, v, t)
+            u1, v1, _ = g.project(u + h2 * ku, v + h2 * kv)
+            u1, v1 = self._zero_walls(u1, v1)
+            ku, kv = self._rhs_explicit(u1, v1, t + h2)
+            u2, v2, _ = g.project(u1 + h2 * ku, v1 + h2 * kv)
+            u2, v2 = self._zero_walls(u2, v2)
+            ku, kv = self._rhs_explicit(u2, v2, t + dt)
+            u3, v3, _ = g.project(u / 3.0 + (2.0 / 3.0) * (u2 + h2 * ku), v / 3.0 + (2.0 / 3.0) * (v2 + h2 * kv))
+            return self._zero_walls(u3, v3)
+        if scheme == "euler2":
+            h2 = 0.5 * dt
+            ku, kv = self._rhs_explicit(u, v, t)
+            u1, v1, _ = g.project(u + h2 * ku, v + h2 * kv)
+            u1, v1 = self._zero_walls(u1, v1)
+            ku, kv = self._rhs_explicit(u1, v1, t + h2)
+            u2, v2, _ = g.project(u1 + h2 * ku, v1 + h2 * kv)
+            return self._zero_walls(u2, v2)
         if scheme in ("heun", "euler"):
             ku, kv = self._rhs_explicit(u, v, t)
             u1, v1, _ = g.project(u + dt * ku, v + dt * kv)
