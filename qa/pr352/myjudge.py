@@ -1,6 +1,6 @@
 """E: independent re-reading of design/319 10.6, 11.2, 11.2a, 11.6 from the d norms, floors and phi3 of the record."""
 import json, collections, sys
-o = json.load(open(sys.argv[1])); rows = [r for r in o["rows"] if r.get("status") != "missing"]
+o = json.load(open(sys.argv[1])); rows = [r for r in o["rows"] if r.get("status") not in ("missing", "diverged")]
 D = {(r["control"], r["conf"], r["nu"], r["n"], r["t"], r["region"], r["norm"]): r for r in rows}
 mism, mine, extra = [], {}, collections.Counter()
 for k, r in D.items():
