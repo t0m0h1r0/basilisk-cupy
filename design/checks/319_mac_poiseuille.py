@@ -15,6 +15,14 @@
   理由：帰還の材料 (ii)（界面の面の速度を、両側のセルの速度の算術平均で作ること）が、固定 MAC には無い。材料 (i)（力の加速度の、
   体積率への感度）は残る。
 
+実行の後に足したもの（予測は外れた：固定 MAC の模型でも、半径は 1 を超える。原因を確かめるための切り替え。予測は固定していない）
+  sens = "arithmetic"  力の加速度を、行の算術の質量で作る（候補 1。上の 3.）
+  sens = "harmonic"    行の調和平均（並列の移動度）で作る：δa = F (1/ρ_H − 1/ρ_L) cos(kh/2) δf
+  sens = "sharp"       面の中心の相の密度で作る：δa = 0（体積率が 1/2 を越えるまで変わらない）
+  材料 (i)（力の加速度の、体積率への感度）だけで帰還が閉じているなら、harmonic で大きく下がり、sharp で消えるはず。
+  one_sided = True     VOF の段で、軽い行（j0）の体積率だけを動かす（重い相が上に入る向きだけ。模型の「上流の切り替えなし」は、
+                       重い行にも同じ大きさの逆符号の体積率の擾乱を入れている。harmonic では、その重い行の項が同じ大きさの力の擾乱を作る）
+
 実行：python design/checks/319_mac_poiseuille.py        （numpy。約 1 分）
 """
 
@@ -28,7 +36,7 @@ _old = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(_old)
 
 
-def mac_step_matrix(n, m, dtn, ratio=1000.0, mu=(1.0, 1.0 / 55.0), F=1.0, viscous=True):
+def mac_step_matrix(n, m, dtn, ratio=1000.0, mu=(1.0, 1.0 / 55.0), F=1.0, viscous=True, sens="arithmetic", one_sided=False):
     h = 1.0 / n
     dt = dtn / n
     k = 2.0 * np.pi * m
@@ -89,11 +97,15 @@ def mac_step_matrix(n, m, dtn, ratio=1000.0, mu=(1.0, 1.0 / 55.0), F=1.0, viscou
         df, u, v = s[:n].copy(), s[n:2 * n].copy(), np.zeros(n + 1, dtype=complex)
         v[1:n] = s[2 * n:]
         df[j0] += dt * v[j0] / h
-        df[j0 - 1] -= dt * v[j0] / h
+        if not one_sided:                                    # one_sided: only the light row gains heavy fluid (v_I > 0)
+            df[j0 - 1] -= dt * v[j0] / h
         if viscous:
             u = Vu_inv @ (rho0 * u / dt)
             v[1:n] = Vv_inv @ (rhoy[1:n] * v[1:n] / dt)
-        u = u + dt * (-F * drho * cx * df / rho0**2)
+        if sens == "arithmetic":
+            u = u + dt * (-F * drho * cx * df / rho0**2)
+        elif sens == "harmonic":
+            u = u + dt * (F * (1.0 / rho1 - 1.0 / rho2) * cx * df)
         div = dx * u + (v[1:] - v[:-1]) / h
         p = Ainv @ (div / dt)
         u = u - dt * ax * dx * p
@@ -128,4 +140,7 @@ if __name__ == "__main__":
         print("%-40s" % ("固定 MAC：" + name) + "".join("%-14s" % ("%.6f (%d)" % v) for v in new))
         print("%-40s" % ("現行の模型：" + name) + "".join("%-14s" % ("%.3f (%d)" % v) for v in old))
     print("固定 MAC の半径の最大 − 1 = %.1e" % (top - 1.0))
+    for sens, one in (("harmonic", False), ("sharp", False), ("arithmetic", True), ("harmonic", True)):
+        new = [worst(n, d, sens=sens, one_sided=one) for d in dts]
+        print("%-40s" % ("固定 MAC、%s%s：" % (sens, "、軽い行だけ" if one else "")) + "".join("%-14s" % ("%.6f (%d)" % v) for v in new))
     print("ok（予測との照合は 8 節）")
