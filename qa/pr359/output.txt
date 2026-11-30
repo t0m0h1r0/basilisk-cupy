@@ -1,0 +1,16 @@
+nu 0.05 N 64  cell  exact fields: current 2.83e-03 prototype 4.72e-03 ratio 1.67 | published errors: current 5.97e-03 prototype 3.23e-03 ratio 0.54
+nu 0.05 N 64  face  exact fields: current 3.77e-03 prototype 0.00e+00 ratio 0.00 | published errors: current 6.87e-03 prototype 2.23e-03 ratio 0.32
+nu 0.05 N 128 cell  exact fields: current 7.09e-04 prototype 1.18e-03 ratio 1.67 | published errors: current 1.25e-03 prototype 7.61e-04 ratio 0.61
+nu 0.05 N 128 face  exact fields: current 9.45e-04 prototype 0.00e+00 ratio 0.00 | published errors: current 1.48e-03 prototype 7.06e-04 ratio 0.48
+nu 0.18 N 64  cell  exact fields: current 2.83e-03 prototype 4.72e-03 ratio 1.67 | published errors: current 4.01e-03 prototype 2.90e-03 ratio 0.72
+nu 0.18 N 64  face  exact fields: current 3.77e-03 prototype 0.00e+00 ratio 0.00 | published errors: current 4.83e-03 prototype 4.58e-03 ratio 0.95
+nu 0.18 N 128 cell  exact fields: current 7.09e-04 prototype 1.18e-03 ratio 1.67 | published errors: current 9.12e-04 prototype 7.35e-04 ratio 0.81
+nu 0.18 N 128 face  exact fields: current 9.45e-04 prototype 0.00e+00 ratio 0.00 | published errors: current 1.12e-03 prototype 1.24e-03 ratio 1.11
+box nu=0.05 n=64  |avg - point| / current error 0.60..0.73 ; current error (vs point)/(vs average) 1.40..1.67 ; cell ratio 0.40..0.59 ; original F 0.57..0.68
+box nu=0.05 n=128 |avg - point| / current error 0.70..0.73 ; current error (vs point)/(vs average) 1.15..1.51 ; cell ratio 0.53..0.67 ; original F 0.71..0.98
+box nu=0.18 n=64  |avg - point| / current error 0.88..0.92 ; current error (vs point)/(vs average) 1.19..1.28 ; cell ratio 0.72..0.78 ; original F 1.43..1.73
+box nu=0.18 n=128 |avg - point| / current error 0.88..0.93 ; current error (vs point)/(vs average) 1.08..1.17 ; cell ratio 0.81..0.87 ; original F 1.54..1.84
+mix nu=0.01 n=64  |avg - point| / current error 0.05..0.39 ; current error (vs point)/(vs average) 1.01..1.15 ; cell ratio 0.98..1.03 ; original F 0.90..0.98
+mix nu=0.01 n=128 |avg - point| / current error 0.05..0.39 ; current error (vs point)/(vs average) 1.00..1.11 ; cell ratio 0.99..1.02 ; original F 0.91..0.99
+mix nu=0.05 n=64  |avg - point| / current error 0.23..0.56 ; current error (vs point)/(vs average) 1.08..1.20 ; cell ratio 0.83..0.96 ; original F 1.00..1.07
+mix nu=0.05 n=128 |avg - point| / current error 0.20..0.56 ; current error (vs point)/(vs average) 1.05..1.14 ; cell ratio 0.84..1.04 ; original F 1.08..1.14
