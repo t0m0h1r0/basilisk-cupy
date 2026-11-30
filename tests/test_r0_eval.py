@@ -1,6 +1,7 @@
 """#168 (design/168 section 7): the entry point's --quick values against the recorded ones
 (docs/figures/r0_eval_<config>_quick.json, the values before the R0 changes; no verdict)."""
 
+import copy
 import json
 import os
 
@@ -447,3 +448,16 @@ def test_r4_an_older_record_without_t0_is_missing():
     del got["monitor"]["divergence_t0"]
     m = E.j_r4(config("r0"), {A1_KEY: got}, False, [A1_KEY])["measures"][A1_KEY]
     assert m["status"] == "MISSING" and "t = 0" in m["note"]
+
+
+def test_r4_an_older_record_keeps_its_fail_and_invalid():
+    """PR #325 C's important point: without t = 0 only a PASS is unknown; an older record over the level stays FAIL,
+    one with an unconverged solve stays INVALID."""
+    got = run_one(config("r0"), "free_stream", A1_KW)
+    del got["monitor"]["divergence_t0"]
+    over = copy.deepcopy(got)
+    over["monitor"]["divergence_max"] = 1e-6
+    assert E.j_r4(config("r0"), {A1_KEY: over}, False, [A1_KEY])["measures"][A1_KEY]["status"] == "FAIL"
+    bad = copy.deepcopy(got)
+    bad["solves"]["pressure"]["unconverged"] = 1
+    assert E.j_r4(config("r0"), {A1_KEY: bad}, False, [A1_KEY])["measures"][A1_KEY]["status"] == "INVALID"

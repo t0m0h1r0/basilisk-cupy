@@ -1090,18 +1090,22 @@ def j_r4(conf, res, quick, keys):
                 if sub is None:                           # E's minor 2: an expected run absent: never skipped
                     ms[k + "|" + name] = measure(None, status=MISSING, record=k, run=name, note="absent")
                     continue
-                if _no_t0(sub):
-                    ms[k + "|" + name] = measure(None, status=MISSING, record=k, run=name, note=R4_NO_T0)
-                    continue
-                ms[k + "|" + name] = threshold({"r": sub}, "r", ("monitor", "divergence_max"), TOL_LEVEL, record=k,
-                                               run=name, normalisation="the placement's U_ref (design/264 8.1)")
+                m = threshold({"r": sub}, "r", ("monitor", "divergence_max"), TOL_LEVEL, record=k,
+                              run=name, normalisation="the placement's U_ref (design/264 8.1)")
+                ms[k + "|" + name] = _t0_missing(m, sub, record=k, run=name)
             continue
-        if _no_t0(res.get(k)):
-            ms[k] = measure(None, status=MISSING, key=k, note=R4_NO_T0)
-            continue
-        ms[k] = threshold(res, k, ("monitor", "divergence_max"), TOL_LEVEL,
-                          divergence_is_fail=k.startswith(("R8|", "A1|", "A7|", "A7x|", "R10|")))
+        m = threshold(res, k, ("monitor", "divergence_max"), TOL_LEVEL,
+                      divergence_is_fail=k.startswith(("R8|", "A1|", "A7|", "A7x|", "R10|")))
+        ms[k] = _t0_missing(m, res.get(k), key=k)
     return row(ms, quick)
+
+
+def _t0_missing(m, rec, **ids):
+    """An older record without the t = 0 value: only a PASS is unknown (t = 0 can only raise divergence_max), so a
+    PASS becomes MISSING; a FAIL / INVALID / MISSING stays (PR #325 C's important point)."""
+    if m.get("status") == PASS and _no_t0(rec):
+        return measure(m.get("value"), status=MISSING, note=R4_NO_T0, **ids)
+    return m
 
 
 R4_NO_T0 = ("the record has no t = 0 divergence (written before judge version 2026-11-30i): design/168 1 includes "

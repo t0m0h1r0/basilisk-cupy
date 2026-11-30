@@ -171,7 +171,7 @@ python -m cases.r0_eval --rejudge docs/figures/v3_r0.json.gz --out <新しい JS
 - 全体の判定は、必須の行が全て PASS の時だけ PASS（B、#168）で、未実装の行（A2・A3・A4・A6）がある間は PASS にならない。
 
 #### R4 の t = 0（判定の版 `2026-11-30i`、#247 の E の Major 1。2026-11-30 追記）
-- **訂正**：判定の版 `2026-11-30h` までの評価の入口は、毎ステップの監視の最初の呼び出し（t = 0、`start` の後）で基準の値を置くだけで、その時の離散の発散を R4 に入れていなかった（`design/168` の 1 節は t = 0 を含めると指定）。`2026-11-30i` で、t = 0 の値（`monitor.divergence_t0`）を `divergence_max` に入れた。**t = 0 の値の無い記録（`2026-11-30h` までに書いたもの。v3 を含む）は、R4 の量を MISSING とする**（PASS と読まない）。
+- **訂正**：判定の版 `2026-11-30h` までの評価の入口は、毎ステップの監視の最初の呼び出し（t = 0、`start` の後）で基準の値を置くだけで、その時の離散の発散を R4 に入れていなかった（`design/168` の 1 節は t = 0 を含めると指定）。`2026-11-30i` で、t = 0 の値（`monitor.divergence_t0`）を `divergence_max` に入れた。**t = 0 の値の無い記録（`2026-11-30h` までに書いたもの。v3 を含む）は、R4 で PASS になる量だけを MISSING とする**（t = 0 の値は `divergence_max` を大きくするだけなので、FAIL・INVALID はそのまま。PR #325 の C の重要 1）。v3 の記録を `2026-11-30i` の R4 で判定し直すと、PASS の量だけが MISSING になり（r0 460、r0-min 547、conserving-base 437、basilisk 434）、FAIL・INVALID は全て変わらず、行は 4 構成とも INVALID のまま。
 - **v3 への影響**（本を流し直さず、記録の実装のコミットで各本を組み直し、`start` の直後で止めて t = 0 の発散を測った：`cases/r0_247_t0.py`、結果 `docs/figures/r0_247_t0_{r0,r0min,cb,bas}.json`）：
 
 | 構成 | 本 | t = 0 で 1e-8 を超える本 | R4 の量の状態の変わり |
@@ -181,7 +181,7 @@ python -m cases.r0_eval --rejudge docs/figures/v3_r0.json.gz --out <新しい JS
 | conserving-base | 622 | 113：R1a 65（2.4e-6〜2.3e-3）、R1b 6、S3 8（9.3e-4〜1.5e-2）、S3long 4、R7s 18・R9s 12（見かけ） | **PASS → FAIL が 81 量**（R1a・R1b・S3・S3long） |
 | basilisk | 619 | 113（conserving-base と同じ本・同じ値） | **PASS → FAIL が 81 量** |
 
-  - conserving-base・basilisk では、`start` の後の面の速度が、単相の R1 の初期の場と S3 で離散の発散を持つ（r0 の構成では 2.4e-12 以下）。**R4 の行の状態は 4 構成とも INVALID のままで、全体の判定も変わらない。** 量の数は、`2026-11-30i` で判定し直すと上の表のとおり変わる（記録には t = 0 の値が無いので、記録だけからの判定し直しでは MISSING になる）。
+  - conserving-base・basilisk では、`start` の後の面の速度が、単相の R1 の初期の場と S3 で離散の発散を持つ（r0 の構成では 2.4e-12 以下）。**R4 の行の状態は 4 構成とも INVALID のままで、全体の判定も変わらない。** 量の数は、`2026-11-30i` で判定し直すと上の表のとおり変わる（記録には t = 0 の値が無いので、記録だけからの判定し直しでは、PASS だった量が MISSING になる）。
 
 #### 記録（`docs/figures/`、.json.gz）
 展開した後の JSON の sha256（`gzip -dc <ファイル> | sha256sum`）：
