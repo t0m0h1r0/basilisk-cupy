@@ -52,10 +52,11 @@ class Flow:
         else:
             raise ValueError(name)
 
-    def velocity(self, t):
-        """The exact face values at time t (discretely divergence free)."""
+    def velocity(self, t, scale=1.0):
+        """The exact face values at time t (discretely divergence free). ``scale``: the stream function multiplied by
+        one number (design/319 11.11: the rounding floor, 1 +- 2^-50; the boost is not scaled)."""
         g, h = self.g, self.g.h
-        P = self.psi(self.X, self.Y, t) + 0.0 * self.X                     # (n + 1, n + 1) node values
+        P = (self.psi(self.X, self.Y, t) + 0.0 * self.X) * scale            # (n + 1, n + 1) node values
         u = (P[:, 1:] - P[:, :-1]) / h + self.boost[0]                      # (n + 1, n)
         v = -(P[1:, :] - P[:-1, :]) / h + self.boost[1]                     # (n, n + 1)
         if g.periodic:

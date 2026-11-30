@@ -97,6 +97,23 @@ def test_time_orders_of_the_switches():
     fine = (1 / 128, 1 / 256, 1 / 512)                                           # explicit: past the pre-asymptotic dt
     assert 3.3 <= _diffs("mix", "heun", fine)[0] <= 4.7
     assert 1.7 <= _diffs("mix", "euler", fine)[0] <= 2.5
+    assert 3.3 <= _diffs("mix", "ssprk32", fine)[0] <= 4.7                      # design/319 11.11
+    assert 1.7 <= _diffs("mix", "euler2", fine)[0] <= 2.5
+    assert 3.3 <= _diffs("box", "ssprk32", fine)[0] <= 4.7
+    assert 1.7 <= _diffs("box", "euler2", fine)[0] <= 2.5
+
+
+def test_rounding_scale_keeps_the_field_discrete():
+    """11.11: the initial stream function x (1 +- 2^-50): still divergence free, walls 0, a rounding-size change."""
+    from prototypes.mac_v1.controls import ETA
+    for name, per in (("mix", True), ("box", False)):
+        g = Grid(32, per)
+        fl = Flow(name, g, 0.05)
+        u, v = fl.velocity(0.0, 1 + ETA)
+        u0, v0 = fl.velocity(0.0)
+        assert g.h * np.abs(g.div(u, v)).max() < 1e-13
+        d = max(np.abs(u - u0).max(), np.abs(v - v0).max())
+        assert 0 < d < 1e-13
 
 
 @pytest.mark.parametrize("power,want", [(2, "予測の内"), (1, "止める")])
@@ -206,3 +223,48 @@ def test_a_field_file_of_another_key_is_not_read(tmp_path, monkeypatch):
     K.RUNS[k] = {"steps": 1}
     np.savez_compressed(K._path(k), key=np.array("another"), u_t0=np.zeros(2), v_t0=np.zeros(2))
     assert K.load(k, 0) is None
+
+
+def _rows_with_rounding(K, tmp_path, monkeypatch, round_floor, skip_r=False):
+    """K1a fields with a dt^2 error and, for the rounding floor runs, a constant offset ``round_floor``."""
+    monkeypatch.setattr(K, "FIELDS", str(tmp_path))
+    K.RUNS.clear()
+    cf = K.CONF["C"]
+    for control, off in (("K1a", 0.0), ("K5a", 0.0), ("K1a_r1", round_floor), ("K1a_r2", -round_floor)):
+        if skip_r and control == "K1a_r2":
+            continue
+        for n in cf["grids"]:
+            g = Grid(n, True)
+            (xu, yu), (xv, yv) = g.face_positions()
+            for dt in cf["dts"]:
+                k = K.key(control, "C", 0.01, n, dt)
+                f = {"u_t%g" % t: dt ** 2 * (1.0 + 0.5 * np.sin(2 * np.pi * xu)) + off for t in cf["times"]}
+                f.update({"v_t%g" % t: dt ** 2 * np.cos(2 * np.pi * xv) + off for t in cf["times"]})
+                np.savez_compressed(K._path(k), key=np.array(k), **f)
+                K.RUNS[k] = {"steps": 1}
+    return K.verdicts("K1a", "C", 0.01, K.FLOOR_A, K._reading_module())
+
+
+def test_rounding_floor_enters_and_its_absence_is_unreadable(tmp_path, monkeypatch):
+    from prototypes.mac_v1 import controls as K
+
+    rows = _rows_with_rounding(K, tmp_path, monkeypatch, 0.0)
+    assert all(r["verdict"] == "予測の内" for r in rows)
+    rows = _rows_with_rounding(K, tmp_path, monkeypatch, 1e-6)               # a large rounding floor: unreadable
+    assert all(r["verdict"].startswith("読めない") for r in rows)
+    assert all(r["verdict_tolerance_floor"] == "予測の内" for r in rows)
+    rows = _rows_with_rounding(K, tmp_path, monkeypatch, 0.0, skip_r=True)  # 11.11 (4a): one floor run absent
+    assert all(r["verdict"] == "読めない（床が測れない）" for r in rows)
+
+
+def test_unreadable_rows_that_failed_without_the_rounding_floor_are_kept():
+    """11.11 (4c): a row unreadable with the new floor whose reading without it did not meet the condition."""
+    from prototypes.mac_v1 import controls as K
+
+    base = dict(control="K2a", conf="D", nu=0.05, n=64, t=1.0, norm="max")
+    rows = [dict(base, region="band", verdict="止める", verdict_tolerance_floor="止める") for _ in range(7)]
+    rows.append(dict(base, region="band", verdict="読めない（r・q：床の 30 倍未満）", verdict_tolerance_floor="予測の内"))
+    res = K.judge(rows, ["D"])["K2a|D"]
+    assert res["condition_met"] is False and "4c" in res["note"]
+    rows[-1]["verdict_tolerance_floor"] = "止める"
+    assert K.judge(rows, ["D"])["K2a|D"]["condition_met"] is True
