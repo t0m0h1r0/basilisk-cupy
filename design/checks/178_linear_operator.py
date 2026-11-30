@@ -382,6 +382,13 @@ if __name__ == "__main__":
                 n, cells, r["cells"], r["sigma"], r["k_phi"], r["k_vof_face"], r["kinked_faces"], r["kink_wall_max"],
                 r["branch_max"], r["branch_unstable"]))
     print("(S3) セルの速度と近似射影を入れた 1 ステップの線形の写像（N = 32、Δt = 0.5 h）：σ = ln(max|λ|) / Δt")
+    s3 = {}
     for cells in (0.25, 0.5, 3.25, 3.5, 6.25, 6.5):
         r = step_rate(planes[32, cells])
+        s3[cells] = r["sigma"]
         print("   角から %-5g セル：σ = %.3f（max|λ| = %.6f、1 + 0.05 Δt を超える固有値 %d）" % (cells, r["sigma"], r["lam_max"], r["over"]))
+    # the reading fixed before the computation (design/178 section 15.3): the ranges of stage 1's measured rates
+    assert all(0.15 <= s3[c] <= 1.8 for c in (0.25, 0.5))            # m = 0: measured 0.62, 0.32
+    assert all(0.07 <= s3[c] <= 0.42 for c in (3.25, 6.25))          # phase 0.25, far: measured 0.14, 0.16
+    assert all(s3[c] <= 0.05 for c in (3.5, 6.5))                    # phase 0.5, far: measured 0.006, 0.007
+    print("ok")
