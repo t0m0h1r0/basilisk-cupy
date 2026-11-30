@@ -293,7 +293,9 @@ def a_rows(runs, planned=None, a2i=None):
         out["A2"] = "悪い側の外れ（止める）"
     elif any(v == "missing" for v in pst.values()) or out["A2_ii_missing_record"] or not a2ii:
         out["A2"] = "確かめられない（本の欠け）"
-    elif out["A2_iii"]["ratio_max"] is None or out["A2_iii"]["ratio_max"] > 3.0:
+    elif not out["A2_i"]["rows"]:
+        out["A2"] = "確かめられない（A2-i を流していない）"
+    elif out["A2_iii"]["ratio_max"] is not None and out["A2_iii"]["ratio_max"] > 3.0:
         out["A2"] = "確かめられない（A2-iii）"
     else:
         out["A2"] = "予測の内"
@@ -310,41 +312,63 @@ def a2_iii(runs):
                 r = runs.get(K.key("V1", "C", nu, n, dt)) or {}
                 if r.get("helmholtz_solves") and r.get("a2_delta_final") is not None:
                     v.append(r["a2_delta_final"] / r["helmholtz_solves"])
-            out["nu=%g|n=%d" % (nu, n)] = (max(v) / min(v) if len(v) == 5 and min(v) > 0 else
-                                           (1.0 if len(v) == 5 and max(v) == 0 else None))
-    vals = list(out.values())
-    return {"per_setting": out, "ratio_max": None if any(x is None for x in vals) else max(vals)}
+            dl = [(runs.get(K.key("V1", "C", nu, n, dt)) or {}).get("a2_delta_final") for dt in K.CONF["C"]["dts"]]
+            if len(v) == 5 and all(x is not None and x > 1e-12 for x in dl):
+                out["nu=%g|n=%d" % (nu, n)] = max(v) / min(v)
+            else:                                         # 10.13: not applied (dt incomplete or delta at rounding)
+                out["nu=%g|n=%d" % (nu, n)] = "not applied"
+    vals = [x for x in out.values() if x != "not applied"]
+    return {"per_setting": out, "ratio_max": max(vals) if vals else None}
 
 
 def a2_i(grids=(64, 128), samples=10, seed=1):
-    """10.13 A2-i: one application of each operator to random fields of size 1 on the periodic grid: the change of
-    the mean, against N eps x (the field's max |.|)."""
-    from prototypes.mac_v1.mac import Grid
+    """design/319 10.13 A2-i (second edition, the table): one application of each operator to random fields of size 1
+    on the periodic grid; the change of the mean (per component) against N eps x the max |.| of the field it is
+    divided by: (a) G p / output, (b) L u / output, (c) the transport of a random field carried by a projected random
+    field / output, (d) the exact projection / the input velocity, (e) the Helmholtz solve with a = 1/(gamma dt),
+    dt = 1/512, 1/8192, c = nu = 0.01, 0.05 / the right-hand side."""
+    from prototypes.mac_v1.mac import GAMMA, Grid
 
     rng = np.random.default_rng(seed)
     out = []
+
+    def rand(g):
+        u, v = g.zeros()
+        u[...] = rng.uniform(-1, 1, u.shape)
+        v[...] = rng.uniform(-1, 1, v.shape)
+        return u, v
+
+    def mean2(a, b):
+        return max(abs(float(a.mean())), abs(float(b.mean())))
+
+    def max2(a, b):
+        return max(float(np.abs(a).max()), float(np.abs(b).max()))
+
     for n in grids:
         g = Grid(n, True)
         for _ in range(samples):
-            u, v = g.zeros()
-            u[...] = rng.uniform(-1, 1, u.shape)
-            v[...] = rng.uniform(-1, 1, v.shape)
-            p = rng.uniform(-1, 1, (n, n))
             items = {}
+            p = rng.uniform(-1, 1, (n, n))
             gu, gv = g.grad(p)
-            items["a_grad"] = (max(abs(gu.mean()), abs(gv.mean())), max(np.abs(gu).max(), np.abs(gv).max()))
+            items["a_grad"] = (mean2(gu, gv), max2(gu, gv))
+            u, v = rand(g)
             lu, lv = g.lap(u, v)
-            items["b_lap"] = (max(abs(lu.mean()), abs(lv.mean())), max(np.abs(lu).max(), np.abs(lv).max()))
-            su, sv, _ = g.project(u, v)                   # (c) on a divergence-free field (S1 transports with the
-            au, av = g.advect(su, sv)                     # projected U^h; A's proposal on #357, D to fix)
-            items["c_advect"] = (max(abs(au.mean()), abs(av.mean())), max(np.abs(au).max(), np.abs(av).max()))
+            items["b_lap"] = (mean2(lu, lv), max2(lu, lv))
+            cu, cv, _ = g.project(*rand(g))
+            u, v = rand(g)
+            au, av = g.advect(u, v, cu, cv)
+            items["c_advect"] = (mean2(au, av), max2(au, av))
+            u, v = rand(g)
             pu, pv, _ = g.project(u, v)
-            items["d_project"] = (max(abs(pu.mean() - u.mean()), abs(pv.mean() - v.mean())),
-                                  max(np.abs(u).max(), np.abs(v).max()))
-            a, c = 1.0 / (0.5 / n), 0.05
-            xu, xv = g.helmholtz(u, v, a, c)
-            items["e_helmholtz"] = (max(abs(a * xu.mean() - u.mean()), abs(a * xv.mean() - v.mean())),
-                                    max(np.abs(u).max(), np.abs(v).max()))
+            items["d_project"] = (max(abs(float(pu.mean() - u.mean())), abs(float(pv.mean() - v.mean()))), max2(u, v))
+            for dt in (1 / 512, 1 / 8192):
+                for nu in (0.01, 0.05):
+                    a = 1.0 / (GAMMA * dt)
+                    bu, bv = rand(g)
+                    xu, xv = g.helmholtz(bu, bv, a, nu)
+                    items["e_helmholtz|dt=1/%d|nu=%g" % (round(1 / dt), nu)] = (
+                        max(abs(a * float(xu.mean()) - float(bu.mean())), abs(a * float(xv.mean()) - float(bv.mean()))),
+                        max2(bu, bv))
             for k, (d, m) in items.items():
                 out.append({"n": n, "item": k, "mean_change": float(d), "field_max": float(m),
                             "bound": n * K.EPS_M * float(m)})
@@ -353,7 +377,8 @@ def a2_i(grids=(64, 128), samples=10, seed=1):
 
 def a2_i_reading(rows):
     over = [r for r in rows if r["mean_change"] > r["bound"]]
-    return {"rows": rows, "over": over, "worst_ratio": max(r["mean_change"] / r["bound"] for r in rows)}
+    return {"rows": rows, "over": over,
+            "worst_ratio": max((r["mean_change"] / r["bound"] for r in rows if r["bound"] > 0), default=None)}
 
 
 def b_rows(runs):

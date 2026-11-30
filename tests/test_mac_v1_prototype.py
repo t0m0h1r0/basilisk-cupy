@@ -402,7 +402,7 @@ def test_a_rows_against_the_planned_list():
     ok_i = [{"n": 64, "item": "x", "mean_change": 0.0, "field_max": 1.0, "bound": 1e-14}]
     cfg = K.CONF["C"]
     periodic = {K.key("V1", "C", nu, n, dt): {"divergence_max": 1e-13, "a2_ii_ratio_max": 0.5,
-                                               "a2_delta_final": 1e-13 * (1 + 0.1 * k), "helmholtz_solves": 100}
+                                               "a2_delta_final": 2e-12 * (1 + 0.1 * k), "helmholtz_solves": 100}
                 for nu in K.NU[("a", "C")] for n in cfg["grids"] for k, dt in enumerate(cfg["dts"])}
     box = {"V1|D|nu=0.05|n=64|dt=1/1024": {"divergence_max": 1e-13}}
     planned = list(periodic) + list(box)
@@ -417,7 +417,7 @@ def test_a_rows_against_the_planned_list():
     assert v1.a_rows(big, planned, a2i=ok_i)["A2"].startswith("悪い側")
     bad_i = [dict(ok_i[0], mean_change=1e-12)]                                              # A2-i over
     assert v1.a_rows(good, planned, a2i=bad_i)["A2"].startswith("悪い側")
-    dep = dict(good, **{planned[0]: dict(periodic[planned[0]], a2_delta_final=1e-10)})      # A2-iii only
+    dep = dict(good, **{planned[0]: dict(periodic[planned[0]], a2_delta_final=1e-9)})       # A2-iii only
     assert v1.a_rows(dep, planned, a2i=ok_i)["A2"] == "確かめられない（A2-iii）"
     d3 = "D3|D|nu=0.05|n=64|dt=1/1024"                                                    # record only: not counted
     r = v1.a_rows(dict(good, **{d3: {"error": "diverged"}}), planned + [d3], a2i=ok_i)
@@ -440,3 +440,49 @@ def test_overall_and_b1_and_e1_and_c4():
     assert v1.e1_reading([{"iterations": 6}, {"iterations": 8}])["reading"] == "予測の内"
     assert v1._c4([None, None])["reading"].startswith("確かめられない")
     assert v1._c4([{"all": {"L2": 4.0, "max": 4.0}}, {"all": {"L2": 1.0, "max": 1.0}}])["reading"] == "予測の内"
+
+
+def test_read_end_to_end_wiring(tmp_path, monkeypatch):
+    """PR #356 E's minor 2: read() maps the band to D2, uses the planned list and the real B1 row, and builds V-1."""
+    import json as _json
+    from prototypes.mac_v1 import controls as K
+    from prototypes.mac_v1 import v1
+
+    planned = [j["key"] for j in v1.jobs()]
+    runs = {k: {"divergence_max": 1e-13, "a2_ii_ratio_max": 0.1, "a2_delta_final": 1e-13, "helmholtz_solves": 10}
+            for k in planned[1:]}                                            # the first planned run is absent
+    rec = tmp_path / "main.json"
+    rec.write_text(_json.dumps({"meta": {}, "runs": runs}))
+    monkeypatch.setattr(v1, "RECORDS", str(rec))
+    monkeypatch.setattr(v1, "READ_OUT", str(tmp_path / "out.json"))
+    monkeypatch.setattr(K, "RECORDS", str(tmp_path / "none.json"))
+
+    def fake_verdicts(control, c, nu, fc, R):
+        regs = ("all",) if c == "C" else ("band", "interior")
+        return [dict(control=control, conf=c, nu=nu, n=64, t=0.5, region=reg, norm="max",
+                     verdict="止める" if reg == "band" else "予測の内", verdict_tolerance_floor="予測の内")
+                for reg in regs]
+    monkeypatch.setattr(K, "verdicts", fake_verdicts)
+    for name in ("spatial", "absolute", "f_rows"):
+        monkeypatch.setattr(v1, name, lambda runs: {})
+    monkeypatch.setattr(v1, "e1", lambda: [{"iterations": 6}])
+    monkeypatch.setattr(v1, "a2_i", lambda: [{"n": 64, "item": "x", "mean_change": 0.0, "field_max": 1.0,
+                                              "bound": 1e-14}])
+    out = v1.read()
+    assert out["conclusion"]["D2"]["reading"].startswith("悪い側") and out["conclusion"]["D1"]["reading"] == "予測の内"
+    assert out["A"]["A1"].startswith("確かめられない") and out["A"]["missing"] == [planned[0]]
+    assert out["B1_row"].startswith("確かめられない")                           # no lid fields: B not confirmed
+    assert out["V-1"]["V-1"] == "不成立（止める）"
+
+
+def test_lid_run_stops_a_finite_blow_up(tmp_path, monkeypatch):
+    from prototypes.mac_v1 import controls as K
+    from prototypes.mac_v1 import mac
+    from prototypes.mac_v1 import v1
+
+    monkeypatch.setattr(K, "FIELDS", str(tmp_path))
+    monkeypatch.setattr(mac.Integrator, "step", lambda self, u, v, t, dt: (u + 5e3, v))
+    j = dict(key="B1|lid|nu=4|n=16|c=0.5", lid=True, flow="lid", nu=4.0, n=16, dt=0.5 / 16, c=0.5, tol=1e-10,
+             kw=dict(scheme="sdirk2", advect=True, split=False))
+    r = v1.run_lid(j)
+    assert r.get("error", "").startswith("diverged")
