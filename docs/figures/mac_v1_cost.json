@@ -1,0 +1,73 @@
+{
+ "meta": {
+  "commit": "74c7a9cfc1a0a8f9192155f464ae3b95b8b7e2f1",
+  "dirty": false,
+  "python": "3.13.5",
+  "numpy": "2.5.5",
+  "design": "design/319 sections 10.3a, 11.6 (main 31e4d22)",
+  "machine": "x86_64",
+  "note": "one thread, sequential; the current run includes its start (S1.start) in the time"
+ },
+ "rows": [
+  {
+   "flow": "mix",
+   "nu": 0.05,
+   "n": 64,
+   "dt": 0.001953125,
+   "t_end": 0.0625,
+   "current_seconds": 7.887234449386597,
+   "current_steps": 32,
+   "current_s_per_step": 0.24647607654333115,
+   "prototype_seconds": 0.2588827610015869,
+   "prototype_steps": 32,
+   "prototype_s_per_step": 0.008090086281299591,
+   "ratio": 0.032823008199245385,
+   "load_avg_1min_at_start": 2.0576171875
+  },
+  {
+   "flow": "mix",
+   "nu": 0.05,
+   "n": 128,
+   "dt": 0.001953125,
+   "t_end": 0.0625,
+   "current_seconds": 20.235536098480225,
+   "current_steps": 32,
+   "current_s_per_step": 0.632360503077507,
+   "prototype_seconds": 0.9516689777374268,
+   "prototype_steps": 32,
+   "prototype_s_per_step": 0.029739655554294586,
+   "ratio": 0.047029590573036566,
+   "load_avg_1min_at_start": 1.89453125
+  },
+  {
+   "flow": "box",
+   "nu": 0.05,
+   "n": 64,
+   "dt": 0.0009765625,
+   "t_end": 0.03125,
+   "current_seconds": 11.874274969100952,
+   "current_steps": 32,
+   "current_s_per_step": 0.37107109278440475,
+   "prototype_seconds": 0.1983351707458496,
+   "prototype_steps": 32,
+   "prototype_s_per_step": 0.0061979740858078,
+   "ratio": 0.016702928916666845,
+   "load_avg_1min_at_start": 1.6396484375
+  },
+  {
+   "flow": "box",
+   "nu": 0.05,
+   "n": 128,
+   "dt": 0.0009765625,
+   "t_end": 0.03125,
+   "current_seconds": 28.129050254821777,
+   "current_steps": 32,
+   "current_s_per_step": 0.8790328204631805,
+   "prototype_seconds": 0.8221619129180908,
+   "prototype_steps": 32,
+   "prototype_s_per_step": 0.025692559778690338,
+   "ratio": 0.029228214442723992,
+   "load_avg_1min_at_start": 1.70166015625
+  }
+ ]
+}

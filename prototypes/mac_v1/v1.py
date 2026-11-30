@@ -208,6 +208,7 @@ def read():
     out["C4_D4"] = spatial(recs["runs"])
     out["E1"] = e1_reading(e1())
     out["F"] = f_rows(recs["runs"])
+    out["F_same_points"] = f_rows_same(recs["runs"])
     out["absolute_errors"] = absolute(recs["runs"])
     with open(READ_OUT, "w") as fh:
         json.dump(out, fh, indent=1, default=float)
@@ -567,6 +568,93 @@ def absolute(runs):
                         if f is None:
                             continue
                         out["%s|t=%g" % (k, t)] = _err(f, _exact(flow, n, nu, t), K.region_masks(flow, n))
+    return out
+
+
+
+# ----------------------------------------------------------------------------------------------------------------------
+# F1 / F2 at the same points (#319, B's decision for V-2; F's assignment; PR #359 C's important 1): each method's ERROR
+# FIELD is made first against the exact values of its own representation (the prototype: face values against the
+# exact face values; the current: cell values against the exact cell averages), and the two error fields are mapped
+# to one common set of points (an error-free method gives 0 there):
+#   "cell": the prototype's face errors averaged to the cell centres (two faces per cell, per component); the
+#           current's cell errors as they are.
+#   "face": the current's cell errors averaged to the faces (two cells beside each face; the wall faces left out);
+#           the prototype's face errors as they are.
+# The regions as in F: periodic whole domain (F1, L2); box interior >= 0.125 from the walls (F2, max).
+def _current_field(flow, nu, n, dt, t):
+    cfl = dt * (4 if flow == "box" else 2) * n
+    name = "case-%s_cfl-%s_n-%d_nu-%s.npz" % (flow, repr(cfl) if cfl != int(cfl) else cfl, n, nu)
+    path = os.path.join(CURRENT_FIELDS, name)
+    if not os.path.exists(path):
+        return None, name
+    return np.load(path)["t%g" % t], name
+
+
+def _exact_cells(flow, nu, n, t):
+    if flow == "box":
+        from cases.r0_box_exact import cell_averages
+        return cell_averages(n, t)
+    from cases.r0p1_unsteady_viscous import BOOST, exact_cells
+    return exact_cells("mix", n, t, nu, BOOST)
+
+
+def same_point_errors(flow, nu, n, dt, t):
+    """{"cell": {"prototype", "current", "ratio_L2", "ratio_max"}, "face": {...}} of the mapped error fields."""
+    c = "C" if flow == "mix" else "D"
+    f = K.load(K.key("V1", c, nu, n, dt), t)
+    cur, name = _current_field(flow, nu, n, dt, t)
+    if f is None or cur is None:
+        return None
+    h = 1.0 / n
+    xc = (np.arange(n) + 0.5) * h
+    X, Y = np.meshgrid(xc, xc, indexing="ij")
+    interior = (np.minimum(np.minimum(X, 1 - X), np.minimum(Y, 1 - Y)) >= 0.125) if flow == "box" else \
+        np.ones((n, n), bool)
+    eu_f, ev_f = _exact(flow, n, nu, t)
+    epu, epv = f[0] - eu_f, f[1] - ev_f                               # the prototype's error field (faces)
+    ecu_c, ecv_c = _exact_cells(flow, nu, n, t)
+    ecu, ecv = cur[0] - ecu_c, cur[1] - ecv_c                         # the current's error field (cells)
+
+    def st(x):
+        return {"max": float(np.abs(x).max()), "L2": float(np.sqrt((x ** 2).mean()))}
+    out = {"current_file": name}
+    if flow == "mix":
+        pcu, pcv = 0.5 * (epu + np.roll(epu, -1, 0)), 0.5 * (epv + np.roll(epv, -1, 1))
+    else:
+        pcu, pcv = 0.5 * (epu[:-1, :] + epu[1:, :]), 0.5 * (epv[:, :-1] + epv[:, 1:])
+    cp = st(np.concatenate([pcu[interior], pcv[interior]]))
+    cc = st(np.concatenate([ecu[interior], ecv[interior]]))
+    out["cell"] = {"prototype": cp, "current": cc, "ratio_L2": cp["L2"] / cc["L2"] if cc["L2"] else math.inf,
+                   "ratio_max": cp["max"] / cc["max"] if cc["max"] else math.inf}
+    if flow == "mix":
+        cfu, cfv = 0.5 * (ecu + np.roll(ecu, 1, 0)), 0.5 * (ecv + np.roll(ecv, 1, 1))
+    else:
+        cfu, cfv = np.zeros((n + 1, n)), np.zeros((n, n + 1))
+        cfu[1:-1, :] = 0.5 * (ecu[:-1, :] + ecu[1:, :])
+        cfv[:, 1:-1] = 0.5 * (ecv[:, :-1] + ecv[:, 1:])
+    m = K.region_masks(flow, n)["all" if flow == "mix" else "interior"]
+    fp, fc = st(K._vals((epu, epv), m)), st(K._vals((cfu, cfv), m))
+    out["face"] = {"prototype": fp, "current": fc, "ratio_L2": fp["L2"] / fc["L2"] if fc["L2"] else math.inf,
+                   "ratio_max": fp["max"] / fc["max"] if fc["max"] else math.inf}
+    return out
+
+
+def f_rows_same(runs):
+    out = {}
+    for flow, nu, n, dt, t in F_PAIRS:
+        key = "%s|nu=%g|n=%d|dt=1/%d|t=%g" % (flow, nu, n, round(1 / dt), t)
+        r = same_point_errors(flow, nu, n, dt, t)
+        if r is None:
+            out[key] = {"reading": "確かめられない（本か現行の場の欠け）"}
+            continue
+        q = "ratio_L2" if flow == "mix" else "ratio_max"
+        r["row"] = "F1" if flow == "mix" else "F2"
+        for where in ("cell", "face"):
+            x = r[where][q]
+            r[where]["reading"] = ("予測の内" if 0.7 <= x <= 1.1 else
+                                   ("悪い側の外れ" if x > 1.1 else "良い側の外れ"))
+        out[key] = r
     return out
 
 

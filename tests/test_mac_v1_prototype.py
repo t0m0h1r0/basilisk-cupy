@@ -520,3 +520,29 @@ def test_main_floor_tol_excludes_the_k1a_floor(tmp_path, monkeypatch):
     assert bad and all(r["verdict"].startswith("読めない") for r in bad)
     assert all(r["verdict_tolerance_floor"] == "止める" for r in bad)          # own floor: still read as stop
     assert not v1.conclusion(rows, K.RUNS)["C1"]["reading"] == "予測の内"
+
+
+def test_same_point_comparison_on_exact_fields(tmp_path, monkeypatch):
+    """F at the same points: the error fields are made against each representation's exact values first, so an exact
+    prototype field and an exact current field give 0 at the common points."""
+    from prototypes.mac_v1 import controls as K
+    from prototypes.mac_v1 import v1
+    from prototypes.mac_v1.flows import Flow
+
+    n, nu, dt, t = 16, 0.05, 1 / 1024, 0.5
+    monkeypatch.setattr(K, "FIELDS", str(tmp_path))
+    monkeypatch.setattr(v1, "CURRENT_FIELDS", str(tmp_path))
+    K.RUNS.clear()
+    k = K.key("V1", "D", nu, n, dt)
+    g = Grid(n, False)
+    u, v = Flow("box", g, nu).velocity(t)
+    np.savez_compressed(K._path(k), key=np.array(k), **{"u_t%g" % t: u, "v_t%g" % t: v})
+    K.RUNS[k] = {"steps": 1}
+    from cases.r0_box_exact import cell_averages
+    ue, ve = cell_averages(n, t)
+    name = "case-box_cfl-%s_n-%d_nu-%s.npz" % (repr(dt * 4 * n), n, nu)
+    np.savez_compressed(tmp_path / name, **{"t%g" % t: np.stack([ue, ve])})
+    r = v1.same_point_errors("box", nu, n, dt, t)
+    assert r is not None and r["current_file"] == name
+    for where in ("cell", "face"):                     # PR #359 C's important 1: two error-free methods give 0 at both
+        assert r[where]["prototype"]["max"] < 1e-14 and r[where]["current"]["max"] < 1e-14
