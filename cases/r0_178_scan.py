@@ -89,7 +89,8 @@ def _sub(r, probe, window, quantities):
     """A run of cases.r0_178_p in the shape the verdicts of cases.r0_eval_seeded read."""
     t_last = probe.t[-1] if probe.t else 0.0
     vals = [v for q in quantities for v in probe.q.get(q, [])]
-    out = {k: r.get(k) for k in ("form", "n", "theta", "offset", "offset_cells", "sigma", "verdict", "envelope",
+    out = {k: r.get(k) for k in ("form", "cell_coefficient", "axis_fixed_x", "n", "theta", "offset", "offset_cells",
+                                 "sigma", "verdict", "envelope",
                                  "sigma_linear_range", "sigma_range_k", "eps1", "eps1_in_corner", "interface_sets",
                                  "where", "usable", "steps", "seconds", "failed", "error")}
     out["solves"] = r.get("solves")
@@ -198,9 +199,13 @@ def needs_run(rec, j):
     (U, S0, any attempt's S1 / S2), or a record of another job (the same condition as the reading's completeness)."""
     from cases.r0_eval_seeded import sub_runs
 
-    if not isinstance(rec, dict) or not rec or rec.get("error"):
+    if not isinstance(rec, dict) or not rec or rec.get("error") or not rec.get("seeded"):
         return True
     if key(rec.get("case_args") or {}) != key(j) if isinstance(rec.get("case_args"), dict) else True:
+        return True
+    from cases.r0_178_scan_read import record_missing
+
+    if record_missing(rec):                         # E's Major on PR #303: a run or a field absent
         return True
     return any(sub is None or sub.get("error") for _, sub in (sub_runs(rec) or [("U", None)]))
 

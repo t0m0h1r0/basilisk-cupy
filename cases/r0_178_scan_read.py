@@ -36,6 +36,21 @@ def job_class(rec):
 READ_STAGES = (1,)     # the tables of 14.3 are written for stage 1's phases (E's minor 3 on PR #296)
 
 
+def record_missing(rec):
+    """True when the job's record lacks a run or a field the reading needs (design/264's state MISSING, or the
+    reading itself fails on it): such a job is incomplete (never "undecided") and is run again."""
+    from cases.r0_eval_seeded import seeded_state
+
+    try:
+        st = seeded_state(rec)
+        if st.get("status") == "MISSING":
+            return True
+        job_class(rec)
+    except Exception:  # noqa: BLE001
+        return True
+    return False
+
+
 def completeness(stage, doc):
     """The expected jobs of the stage (cases.r0_178_scan.jobs) against the file: (missing keys, errored keys)."""
     from cases.r0_178_scan import jobs, key
@@ -47,7 +62,9 @@ def completeness(stage, doc):
 
     def bad(k):
         rec = got[k]
-        if not isinstance(rec, dict) or not rec or rec.get("error"):
+        if not isinstance(rec, dict) or not rec or rec.get("error") or not rec.get("seeded"):
+            return True
+        if record_missing(rec):                     # E's Major on PR #303: a run or a field absent is incomplete
             return True
         args = rec.get("case_args")                 # E's minor 2: the record must be the key's job
         if not isinstance(args, dict) or any(a not in args for a in ("stage", "theta", "n", "offset_cells", "form")) \
@@ -64,7 +81,10 @@ def load(stage, doc=None):
         if not isinstance(rec, dict) or not isinstance(rec.get("case_args"), dict):
             continue                                # an empty / broken record: reported by completeness()
         a = rec["case_args"]
-        cl, st = job_class(rec)
+        try:
+            cl, st = job_class(rec)
+        except Exception:  # noqa: BLE001  (a broken record: reported by completeness, never read)
+            continue
         att = (rec.get("attempts") or [{}])[-1]
         runs = {"U": rec.get("U"), "S1": att.get("S1"), "S2": att.get("S2")}
         rows.append({"key": k, "n": a["n"], "m": a["m"], "s": a["s"], "theta": a["theta"],

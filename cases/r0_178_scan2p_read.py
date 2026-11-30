@@ -91,8 +91,11 @@ def read(doc, stage1=None):
             continue
         extra = None
         if k[0] == "f":
-            extra = (s1 is not None and b["sigma_S1"] is not None
-                     and F_FACTOR[0] * s1 <= b["sigma_S1"] <= F_FACTOR[1] * s1)
+            if s1 is None:                            # E's minor 1 on PR #303: no stage 1 reference: incomplete
+                res["predictions"][str(k)] = {"prediction": pred, "range": rng, "result": "incomplete",
+                                              "note": "stage 1's sigma (N = 32, P0x, 6.25) absent"}
+                continue
+            extra = (b["sigma_S1"] is not None and F_FACTOR[0] * s1 <= b["sigma_S1"] <= F_FACTOR[1] * s1)
         h = hit(pred, rng, b["class"], b["sigma_S1"], extra)
         res["predictions"][str(k)] = {"prediction": pred, "range": rng, "class": b["class"],
                                       "sigma_S1": b["sigma_S1"], "hit": h}
@@ -108,7 +111,7 @@ def read(doc, stage1=None):
 
 def table_r1_3(res, by):
     keys = PX11 + PXG3
-    if any(k not in by for k in keys):
+    if any(k not in by for k in keys) or any("hit" not in res["predictions"][str(k)] for k in keys):
         return "incomplete: no row"
     p = {k: res["predictions"][str(k)]["hit"] for k in keys}
     undec = [k for k in keys if p[k] is None]

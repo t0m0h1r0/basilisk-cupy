@@ -230,3 +230,52 @@ def test_stage_2p_reading_and_incomplete():
     del part["jobs"][k]
     res = read(part, s1)
     assert not res["complete"] and res["R1_3"].startswith("incomplete") and res["R4_5"].startswith("incomplete")
+
+
+# E's review of PR #303: a record with a run / field missing is incomplete (no row) and runs again
+@pytest.mark.parametrize("breaks", ["attempts empty", "U probe", "S1 solves", "seeded mark", "S1 absent", "U absent"])
+def test_a_broken_job_is_incomplete_and_runs_again(breaks):
+    import copy
+    import json
+    import os
+
+    from cases.r0_178_scan import jobs, key, needs_run
+    from cases.r0_178_scan2p_read import read
+
+    path = os.path.join("docs", "figures", "r0_178_scan_2p.json")
+    if not os.path.exists(path):
+        pytest.skip("the stage 2' record is not in this tree")
+    doc = json.load(open(path))
+    k = next(x for x in doc["jobs"] if "offset_cells=6.98|form=P0x" in x)
+    bad = copy.deepcopy(doc)
+    rec = bad["jobs"][k]
+    if breaks == "attempts empty":
+        rec["attempts"] = []
+    elif breaks == "U probe":
+        del rec["U"]["probe"]
+    elif breaks == "S1 solves":
+        del rec["attempts"][-1]["S1"]["solves"]
+    elif breaks == "seeded mark":
+        del rec["seeded"]
+    elif breaks == "S1 absent":
+        del rec["attempts"][-1]["S1"]
+    else:
+        del rec["U"]
+    res = read(bad, _doc())
+    assert k in res["errored"] and res["R1_3"].startswith("incomplete"), breaks
+    j = next(x for x in jobs("2p") if key(x) == k)
+    assert needs_run(rec, j)
+
+
+def test_stage_2p_without_stage_1_is_incomplete_not_a_miss():
+    import json
+    import os
+
+    from cases.r0_178_scan2p_read import read
+
+    path = os.path.join("docs", "figures", "r0_178_scan_2p.json")
+    if not os.path.exists(path):
+        pytest.skip("the stage 2' record is not in this tree")
+    res = read(json.load(open(path)), None)
+    f = [v for k, v in res["predictions"].items() if "'f'" in k][0]
+    assert f["result"] == "incomplete" and res["R1_3"].startswith("incomplete")
