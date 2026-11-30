@@ -138,6 +138,9 @@ python -m cases.r0_eval --config basilisk --np 4 --out docs/figures/v3_bas.json 
 python -m cases.r0_eval --rejudge docs/figures/v3_r0.json.gz --out <新しい JSON>          # 読み手は .json・.json.gz の両方を読む
 ```
 
+- **表を再現するには、記録のコミット（`6cf624d`・`458e105`）の判定器（版 `2026-11-29e`）で `--rejudge` する**（C の軽微 1）。今の main の判定器（版 `2026-11-30h`）で判定し直すと、R5・R6・R7 は `MISSING` になり（版 h は擾乱つきの本を求める）、この表とは違う。
+- `--out` に `.json.gz` を指定すると gzip で書く（C の重要 1 の直しの後。直しの前の道具では平文で書かれ、次に読めなかった）。
+
 - 実行：分離した写し（実装のコミットは各 JSON の `meta.implementation`、全て `dirty: false`）、CPU、スレッド数 1。完了 r0 11-29 22:40、r0-min 11-30 02:06、conserving-base 08:17、basilisk 08:23（UTC）。4 構成とも正常に完了（完了の印・ログの最後の行・JSON の `_overall`）。
 - 本の数：r0 690 本（比べる構成の本を含む）。
 
@@ -153,7 +156,7 @@ python -m cases.r0_eval --rejudge docs/figures/v3_r0.json.gz --out <新しい JS
 | R8 せん断層 | INVALID（PASS 3・INVALID 6） | INVALID（同じ） | INVALID（同じ） | FAIL（FAIL 10・PASS 1） |
 | R9 毛管波 | FAIL（FAIL 7・PASS 2） | FAIL（6・3） | FAIL（5・4） | FAIL（4・5） |
 | R10 二層の非定常 | INVALID（PASS 24・INVALID 36・FAIL 64・NOT RUN 1） | NOT RUN（PASS 38・FAIL 2・NOT RUN 1） | INVALID（24・36・64・1） | INVALID（24・35・64・1） |
-| R11 上昇気泡 | INVALID（FAIL 4・PASS 8・MISSING 1・INVALID 2） | INVALID（同じ） | INVALID（FAIL 4・PASS 7・INVALID 3） | INVALID（同じ） |
+| R11 上昇気泡 | INVALID（FAIL 4・PASS 8・MISSING 1・INVALID 2） | INVALID（同じ） | INVALID（FAIL 4・PASS 7・INVALID 3） | INVALID（FAIL 4・PASS 7・INVALID 3） |
 | 3 節 斜めの二層せん断流 | INVALID（PASS 14・FAIL 2・INVALID 5） | FAIL（PASS 17・FAIL 1） | INVALID（14・2・5） | INVALID（PASS 9・FAIL 8・INVALID 3） |
 | A1 面に揃った界面の自由流 | **PASS**（24） | **PASS** | FAIL（FAIL 16・PASS 8） | **PASS** |
 | A5 ほぼ重なる事象 | MISSING（2 つ目の配置が未実装。PASS 1） | 同じ | 同じ | FAIL（FAIL 1） |

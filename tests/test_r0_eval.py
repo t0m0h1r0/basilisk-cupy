@@ -384,3 +384,28 @@ def test_compare_reads_gz(tmp_path, monkeypatch):
                      "meta": {"judge_version": ver, "implementation": {"commit": "x"}}}, str(tmp_path / name))
     monkeypatch.setattr(sys, "argv", ["x", str(tmp_path / "g.json.gz"), str(tmp_path / "h.json")])
     C.main()
+
+
+def test_evaluate_writes_gz_and_resumes_from_it(tmp_path, monkeypatch):
+    """C's important point on PR #318: ``--out x.json.gz`` writes a real gzip file, which is read back, resumed (an
+    interruption, then a finished run) and extended again without being replaced by plain text."""
+    import gzip
+
+    ev = _clean_git(monkeypatch)
+    conf = config("r0")
+    out = str(tmp_path / "r.json.gz")
+    with pytest.raises(KeyboardInterrupt):
+        ev.evaluate(conf, ["R10"], quick=True, procs=2, out=out, stop_after=2)
+    saved = ev.load_json(out + ".partial")["runs"]
+    assert len(saved) >= 2
+    doc = ev.evaluate(conf, ["R10"], quick=True, procs=2, out=out)
+    assert doc["meta"]["resumed"]["runs"] == len(saved)
+    with open(out, "rb") as fh:
+        assert fh.read(2) == b"\x1f\x8b"                                  # gzip, not plain JSON
+    with gzip.open(out, "rt") as fh:
+        assert json.load(fh)["rows"] == ev.load_json(out)["rows"]
+    again = ev.evaluate(conf, ["R10"], quick=True, procs=2, out=out)      # extend the finished .gz record
+    assert again["meta"]["resumed"]["runs"] == len(doc["runs"])         # every run read back (none run again)
+    with open(out, "rb") as fh:
+        assert fh.read(2) == b"\x1f\x8b"
+    assert ev.load_json(out)["runs"].keys() == doc["runs"].keys()

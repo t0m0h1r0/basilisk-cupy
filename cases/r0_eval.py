@@ -1778,11 +1778,8 @@ def evaluate(conf, rows, quick=False, procs=24, out=None, refused="stop", stop_a
                                 "environment or a dirty tree); left untouched. Use --fresh to move it aside." % partial)
     todo = [(key, c, fn, kw) for key, c, fn, kw in uniq if key not in res]
 
-    def dump(path, runs):
-        with open(path + ".tmp", "w") as fh:
-            json.dump({"meta": meta, "config": conf, "quick": quick, "runs": runs}, fh,
-                      default=lambda x: x.tolist() if hasattr(x, "tolist") else str(x))
-        os.replace(path + ".tmp", path)
+    def dump(path, runs):                                 # the partial file (``<out>.partial``: plain JSON)
+        dump_json({"meta": meta, "config": conf, "quick": quick, "runs": runs}, path)
 
     with mp.get_context("spawn").Pool(procs) as pool:
         futs = {key: pool.apply_async(run_one, (c, fn, kw)) for key, c, fn, kw in todo}
@@ -1805,10 +1802,8 @@ def evaluate(conf, rows, quick=False, procs=24, out=None, refused="stop", stop_a
     doc["rows"] = judge_rows(conf, judged, allruns, quick)
     if history is not None:
         doc["history"] = history
-    if out:
-        with open(out + ".tmp", "w") as fh:            # a temporary file, then replaced (never half-written)
-            json.dump(doc, fh, indent=1, default=lambda x: x.tolist() if hasattr(x, "tolist") else str(x))
-        os.replace(out + ".tmp", out)
+    if out:                                               # a temporary file, then replaced; gzipped for .gz (C, PR #318)
+        dump_json(doc, out, indent=1)
     return doc
 
 
