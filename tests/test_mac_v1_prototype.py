@@ -486,3 +486,37 @@ def test_lid_run_stops_a_finite_blow_up(tmp_path, monkeypatch):
              kw=dict(scheme="sdirk2", advect=True, split=False))
     r = v1.run_lid(j)
     assert r.get("error", "").startswith("diverged")
+
+
+def test_main_floor_tol_excludes_the_k1a_floor(tmp_path, monkeypatch):
+    """PR #356 C's important 1: a first-order group whose rows become unreadable through a large K1a floor is not
+    left out by (4c): the reading without the rounding floor uses the main run's own tolerance floor only."""
+    from prototypes.mac_v1 import controls as K
+    from prototypes.mac_v1 import v1
+
+    monkeypatch.setattr(K, "FIELDS", str(tmp_path))
+    K.RUNS.clear()
+    cf = K.CONF["C"]
+    for nu in K.NU[("a", "C")]:
+        for control in ("V1", "V1t13", "V1_r1", "V1_r2", "K1a", "K5a", "K1a_r1", "K1a_r2"):
+            for n in cf["grids"]:
+                g = Grid(n, True)
+                (xu, yu), (xv, yv) = g.face_positions()
+                for dt in cf["dts"]:
+                    k = K.key(control, "C", nu, n, dt)
+                    p = 1 if (nu == 0.01 and n == 64) else 2                # one first-order group
+                    off = 1.0 if (control == "K5a" and nu == 0.01 and n == 64) else 0.0   # a large K1a floor there
+                    f = {"u_t%g" % t: dt ** p * (1.0 + 0.5 * np.sin(2 * np.pi * xu)) + off for t in cf["times"]}
+                    f.update({"v_t%g" % t: dt ** p * np.cos(2 * np.pi * xv) + off for t in cf["times"]})
+                    np.savez_compressed(K._path(k), key=np.array(k), **f)
+                    K.RUNS[k] = {"steps": 1}
+    R = K._reading_module()
+    rows = []
+    for nu in K.NU[("a", "C")]:
+        rows += K.verdicts("V1", "C", nu, v1.FLOOR_V1, R)
+    for r in rows:
+        r["row"] = "C1"
+    bad = [r for r in rows if r["nu"] == 0.01 and r["n"] == 64]
+    assert bad and all(r["verdict"].startswith("読めない") for r in bad)
+    assert all(r["verdict_tolerance_floor"] == "止める" for r in bad)          # own floor: still read as stop
+    assert not v1.conclusion(rows, K.RUNS)["C1"]["reading"] == "予測の内"

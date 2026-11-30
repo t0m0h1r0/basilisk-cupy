@@ -293,7 +293,10 @@ def read_group(control, c, nu, floor_control, R):
                         parts["%s:%s-%s" % p] = {q: max(norm(x, q) for x in diffs) for q in ("max", "rms")}
                     for q in ("max", "rms"):
                         floor[q] = max(v[q] for v in parts.values())
-                        tv = [v[q] for k, v in parts.items() if k.startswith("tol:")]
+                        # (4c)'s "reading without the rounding floor": the run's OWN tolerance floor only (the first
+                        # "tol" pair; design/319 10.13 (2), PR #356 C's important 1): not the K1a floor
+                        own = "tol:%s-%s" % tuple(tols[0]) if tols else None
+                        tv = [v[q] for k, v in parts.items() if k == own]
                         floor_tol[q] = max(tv) if tv else 0.0
                 phi_c = R.fit_fields3(d[0:3], dts[2])        # C's minor: dt3 = the smallest dt of the triple
                 phi_f = R.fit_fields3(d[1:4], dts[3])
