@@ -43,6 +43,12 @@ STAGE1_P0X_625 = "stage=1|theta=45.0|n=32|offset_cells=6.25|form=P0x"
 F_FACTOR = (0.7, 1.3)
 
 
+def _finite(v):
+    import math
+
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
 def _sid(j):
     return (j["group"], j["n"], j["offset_cells"], j["form"], j.get("dt_scale", 1.0))
 
@@ -96,6 +102,11 @@ def read(doc, stage1=None):
                                               "note": "stage 1's sigma (N = 32, P0x, 6.25) absent"}
                 continue
             extra = (b["sigma_S1"] is not None and F_FACTOR[0] * s1 <= b["sigma_S1"] <= F_FACTOR[1] * s1)
+        if pred == GROWS and (rng is not None or k[0] == "f") and not _finite(b["sigma_S1"]):
+            res["predictions"][str(k)] = {"prediction": pred, "range": rng, "class": b["class"],
+                                          "sigma_S1": b["sigma_S1"], "result": "incomplete",
+                                          "note": "S1's sigma absent (E's minor 1 on PR #303): not a miss"}
+            continue
         h = hit(pred, rng, b["class"], b["sigma_S1"], extra)
         res["predictions"][str(k)] = {"prediction": pred, "range": rng, "class": b["class"],
                                       "sigma_S1": b["sigma_S1"], "hit": h}
