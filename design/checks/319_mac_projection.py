@@ -89,6 +89,21 @@ def check(n, periodic, seed):
         GH = -(1.0 / mh)[:, None] * D.T * W
         dph = np.linalg.lstsq(D @ GH, D @ u, rcond=None)[0]
         out["総運動量（x）の変化、射影の計量 ≠ 質量（調和平均）"] = abs((m * (GH @ dph))[:nx].sum()) / np.abs(m * u)[:nx].sum()
+
+        # the exact condition (the audit's counter-example): with the metric m' = m / r, the sum over the x-faces is
+        # sum_F r_F S_F (p_L - p_R): zero for every p iff r is constant along every x-line (it may differ line by line)
+        def change(r):
+            mp = m / r
+            Gp = -(1.0 / mp)[:, None] * D.T * W
+            dq = np.linalg.lstsq(D @ Gp, D @ u, rcond=None)[0]
+            dmom = m * (Gp @ dq)
+            return max(abs(dmom[:nx].sum()) / np.abs(m * u)[:nx].sum(), abs(dmom[nx:].sum()) / np.abs(m * u)[nx:].sum())
+        jj = np.array([j for i in range(n) for j in range(n)])     # the x-faces' j, the y-faces' i (same ordering)
+        ii = np.array([i for i in range(n) for j in range(n)])
+        rj, ri = 10.0 ** rng.uniform(-0.1, 1.0, n), 10.0 ** rng.uniform(-0.1, 1.0, n)
+        out["総運動量の変化、計量 = 質量の定数倍（3 m）"] = change(np.full(nf, 1.0 / 3.0))
+        out["総運動量の変化、比が格子の線ごとに一定（線ごとに違う）"] = change(np.concatenate([rj[jj], ri[ii]]))
+        out["総運動量の変化、比が任意 ≠（反例）"] = change(10.0 ** rng.uniform(-0.1, 1.0, nf))
     return out
 
 
@@ -126,7 +141,9 @@ if __name__ == "__main__":
         print("   %-52s %.2e" % (k, v))
     tol = 1e-9
     for k, v in worst.items():
-        if "≠" in k:
+        if "任意" in k:
+            assert v > 1e-3, k                      # an arbitrary ratio does not conserve
+        elif "≠" in k:
             assert v > 1e-3, k                      # the metric of the projection must be the mass
         elif "エネルギー" in k:
             assert v <= 1e-12, k
