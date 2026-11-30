@@ -29,7 +29,12 @@
   Δt³ の項を Δt の成分と読んで φ が 0.04〜0.06 になった（閾値 0.1 に近い）。3 項では 0.002〜0.004。代わりに雑音に約 3 倍敏感。
   混ぜる割合 ε = 0.0003・0.001 と、ν = 0.18 を足した。
 
-実行：python design/checks/319_v1_reading.py        （numpy。約 2 分）
+  (R7)（品質保証の判定の後に足した。予測は固定していない）移流のある場合：1 次元の非線形の移流拡散（輸送と同じ再構成：
+  上流側の値 + 中心差分の勾配 × h/2、周期、滑らかな外力）を、時間 2 次の Heun 法で解き、陽の Euler を割合 ε で混ぜる。
+  Δt は 5 点（場の差 4 つ）。φ3 を、粗い 3 つの差と、細かい 3 つの差で出し、比を見る：Δt に比例する成分なら約 2 倍、
+  高次の項の漏れなら減る。関数 advection_table。
+
+実行：python design/checks/319_v1_reading.py        （numpy。約 3 分）
 """
 
 import importlib.util
@@ -126,6 +131,47 @@ def read(form, **kw):
     return verdict(rs, qs), min(rs), max(rs), min(qs), fit_fields(dd, dt3), fit_norms(dd, dt3, MAX), fit_fields3(dd, dt3)
 
 
+def phi_rule(phi_coarse, phi_fine):
+    """The rule of section 11.2 (second edition) for the field fit: phi3 on the coarse and on the fine triple."""
+    if phi_fine <= 0.1:
+        return "通す"
+    return "止める" if phi_fine >= 1.5 * phi_coarse else "確かめられない"
+
+
+def advection_run(n, dt, T, nu, U, amp, eps):
+    h = 1.0 / n
+    x = (np.arange(n) + 0.5) * h
+
+    def rhs(u, t):
+        uf = u + 0.25 * (np.roll(u, -1) - np.roll(u, 1))           # upwind-side value + centred slope * h / 2 (u > 0)
+        flux = 0.5 * uf * uf
+        return (-(flux - np.roll(flux, 1)) / h + nu * (np.roll(u, -1) - 2 * u + np.roll(u, 1)) / h**2
+                + 0.5 * np.sin(2 * np.pi * x) * np.cos(4.0 * t))
+    u = U + amp * np.sin(2 * np.pi * x)
+    for s in range(int(round(T / dt))):
+        t = s * dt
+        k1 = rhs(u, t)
+        u = (1 - eps) * (u + 0.5 * dt * (k1 + rhs(u + dt * k1, t + dt))) + eps * (u + dt * k1)
+    return u
+
+
+def advection_table():
+    for amp, U, T in ((0.3, 1.5, 0.25), (1.0, 1.5, 0.25), (1.0, 1.5, 0.5)):
+        for eps in (0.0, 0.001, 0.003, 0.01):
+            cells = []
+            for n in (64, 128):
+                dts = [1.0 / 512 / 2**k for k in range(5)]
+                us = [advection_run(n, dt, T, 0.005, U, amp, eps) for dt in dts]
+                d = [us[k] - us[k + 1] for k in range(4)]
+                nm = [MAX(x) for x in d]
+                rs = [nm[k] / nm[k + 1] for k in range(3)]
+                pc, pf = fit_fields3(d[0:3], dts[2]), fit_fields3(d[1:4], dts[3])
+                cells.append("N = %d：r %s、φ3 %.3f → %.3f（%.2f 倍）%s、表は「%s」"
+                             % (n, "・".join("%.2f" % r for r in rs), pc, pf, pf / pc if pc > 0 else float("nan"),
+                                phi_rule(pc, pf), verdict(rs, [1.0])))
+            print("   振幅 %.1f、T = %.2f、ε = %-6g %s" % (amp, T, eps, " ｜ ".join(cells)))
+
+
 def model_run(n, nu, steps, scheme, eps=0.0, T=0.5, omega=6.0):
     """The box model of 319_mac_v1_model.py. scheme: 'sdirk', 'euler', 'blend' (eps), 'split0' (no pressure carried)."""
     g, K, m, D, F, band = _vm.setup(n, nu)
@@ -215,4 +261,6 @@ if __name__ == "__main__":
             r = model_read(scheme, eps, nu)
             for name in ("帯", "内部"):
                 print("   %-22s ν = %-5g %-3s " % (label, nu, name) + fmt % r[name])
+    print("(R7) 移流のある場合（1 次元、Heun 法 + 陽の Euler を ε 混ぜる。最大のクーラン数は N = 128 で 0.45〜0.63）")
+    advection_table()
     print("ok（予測との照合は 11 節）")
