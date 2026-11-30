@@ -95,3 +95,22 @@ def test_time_orders_of_the_switches():
     fine = (1 / 128, 1 / 256, 1 / 512)                                           # explicit: past the pre-asymptotic dt
     assert 3.3 <= _diffs("mix", "heun", fine)[0] <= 4.7
     assert 1.7 <= _diffs("mix", "euler", fine)[0] <= 2.5
+
+
+@pytest.mark.parametrize("power,want", [(2, "予測の内"), (1, "止める")])
+def test_reader_on_synthetic_fields(monkeypatch, power, want):
+    """The reading wiring (controls.verdicts) on fields with a known time error e = dt^power * s(x)."""
+    from prototypes.mac_v1 import controls as K
+
+    def fake_load(k, t):
+        parts = dict(p.split("=") for p in k.split("|") if "=" in p)
+        n, dt = int(parts["n"]), 1.0 / float(parts["dt"].split("/")[1])
+        g = Grid(n, True)
+        (xu, yu), (xv, yv) = g.face_positions()
+        floor = "K5" in k
+        e = dt ** power * (1.0 + 0.5 * np.sin(2 * np.pi * xu) * np.cos(2 * np.pi * yu))
+        return (e + (1e-16 if floor else 0.0), dt ** power * np.cos(2 * np.pi * xv) + (1e-16 if floor else 0.0))
+
+    monkeypatch.setattr(K, "load", fake_load)
+    rows = K.verdicts("K1a", "C", 0.01, "K5a", K._reading_module())
+    assert rows and all(r["verdict"] == want for r in rows), {r["verdict"] for r in rows}
