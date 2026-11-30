@@ -1,0 +1,20 @@
+149 unstable forms (g not PASS, h without rule E PASS), through the implementation:
+   ('U exactly 0', 'INVALID') 100
+   ('U exactly 0', 'PASS (limit 3)') 14
+   ('U round-off, not 0', 'INVALID') 28
+   ('U round-off, not 0', 'PASS (limit 3)') 7
+== record manipulations on a placement stopped by rule E
+   as recorded                                          INVALID rule E: S0 rose and did not fall with the tolerance
+   S0t absent                                           MISSING rule E: S0t is MISSING
+   eps1_q absent in S0                                  MISSING rule E: S0's entry level in speed absent
+   S0t perturbation not entered (eps1 = 0)              INVALID rule E: S0t precondition (1): eps1 = 0.0
+   S0t recorded as unperturbed (eps 0, eps1 1e-11)      INVALID rule E: S0t was not seeded as S0 (eps 0.0, seed 20261129)
+   S0t's seed not applied, record says it was (R6's eps1) PASS 
+   S0t at the wrong tolerance                           INVALID rule E: S0t tolerance 1e-10 is not 0.1 x U's 1e-10
+   S0t with another seed                                INVALID rule E: S0t was not seeded as S0 (eps 1e-12, seed 1)
+   U without its tolerance                              INVALID rule E: S0t tolerance 1.0000000000000001e-11 is not 0.1 x U'
+   rec['rule_E'] mark and S0t absent                    MISSING rule E: the record has no rule E mark (judge h needs it)
+   growing S1 / S2: as recorded                         FAIL 
+   growing S1 / S2, S0t's eps1 = 0 (C: must stay FAIL)  FAIL 
+   growing S1 / S2, no rule_E mark                      FAIL 
+== the ordinary PASS ones: which limit, and does U show the movement
