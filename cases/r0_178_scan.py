@@ -223,7 +223,7 @@ def main():
                   % (st, len(placements(st)), len(J), 3 * len(J)))
         return
     for st in [a if a == "2p" else int(a) for a in args]:
-        path = os.path.join("docs", "figures", "r0_178_scan_%d.json" % st)
+        path = os.path.join("docs", "figures", "r0_178_scan_%s.json" % st)
         meta = metadata()
         doc = json.load(open(path)) if os.path.exists(path) else {"stage": st, "jobs": {}, "static_K": {}, "meta": meta}
         old = doc.get("meta")
