@@ -135,7 +135,7 @@ def phi_rule(phi_coarse, phi_fine):
     """The rule of section 11.2 (second edition) for the field fit: phi3 on the coarse and on the fine triple."""
     if phi_fine <= 0.1:
         return "通す"
-    return "止める" if phi_fine >= 1.5 * phi_coarse else "確かめられない"
+    return "止める" if 1.5 * phi_coarse <= phi_fine <= 3.0 * phi_coarse else "確かめられない"
 
 
 def advection_run(n, dt, T, nu, U, amp, eps):
