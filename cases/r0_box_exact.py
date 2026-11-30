@@ -1,5 +1,5 @@
 """design/214 E-6: a manufactured flow in a box with no-slip walls, psi = sin^2(pi x) sin^2(pi y) A(t),
-A = 1 + 0.5 sin 3t (u = psi_y, v = -psi_x vanish on the walls), p = 0, and the body force
+A = 1 + 0.5 sin(OMEGA t), OMEGA = 3 (u = psi_y, v = -psi_x vanish on the walls), p = 0, and the body force
 f = u_t + (u . grad) u - nu lap u (derived by hand below; ``check`` compares it with finite differences)."""
 
 from __future__ import annotations
@@ -11,8 +11,11 @@ import numpy as np
 PI = math.pi
 
 
+OMEGA = 3.0     # design/240 17.3 (V1-4c d2): the time factor's frequency, A = 1 + 0.5 sin(OMEGA t); 3 is E-6
+
+
 def _A(t):
-    return 1.0 + 0.5 * np.sin(3 * t), 1.5 * np.cos(3 * t)
+    return 1.0 + 0.5 * np.sin(OMEGA * t), 0.5 * OMEGA * np.cos(OMEGA * t)
 
 
 def velocity(x, y, t):
