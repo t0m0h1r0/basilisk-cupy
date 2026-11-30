@@ -32,7 +32,9 @@ def _run(m, seed=0.0, ref="U@0.1", tol=1e-11, cycles=10):
 
 
 def _v(stages, A=None, eps=3e-8):
-    v = {"T": [], "A": A or [], "eps_h": eps, "A_reference_U": _run([0.0] * 8, tol=1e-10, ref=None)}
+    v = {"T": [], "A": A or [], "eps_h": eps, "A_reference_U": _run([0.0] * 8, tol=1e-10, ref=None),
+         "T0": {"tol_scale": 1.0, "U": _run([0.0] * 8, tol=1e-10, cycles=1),
+                "S0": _run([3e-10] * 8, 1e-12, ref="U@1", tol=1e-10, cycles=1)}}
     for j, (ts, m) in enumerate(stages):
         v["T"].append({"tol_scale": ts, "U": _run([0.0] * 8, tol=1e-10 * ts, cycles=10 * (j + 1)),
                        "S0": _run(m, 1e-12, ref="U@%g" % ts, tol=1e-10 * ts, cycles=10 * (j + 1))})
@@ -67,6 +69,25 @@ def test_t_stage_unusable_or_not_acting():
     v = _v([(0.1, [1e-13] * 8)])
     v["T"][0]["S0"]["completion"]["nan"] = True
     assert V.read_T(v, rec, "speed")["result"] == "could not verify"
+
+
+def test_c_important_1_the_first_stage_did_not_act():
+    """C's important 1 on PR #309: the 1/10 stage identical to stage 0 (the version h tolerance): could not verify,
+    never "not found" (and never "suspected")."""
+    rec = _rec()
+    v = _v([(0.1, [3e-10] * 8)])                                            # S0 as at the version h tolerance
+    for r in ("U", "S0"):
+        for k in ("pressure", "viscous"):
+            v["T"][0][r]["solves"][k]["cycles_total"] = v["T0"][r]["solves"][k]["cycles_total"]
+    t = V.read_T(v, rec, "speed")
+    assert t["result"] == "could not verify"
+    s1 = rec["attempts"][-1]["S1"]["probe"]["intervals"]["speed"]
+    prop = [{"seed": 3e-9, "S": _run([x / 10 for x in s1], 3e-9, ref="U@1", tol=1e-10)}]
+    v["A"] = prop
+    assert V.read_placement(v, rec)["record"] == "could not verify"
+    v2 = copy.deepcopy(v)
+    del v2["T0"]
+    assert V.read_T(v2, rec, "speed")["result"] == "could not verify"
 
 
 def test_a_proportional_and_off():
@@ -113,14 +134,15 @@ def test_runs_and_targets(monkeypatch):
     rec = _rec()
     rec.update(case="hydrostatic", case_args={}, window=[0.0, 1.0], abs_quantities=["component"])
     v = V.run_verification(CONF, "R5z|32|face", rec)
-    assert [st["tol_scale"] for st in v["T"]] == [0.1, 0.01, 0.001]
+    assert v["T0"]["tol_scale"] == 1.0 and [st["tol_scale"] for st in v["T"]] == [0.1, 0.01, 0.001]
     assert [a["seed"] for a in v["A"]] == pytest.approx([3e-9])            # >= 10 n0 = 3e-9 and >= eps0
     assert (1e-12, pytest.approx(1e-12), "U@0.01") in calls                 # S0 against the same stage's U
     rec2 = copy.deepcopy(rec)
     rec2["Ut"], rec2["S0t"] = _run([0.0] * 8, tol=1e-11, ref=None), _run([1e-12] * 8, 1e-12, ref="Ut")
     calls.clear()
     v = V.run_verification(CONF, "R5z|32|face", rec2)
-    assert v["T"][0]["from"] == "rule E" and not any(c[1] == pytest.approx(1e-11) for c in calls)
+    assert v["T"][0]["from"] == "this verification"                       # rule E's runs are not reused (no counts)
+    assert any(c[1] == pytest.approx(1e-11) for c in calls)
     doc = {"rows": {"R5": {"measures": {"placement|R5|32|face": {"status": "PASS (limit 3)"},
                                         "placement|R5|32|centre": {"status": "PASS"}}}},
            "runs": {"R5z|32|face": rec}}

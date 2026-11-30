@@ -4,8 +4,9 @@ rewritten; the result (per placement, one of four records) is material for the u
 
 Per target placement (its compound record of judge h gives the case, the configuration, the window, n0, eps):
   T series  the probe S0 (seed eps0 = 1e-12, design/264's random draw) and the unperturbed U at the solvers'
-            tolerances (pressure, viscous; the same scale for all) x 1/10, 1/100, 1/1000 (the 1/10 pair is rule E's
-            Ut / S0t when the placement ran them). Per stage: S0's 8 interval maxima, U's, the entry level
+            tolerances (pressure, viscous; the same scale for all) x 1 (stage 0: the iteration counts to compare
+            with), 1/10, 1/100, 1/1000, all run here (C's important 1 on PR #309: the full rerun's runs carry no
+            iteration counts). Per stage: S0's 8 interval maxima, U's, the entry level
             eps_hat = min(eps1_q, 10 eps0) against the SAME stage's U, r_k = max(eps_hat, m_k^U), the solvers' total
             iterations (``cycles_total``).
   A series  seeds eps / 10, eps / 100, ... (eps the version h placement's last eps), while seed >= 10 n0 and >= eps0,
@@ -72,10 +73,13 @@ def run_verification(conf, key, rec):
     t0 = time.time()
     one = runner(conf, rec)
     out = {"key": key, "T": [], "A": [], "eps_h": None, "n0": rec.get("n0")}
+    # C's important 1 on PR #309: the full rerun's runs carry no iteration counts, so the stage "the tolerance did not
+    # act" can not be told from the version h runs. Stage 0 (the version h tolerance) is run here too, and every
+    # stage (also 1/10: rule E's Ut / S0t are not reused) is run with the counts.
+    U0, first0 = one(0.0, None, 1.0)
+    S00, _ = one(S0_EPS, first0, 1.0)
+    out["T0"] = {"tol_scale": 1.0, "U": U0, "S0": S00, "from": "this verification (version h tolerance)"}
     for ts in T_STAGES:
-        if ts == 0.1 and isinstance(rec.get("Ut"), dict) and isinstance(rec.get("S0t"), dict):
-            out["T"].append({"tol_scale": ts, "U": rec["Ut"], "S0": rec["S0t"], "from": "rule E"})
-            continue
         U, first = one(0.0, None, ts)
         S0, _ = one(S0_EPS, first, ts)
         out["T"].append({"tol_scale": ts, "U": U, "S0": S0, "from": "this verification"})
@@ -85,7 +89,7 @@ def run_verification(conf, key, rec):
     n0max = max(v for v in (rec.get("n0") or {}).values() if _fin(v)) if rec.get("n0") else None
     ref = None
     if eps:
-        U0, ref = one(0.0, None, 1.0)                 # the reference field of the version h tolerance (no seed)
+        ref = first0                                  # the reference field of the version h tolerance (no seed)
         out["A_reference_U"] = U0
         e = eps / 10
         while n0max is not None and e >= max(ENTRY * n0max, S0_EPS) * (1 - 1e-12):
@@ -125,7 +129,14 @@ def read_T(v, rec, q):
     m_prev = ((((rec.get("S0") or {}).get("probe") or {}).get("intervals") or {}).get(q))
     if not m_prev:
         return {"result": "could not verify", "why": "version h's S0 absent"}
-    stages, prev_cycles = [], None
+    t0 = v.get("T0")                                  # the stage at the version h tolerance (iteration counts)
+    why0 = (_usable(t0.get("U"), 0.0, "U (version h tolerance)") or
+            _usable(t0.get("S0"), S0_EPS, "S0 (version h tolerance)")) if t0 else "stage 0 absent"
+    if why0:
+        return {"result": "could not verify", "why": why0}
+    prev_cycles = sum(((t0[r].get("solves") or {}).get(k) or {}).get("cycles_total", 0) or 0
+                      for r in ("U", "S0") for k in ("pressure", "viscous"))
+    stages = [{"tol_scale": 1.0, "m": t0["S0"]["probe"]["intervals"][q], "cycles": prev_cycles}]
     for st in v["T"]:
         why = _usable(st["U"], 0.0, "U") or _usable(st["S0"], S0_EPS, "S0")
         if why:
@@ -150,17 +161,17 @@ def read_T(v, rec, q):
         stages.append({"tol_scale": st["tol_scale"], "m": m, "r": r, "L": max(m), "cycles": cyc})
         prev_cycles = cyc
         if all(m[k] <= RISE * r[k] for k in range(8)):
-            return {"result": "T-back", "stages": stages}
+            return {"result": "T-back", "stages": stages[1:]}
         stay = [k + 1 for k in range(8) if m[k] > RISE * r[k] and m[k] > m_prev[k] / DROP]
         if stay:
-            return {"result": "T-stays", "intervals": stay, "stages": stages}
+            return {"result": "T-stays", "intervals": stay, "stages": stages[1:]}
         m_prev = m
-    read = [s for s in stages if "m" in s]
+    read = [s for s in stages[1:] if "m" in s]
     if not read:
-        return {"result": "could not verify", "why": stages[-1].get("unusable") if stages else "no stage",
-                "stages": stages}
+        return {"result": "could not verify", "why": stages[-1].get("unusable") if len(stages) > 1 else "no stage",
+                "stages": stages[1:]}
     return {"result": "T-midway", "upper_bound": read[-1]["L"], "stopped": stages[-1].get("unusable", "stages done"),
-            "stages": stages}
+            "stages": stages[1:]}
 
 
 def read_A(v, rec, q):
