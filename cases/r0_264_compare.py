@@ -83,7 +83,9 @@ def compare(old, new):
 
 
 def main():
-    old, new = (json.load(open(p)) for p in sys.argv[1:3])
+    from cases.r0_eval import load_json
+
+    old, new = (load_json(p) for p in sys.argv[1:3])
     check_pair(old, new)
     res = {"version_g": {"judge": old["meta"].get("judge_version"), "commit": old["meta"]["implementation"]},
            "section_9": {"judge": new["meta"].get("judge_version"), "commit": new["meta"]["implementation"]},
