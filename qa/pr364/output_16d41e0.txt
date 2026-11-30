@@ -1,0 +1,11 @@
+clean                                                              -> 成立  {}
+W1 steps 5 of 80                                                   -> 確かめられない  {'W1': '確かめられない（記録の抜け）'}
+W3 divergence 1.0                                                  -> 不成立  {'A': '悪い側の外れ（止める）'}
+W4 s2 divergence 1.0                                               -> 不成立  {'A': '悪い側の外れ（止める）'}
+W4 s1 divergence record absent                                     -> 確かめられない  {'A': '確かめられない'}
+steps_planned absent on W1, W2, W2a, W3                            -> 成立  {}
+div_max absent on every W3 run                                     -> 成立  {}
+records_complete absent on W4                                      -> 成立  {}
+W1 shows the #247-like behaviour (12.4: stop before W2)            -> 成立  {}
+no Q6 flag                                                         -> 確かめられない  {}
+run order: first W1 job at position 180 of 478 | first W2 job at 39
