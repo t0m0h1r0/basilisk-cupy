@@ -1,0 +1,9 @@
+== 1. unstable forms that are PASS in h with rule E: 21; (target by 9.9.1, T, A, verdict) -> count
+   (True, 'T-back', 'A-off', 'suspect') 2
+   (True, 'T-back', 'A-prop', 'not found') 17
+   (True, 'T-midway(no effective stage)', 'A-prop', 'not found (bounded)') 2
+== 2. stable (no growth) target PASS placements: 600
+   ('T-back', 'A-off', 'suspect') 39
+   ('T-back', 'A-prop', 'not found') 368
+   ('T-midway(no effective stage)', 'A-off', 'suspect') 16
+   ('T-midway(no effective stage)', 'A-prop', 'not found (bounded)') 177
