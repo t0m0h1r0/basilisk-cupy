@@ -1,0 +1,5 @@
+no-op control                            pass (SURVIVED)
+first stage not compared (as daa2060)    fail (killed)
+iterations ignored                       fail (killed)
+field ignored                            fail (killed)
+absent stage 0 accepted                  fail (killed)

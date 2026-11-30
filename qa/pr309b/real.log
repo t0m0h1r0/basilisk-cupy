@@ -1,0 +1,14 @@
+R5 face  version h state PASS     | record: could not verify
+   speed     T could not verify the tolerance did not act (iterations 103 -> 103, field differs) | A A-proportional 
+   stage 0 equals version h's S0 intervals: {'speed': True} | iterations per stage: [103, 103, 103, 103]
+R5 0.3h  version h state FAIL     | record: suspected
+   speed     T could not verify the tolerance did not act (iterations 86 -> 86, field same) | A A-off 
+   stage 0 equals version h's S0 intervals: {'speed': True} | iterations per stage: [86, 86, 86, 88]
+R6       version h state FAIL     | record: could not verify
+   parasitic T could not verify version h's S0 absent | A could not verify no seed in the range (>= 10 n0 and >= eps0)
+   drift     T could not verify version h's S0 absent | A could not verify no seed in the range (>= 10 n0 and >= eps0)
+Traceback (most recent call last):
+  File "<TMP>", line 18, in <module>
+    same = {q: v["T0"]["S0"]["probe"]["intervals"][q] == rec["S0"]["probe"]["intervals"][q] for q in qs}
+                                                         ~~~^^^^^^
+KeyError: 'S0'

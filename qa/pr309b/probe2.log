@@ -1,0 +1,8 @@
+  not raised, iterations and field identical                 T could not verify -> could not verify
+  not raised, only iterations identical                      T could not verify -> could not verify
+  not raised, only the field identical                       T could not verify -> could not verify
+  not raised, iteration counts absent everywhere             T could not verify -> could not verify
+  raised, iterations and field identical                     T could not verify -> could not verify
+  raised, only iterations identical                          T could not verify -> could not verify
+  raised, only the field identical                           T could not verify -> could not verify
+  raised, iteration counts absent everywhere                 T could not verify -> could not verify
