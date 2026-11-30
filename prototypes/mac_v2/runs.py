@@ -50,10 +50,12 @@ def w4(n=32, ratio=1000.0, visc=55.0, offset=0.0, dtn=0.098, t_end=8.0, seed=0.0
     force = (lambda t: (np.ones((n, n)), np.zeros((n, n + 1)))) if kind == "poiseuille" else None   # noqa: E731
     I = S1TwoPhase(g, force=force, tol=tol, uref=1.0, explicit_force=explicit_force)
     u, v = g.zeros()
+    xu0 = 0.0
     if seed_kind == "velocity" and seed:                       # design/319 12.6 Q2 (b) (PR #365): the velocity seed
         jy = min(max(int(round(yi / h)), 1), n - 1)            # the y face at the interface position
-        v[:, jy] += seed * np.cos(2 * math.pi * M_MODE * xc)
+        v[:, jy] += seed * np.cos(2 * math.pi * 1 * xc)          # m = 1, the long wave (PR #365, second edition)
         u, v, _ = g.project(u, v, f, 1e-13 / h)                 # the initial projection: D q = 0
+    xu0 = max(float(np.abs(u - u.mean(0)).max()), float(np.abs(v).max()))   # t = 0: recorded, not used in m_k
     dt = dtn / n
     steps = _nsteps(t_end, dt)                  # design/319 12 (PR #363): ceil, dt fixed
     jf = min(j0 + 1, n - 1)
@@ -81,7 +83,7 @@ def w4(n=32, ratio=1000.0, visc=55.0, offset=0.0, dtn=0.098, t_end=8.0, seed=0.0
     except RuntimeError as exc:
         blew = "solver: " + repr(exc)[:150]
     st = g.stats
-    return {"kind": kind, "seed_kind": seed_kind, "n": n, "ratio": ratio, "visc": visc, "offset": offset, "dtn": dtn, "dt": dt, "t_end": t_end, "seed": seed,
+    return {"kind": kind, "seed_kind": seed_kind, "x_uniformity_t0": xu0, "n": n, "ratio": ratio, "visc": visc, "offset": offset, "dtn": dtn, "dt": dt, "t_end": t_end, "seed": seed,
             "explicit_force": explicit_force, "div_max": div_max, "div_max_t8": div_max8, "Pi": (1.0 / rho[1]) * dt * dt / h, "steps": len(series), "blew": blew,
             "series": series, "seconds": time.time() - t0,
             "stage_outer_max": max(st["stage_outer"]) if st["stage_outer"] else 0,
