@@ -159,4 +159,4 @@ if __name__ == "__main__":
                  " ".join("%.1e" % x for x in worst("t_max_pure")), order(worst("t_max_pure"))))
         print("   %-10s 接線・切られた行：面の平均との差 %s   面の中心の点の値との差 %s（%.2f）"
               % ("", " ".join("%.1e" % x for x in worst("t_max_cut")), " ".join("%.1e" % x for x in worst("t_cut_point")), order(worst("t_cut_point"))))
-    print("ok（予測との照合は 4 節）")
+    print("ok（予測との照合は M.5 節）")
