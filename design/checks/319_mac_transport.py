@@ -10,6 +10,12 @@
 確かめる等式：(T1) 双対の質量の式が、セルの質量の式から厳密に出る。(T2) 一様な速度は、密度と流束に依らず保たれる。
 (T3) 運動量の総和は変わらない。(T4) 中心の û なら、運動エネルギーの総和は輸送で変わらない（半離散）。
 
+壁（x は周期、y = 0・1 が壁。関数 walls）：壁の面は速度 0 で未知数に入れない。壁に接するセルの壁の側の半分は、壁の面の双対の
+制御体積で、質量は持つが、法線の方向の運動量は 0 と数える。総運動量 = 未知数の面の m_F u_F の和。確かめる等式：
+(W1) 未知数の双対の質量の和 + 壁の半分の質量の和 = セルの質量の和（時間変化も）。(W2) 壁に平行な成分の総運動量は、輸送で変わらない。
+(W3) 壁に垂直な成分の総運動量の変化は、壁の半分との間の双対の面の流束（𝓜_1/2 × u_1/2）の和に等しい。
+(W4) 中心の û（壁の速度 0 を含む）なら、運動エネルギーの総和は、壁があっても輸送で変わらない。
+
 実行：python design/checks/319_mac_transport.py        （numpy。1 秒）
 """
 
@@ -63,6 +69,64 @@ def rates(ux, uy, Mx, My, m, upwind=False):
     return out
 
 
+def walls(n, rng, ratio=1000.0):
+    """x periodic, walls at y = 0 and 1. Returns the relative sizes of the four identities (W1)-(W4)."""
+    h = 1.0 / n
+    X = lambda a, d: np.roll(a, -d, axis=0)                   # noqa: E731  a[i + d, :]
+    psi = rng.standard_normal((n, n + 1))
+    psi[:, 0] = psi[:, n] = 0.0                               # no flow through the walls
+    ux = (psi[:, 1:] - psi[:, :-1]) / h                       # (n, n): x-face on the left of cell (i, j)
+    uy = -(X(psi, 1) - psi) / h                               # (n, n + 1): y-face below cell (i, j); rows 0 and n are the walls
+    assert np.abs(uy[:, 0]).max() == 0 and np.abs(uy[:, n]).max() == 0
+    assert np.abs(X(ux, 1) - ux + uy[:, 1:] - uy[:, :-1]).max() / h < 1e-9
+    cx, cy = rng.random((n, n)), rng.random((n, n + 1))
+    Mx = (cx + (1 - cx) / ratio) * ux * h
+    My = (cy + (1 - cy) / ratio) * uy * h
+    m = np.where(rng.random((n, n)) < 0.5, 1.0, 1.0 / ratio) * h * h
+    dm = -(X(Mx, 1) - Mx + My[:, 1:] - My[:, :-1])
+    # x-component (parallel to the walls): all the x-faces are unknowns, their dual volumes are full
+    ME = 0.5 * (Mx + X(Mx, 1))                                # at the centre of cell (i, j)
+    MN = 0.5 * (X(My, -1) + My)                               # (n, n + 1): below the dual volume of x-face (i, j); 0 on the walls
+    uE = 0.5 * (ux + X(ux, 1))
+    uN = np.zeros((n, n + 1))
+    uN[:, 1:n] = 0.5 * (ux[:, :-1] + ux[:, 1:])
+    dmx = -(ME - X(ME, -1) + MN[:, 1:] - MN[:, :-1])
+    dpx = -(ME * uE - X(ME * uE, -1) + (MN * uN)[:, 1:] - (MN * uN)[:, :-1])
+    # y-component (normal to the walls): unknowns are the faces j = 1 .. n - 1
+    v = uy[:, 1:n]
+    mv = 0.5 * (m[:, :-1] + m[:, 1:])
+    MC = 0.5 * (My[:, :-1] + My[:, 1:])                       # (n, n): at the centre of cell (i, j)
+    vC = 0.5 * (uy[:, :-1] + uy[:, 1:])                       # includes the wall value 0
+    MT = 0.5 * (Mx[:, :-1] + Mx[:, 1:])                       # (n, n - 1): on the left of the dual volume of y-face (i, j)
+    vT = 0.5 * (X(v, -1) + v)
+    dmv = -(MC[:, 1:] - MC[:, :-1] + X(MT, 1) - MT)
+    dpv = -((MC * vC)[:, 1:] - (MC * vC)[:, :-1] + X(MT * vT, 1) - MT * vT)
+    half = 0.5 * (m[:, 0] + m[:, -1])                         # the wall halves' masses
+    dhalf = 0.5 * (dm[:, 0] + dm[:, -1])
+    w1 = max(abs(mv.sum() + half.sum() - m.sum()) / m.sum(), abs(dmv.sum() + dhalf.sum() - dm.sum()) / np.abs(dm).sum(),
+             np.abs(dmv - 0.5 * (dm[:, :-1] + dm[:, 1:])).max() / np.abs(dm).max())
+    w2 = abs(dpx.sum()) / np.abs(dpx).sum()
+    wall_flux = (MC * vC)[:, 0].sum() - (MC * vC)[:, -1].sum()          # = sum of (M_1 / 2)(v_1 / 2) at the two walls
+    assert abs(wall_flux - (0.25 * My[:, 1] * uy[:, 1]).sum() + (0.25 * My[:, n - 1] * uy[:, n - 1]).sum()) < 1e-12 * np.abs(dpv).sum()
+    w3 = abs(dpv.sum() - wall_flux) / np.abs(dpv).sum()
+    ke = (ux * dpx - 0.5 * ux ** 2 * dmx).sum() + (v * dpv - 0.5 * v ** 2 * dmv).sum()
+    w4 = abs(ke) / (np.abs(ux * dpx).sum() + np.abs(v * dpv).sum())
+    return w1, w2, w3, w4, abs(wall_flux) / np.abs(dpv).sum()
+
+
+def wall_loss_order(power):
+    """The size of the wall-normal momentum flux into the wall halves for a smooth field, uniform density:
+    the sum over the wall faces of (rho h v_1 / 2)(v_1 / 2), with v = sin(2 pi x) sin(pi y)^power near the wall
+    (power 1: a slip wall, v ~ y; power 2: a no-slip wall, v ~ y^2). Returns the observed orders in h."""
+    out = []
+    for n in (16, 32, 64, 128):
+        h = 1.0 / n
+        x = (np.arange(n) + 0.5) * h
+        v1 = np.sin(2 * np.pi * x) * np.sin(np.pi * h) ** power
+        out.append(float((0.25 * h * v1 * v1).sum()))
+    return [np.log2(out[i] / out[i + 1]) for i in range(len(out) - 1)]
+
+
 if __name__ == "__main__":
     rng = np.random.default_rng(0)
     worst = dict(T1=0.0, T2=0.0, T3=0.0, T4=0.0, T4up=-np.inf)
@@ -91,4 +155,10 @@ if __name__ == "__main__":
     print("(T3) 運動量の総和の時間変化（相対）：%.1e" % worst["T3"])
     print("(T4) 運動エネルギーの総和の、輸送による時間変化（相対）：中心 %.1e、上流 %.2f（負：散逸）" % (worst["T4"], worst["T4up"]))
     assert worst["T1"] < 1e-12 and worst["T2"] < 1e-10 and worst["T3"] < 1e-12 and worst["T4"] < 1e-12 and worst["T4up"] < 0
+    ww = np.max([walls(n, rng) for n in (6, 8, 12) for _ in range(5)], axis=0)
+    print("壁（x 周期、y 壁）：(W1) 質量の和 %.1e、(W2) 壁に平行な総運動量の変化 %.1e、(W3) 壁に垂直な総運動量の変化 − 壁の半分への流束 %.1e、"
+          "(W4) 運動エネルギー %.1e" % tuple(ww[:4]))
+    print("  壁の半分への流束の大きさ（乱数の速度、相対）：%.2f。滑らかな場での次数：すべる壁（v ~ y）%s、粘着の壁（v ~ y^2）%s"
+          % (ww[4], ", ".join("%.2f" % o for o in wall_loss_order(1)), ", ".join("%.2f" % o for o in wall_loss_order(2))))
+    assert ww[:4].max() < 1e-12
     print("ok")
