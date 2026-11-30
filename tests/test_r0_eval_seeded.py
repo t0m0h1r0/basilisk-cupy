@@ -25,7 +25,7 @@ SOLVES = {"solves": 100, "unconverged": 0, "at_limit": 0, "nonfinite": 0, "max_c
 def fake_sub(intervals, eps=0.0, eps1=None, run_max=None):
     """A sub-run record in the shape of run_one's output with a probe (one entry of ``intervals`` per quantity)."""
     out = {"completion": {"reached": True, "nan": False, "t": 1.0, "t_target": 1.0, "steps": 100},
-           "monitor": {"umax_max": 1e-12, "divergence_max": 1e-12, "uref": [1.0]}, "solves": {k: dict(SOLVES) for k in ("viscous", "pressure")}}
+           "monitor": {"umax_max": 1e-12, "divergence_max": 1e-12, "divergence_t0": 1e-12, "uref": [1.0]}, "solves": {k: dict(SOLVES) for k in ("viscous", "pressure")}}
     out["tolerance"] = 1e-10
     out["probe"] = {"eps": eps, "eps1": eps1, "seed": S.SEED if eps > 0 else None,
                     "intervals": {q: list(v) for q, v in intervals.items()},
@@ -733,7 +733,7 @@ def test_the_rows_use_section_9():
     for kw in [kw for k, c, fn, kw in E.r5_jobs(CONF, False) + E.r6_jobs(CONF, False) if fn == "seeded"]:
         assert kw["probe_s0"] is True
     from cases.r0_eval_judge import JUDGE_VERSION
-    assert JUDGE_VERSION == "2026-11-30h"
+    assert JUDGE_VERSION == "2026-11-30i"                                  # i: R4 includes t = 0 (#247)
 
 
 def test_a_version_g_record_keeps_its_rules():
