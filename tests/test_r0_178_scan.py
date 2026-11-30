@@ -163,3 +163,119 @@ def test_resume_needs_clean_trees_and_a_commit():
     assert not resumable(dict(m), dict(m, dirty=True))
     assert not resumable(dict(m, commit=""), dict(m, commit=""))     # outside git
     assert not resumable(None, m) and not resumable(dict(m, commit="b"), m)
+
+
+# E's minor on PR #296 (1504cfe): an error inside a job runs it again; design/178 15.5's stage 2'
+def test_needs_run():
+    import copy
+
+    from cases.r0_178_scan import jobs, key, needs_run
+
+    doc = _doc()
+    k, rec = next(iter(doc["jobs"].items()))
+    j = next(x for x in jobs(1) if key(x) == k)
+    assert not needs_run(rec, j)
+    assert needs_run(None, j) and needs_run({}, j) and needs_run(dict(rec, error="x"), j)
+    bad = copy.deepcopy(rec)
+    bad["U"]["error"] = "MemoryError()"
+    assert needs_run(bad, j)
+    bad = copy.deepcopy(rec)
+    bad["attempts"][0]["S1"]["error"] = "x"
+    assert needs_run(bad, j)
+    other = next(x for x in jobs(1) if key(x) != k)
+    assert needs_run(rec, other)                                      # another job's record under this key
+
+
+def test_stage_2p_jobs():
+    from collections import Counter
+
+    from cases.r0_178_scan import jobs, key
+
+    J = jobs("2p")
+    assert len(J) == 36 and len({key(j) for j in J}) == 36
+    assert Counter(j["group"] for j in J) == {"a": 10, "b": 6, "c": 3, "d": 3, "e": 2, "f": 1, "g": 4, "h": 7}
+    f = [j for j in J if j["group"] == "f"][0]
+    assert f["dt_scale"] == 0.5 and f["form"] == "P0x" and f["offset_cells"] == 6.25 and key(f).endswith("0.5")
+    assert {j["form"] for j in J if j["group"] in ("d", "e")} == {"P0xg", "P0g"}
+
+
+# design/178 15.5: the reading of stage 2' (cases.r0_178_scan2p_read)
+def test_stage_2p_hit_rules():
+    from cases.r0_178_scan2p_read import hit
+    from cases.r0_178_scan_read import GROWS, NOT, UNDEC
+
+    assert hit(GROWS, (0.1, 0.4), GROWS, 0.2) and not hit(GROWS, (0.1, 0.4), GROWS, 0.5)
+    assert not hit(GROWS, (0.1, 0.4), NOT, 0.2) and hit(NOT, None, NOT, None) and not hit(NOT, None, GROWS, 0.1)
+    assert hit(GROWS, None, UNDEC, 0.2) is None
+    assert hit(GROWS, (0.08, 0.34), GROWS, 0.18, extra=False) is False
+
+
+def test_stage_2p_reading_and_incomplete():
+    import copy
+    import json
+    import os
+
+    from cases.r0_178_scan2p_read import read
+
+    path = os.path.join("docs", "figures", "r0_178_scan_2p.json")
+    if not os.path.exists(path):
+        pytest.skip("the stage 2' record is not in this tree")
+    doc = json.load(open(path))
+    s1 = _doc()
+    res = read(doc, s1)
+    assert res["complete"] and res["R1_3"].startswith("(R-3)") and res["R4_5"].startswith("(R-4)")
+    assert sum(v["hit"] is True for v in res["predictions"].values()) == 16
+    k = next(x for x in doc["jobs"] if "offset_cells=6.75|form=P0x" in x)
+    part = copy.deepcopy(doc)
+    del part["jobs"][k]
+    res = read(part, s1)
+    assert not res["complete"] and res["R1_3"].startswith("incomplete") and res["R4_5"].startswith("incomplete")
+
+
+# E's review of PR #303: a record with a run / field missing is incomplete (no row) and runs again
+@pytest.mark.parametrize("breaks", ["attempts empty", "U probe", "S1 solves", "seeded mark", "S1 absent", "U absent"])
+def test_a_broken_job_is_incomplete_and_runs_again(breaks):
+    import copy
+    import json
+    import os
+
+    from cases.r0_178_scan import jobs, key, needs_run
+    from cases.r0_178_scan2p_read import read
+
+    path = os.path.join("docs", "figures", "r0_178_scan_2p.json")
+    if not os.path.exists(path):
+        pytest.skip("the stage 2' record is not in this tree")
+    doc = json.load(open(path))
+    k = next(x for x in doc["jobs"] if "offset_cells=6.98|form=P0x" in x)
+    bad = copy.deepcopy(doc)
+    rec = bad["jobs"][k]
+    if breaks == "attempts empty":
+        rec["attempts"] = []
+    elif breaks == "U probe":
+        del rec["U"]["probe"]
+    elif breaks == "S1 solves":
+        del rec["attempts"][-1]["S1"]["solves"]
+    elif breaks == "seeded mark":
+        del rec["seeded"]
+    elif breaks == "S1 absent":
+        del rec["attempts"][-1]["S1"]
+    else:
+        del rec["U"]
+    res = read(bad, _doc())
+    assert k in res["errored"] and res["R1_3"].startswith("incomplete"), breaks
+    j = next(x for x in jobs("2p") if key(x) == k)
+    assert needs_run(rec, j)
+
+
+def test_stage_2p_without_stage_1_is_incomplete_not_a_miss():
+    import json
+    import os
+
+    from cases.r0_178_scan2p_read import read
+
+    path = os.path.join("docs", "figures", "r0_178_scan_2p.json")
+    if not os.path.exists(path):
+        pytest.skip("the stage 2' record is not in this tree")
+    res = read(json.load(open(path)), None)
+    f = [v for k, v in res["predictions"].items() if "'f'" in k][0]
+    assert f["result"] == "incomplete" and res["R1_3"].startswith("incomplete")

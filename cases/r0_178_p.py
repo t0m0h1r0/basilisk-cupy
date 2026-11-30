@@ -118,18 +118,24 @@ def _gauss(n, c, width=2.0):
 
 def run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0, dt_scale=1.0, offset=None,
         theta=45.0, probe=None):
-    """``form`` P0x / P2x: P0 / P2 with the height axis of ``position`` fixed to x (design/178 14.3: the control
+    """``form`` P0g / P0xg (design/178 15.5): with cell_coefficient = "gfm" (the library's option; a control).
+    ``form`` P0x / P2x: P0 / P2 with the height axis of ``position`` fixed to x (design/178 14.3: the control
     that stops the tie switching; the audit's intervention, audit/p292/axis.py). ``kind_p = "none"`` with a
     ``probe`` (cases.r0_eval_seeded.Probe): the perturbation of design/264 after start(), the probe read every step.
     ``theta``: the interface's angle (45 by default)."""
     FORCE0["a"] = None
-    base = form[:-1] if form in ("P0x", "P2x") else form
-    with (axis_fixed_x() if base != form else contextlib.nullcontext()):
+    base, coef = form, "mean"
+    if base in ("P0g", "P0xg", "P2g", "P2xg"):      # design/178 15.5: cell_coefficient = "gfm" (a control)
+        base, coef = base[:-1], "gfm"
+    axis = base in ("P0x", "P2x")
+    base = base[:-1] if axis else base
+    with (axis_fixed_x() if axis else contextlib.nullcontext()):
         if base.endswith("F") and kind_p == "I":  # the unperturbed plane's first face force, by one step of it
-            _run(base, eps=0.0, kind_p="R", d_cells=d_cells, n=n, t_end=1e-3, offset=offset, theta=theta)
+            _run(base, eps=0.0, kind_p="R", d_cells=d_cells, n=n, t_end=1e-3, offset=offset, theta=theta,
+                 kind=coef)
             FORCE0["a"] = FORCE0["first"]
-        out = _run(base, eps, kind_p, d_cells, n, t_end, eps_f, dt_scale, offset, theta, probe)
-    out["form"] = form
+        out = _run(base, eps, kind_p, d_cells, n, t_end, eps_f, dt_scale, offset, theta, probe, kind=coef)
+    out["form"], out["cell_coefficient"], out["axis_fixed_x"] = form, coef, axis
     FORCE0["a"] = None
     return out
 
@@ -158,7 +164,7 @@ def axis_fixed_x():
 
 
 def _run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0, dt_scale=1.0, offset=None,
-         theta=45.0, probe=None):
+         theta=45.0, probe=None, kind="mean"):
     import warnings
 
     warnings.filterwarnings("ignore")
@@ -269,7 +275,7 @@ def _run(form, eps=1e-12, kind_p="R", d_cells=0.44, n=32, t_end=20.0, eps_f=0.0,
     try:
         with recorded(every_step=False) as rec, potentials(FORMS[form], record), \
                 face_force_subtracted(form.endswith("F")):
-            out = hydrostatic("mean", theta, "reduced", n, t_end=t_end, offset=off, samples=(t_end,))
+            out = hydrostatic(kind, theta, "reduced", n, t_end=t_end, offset=off, samples=(t_end,))
     finally:
         fractions.fraction = fractions_orig
         bcm.CenteredNS.start, bcm.CenteredNS.step = orig_start, orig_step
