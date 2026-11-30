@@ -278,26 +278,27 @@ def extra_verification(model, t, sigma, beta, c, A, nu, gamma, zero_u, mu, info,
     base[3] += spike * nu
     eps, n0, m_0, m_1 = info["eps"], info["n0"], info["m0"], info["m1"]
     # T: the probe with less solver noise
-    reading_t, last = "unresolved", m_0.max()
+    reading_t, last = "unresolved", m_0
     for j in (1, 2, 3):
         f = 10.0 ** -j
         m = (response(model, EPS0, t, sigma, beta, c, A, mu) + f * base).max(axis=1)
         m_u = np.zeros(8) if zero_u else (f * base).max(axis=1)
         e1 = EPS0 * (c + beta * math.exp(min(sigma * DT, 600.0))) + f * nu * (DT / tfirst) ** gamma
         ref = np.maximum(min(e1, 10.0 * EPS0), m_u)
-        if np.all(m <= 1.5 * ref):
+        high = m > 1.5 * ref                                    # read interval by interval, as rule E
+        if not high.any():
             reading_t = "ok"
             break
-        if m.max() > last / 3.0:
+        if np.any(m[high] > last[high] / 3.0):
             reading_t = "plateau"
             break
-        last = m.max()
+        last = m
     # A: smaller seeds at the nominal tolerance
     reading_a, seed = "ok", eps / 10.0
     while seed >= 10.0 * n0 and seed >= EPS0:
         m = (response(model, seed, t, sigma, beta, c, A, mu) + base).max(axis=1)
         rho = m - m_1 * (seed / eps)
-        if np.any(rho > 3.0 * m_0):
+        if np.any(np.abs(rho) > 3.0 * m_0):                     # two-sided
             reading_a = "flag"
             break
         seed /= 10.0
