@@ -122,4 +122,6 @@ if __name__ == "__main__":
     for periodic in (True, False):
         r = [schur_spectrum(8, periodic, kappa) for kappa in (0.1, 1.0, 10.0, 100.0)]
         print("   %s ν τ/h² = 0.1・1・10・100：%s" % ("周期" if periodic else "壁  ", "  ".join("[%.3f, %.3f]" % x for x in r)))
+    r = [min(schur_spectrum(nn, False, kappa)[0] for kappa in (0.1, 1.0, 10.0, 100.0, 1000.0)) for nn in (8, 12, 16)]
+    print("   壁：格子への依存（実行の後に足した。ν τ/h² = 0.1〜1000 の最小の固有値）：n = 8・12・16 で %.3f・%.3f・%.3f" % tuple(r))
     print("ok（予測との照合は 5 節）")
