@@ -113,7 +113,7 @@ def test_cli_exit_status_and_wait_start(tmp_path, capsys):
     assert J.main(["launch", d, "--", PY, "-c", "import time; time.sleep(0.5); print('go', flush=True); "
                                                  "time.sleep(1)"]) == 0
     capsys.readouterr()
-    assert J.main(["check", d, "--wait-start", "20"]) == 0
+    assert J.main(["check", d, "--wait-start", "20", "--grace", "0.5"]) == 0
     assert json.loads(capsys.readouterr().out)["state"] in (J.STARTED, J.DONE)
     _wait_end(d)
     assert J.main(["check", d]) == 0
@@ -125,3 +125,102 @@ def test_cli_exit_status_and_wait_start(tmp_path, capsys):
     assert json.loads(capsys.readouterr().out)["exit"] == 3
     with pytest.raises(SystemExit):
         J.main(["check"])
+
+
+# --- PR #323 E's review -------------------------------------------------------------------------------------------------
+def _kill(d):
+    try:
+        os.killpg(int(open(os.path.join(d, "pid")).read()), 9)
+    except ProcessLookupError:
+        pass
+
+
+def test_a_used_job_directory_is_refused(tmp_path, capsys):
+    """Major 1: one directory, one run. A second launch (the first done or still running) is refused."""
+    d = str(tmp_path / "j")
+    J.launch(d, [PY, "-c", "print('ALL DONE')"])
+    _wait_end(d)
+    with pytest.raises(J.AlreadyUsed):
+        J.launch(d, [PY, "-c", "print('x')"])
+    assert J.main(["launch", d, "--", PY, "-c", "print('x')"]) == 1
+    assert "already holds a run" in json.loads(capsys.readouterr().out)["error"]
+    assert open(os.path.join(d, "log")).read() == "ALL DONE\n"                # the old run kept as it was
+
+
+def test_wait_start_times_out_as_failure(tmp_path, capsys):
+    """Major 2: nothing printed within --wait-start: exit status 1 (not 0)."""
+    d = str(tmp_path / "j")
+    J.launch(d, [PY, "-c", "import time; time.sleep(30)"])
+    try:
+        capsys.readouterr()
+        assert J.main(["check", d, "--wait-start", "1", "--start-timeout", "600"]) == 1
+        assert json.loads(capsys.readouterr().out)["state"] == J.SUBMITTED
+    finally:
+        _kill(d)
+
+
+def test_wait_start_catches_a_crash_after_the_first_line(tmp_path, capsys):
+    """Major 2: one line, then an exception 2 s later: --wait-start with the grace sees FAILED (exit 1)."""
+    d = str(tmp_path / "j")
+    J.launch(d, [PY, "-c", "import time; print('loading', flush=True); time.sleep(2); raise RuntimeError('boom')"])
+    capsys.readouterr()
+    assert J.main(["check", d, "--wait-start", "30", "--grace", "6"]) == 1
+    assert json.loads(capsys.readouterr().out)["state"] == J.FAILED
+
+
+def test_traceback_in_a_live_job_is_errored(tmp_path, capsys):
+    """Major 2: a thread's traceback in the log while the job lives: ERRORED (exit 1); its lines are not progress."""
+    d = str(tmp_path / "j")
+    code = ("import threading, time\nprint('stage=1', flush=True)\n"
+            "threading.Thread(target=lambda: 1 / 0).start()\ntime.sleep(30)")
+    J.launch(d, [PY, "-c", code])
+    try:
+        t = time.time() + 10
+        while not J.check_dir(d)[1]["traceback_in_log"] and time.time() < t:
+            time.sleep(0.05)
+        state, facts = J.check_dir(d)
+        assert state == J.ERRORED and facts["marks"] == 1                     # the traceback lines not counted
+        capsys.readouterr()
+        assert J.main(["check", d]) == 1
+    finally:
+        _kill(d)
+
+
+def test_reused_pid_is_not_the_job(tmp_path):
+    """Minor 1: a live process with the job's pid but another start time is not the job."""
+    me = os.getpid()
+    assert J.alive(me, J.start_ticks(me)) and not J.alive(me, J.start_ticks(me) + 1)
+    d = tmp_path / "j"
+    d.mkdir()
+    (d / "log").write_text("a\nb\n")
+    (d / "job.json").write_text(json.dumps({"pid": me, "pgid": 2 ** 22 + 7, "start_ticks": J.start_ticks(me) + 1,
+                                            "launched": time.time()}))
+    assert J.check_dir(str(d))[0] == J.FAILED                                 # gone without a status
+
+
+def test_external_job_with_empty_log_stalls_after_start_timeout(tmp_path):
+    """Minor 2: --pid / --log, empty log, alive: the start-up time counts from the process's own start."""
+    log = tmp_path / "x.log"
+    log.write_text("")
+    assert J.judge(os.getpid(), str(log), start_timeout=1e9)[0] == J.SUBMITTED
+    assert J.judge(os.getpid(), str(log), start_timeout=0.0)[0] == J.STALLED
+
+
+def test_wrapper_killed_but_command_alive_is_not_failed(tmp_path):
+    """Minor 3: the wrapper shell dies, the computing process lives on: still alive (not FAILED)."""
+    d = str(tmp_path / "j")
+    J.launch(d, [PY, "-c", "import time; print('x', flush=True); time.sleep(30)"])
+    try:
+        t = time.time() + 10
+        while J.check_dir(d)[1]["marks"] < 1 and time.time() < t:
+            time.sleep(0.05)
+        os.kill(int(open(os.path.join(d, "pid")).read()), 9)                # only the shell
+        time.sleep(0.3)
+        state, facts = J.check_dir(d)
+        assert facts["alive"] is True and state in (J.STARTED, J.RUNNING)
+    finally:
+        _kill(d)
+    t = time.time() + 10
+    while J.check_dir(d)[1]["alive"] and time.time() < t:
+        time.sleep(0.05)
+    assert J.check_dir(d)[0] == J.FAILED                                      # ended without a status

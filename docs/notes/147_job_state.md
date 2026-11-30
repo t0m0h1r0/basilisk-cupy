@@ -4,7 +4,7 @@
 
 ```
 python tools/ops/job_state.py launch <仕事のディレクトリ> -- python -m cases.r0_178_scan 2p
-python tools/ops/job_state.py check <仕事のディレクトリ> --wait-start 300     # 「開始」を書く前に STARTED を確かめる
+python tools/ops/job_state.py check <仕事のディレクトリ> --wait-start 300 --progress '^stage='   # 「開始」を書く前に STARTED を確かめる
 python tools/ops/job_state.py check <仕事のディレクトリ> [--stall 1800] [--progress 正規表現] [--done 正規表現] [--out 途中の保存のファイル]
 python tools/ops/job_state.py check --pid <PID> --log <ログ>                    # この道具で起動していない仕事
 pytest tests/test_job_state.py
@@ -33,13 +33,17 @@ pytest tests/test_job_state.py
 | STARTED | 生きていて、進みの印が 1 つ |
 | RUNNING | 生きていて、進みの印が 2 つ以上、最後の更新（ログ、`--out` の途中の保存）が `--stall` 以内 |
 | STALLED | 生きているが、`--stall` の間更新が無い。または `--start-timeout` の間、最初の印が無い |
+| ERRORED | 生きているが、ログに Python の Traceback がある（一部が失敗。正常と読まない。E の Major 2 で追加） |
 | DONE | プロセスが終わり、終了の状態が 0（`--done` を与えれば、その行がログにある） |
 | FAILED | 終了の状態が 0 でない、終了の状態が記録されずに終わった（強制終了など）、または 0 でも `--done` の行が無い |
 
-- 進みの印：`--progress` の正規表現に合うログの行（既定は空でない全ての行。例：`r0_178_scan` は `^stage=`、評価の入口は `^done `）。
+- 進みの印：`--progress` の正規表現に合うログの行（既定は、Traceback の行を除く空でない全ての行。既定は読み込みの出力にも当たるので、開始の確認では計算の進みの行を指定する。例：`r0_178_scan` は `^stage=`、評価の入口は `^done `）。
+- **生きているか**は、仕事のプロセスの群れ（包みの `sh` と、それが起こした全てのプロセス）で見る。各プロセスは起動の時刻（`/proc/<pid>/stat`）で照らし、番号が別のプロセスに使い回されても仕事とは読まない（E の Minor 1・3）。
+- **1 つの仕事のディレクトリは 1 回の実行**（E の Major 1）：`launch` は、既に実行の入ったディレクトリを拒む（前の実行が終わっていても、動いていても）。流し直しは新しいディレクトリで（前のディレクトリはそのまま残る）。
 - `launch` は、命令を `sh -c '<命令>; echo $? > exit'` で切り離して起動し、仕事のディレクトリに `job.json`（命令・作業のディレクトリ・起動の時刻）・`pid`・`log`・`exit` を残す。**終了の状態が残るので、起動の直後に止まった仕事は FAILED になる**（#291 の形。試験 `test_crash_at_start_is_failed_not_waiting`）。
-- この道具で起動していない仕事は `--pid` と `--log` で読む。終了の状態が無いので、終わったプロセスは `--done` の行がある時だけ DONE、ほかは FAILED（「結果がまだ無い」とは読まない）。
-- 出力：1 行の JSON（状態、生きているか、終了の状態、印の数、最後の更新からの秒、Traceback の有無、ログの最後の行）。終了の状態は、SUBMITTED・STARTED・RUNNING・DONE で 0、FAILED・STALLED・NOT RUN で 1、呼び方の誤りで 2。
+- この道具で起動していない仕事は `--pid` と `--log` で読む。終了の状態が無いので、終わったプロセスは `--done` の行がある時だけ DONE、ほかは FAILED（「結果がまだ無い」とは読まない）。起動からの時間は、プロセス自身の起動の時刻から数える（E の Minor 2）。
+- `--wait-start S`：SUBMITTED を抜けるまで最大 S 秒待ち、さらに `--grace`（既定 10 秒）の間見続けて、**その時に STARTED・RUNNING・DONE の時だけ終了の状態 0**。時間切れの SUBMITTED、猶予の間の異常終了（FAILED）、ERRORED は 1（E の Major 2）。
+- 出力：1 行の JSON（状態、生きているか、終了の状態、印の数、最後の更新からの秒、Traceback の有無、ログの最後の行）。終了の状態は、SUBMITTED・STARTED・RUNNING・DONE で 0、ERRORED・FAILED・STALLED・NOT RUN で 1、呼び方の誤りで 2（`--wait-start` では SUBMITTED も 1）。
 
 ## 3. 使い方（提案。規約への反映は F）
 1. 計算は `launch` で起動する。
@@ -52,8 +56,9 @@ pytest tests/test_job_state.py
 
 ## 定式化と理論的根拠
 - 状態は、(a) プロセスの生死、(b) 終了の状態の記録の有無と値、(c) 進みの印の数、(d) 最後の更新からの時間、だけで決まる（関数 `judge`）。人の読みの判断は入れない。
-- 「生きている」は `kill(pid, 0)` が成り立ち、`/proc/<pid>/stat` の状態がゾンビでないこと。プロセス番号の再利用は区別しない【限界】：仕事が終わった後、同じ番号の別のプロセスが生きていると、生きていると読む。`launch` の仕事は `exit` のファイルで終わりが分かるが、生死の判定はその前に行うので、再利用の窓では RUNNING・STALLED に見えうる（数の大きい番号の再利用は稀）。
+- 「生きている」は、`/proc/<pid>/stat` にあり、ゾンビでなく、起動の時刻（起動からのクロックの刻み）が記録と同じこと。`launch` の仕事は、包みの `sh` か、同じプロセスの群れの、包みより後に起動したプロセスのどれかが生きていること。`--pid` の形では、与えた番号のプロセスだけを見る（起動の時刻の記録が無いので、番号の再利用は区別しない【限界】）。
+- 包みの `sh` が終了の状態を書いた後も群れのプロセスが残っていれば、生きていると読む（DONE にしない。保守の側）。
 
 ## 検証済みと未検証
-- 検証済み：`tests/test_job_state.py`（9 件、実際の短いプロセスで）：起動の直後の異常終了 → FAILED、正常終了 → DONE、`--done` の行が無い → FAILED、SUBMITTED → STARTED → RUNNING、印の後に更新が無い → STALLED、最初の印が来ない → STALLED、強制終了（終了の状態なし）→ FAILED、プロセス番号なし → NOT RUN、外の仕事（`--pid`・`--log`）、途中の保存のファイルの更新を進みと数える、命令の終了の状態と `--wait-start`。
+- 検証済み：`tests/test_job_state.py`（16 件、実際の短いプロセスで。E の判定の 7 件を足した：使ったディレクトリの拒否、`--wait-start` の時間切れ・猶予の間の異常終了、生きている仕事の Traceback → ERRORED、番号の使い回し、`--pid` の形の起動の時刻、包みだけ死んだ場合）：起動の直後の異常終了 → FAILED、正常終了 → DONE、`--done` の行が無い → FAILED、SUBMITTED → STARTED → RUNNING、印の後に更新が無い → STALLED、最初の印が来ない → STALLED、強制終了（終了の状態なし）→ FAILED、プロセス番号なし → NOT RUN、外の仕事（`--pid`・`--log`）、途中の保存のファイルの更新を進みと数える、命令の終了の状態と `--wait-start`。
 - 未検証：実際の長い計算での運用（次の計算から使う）。プロセス番号の再利用の窓。

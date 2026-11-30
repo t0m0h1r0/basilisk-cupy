@@ -1,29 +1,36 @@
-"""#310: the state of a computing job, judged mechanically from its files and its process (no reading by eye).
+"""#310: the state of a computing job, judged mechanically from its files and its processes (no reading by eye).
 
 States (the evaluation entry's style of words):
 
   NOT RUN    the job directory has no process id (the launch failed)
-  SUBMITTED  the process is alive and has not yet written a progress mark
-  STARTED    alive, exactly one progress mark so far (it got past its start-up)
+  SUBMITTED  the job is alive and has not yet written a progress mark
+  STARTED    alive, exactly one progress mark so far
   RUNNING    alive, two or more progress marks, the last update within the stall time
   STALLED    alive, but no update (log or output) for the stall time, or no first mark within the start-up time
-  DONE       the process ended with exit status 0 (and the done pattern, when given, is in the log)
-  FAILED     the process ended with a non-zero status, ended without a recorded status (killed), or ended with 0 but
+  ERRORED    alive, but its log has a Python traceback (a part of it failed; not read as normal)
+  DONE       the job ended with exit status 0 (and the done pattern, when given, is in the log)
+  FAILED     the job ended with a non-zero status, ended without a recorded status (killed), or ended with 0 but
              without the done pattern
 
-A "progress mark" is a log line matching ``--progress`` (default: any non-empty line). "Not running" and "no result
-yet" are kept apart: a dead process is never SUBMITTED / STARTED / RUNNING.
+"Alive" is the job's whole process group (the wrapper and everything it started), each process matched by its start
+time, so a reused process id is not read as the job. A "progress mark" is a log line matching ``--progress``
+(default: any non-empty line that is not part of a traceback). A dead job is never SUBMITTED / STARTED / RUNNING.
 
-Launch through this tool so that the exit status is recorded (the job directory keeps cmd, pid, start time, log and
-exit status):
+One job directory is one run (PR #323 E's Major 1): ``launch`` refuses a directory that already holds a run; run
+again in a new directory (the old one is kept as it is).
 
     python tools/ops/job_state.py launch JOBDIR -- python -m cases.r0_178_scan 2p
-    python tools/ops/job_state.py check JOBDIR --wait-start 300      # STARTED (or RUNNING / DONE) before saying "started"
+    python tools/ops/job_state.py check JOBDIR --wait-start 300 --progress '^stage='   # before saying "started"
     python tools/ops/job_state.py check JOBDIR [--stall 1800] [--progress REGEX] [--done REGEX] [--out FILE]
 
+``--wait-start S`` polls until the job leaves SUBMITTED (at most S seconds), then watches it for ``--grace``
+seconds more (default 10); it succeeds only if the job is then STARTED, RUNNING or DONE (E's Major 2). Give the
+program's own progress line with ``--progress``: the default also matches start-up output.
+
 A job started otherwise can be checked with ``--pid`` and ``--log`` (no exit status: a dead process is DONE only by
-the done pattern, else FAILED). Exit status of ``check``: 0 for SUBMITTED / STARTED / RUNNING / DONE, 1 for FAILED /
-STALLED / NOT RUN, 2 for a wrong call. The result is printed as one JSON line.
+the done pattern, else FAILED; the start-up time counts from the process's start). Exit status of ``check``: 0 for
+SUBMITTED / STARTED / RUNNING / DONE (with ``--wait-start``: STARTED / RUNNING / DONE only), 1 otherwise, 2 for a
+wrong call. The result is printed as one JSON line.
 """
 
 from __future__ import annotations
@@ -37,46 +44,91 @@ import subprocess
 import sys
 import time
 
-NOT_RUN, SUBMITTED, STARTED, RUNNING, STALLED, DONE, FAILED = (
-    "NOT RUN", "SUBMITTED", "STARTED", "RUNNING", "STALLED", "DONE", "FAILED")
+NOT_RUN, SUBMITTED, STARTED, RUNNING, STALLED, ERRORED, DONE, FAILED = (
+    "NOT RUN", "SUBMITTED", "STARTED", "RUNNING", "STALLED", "ERRORED", "DONE", "FAILED")
 OK = (SUBMITTED, STARTED, RUNNING, DONE)
+STARTED_OK = (STARTED, RUNNING, DONE)
+TRACEBACK = "Traceback (most recent call last)"
+_TB_LINE = re.compile(r"^(Traceback \(most recent call last\)|\s|[\w.]*(Error|Exception|Interrupt|Exit)\b)")
+
+
+# --- processes ---------------------------------------------------------------------------------------------------------
+def _stat(pid):
+    """(state, pgrp, start ticks) of a process from /proc, or None."""
+    try:
+        with open("/proc/%d/stat" % pid) as fh:
+            rest = fh.read().rsplit(")", 1)[1].split()
+    except (OSError, ValueError, IndexError):
+        return None
+    return rest[0], int(rest[2]), int(rest[19])
+
+
+def start_ticks(pid):
+    s = _stat(pid)
+    return None if s is None else s[2]
+
+
+def _boot_time():
+    with open("/proc/stat") as fh:
+        for ln in fh:
+            if ln.startswith("btime"):
+                return int(ln.split()[1])
+    return 0
+
+
+def start_time(pid):
+    """The process's start in seconds since the epoch (None if it is gone)."""
+    t = start_ticks(pid)
+    return None if t is None else _boot_time() + t / os.sysconf("SC_CLK_TCK")
+
+
+def alive(pid, ticks=None):
+    """The process exists, is not a zombie, and (when ``ticks`` is given) is the same process (start time)."""
+    s = _stat(pid)
+    if s is None or s[0] == "Z":
+        return False
+    return ticks is None or s[2] == ticks
+
+
+def group_alive(pgid, since_ticks):
+    """Any live process of the process group ``pgid`` started at or after ``since_ticks`` (the job's own)."""
+    for name in os.listdir("/proc"):
+        if not name.isdigit():
+            continue
+        s = _stat(int(name))
+        if s is not None and s[0] != "Z" and s[1] == pgid and s[2] >= since_ticks:
+            return True
+    return False
+
+
+# --- launch ------------------------------------------------------------------------------------------------------------
+class AlreadyUsed(SystemExit):
+    pass
 
 
 def launch(jobdir, cmd, cwd=None):
-    """Start ``cmd`` detached; its output goes to ``jobdir/log``, its exit status to ``jobdir/exit`` when it ends."""
+    """Start ``cmd`` detached in its own process group; output to ``jobdir/log``, the exit status to ``jobdir/exit``
+    when it ends. ``jobdir`` must be new or empty: one directory, one run (E's Major 1)."""
+    if os.path.isdir(jobdir) and os.listdir(jobdir):
+        raise AlreadyUsed("%s already holds a run: use a new job directory (the old one is kept)" % jobdir)
     os.makedirs(jobdir, exist_ok=True)
-    for name in ("exit", "pid"):
-        if os.path.exists(os.path.join(jobdir, name)):
-            os.remove(os.path.join(jobdir, name))
-    log = os.path.join(jobdir, "log")
     ex = os.path.join(jobdir, "exit")
-    line = "%s; echo $? > %s" % (" ".join(shlex.quote(c) for c in cmd), shlex.quote(ex + ".tmp"))
-    line += " && mv %s %s" % (shlex.quote(ex + ".tmp"), shlex.quote(ex))
-    with open(os.path.join(jobdir, "job.json"), "w") as fh:
-        json.dump({"cmd": cmd, "cwd": os.path.abspath(cwd or os.getcwd()), "launched": time.time()}, fh)
-    with open(log, "ab") as out:
+    line = "%s; echo $? > %s && mv %s %s" % (" ".join(shlex.quote(c) for c in cmd), shlex.quote(ex + ".tmp"),
+                                              shlex.quote(ex + ".tmp"), shlex.quote(ex))
+    launched = time.time()
+    with open(os.path.join(jobdir, "log"), "wb") as out:
         p = subprocess.Popen(["/bin/sh", "-c", line], cwd=cwd, stdout=out, stderr=subprocess.STDOUT,
                              stdin=subprocess.DEVNULL, start_new_session=True)
+    meta = {"cmd": cmd, "cwd": os.path.abspath(cwd or os.getcwd()), "launched": launched, "pid": p.pid,
+            "pgid": p.pid, "start_ticks": start_ticks(p.pid)}
+    with open(os.path.join(jobdir, "job.json"), "w") as fh:
+        json.dump(meta, fh)
     with open(os.path.join(jobdir, "pid"), "w") as fh:
         fh.write(str(p.pid))
     return p.pid
 
 
-def alive(pid):
-    """True while the process exists and is not a zombie."""
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
-    try:
-        with open("/proc/%d/stat" % pid) as fh:
-            return fh.read().rsplit(")", 1)[1].split()[0] != "Z"
-    except OSError:
-        return True
-
-
+# --- judging -----------------------------------------------------------------------------------------------------------
 def _read(path):
     try:
         with open(path, errors="replace") as fh:
@@ -92,29 +144,36 @@ def _mtime(path):
         return None
 
 
-def judge(pid, log, exit_status=None, launched=None, now=None, stall=1800.0, start_timeout=None, progress=r"\S",
-          done=None, out=None):
-    """The state from the facts (pid alive or not, the log's text and time, the exit status if recorded)."""
+def judge(pid, log, exit_status=None, launched=None, now=None, stall=1800.0, start_timeout=None, progress=None,
+          done=None, out=None, live=None):
+    """The state from the facts. ``live``: whether the job is alive (default: the process ``pid`` itself)."""
     now = time.time() if now is None else now
     start_timeout = stall if start_timeout is None else start_timeout
     text = _read(log) or ""
-    marks = [ln for ln in text.splitlines() if re.search(progress, ln)]
+    lines = text.splitlines()
+    if progress is None:
+        marks = [ln for ln in lines if ln.strip() and not _TB_LINE.match(ln)]
+    else:
+        marks = [ln for ln in lines if re.search(progress, ln)]
     times = [t for t in (_mtime(log) if text else None, _mtime(out) if out else None) if t is not None]
     last = max(times) if times else None
     done_ok = done is None or re.search(done, text, re.M) is not None
     facts = {"pid": pid, "alive": None, "exit": exit_status, "marks": len(marks), "last_update_age":
              None if last is None else round(now - last, 1), "done_pattern": None if done is None else done_ok,
-             "traceback_in_log": "Traceback (most recent call last)" in text,
-             "last_line": (text.strip().splitlines() or [""])[-1][-200:]}
+             "traceback_in_log": TRACEBACK in text, "last_line": (text.strip().splitlines() or [""])[-1][-200:]}
     if pid is None:
         return NOT_RUN, facts
-    facts["alive"] = is_alive = alive(pid)
+    if launched is None:                                   # a job not launched here: from the process's own start
+        launched = start_time(pid)
+    facts["alive"] = is_alive = alive(pid) if live is None else live
     if not is_alive:
         if exit_status is None:
             return (DONE if done is not None and done_ok else FAILED), facts
         return (DONE if exit_status == 0 and done_ok else FAILED), facts
+    if facts["traceback_in_log"]:
+        return ERRORED, facts
     if not marks:
-        since = now - (launched if launched is not None else (last or now))
+        since = now - launched if launched is not None else 0.0
         return (STALLED if since > start_timeout else SUBMITTED), facts
     if last is not None and now - last > stall:
         return STALLED, facts
@@ -122,11 +181,23 @@ def judge(pid, log, exit_status=None, launched=None, now=None, stall=1800.0, sta
 
 
 def check_dir(jobdir, **kw):
-    pid = _read(os.path.join(jobdir, "pid"))
-    ex = _read(os.path.join(jobdir, "exit"))
     meta = json.loads(_read(os.path.join(jobdir, "job.json")) or "{}")
-    return judge(int(pid) if pid and pid.strip() else None, os.path.join(jobdir, "log"),
-                 int(ex) if ex and ex.strip() else None, meta.get("launched"), **kw)
+    pid = meta.get("pid")
+    if pid is None:
+        p = _read(os.path.join(jobdir, "pid"))
+        pid = int(p) if p and p.strip() else None
+    ex = _read(os.path.join(jobdir, "exit"))
+    exit_status = int(ex) if ex and ex.strip() else None
+    live = None
+    if pid is not None:
+        ticks = meta.get("start_ticks")
+        # the wrapper itself (same start time), or any process of its group started with it (E's Minor 3)
+        live = exit_status is None and (alive(pid, ticks) or (ticks is not None and group_alive(meta.get("pgid", pid),
+                                                                                                    ticks)))
+        if exit_status is not None:                        # the wrapper wrote the status: the command has ended
+            live = ticks is not None and group_alive(meta.get("pgid", pid), ticks)
+    state, facts = judge(pid, os.path.join(jobdir, "log"), exit_status, meta.get("launched"), live=live, **kw)
+    return state, facts
 
 
 def main(argv=None):
@@ -142,15 +213,21 @@ def main(argv=None):
     c.add_argument("--out", help="a progress file (e.g. the resumable JSON) whose update counts as progress")
     c.add_argument("--stall", type=float, default=1800.0, help="seconds without an update: STALLED")
     c.add_argument("--start-timeout", type=float, help="seconds without a first mark: STALLED (default --stall)")
-    c.add_argument("--progress", default=r"\S", help="regex of a progress line (default: any non-empty line)")
+    c.add_argument("--progress", help="regex of a progress line (default: a non-empty line outside a traceback)")
     c.add_argument("--done", help="regex that must be in the log for DONE")
-    c.add_argument("--wait-start", type=float, help="poll until the state is not SUBMITTED (at most this many s)")
+    c.add_argument("--wait-start", type=float, help="poll until not SUBMITTED (at most this many s); then --grace")
+    c.add_argument("--grace", type=float, default=10.0, help="seconds watched after the first mark (--wait-start)")
     a = ap.parse_args(argv)
     if a.what == "launch":
         cmd = a.cmd[1:] if a.cmd and a.cmd[0] == "--" else a.cmd
         if not cmd:
             ap.error("launch needs a command after --")
-        print(json.dumps({"jobdir": a.jobdir, "pid": launch(a.jobdir, cmd)}))
+        try:
+            pid = launch(a.jobdir, cmd)
+        except AlreadyUsed as exc:
+            print(json.dumps({"jobdir": a.jobdir, "error": str(exc)}))
+            return 1
+        print(json.dumps({"jobdir": a.jobdir, "pid": pid}))
         return 0
     kw = dict(stall=a.stall, start_timeout=a.start_timeout, progress=a.progress, done=a.done, out=a.out)
     if a.jobdir is None and (a.pid is None or a.log is None):
@@ -160,10 +237,18 @@ def main(argv=None):
         return check_dir(a.jobdir, **kw) if a.jobdir else judge(a.pid, a.log, **kw)
 
     state, facts = once()
-    t_end = time.time() + (a.wait_start or 0)
-    while a.wait_start and state == SUBMITTED and time.time() < t_end:
-        time.sleep(min(5.0, max(0.1, t_end - time.time())))
-        state, facts = once()
+    if a.wait_start is not None:
+        t_end = time.time() + a.wait_start
+        while state == SUBMITTED and time.time() < t_end:
+            time.sleep(min(1.0, max(0.05, t_end - time.time())))
+            state, facts = once()
+        if state in (STARTED, RUNNING):                    # watch it a little longer: a crash right after the mark
+            t_g = time.time() + a.grace
+            while time.time() < t_g and state in (STARTED, RUNNING):
+                time.sleep(min(1.0, max(0.05, t_g - time.time())))
+                state, facts = once()
+        print(json.dumps({"state": state, "wait_start": a.wait_start, **facts}))
+        return 0 if state in STARTED_OK else 1
     print(json.dumps({"state": state, **facts}))
     return 0 if state in OK else 1
 
