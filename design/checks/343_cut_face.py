@@ -143,4 +143,14 @@ if __name__ == "__main__":
                      " ".join("%.1e" % x for x in w("t_pure")), o(w("t_pure"))))
             print("       行列：非対称の部分 %.1e、固有値の実部の最小 %.2e、虚部の最大 / 絶対値の最大 %.1e"
                   % (max(x["sym"] for row in rr for x in row), min(x["ev_min_real"] for row in rr for x in row), max(x["ev_imag"] for row in rr for x in row)))
+    print("界面の位置の走査（実行の後に足した。phase。行の中の位置 23 通り：薄い部分 0.001・0.01・0.99・0.999 を含む）")
+    for n in (64, 128):
+        h = 1.0 / n
+        for ratio in (1e3, 1e6):
+            res = []
+            for fr in [kk / 20.0 for kk in range(1, 20)] + [0.001, 0.01, 0.99, 0.999]:
+                res.append(run(n, (int(0.21 * n) + 0.37) * h, (int(0.74 * n) + fr) * h, ratio, "phase"))
+            print("   N = %-3d 密度比 %-6g 法線 %.1e  切られた行の接線 %.1e  ほかの行の接線 %.1e  非対称の部分 %.1e  固有値の虚部 %.1e"
+                  % (n, ratio, max(x["n"] for x in res), max(x["t_cut"] for x in res), max(x["t_pure"] for x in res),
+                     max(x["sym"] for x in res), max(x["ev_imag"] for x in res)))
     print("ok（予測との照合は design/343）")
