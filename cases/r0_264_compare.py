@@ -26,8 +26,23 @@ def _brief(rec, measure):
            "eps": [a["eps"] for a in (rec or {}).get("attempts") or []],
            "g": {q: (v.get("g_S1"), v.get("g_S2")) for q, v in qs.items()},
            "rule": {q: v.get("rule") for q, v in qs.items() if v.get("rule")},
-           "S0_over_n0_max": {q: max(v["S0_over_n0"][1:]) for q, v in qs.items() if v.get("S0_over_n0")}}
+           "S0_over_n0_max": {q: max(v["S0_over_n0"][1:]) for q, v in qs.items() if v.get("S0_over_n0")},
+           "rule_E_path": {q: v.get("rule_E_path") for q, v in qs.items() if v.get("rule_E_path")}}
     return out
+
+
+def pass_paths(rows):
+    """#264 (B's recommendation): the PASS placements of the new procedure counted by rule E's path (E-1: S0 not
+    raised; E-2: S0 rose and fell with the tolerance), so the PASS that rest on the limits are reported apart."""
+    out = {}
+    for name, v in rows.items():
+        n = v["section_9"]
+        if n["placement"] != "PASS":
+            continue
+        paths = sorted(set(n.get("rule_E_path", {}).values())) or ["no rule E"]
+        key = " + ".join(paths)
+        out.setdefault(key, []).append(name)
+    return {k: {"count": len(v), "placements": v} for k, v in out.items()}
 
 
 def check_pair(old, new):
@@ -73,6 +88,7 @@ def main():
     res = {"version_g": {"judge": old["meta"].get("judge_version"), "commit": old["meta"]["implementation"]},
            "section_9": {"judge": new["meta"].get("judge_version"), "commit": new["meta"]["implementation"]},
            "placements": compare(old, new)}
+    res["pass_by_rule_E_path"] = pass_paths(res["placements"])
     if len(sys.argv) > 3:
         with open(sys.argv[3], "w") as fh:
             json.dump(res, fh, indent=1, default=float)
@@ -82,6 +98,8 @@ def main():
             k, o["placement"], o["breakdown"], ["%.1e" % e for e in o["eps"]], n["placement"], n["breakdown"],
             ["%.1e" % e for e in n["eps"]], n["rule"] or "-", {q: "%.1f" % x for q, x in n["S0_over_n0_max"].items()},
             v["placement_verdict"], " (carried)" if v["carried_over_fail"] else "", all(v["F1_values_identical"].values())))
+    for k, v in res["pass_by_rule_E_path"].items():
+        print("PASS by rule E's path: %-40s %d" % (k, v["count"]))
 
 
 if __name__ == "__main__":

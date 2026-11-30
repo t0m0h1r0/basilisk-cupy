@@ -752,6 +752,9 @@ def r3_jobs(conf, quick):
 
 
 # R5 ---------------------------------------------------------------------------------------------------------------
+from cases.r0_eval_seeded import RULE_E_ENABLED  # noqa: E402  (rule E: prepared, off until B decides)
+
+
 def r5_jobs(conf, quick):
     J = []
     for n in ((32,) if quick else (32, 64)):
@@ -761,7 +764,7 @@ def r5_jobs(conf, quick):
                            t_end=1.0 if quick else 20.0, samples=(0.5, 1.0) if quick else (0.5, 1.0, 10.0, 20.0))))
     if not quick:                 # #264 (F2): every placement, the window t in [0, 20], max |u|
         J += [(_K("R5z", *k.split("|")[1:]), c, "seeded", dict(row="R5", fn=fn, kw=kw, window=(0.0, 20.0),
-                                                               quantities=("speed",), abs_quantities=("component",), probe_s0=True))
+                                                               quantities=("speed",), abs_quantities=("component",), probe_s0=True, rule_e=RULE_E_ENABLED))
               for k, c, fn, kw in list(J)]
     return J
 
@@ -779,12 +782,12 @@ def r6_jobs(conf, quick):
         # #264 (F2): this configuration's placements, the window t in [0.5, 1], the parasitic flow and the drift
         J += [(_K("R6z", conf["name"], n, off), conf, "seeded",
                dict(row="R6", fn="static_drop", kw=dict(n=n, curvature="exact", offset=off), window=(0.5, 1.0),
-                    quantities=("parasitic", "drift"), probe_s0=True)) for n in (32, 64)
+                    quantities=("parasitic", "drift"), probe_s0=True, rule_e=RULE_E_ENABLED)) for n in (32, 64)
               for off in ((0.0, 0.0), (0.3, 0.2))]
         # the extended record with the seeded pair (a record, not a verdict): the window the whole run
         J += [(_K("R6zx", c["name"], 32), c, "seeded",
                dict(row="R6x", fn="static_drop", kw=dict(n=32, curvature="exact", t_end=8.8), window=(0.0, 8.8),
-                    quantities=("parasitic", "drift"), record_only=True, probe_s0=True))
+                    quantities=("parasitic", "drift"), record_only=True, probe_s0=True, rule_e=RULE_E_ENABLED))
               for c in _cmp_confs(conf)]
     return J
 

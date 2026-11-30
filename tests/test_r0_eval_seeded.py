@@ -858,3 +858,109 @@ def test_rejudge_never_overwrites_a_record_of_another_version(tmp_path):
     assert json.loads(p.read_text())["meta"]["judge_version"] == "2026-11-29g"
     E.rejudge(str(p), out=str(tmp_path / "h.json"))
     assert json.loads((tmp_path / "h.json").read_text())["meta"]["judge_version"] == JUDGE_VERSION
+
+
+# 11. design/264 9.8.2 rule E (3rd edition, PR #298): prepared, NOT the formal procedure until B decides
+def _rule_e_rec(rise=20.0, drop=None, s0t=True):
+    rec = fake_seeded(s0=True)                                           # U flat at n0 = 1e-15
+    rec["rule_E"] = S.RULE_E
+    rec["S0"]["probe"]["eps1_q"] = {"speed": 1e-12}                      # entry level = the seed
+    m0 = [1e-12] * 8
+    m0[1] = rise * 1e-12                                                 # S0 rises in interval 2
+    rec["S0"]["probe"]["intervals"]["speed"] = m0
+    rec["n0"] = {"speed": max(rec["U"]["probe"]["intervals"]["speed"][0], m0[0])}
+    rec["n0_parts"] = {"U": {"speed": rec["U"]["probe"]["intervals"]["speed"][0]}, "S0": {"speed": m0[0]}}
+    for s in ("S1", "S2"):                                               # rule G: keep S0 <= 10 n0
+        pass
+    if s0t:
+        mt = list(m0)
+        if drop is not None:
+            mt[1] = m0[1] * drop
+        rec["S0t"] = fake_sub({"speed": mt}, 1e-12, 1e-12)
+    return rec
+
+
+def test_rule_e_is_prepared_but_off():
+    assert S.RULE_E_ENABLED is False
+    for kw in [kw for k, c, fn, kw in E.r5_jobs(CONF, False) + E.r6_jobs(CONF, False) if fn == "seeded"]:
+        assert kw["rule_e"] is False
+
+
+@pytest.mark.parametrize("rise, drop, want, path", [
+    (1.4, None, PASS, "E-1 not raised"),                                 # within 1.5 r_k: not raised
+    (8.0, 0.3, PASS, "E-2 rose, fell with the tolerance"),               # fell to 1/3 or below
+    (8.0, 0.34, INVALID, None),                                          # did not fall enough (8/3 > 1.5)
+    (1.6, 0.9, PASS, "E-2 rose, fell with the tolerance"),               # 1.44 r_k after the drop: within 1.5 r_k
+    (1.6, 0.95, INVALID, None),                                          # 1.52 r_k: above max(m0/3, 1.5 r_k)
+])
+def test_rule_e(rise, drop, want, path):
+    rec = _rule_e_rec(rise, drop)
+    rec["n0"] = {"speed": 1e-12}                                         # rule G's guard: S0 <= 10 n0
+    st = S.seeded_state(rec)
+    q = st["quantities"]["speed"]
+    assert st["status"] == want, q
+    if path:
+        assert q["rule_E_path"] == path
+    else:
+        assert q["rule"] == "E"
+
+
+def test_rule_e_s0t_missing_invalid_and_entry_absent():
+    rec = _rule_e_rec(8.0, s0t=False)
+    rec["n0"] = {"speed": 1e-12}
+    assert status(rec) == MISSING
+    rec = _rule_e_rec(8.0, 0.1)
+    rec["n0"] = {"speed": 1e-12}
+    rec["S0t"]["solves"]["pressure"]["unconverged"] = 1
+    assert status(rec) == INVALID
+    rec = _rule_e_rec(1.0)
+    rec["n0"] = {"speed": 1e-12}
+    rec["S0"]["probe"]["eps1_q"] = {}                                    # never the speed's value for another
+    assert status(rec) == MISSING
+    rec = _rule_e_rec(8.0, 0.1)
+    rec["n0"] = {"speed": 1e-12}
+    rec["S0t"]["probe"]["eps1"] = 0.0                                    # E's minor: S0t's precondition (1)
+    assert status(rec) == INVALID
+
+
+def test_rule_e_does_not_touch_fail():
+    rec = _rule_e_rec(8.0, 1.0)
+    rec["n0"] = {"speed": 1e-12}
+    for s in ("S1", "S2"):
+        _att(rec, s)["probe"]["intervals"]["speed"][7] *= 100           # both g > 1.5: FAIL
+    assert status(rec) == FAIL
+
+
+def test_the_loop_runs_s0t_only_where_s0_rose(monkeypatch):
+    calls = []
+
+    def run_one(conf, fn, kw):
+        p = E._PROBE["p"]
+        calls.append((p.eps, kw.get("tolerance")))
+        p.nsid, p.first = 1, np.zeros(1)
+        p.t = [k / 8.0 for k in range(1, 9)]
+        v = 0.0 if p.eps == 0 else p.eps
+        p.q = {"speed": [v] * 8, "component": [v] * 8}
+        if p.eps == 1e-12 and kw.get("tolerance") is None:
+            p.q["speed"][3] = 9e-12                                       # S0 rises (9 > 1.5 x 1e-12)
+        p.eps1, p.eps1_q = p.eps, {"speed": p.eps}
+        return fake_sub(dict(p.q))
+    monkeypatch.setattr(E, "run_one", run_one)
+    r = S.run_seeded(CONF, "R5", "hydrostatic", {}, (0.0, 1.0), ("speed",), abs_quantities=("component",),
+                     probe_s0=True, rule_e=True)
+    assert "S0t" in r and (1e-12, pytest.approx(1e-11)) in calls       # the tolerance x 1/10
+    assert ("S0t", r["S0t"]) in S.sub_runs(r)
+    calls.clear()
+    off = S.run_seeded(CONF, "R5", "hydrostatic", {}, (0.0, 1.0), ("speed",), abs_quantities=("component",),
+                       probe_s0=True)
+    assert "S0t" not in off and "rule_E" not in off
+
+
+def test_pass_paths_are_counted_apart():
+    from cases.r0_264_compare import pass_paths
+
+    rows = {"a": {"section_9": {"placement": "PASS", "rule_E_path": {"speed": "E-1 not raised"}}},
+            "b": {"section_9": {"placement": "PASS", "rule_E_path": {"speed": "E-2 rose, fell with the tolerance"}}},
+            "c": {"section_9": {"placement": "INVALID"}}}
+    out = pass_paths(rows)
+    assert out["E-1 not raised"]["count"] == 1 and out["E-2 rose, fell with the tolerance"]["placements"] == ["b"]
