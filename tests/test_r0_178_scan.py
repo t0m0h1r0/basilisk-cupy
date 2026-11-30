@@ -279,3 +279,22 @@ def test_stage_2p_without_stage_1_is_incomplete_not_a_miss():
     res = read(json.load(open(path)), None)
     f = [v for k, v in res["predictions"].items() if "'f'" in k][0]
     assert f["result"] == "incomplete" and res["R1_3"].startswith("incomplete")
+
+
+def test_stage_2p_a_missing_sigma_is_incomplete_not_a_miss():
+    import copy
+    import json
+    import os
+
+    from cases.r0_178_scan2p_read import read
+
+    path = os.path.join("docs", "figures", "r0_178_scan_2p.json")
+    if not os.path.exists(path):
+        pytest.skip("the stage 2' record is not in this tree")
+    doc = json.load(open(path))
+    k = next(x for x in doc["jobs"] if "offset_cells=6.02|form=P0x" in x)
+    bad = copy.deepcopy(doc)
+    bad["jobs"][k]["attempts"][-1]["S1"]["sigma"] = None
+    res = read(bad, _doc())
+    p = [v for kk, v in res["predictions"].items() if "6.02, 'P0x'" in kk][0]
+    assert p["result"] == "incomplete" and "hit" not in p and res["R1_3"].startswith("incomplete")
