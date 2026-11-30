@@ -1,0 +1,36 @@
+== r0     S3 row INVALID | measures 18 {'PASS': 14, 'FAIL': 2, 'INVALID': 2}
+   FAIL measures: ['(0, 1)|False|iii', '(0, 1)|True|iii']
+   boost False gap(T) 3.2e-13・3.5e-13・3.2e-13・1.2e-11 FAIL | long [0,2T] ['7.0e-11', '8.7e-11'] [2T,4T] ['2.1e-13', '5.4e-12'] | max over N 1.2e-11
+      with a floor of 1e-08 on (iii)'s first half: PASS
+      with a floor of 1e-11 on (iii)'s first half: FAIL
+   boost True  gap(T) 1.1e-09・1.3e-09・5.4e-10・5.2e-10 FAIL | long [0,2T] ['5.8e-09', '1.9e-09'] [2T,4T] ['5.1e-10', '3.0e-10'] | max over N 1.3e-09
+      with a floor of 1e-08 on (iii)'s first half: PASS
+      with a floor of 1e-11 on (iii)'s first half: FAIL
+== r0min  S3 row FAIL | measures 18 {'PASS': 17, 'FAIL': 1}
+   FAIL measures: ['(0, 1)|False|iii']
+   boost False gap(T) 3.2e-13・3.5e-13・3.2e-13・1.2e-11 FAIL | long [0,2T] ['7.0e-11', '8.7e-11'] [2T,4T] ['2.1e-13', '5.5e-12'] | max over N 1.2e-11
+      with a floor of 1e-08 on (iii)'s first half: PASS
+      with a floor of 1e-11 on (iii)'s first half: FAIL
+   boost True  gap(T) 9.5e-10・7.0e-10・5.8e-10・4.3e-10 PASS | long [0,2T] ['5.5e-09', '2.5e-09'] [2T,4T] ['5.1e-10', '2.8e-10'] | max over N 9.5e-10
+      with a floor of 1e-08 on (iii)'s first half: PASS
+      with a floor of 1e-11 on (iii)'s first half: PASS
+   (1, 1) boost False 1.8e-04・2.4e-05・4.1e-06・1.0e-06 decreasing True
+   (1, 1) boost True  1.9e-06・1.3e-07・8.7e-08・9.8e-09 decreasing True
+   (1, 2) boost False 4.0e-03・1.6e-03・7.6e-04・4.0e-04 decreasing True
+   (1, 2) boost True  2.4e-03・1.2e-03・6.7e-04・3.6e-04 decreasing True
+== cb     S3 row INVALID | measures 18 {'PASS': 14, 'FAIL': 2, 'INVALID': 2}
+   FAIL measures: ['(0, 1)|False|iii', '(0, 1)|True|iii']
+   boost False gap(T) 9.4e-13・2.5e-12・8.0e-12・5.3e-12 FAIL | long [0,2T] ['7.0e-11', '8.7e-11'] [2T,4T] ['4.5e-12', '4.9e-11'] | max over N 8e-12
+      with a floor of 1e-08 on (iii)'s first half: PASS
+      with a floor of 1e-11 on (iii)'s first half: PASS
+   boost True  gap(T) 9.2e-09・1.3e-09・5.0e-10・5.2e-10 FAIL | long [0,2T] ['1.1e-08', '1.2e-08'] [2T,4T] ['5.1e-09', '4.8e-09'] | max over N 9.2e-09
+      with a floor of 1e-08 on (iii)'s first half: PASS
+      with a floor of 1e-11 on (iii)'s first half: FAIL
+== bas    S3 row INVALID | measures 18 {'PASS': 9, 'FAIL': 8, 'INVALID': 1}
+   FAIL measures: ['(0, 1)|False|iii', '(0, 1)|True|i', '(0, 1)|True|iii', '(1, 1)|False|i', '(1, 1)|True|i', '(1, 1)|True|iii', '(1, 2)|False|i', '(1, 2)|True|i']
+   boost False gap(T) 3.2e-13・4.2e-13・5.0e-13・4.4e-13 FAIL | long [0,2T] ['7.0e-11', '8.7e-11'] [2T,4T] ['2.4e-13', '5.6e-12'] | max over N 5e-13
+      with a floor of 1e-08 on (iii)'s first half: PASS
+      with a floor of 1e-11 on (iii)'s first half: PASS
+   boost True  gap(T) 1.3e-09・8.5e-10・5.2e-10・8.6e-10 FAIL | long [0,2T] ['4.6e-09', '2.5e-09'] [2T,4T] ['6.1e-10', '4.7e-10'] | max over N 1.3e-09
+      with a floor of 1e-08 on (iii)'s first half: PASS
+      with a floor of 1e-11 on (iii)'s first half: FAIL
