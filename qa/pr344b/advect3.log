@@ -1,0 +1,5 @@
+five dt, correct second-order Heun (eps = 0) and with forward Euler mixed in (whole run, share eps); N = 64, 128
+     eps 0 not passing: mean 0.3 nu 0.01 T 0.25 dt1 1/512 switch True -> ['coarse 0.023 fine 0.106 STOP', 'coarse 0.075 fine 0.040 pass']
+  eps = 0      {'r inside / phi3 pass': 33, 'unstable, left out': 6, 'r inside / phi3 STOP': 1}
+  eps = 0.003  {'unstable, left out': 10, 'r inside / phi3 STOP': 8, 'r outside / phi3 STOP': 22}
+  eps = 0.01   {'unstable, left out': 10, 'r outside / phi3 STOP': 30}
