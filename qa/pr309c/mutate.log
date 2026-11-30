@@ -1,0 +1,5 @@
+no-op control                        pass (SURVIVED)
+never ineffective                    fail (killed)
+either same = ineffective            fail (killed)
+compare with the previous stage      fail (killed)
+absent digest accepted               fail (killed)

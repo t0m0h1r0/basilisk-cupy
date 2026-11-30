@@ -1,0 +1,11 @@
+  not raised, iterations and field identical                 T could not verify -> could not verify
+  not raised, only iterations identical                      T T-back           -> not found by these two series
+  not raised, only the field identical                       T T-back           -> not found by these two series
+  not raised, iteration counts absent everywhere             T T-back           -> not found by these two series
+  raised, iterations and field identical                     T could not verify -> could not verify
+  raised, only iterations identical                          T T-stays          -> suspected
+  raised, only the field identical                           T T-stays          -> suspected
+  raised, iteration counts absent everywhere                 T T-stays          -> suspected
+== a 1/100 stage identical to the 1/10 stage (not to the baseline)
+  S0 raised          T T-stays  -> suspected
+  falls 3x at 1/10   T T-stays  -> suspected
