@@ -1,0 +1,30 @@
+== 1. one case in full: A = 2e-8 (above the absolute level 1e-8), sigma = 8, constant non-growing part c = 1
+  version g (no probe)               INVALID | n0 0 eps 1e-12
+      S1 seed 1e-12: m_k = 2e-08 2e-08 2e-08 2e-08 2e-08 2e-08 2e-08 2e-08
+      S2 seed 1e-11: m_k = 2e-08 2e-08 2e-08 2e-08 2e-08 2e-08 2e-08 2e-08
+  version h (probe, rules G and L)   PASS | n0 2e-08 eps 1e-06
+      S0 seed 1e-12: m_k = 2e-08 2e-08 2e-08 2e-08 2e-08 2e-08 2e-08 2e-08
+      S1 seed 1e-06: m_k = 1e-06 1e-06 1e-06 1e-06 1e-06 1e-06 1e-06 1e-06
+      S2 seed 1e-05: m_k = 1e-05 1e-05 1e-05 1e-05 1e-05 1e-05 1e-05 1e-05
+      the probe grew 2e+04 times above its seed; S0_over_n0 1.0000000008496286; rule L intervals []
+== 2. the region: level A and growth rate sigma (c = 1; the non-growing part constant, then decaying with tau = 3)
+  tau = None
+    A=1e-11  sigma 3/5/8/12/20 (g>h): INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS
+    A=1e-10  sigma 3/5/8/12/20 (g>h): INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS
+    A=1e-09  sigma 3/5/8/12/20 (g>h): INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS
+    A=5e-09  sigma 3/5/8/12/20 (g>h): INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS
+    A=1e-08  sigma 3/5/8/12/20 (g>h): INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS
+    A=2e-08  sigma 3/5/8/12/20 (g>h): INVA>INVA  INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS
+    A=3e-08  sigma 3/5/8/12/20 (g>h): INVA>INVA  INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS
+    A=5e-08  sigma 3/5/8/12/20 (g>h): INVA>INVA  INVA>INVA  INVA>INVA  INVA>INVA  INVA>INVA
+    A=1e-07  sigma 3/5/8/12/20 (g>h): INVA>INVA  INVA>INVA  INVA>INVA  INVA>INVA  INVA>INVA
+  tau = 3.0
+    A=1e-11  sigma 3/5/8/12/20 (g>h): INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS
+    A=1e-10  sigma 3/5/8/12/20 (g>h): INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS
+    A=1e-09  sigma 3/5/8/12/20 (g>h): INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS
+    A=5e-09  sigma 3/5/8/12/20 (g>h): INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS
+    A=1e-08  sigma 3/5/8/12/20 (g>h): INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS
+    A=2e-08  sigma 3/5/8/12/20 (g>h): INVA>INVA  INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS
+    A=3e-08  sigma 3/5/8/12/20 (g>h): INVA>INVA  INVA>PASS  INVA>PASS  INVA>PASS  INVA>PASS
+    A=5e-08  sigma 3/5/8/12/20 (g>h): INVA>INVA  INVA>INVA  INVA>INVA  INVA>INVA  INVA>INVA
+    A=1e-07  sigma 3/5/8/12/20 (g>h): INVA>INVA  INVA>INVA  INVA>INVA  INVA>INVA  INVA>INVA

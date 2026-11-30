@@ -1,0 +1,27 @@
+cases 750, unstable by E's truth 360
+(unstable, version g, version h) -> count
+   (False, 'FAIL', 'FAIL') 67
+   (False, 'FAIL', 'INVALID') 10
+   (False, 'FAIL', 'PASS') 1
+   (False, 'INVALID', 'FAIL') 14
+   (False, 'INVALID', 'INVALID') 108
+   (False, 'INVALID', 'PASS') 60
+   (False, 'PASS', 'FAIL') 4
+   (False, 'PASS', 'INVALID') 40
+   (False, 'PASS', 'PASS') 86
+   (True, 'FAIL', 'FAIL') 137
+   (True, 'FAIL', 'INVALID') 27
+   (True, 'INVALID', 'FAIL') 4
+   (True, 'INVALID', 'INVALID') 155
+   (True, 'INVALID', 'PASS') 20
+   (True, 'PASS', 'INVALID') 1
+   (True, 'PASS', 'PASS') 16
+not PASS in g but PASS in h: 81 (of which unstable 20)
+   g=INVALID fam=bumps sigma=2.46 As=1e-07 tau=17 fast=11 two=10 noise_u=0 noise_s=0 n0=1e-07 eps=1e-06
+   g=INVALID fam=logistic sigma=2.26 As=4.2e-11 tau=2.7 fast=0.73 two=10 noise_u=0 noise_s=0 n0=3.8e-11 eps=4e-09
+   g=INVALID fam=delayed sigma=1.06 As=7.3e-11 tau=6.9 fast=1.1 two=1 noise_u=0 noise_s=1e-11 n0=1.8e-11 eps=2e-09
+   g=INVALID fam=delayed sigma=3.7 As=2.9e-10 tau=3.8 fast=3.3 two=10 noise_u=4e-16 noise_s=1e-11 n0=3.9e-11 eps=4e-09
+   g=INVALID fam=bumps sigma=0.34 As=2.5e-10 tau=17 fast=3.4 two=1 noise_u=0 noise_s=1e-13 n0=2.5e-10 eps=2e-08
+   g=INVALID fam=bumps sigma=0.827 As=6.1e-11 tau=9.5 fast=7.8 two=1 noise_u=0 noise_s=1e-12 n0=6.1e-11 eps=6e-09
+   g=INVALID fam=logistic sigma=3.17 As=2.5e-09 tau=11 fast=3.3 two=10 noise_u=0 noise_s=0 n0=1.7e-09 eps=2e-07
+   g=INVALID fam=bumps sigma=1.96 As=1.1e-08 tau=13 fast=6.3 two=10 noise_u=0 noise_s=7e-13 n0=1.1e-08 eps=1e-06

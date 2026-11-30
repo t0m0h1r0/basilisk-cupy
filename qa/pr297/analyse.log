@@ -1,0 +1,14 @@
+unstable cases PASS in h, not PASS in g: 149 of 6000 trials
+  by family: {np.str_('logistic'): 49, np.str_('bumps'): 65, np.str_('delayed'): 35} | g status: {'INVALID': 148, 'FAIL': 1}
+  saturation As >= 1e-8 (the absolute level): 33 | As < 1e-8: 116
+  As / n0 quantiles: ['0.92', '1.5', '2.1e+02', '1.5e+10']
+   g=INVALID fam=logistic sigma=7.03 As=5.6e-08 tau=4.7 fast=16 two=10 n0=5.6e-08 eps=1e-06 | h=PASS S0 amplitude at t=2.5 5.6e-08, t=20 5.6e-08 | g_S1 0.60
+   g=INVALID fam=logistic sigma=6.77 As=4.7e-08 tau=6.6 fast=5 two=10 n0=4.7e-08 eps=1e-06 | h=PASS S0 amplitude at t=2.5 4.7e-08, t=20 4.7e-08 | g_S1 0.70
+   g=INVALID fam=logistic sigma=5.91 As=1.4e-07 tau=3.7 fast=5.5 two=10 n0=1.4e-07 eps=1e-06 | h=PASS S0 amplitude at t=2.5 1.4e-07, t=20 1.4e-07 | g_S1 1.00
+   g=INVALID fam=logistic sigma=5.85 As=3.8e-08 tau=16.1 fast=2.9 two=10 n0=3.8e-08 eps=1e-06 | h=PASS S0 amplitude at t=2.5 3.8e-08, t=20 3.8e-08 | g_S1 0.62
+   g=INVALID fam=bumps    sigma=4.38 As=2.4e-08 tau=9.5 fast=9.3 two=1 n0=2.4e-08 eps=1e-06 | h=PASS S0 amplitude at t=2.5 2.4e-08, t=20 2.4e-08 | g_S1 1.00
+   g=INVALID fam=logistic sigma=3.67 As=3.9e-08 tau=15.0 fast=0.62 two=10 n0=4.5e-09 eps=4e-07 | h=PASS S0 amplitude at t=2.5 9.7e-09, t=20 3.9e-08 | g_S1 0.64
+   g=INVALID fam=logistic sigma=3.59 As=2.9e-08 tau=13.0 fast=0.49 two=1 n0=3.2e-09 eps=3e-07 | h=PASS S0 amplitude at t=2.5 6.2e-09, t=20 2.9e-08 | g_S1 0.99
+   g=INVALID fam=bumps    sigma=3.11 As=3.0e-07 tau=15.6 fast=14 two=10 n0=3.0e-07 eps=1e-06 | h=PASS S0 amplitude at t=2.5 3.0e-07, t=20 3.0e-07 | g_S1 0.74
+   g=INVALID fam=bumps    sigma=2.73 As=7.4e-08 tau=11.1 fast=6.9 two=10 n0=7.4e-08 eps=1e-06 | h=PASS S0 amplitude at t=2.5 7.4e-08, t=20 7.4e-08 | g_S1 1.00
+   g=INVALID fam=bumps    sigma=2.46 As=1.0e-07 tau=17.4 fast=11 two=10 n0=1.0e-07 eps=1e-06 | h=PASS S0 amplitude at t=2.5 1.0e-07, t=20 1.0e-07 | g_S1 0.66

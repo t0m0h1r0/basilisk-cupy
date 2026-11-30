@@ -1,0 +1,5 @@
+(without the rules, with rules L and G) -> count:
+   ('FAIL', 'FAIL') 39934
+   ('INVALID', 'INVALID') 214293
+   ('PASS', 'INVALID') 28430
+   ('PASS', 'PASS') 17343

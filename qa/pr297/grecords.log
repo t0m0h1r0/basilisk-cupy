@@ -1,0 +1,12 @@
+== r0: judge 2026-11-29g, commit {'commit': '281bf9e2c39865110b98cc8d0887
+   verdicts of version g records by the new code: rows that differ: none
+   version g FAIL placements: {'R5': [('placement|R5|32|0.3h', ('FAIL', 'PASS'))], 'R6': []}
+== r0-min: judge 2026-11-29g, commit {'commit': '281bf9e2c39865110b98cc8d0887
+   verdicts of version g records by the new code: rows that differ: none
+   version g FAIL placements: {'R5': [('placement|R5|32|0.3h', ('FAIL', 'PASS'))], 'R6': []}
+== compare tool
+   g against itself: placements 10, carried FAIL 1
+   the new run lacks the 1 placements that FAILed in g: listed 9, any FAIL listed or reported missing: False
+   old = r0, new = r0-min (another configuration): accepted, 10 placements compared
+== rejudge of a version g file without --out (on a copy)
+   the file's judge_version is now 2026-11-30h (was 2026-11-29g); old verdicts kept in history: 1
