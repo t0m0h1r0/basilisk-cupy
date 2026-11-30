@@ -177,6 +177,14 @@ if __name__ == "__main__":
                  " ".join("%.1e" % x[2] for x in r), o(2)))
         print("       射影の前の面の値 T q* の誤差 %s（%.2f）   射影の後の q の、厳密な双対の平均との差 %s（%.2f）"
               % (" ".join("%.1e" % x[3] for x in r), o(3), " ".join("%.1e" % x[4] for x in r), o(4)))
+    print("   波数ごと（監修の判定で足した）。全ての面 = 法線と接線の最大の大きい方。N = 32 → 256 と次数")
+    for m in (1, 2, 4, 8):
+        for kind in ("I", "T4"):
+            r = [layered(n, 1e3, kind, m=m) for n in NS]
+            al = [max(x[0], x[1]) for x in r]
+            od = lambda v: np.log(v[0] / v[-1]) / np.log(NS[-1] / NS[0])   # noqa: E731
+            print("     波数 %d %-3s 法線 %.1e → %.1e（%.2f）  接線 %.1e → %.1e（%.2f）  全ての面 %.1e → %.1e（%.2f）"
+                  % (m, kind, r[0][0], r[-1][0], od([x[0] for x in r]), r[0][1], r[-1][1], od([x[1] for x in r]), al[0], al[-1], od(al)))
     r1 = [layered(n, 1.0, "T4") for n in NS]
     print("   対照（密度比 1、T_4、切らない）：法線 %s（次数 %.2f）" % (" ".join("%.1e" % x[0] for x in r1), np.log(r1[0][0] / r1[-1][0]) / np.log(8)))
     print("ok（予測との照合は H 節）")
