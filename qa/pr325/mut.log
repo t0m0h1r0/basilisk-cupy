@@ -1,0 +1,5 @@
+control                              tests pass 209 passed, 30 deselected, 4 warnings in 6.47s
+t0 not put into divergence_max       caught 1 failed, 205 passed, 30 deselected, 4 warnings in 6.38s
+t0 dropped from the summary          caught 1 failed, 44 passed, 30 deselected, 4 warnings in 3.80s
+old record accepted                  caught 1 failed, 207 passed, 30 deselected, 4 warnings in 6.37s
+seeded sub-run without t0 accepted   tests pass 209 passed, 30 deselected, 4 warnings in 6.52s

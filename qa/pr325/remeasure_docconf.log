@@ -1,0 +1,17 @@
+== r0
+set up again 690 of 690 | no value 0 []
+over 1e-8: mine 45 | theirs among these 45 | verdict flips 0 [] | over-values differing >0.1% 0 []
+first step (t, max speed) differs from the record's: 29 [('R7s|32|basilisk|seed|2', (0.00020045156528802283, 0.00022983695937966393), [0.00020045156528802283, 0.0002366715169057516]), ('R7s|32|basilisk|seed|3', (0.00020045156528802283, 0.00023684556867400048), [0.00020045156528802283, 0.0002366715175192957]), ('R7s|64|basilisk|seed|1', (7.087033055730945e-05, 3.3806844813834965e-05), [7.087033055730945e-05, 3.4078086910955776e-05])] | no first step to compare 16
+== r0min
+set up again 690 of 690 | no value 0 []
+over 1e-8: mine 45 | theirs among these 45 | verdict flips 0 [] | over-values differing >0.1% 0 []
+first step (t, max speed) differs from the record's: 27 [('R7s|32|basilisk|seed|2', (0.00020045156528802283, 0.00022983695937964766), [0.00020045156528802283, 0.0002366715169057516]), ('R7s|32|basilisk|seed|3', (0.00020045156528802283, 0.00023684556867400048), [0.00020045156528802283, 0.0002366715175192957]), ('R7s|64|basilisk|seed|1', (7.087033055730945e-05, 3.380684481383073e-05), [7.087033055730945e-05, 3.4078086910955776e-05])] | no first step to compare 0
+== cb
+set up again 622 of 622 | no value 0 []
+over 1e-8: mine 113 | theirs among these 113 | verdict flips 0 [] | over-values differing >0.1% 0 []
+first step (t, max speed) differs from the record's: 11 [('R10|harmonic|couette/accel|(1000.0, 55.0)|face|16', (0.002840909090909091, 0.42967489016112215), [0.002840909090909091, 0.43018672659003643]), ('R10|harmonic|couette/accel|(1000.0, 55.0)|face|32', (0.0014204545454545455, 0.4513831317725141), [0.0014204545454545455, 0.45142204124354324]), ('R10|harmonic|couette/accel|(1000.0, 55.0)|face|64', (0.0007102272727272727, 0.46569419782221594), [0.0007102272727272727, 0.4656956310025456])] | no first step to compare 16
+== bas
+set up again 619 of 619 | no value 0 []
+over 1e-8: mine 113 | theirs among these 113 | verdict flips 0 [] | over-values differing >0.1% 0 []
+first step (t, max speed) differs from the record's: 11 [('R10|harmonic|couette/accel|(1000.0, 55.0)|face|16', (0.002840909090909091, 0.42967489016112215), [0.002840909090909091, 0.43018672659003643]), ('R10|harmonic|couette/accel|(1000.0, 55.0)|face|32', (0.0014204545454545455, 0.4513831317725141), [0.0014204545454545455, 0.45142204124354324]), ('R10|harmonic|couette/accel|(1000.0, 55.0)|face|64', (0.0007102272727272727, 0.46569419782221594), [0.0007102272727272727, 0.4656956310025456])] | no first step to compare 16
+ALL-DONE

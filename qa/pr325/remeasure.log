@@ -1,0 +1,21 @@
+== r0
+jobs from the evaluation's own list 690 | record runs not in it 0 [] | with another configuration than the record's 280
+set up again 690 of 690 | no value 0 []
+over 1e-8: mine 45 | theirs among these 45 | verdict flips 0 [] | over-values differing >0.1% 30 [('R7s|32|basilisk|seed|1', 1.14721146542907, 0.26026392566668305), ('R7s|32|basilisk|seed|2', 1.4065701098906456, 0.14455735654880197)]
+first step (t, max speed) differs from the record's: 0 [] | no first step to compare 16
+== r0min
+jobs from the evaluation's own list 690 | record runs not in it 0 [] | with another configuration than the record's 280
+set up again 690 of 690 | no value 0 []
+over 1e-8: mine 45 | theirs among these 45 | verdict flips 0 [] | over-values differing >0.1% 30 [('R7s|32|basilisk|seed|1', 1.14721146542907, 0.26026392566668305), ('R7s|32|basilisk|seed|2', 1.4065701098906456, 0.14455735654880197)]
+first step (t, max speed) differs from the record's: 0 [] | no first step to compare 0
+== cb
+jobs from the evaluation's own list 622 | record runs not in it 0 [] | with another configuration than the record's 212
+set up again 622 of 622 | no value 0 []
+over 1e-8: mine 113 | theirs among these 113 | verdict flips 0 [] | over-values differing >0.1% 0 []
+first step (t, max speed) differs from the record's: 0 [] | no first step to compare 16
+== bas
+jobs from the evaluation's own list 619 | record runs not in it 0 [] | with another configuration than the record's 212
+set up again 619 of 619 | no value 0 []
+over 1e-8: mine 113 | theirs among these 113 | verdict flips 0 [] | over-values differing >0.1% 0 []
+first step (t, max speed) differs from the record's: 0 [] | no first step to compare 16
+ALL-DONE
