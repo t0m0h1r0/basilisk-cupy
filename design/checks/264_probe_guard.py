@@ -271,7 +271,9 @@ def drift_check(window, label, n=20000, seed=2, ratio=30.0):
 
 def extra_verification(model, t, sigma, beta, c, A, nu, gamma, zero_u, mu, info, spike=0.0):
     """Section 9.9: the additional verification of a PASS whose n0 came from the probe. Two series, never both at
-    once: T (the probe at tolerance / 10, / 100, / 1000; the model: the noise scales, the response does not) and
+    once: T (the probe at tolerance / 10, / 100, / 1000; the model: the noise scales, the response does not, so
+    every stage is effective; in real runs a stage identical to the previous one is not read, and with no effective
+    stage the T series is "could not verify") and
     A (seeds eps / 10, eps / 100 ... down to 10 n0, at the nominal tolerance). Returns (T, A) readings."""
     tfirst = t[0, -1]
     base = nu * (t / tfirst) ** gamma
