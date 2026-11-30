@@ -1,0 +1,9 @@
+R5 face  seeded vs Ut: eps1 9.1e-12 -> None
+         unapplied seed vs Ut: eps1 0 -> precondition (1): eps1 = 0.0
+         compared with U      -> precondition (1) was not read against Ut | Ut absent -> MISSING: Ut (the unperturbed run at S0t's tolerance) absent
+R5 0.3h  seeded vs Ut: eps1 4.6e-12 -> None
+         unapplied seed vs Ut: eps1 0 -> precondition (1): eps1 = 0.0
+         compared with U      -> precondition (1) was not read against Ut | Ut absent -> MISSING: Ut (the unperturbed run at S0t's tolerance) absent
+R6       seeded vs Ut: eps1 1.2e-12 -> None
+         unapplied seed vs Ut: eps1 0 -> precondition (1): eps1 = 0.0
+         compared with U      -> precondition (1) was not read against Ut | Ut absent -> MISSING: Ut (the unperturbed run at S0t's tolerance) absent

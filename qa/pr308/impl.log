@@ -1,0 +1,16 @@
+149 unstable forms (g not PASS, h without rule E PASS), through the implementation:
+   ('U exactly 0', 'INVALID') 100
+   ('U exactly 0', 'PASS (limit 3)') 14
+   ('U round-off, not 0', 'INVALID') 28
+   ('U round-off, not 0', 'PASS (limit 3)') 7
+== record manipulations on a placement stopped by rule E
+   as recorded                                          INVALID rule E: S0 rose and did not fall with the tolerance
+   Ut absent                                            MISSING rule E: S0t MISSING: Ut (the unperturbed run at S0t's tolera
+   Ut unconverged                                       INVALID rule E: S0t Ut is INVALID
+   Ut diverged                                          INVALID rule E: S0t Ut is FAIL
+   Ut at another tolerance                              INVALID rule E: S0t Ut's tolerance 1e-10 is not S0t's 1.000000000000
+   S0t read against U                                   INVALID rule E: S0t precondition (1) was not read against Ut
+   S0t equals Ut (seed not applied)                     INVALID rule E: S0t precondition (1): eps1 = 0.0
+   growing S1 / S2: as recorded                         FAIL 
+   growing S1 / S2, Ut absent (must stay FAIL)          FAIL 
+== the ordinary PASS ones: which limit, and does U show the movement

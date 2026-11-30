@@ -1,0 +1,6 @@
+  eps 0e+00    tol x1    reference None
+  eps 1e-12    tol x1    reference U
+  eps 0e+00    tol x0.1  reference None
+  eps 1e-12    tol x0.1  reference Ut
+  eps 5e-09    tol x1    reference U
+  eps 5e-08    tol x1    reference U
