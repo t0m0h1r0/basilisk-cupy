@@ -1,0 +1,36 @@
+== r0     compared with ['conserving-base', 'basilisk']
+  R7/R9/A7 as the judge reads (width on R7, R9; none on A7): 24 measures, differences 0 []
+  R8 6 runs: differences 0 []
+  verdicts that depend on adding the width (no width -> width): 2 [('R7|parasitic|N64', 'FAIL', 'PASS'), ('R7|drift|N32', 'FAIL', 'PASS')]
+     R7 no width {'FAIL': 3, 'PASS': 4}
+     R7 width    {'FAIL': 1, 'PASS': 6}
+     R9 no width {'FAIL': 7, 'PASS': 2}
+     R9 width    {'FAIL': 7, 'PASS': 2}
+  A7 size (no spread runs in the record): {'FAIL': 3, 'PASS': 1}
+== r0min  compared with ['conserving-base', 'basilisk']
+  R7/R9/A7 as the judge reads (width on R7, R9; none on A7): 24 measures, differences 0 []
+  R8 6 runs: differences 0 []
+  verdicts that depend on adding the width (no width -> width): 4 [('R7|parasitic|N32', 'FAIL', 'PASS'), ('R7|parasitic|N64', 'FAIL', 'PASS'), ('R7|parasitic|N128', 'FAIL', 'PASS'), ('R9|damping|N32', 'FAIL', 'PASS')]
+     R7 no width {'FAIL': 3, 'PASS': 4}
+     R7 width    {'PASS': 7}
+     R9 no width {'FAIL': 7, 'PASS': 2}
+     R9 width    {'FAIL': 6, 'PASS': 3}
+  A7 size (no spread runs in the record): {'PASS': 4}
+== cb     compared with ['basilisk']
+  R7/R9/A7 as the judge reads (width on R7, R9; none on A7): 24 measures, differences 0 []
+  R8 6 runs: differences 0 []
+  verdicts that depend on adding the width (no width -> width): 1 [('R7|parasitic|N64', 'FAIL', 'PASS')]
+     R7 no width {'FAIL': 2, 'PASS': 5}
+     R7 width    {'FAIL': 1, 'PASS': 6}
+     R9 no width {'FAIL': 5, 'PASS': 4}
+     R9 width    {'FAIL': 5, 'PASS': 4}
+  A7 size (no spread runs in the record): {'PASS': 4}
+== bas    compared with ['conserving-base']
+  R7/R9/A7 as the judge reads (width on R7, R9; none on A7): 24 measures, differences 0 []
+  R8 6 runs: differences 0 []
+  verdicts that depend on adding the width (no width -> width): 3 [('R7|parasitic|N128', 'FAIL', 'PASS'), ('R7|drift|N32', 'FAIL', 'PASS'), ('R7|drift|N64', 'FAIL', 'PASS')]
+     R7 no width {'PASS': 3, 'FAIL': 4}
+     R7 width    {'PASS': 6, 'FAIL': 1}
+     R9 no width {'PASS': 5, 'FAIL': 4}
+     R9 width    {'PASS': 5, 'FAIL': 4}
+  A7 size (no spread runs in the record): {'FAIL': 4}

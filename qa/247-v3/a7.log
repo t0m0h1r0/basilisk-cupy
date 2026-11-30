@@ -1,0 +1,11 @@
+r0 N32|parasitic|size mine 0.24207 | others {'basilisk': '0.26919 (mine +-10%)', 'conserving-base': '0.19982 (mine +21%)'}
+r0 N64|parasitic|size mine 0.046395 | others {'basilisk': '0.047801 (mine +-2.9%)', 'conserving-base': '0.046201 (mine +0.42%)'}
+r0 N64|drift|size mine 0.012074 | others {'basilisk': '0.012682 (mine +-4.8%)', 'conserving-base': '0.012033 (mine +0.34%)'}
+r0 A7 grows {'N32|parasitic|grows': 'FAIL', 'N32|drift|grows': 'FAIL', 'N64|parasitic|grows': 'PASS', 'N64|drift|grows': 'FAIL'}
+r0min A7 grows {'N32|parasitic|grows': 'FAIL', 'N32|drift|grows': 'FAIL', 'N64|parasitic|grows': 'PASS', 'N64|drift|grows': 'FAIL'}
+cb A7 grows {'N32|parasitic|grows': 'FAIL', 'N32|drift|grows': 'FAIL', 'N64|parasitic|grows': 'PASS', 'N64|drift|grows': 'FAIL'}
+bas N32|parasitic|size mine 0.26919 | others {'conserving-base': '0.19982 (mine +35%)'}
+bas N32|drift|size mine 0.058783 | others {'conserving-base': '0.055652 (mine +5.6%)'}
+bas N64|parasitic|size mine 0.047801 | others {'conserving-base': '0.046201 (mine +3.5%)'}
+bas N64|drift|size mine 0.012682 | others {'conserving-base': '0.012033 (mine +5.4%)'}
+bas A7 grows {'N32|parasitic|grows': 'FAIL', 'N32|drift|grows': 'FAIL', 'N64|parasitic|grows': 'PASS', 'N64|drift|grows': 'FAIL'}
