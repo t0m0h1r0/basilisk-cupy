@@ -1,0 +1,14 @@
+docs/figures/v3_seeded_h_r0.json                 no hits
+docs/figures/v3_seeded_h_r0-min.json             no hits
+docs/figures/r0_264_verify_r0.json               {'email': 24}
+docs/figures/r0_264_verify_r0-min.json           {'email': 24}
+docs/figures/r0_264_compare_r0.json              no hits
+docs/figures/r0_264_compare_r0-min.json          no hits
+docs/notes/145_r5r6_version_h_and_limit3.md      no hits
+meta.environment: {'python': '3.13.5', 'numpy': '2.5.5', 'platform': 'Linux-7.0.14-30-pve-x86_64-with-glibc2.41', 'device': 'cpu'}
+docs/figures/r0_264_compare_r0.json: "findings": []
+docs/figures/r0_264_verify_r0.json: "findings": []
+docs/figures/v3_seeded_h_r0.json: "findings": []
+docs/figures/r0_264_verify_r0-min.json: "findings": []
+docs/figures/v3_seeded_h_r0-min.json: "findings": []
+docs/notes/145_r5r6_version_h_and_limit3.md: "findings": []

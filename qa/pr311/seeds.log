@@ -1,0 +1,16 @@
+r0 R5z|32|face T stages 3 A seeds ['5.88e-09'] eps/n0max 100
+r0 R6z|r0|32|(0.0, 0.0) T stages 3 A seeds ['1.59e-11', '1.59e-12'] eps/n0max 1000
+r0 R6z|r0|32|(0.3, 0.2) T stages 3 A seeds ['1.60e-11', '1.60e-12'] eps/n0max 1000
+r0 R6z|r0|64|(0.0, 0.0) T stages 3 A seeds ['9.15e-12'] eps/n0max 1000
+r0 R5z|64|0.3h T stages 3 A seeds ['3.98e-09'] eps/n0max 100
+r0 R5z|64|centre T stages 3 A seeds ['4.18e-09'] eps/n0max 100
+r0 R5z|64|face T stages 3 A seeds ['5.27e-09'] eps/n0max 100
+r0 R6z|r0|64|(0.3, 0.2) T stages 3 A seeds ['8.68e-12'] eps/n0max 1000
+r0-min R5z|32|face T stages 3 A seeds ['5.88e-09'] eps/n0max 100
+r0-min R6z|r0-min|32|(0.0, 0.0) T stages 3 A seeds ['1.61e-11', '1.61e-12'] eps/n0max 1000
+r0-min R6z|r0-min|32|(0.3, 0.2) T stages 3 A seeds ['1.60e-11', '1.60e-12'] eps/n0max 1000
+r0-min R6z|r0-min|64|(0.0, 0.0) T stages 3 A seeds ['9.15e-12'] eps/n0max 1000
+r0-min R5z|64|0.3h T stages 3 A seeds ['3.98e-09'] eps/n0max 100
+r0-min R5z|64|centre T stages 3 A seeds ['4.18e-09'] eps/n0max 100
+r0-min R5z|64|face T stages 3 A seeds ['5.27e-09'] eps/n0max 100
+r0-min R6z|r0-min|64|(0.3, 0.2) T stages 3 A seeds ['8.67e-12'] eps/n0max 1000
