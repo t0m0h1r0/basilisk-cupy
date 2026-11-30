@@ -1,0 +1,30 @@
+heun nu 0.01 dt 1/4096 t 0.5 band init 7.77e-16 step 2.00e-15 tol13 -
+heun nu 0.01 dt 1/4096 t 0.5 interior init 4.44e-15 step 8.44e-15 tol13 -
+heun nu 0.01 dt 1/4096 t 1.0 band init 5.55e-16 step 1.22e-15 tol13 -
+heun nu 0.01 dt 1/4096 t 1.0 interior init 2.22e-15 step 7.11e-15 tol13 -
+heun nu 0.01 dt 1/16384 t 0.5 band init 1.44e-15 step 3.55e-15 tol13 -
+heun nu 0.01 dt 1/16384 t 0.5 interior init 7.11e-15 step 1.55e-14 tol13 -
+heun nu 0.01 dt 1/16384 t 1.0 band init 1.50e-15 step 3.11e-15 tol13 -
+heun nu 0.01 dt 1/16384 t 1.0 interior init 4.44e-15 step 1.51e-14 tol13 -
+sdirk2 nu 0.05 dt 1/4096 t 0.5 band init 1.42e-14 step 1.71e-14 tol13 7.88e-15
+sdirk2 nu 0.05 dt 1/4096 t 0.5 interior init 7.11e-14 step 5.95e-14 tol13 4.62e-14
+sdirk2 nu 0.05 dt 1/4096 t 1.0 band init 1.63e-14 step 1.09e-14 tol13 9.16e-15
+sdirk2 nu 0.05 dt 1/4096 t 1.0 interior init 2.80e-14 step 3.86e-14 tol13 2.18e-14
+sdirk2 nu 0.05 dt 1/16384 t 0.5 band init 3.52e-14 step 5.55e-14 tol13 0.00e+00
+sdirk2 nu 0.05 dt 1/16384 t 0.5 interior init 1.98e-13 step 7.51e-14 tol13 0.00e+00
+sdirk2 nu 0.05 dt 1/16384 t 1.0 band init 2.30e-14 step 5.01e-14 tol13 0.00e+00
+sdirk2 nu 0.05 dt 1/16384 t 1.0 interior init 9.86e-14 step 1.95e-13 tol13 0.00e+00
+sdirk2 nu 0.18 dt 1/4096 t 0.5 band init 9.99e-15 step 1.27e-14 tol13 1.38e-14
+sdirk2 nu 0.18 dt 1/4096 t 0.5 interior init 2.84e-14 step 1.78e-14 tol13 1.78e-14
+sdirk2 nu 0.18 dt 1/4096 t 1.0 band init 5.38e-15 step 1.90e-14 tol13 1.40e-14
+sdirk2 nu 0.18 dt 1/4096 t 1.0 interior init 1.55e-14 step 6.75e-14 tol13 2.89e-14
+sdirk2 nu 0.18 dt 1/16384 t 0.5 band init 3.14e-14 step 3.61e-14 tol13 6.60e-13
+sdirk2 nu 0.18 dt 1/16384 t 0.5 interior init 1.06e-13 step 8.26e-14 tol13 8.76e-14
+sdirk2 nu 0.18 dt 1/16384 t 1.0 band init 1.05e-14 step 1.98e-14 tol13 3.67e-13
+sdirk2 nu 0.18 dt 1/16384 t 1.0 interior init 3.38e-14 step 6.48e-14 tol13 4.66e-14
+N 64 unperturbed                    max h|DU| 9.55e-15  seam 9.55e-15  inside 4.44e-16 |psi| max 0.14
+N 64 independent xi at every node   max h|DU| 1.35e-14  seam 1.35e-14  inside 4.44e-16 |psi| max 0.14
+N 64 periodic copies share xi       max h|DU| 9.55e-15  seam 9.55e-15  inside 4.44e-16 |psi| max 0.14
+N 128 unperturbed                    max h|DU| 1.95e-14  seam 1.95e-14  inside 4.44e-16 |psi| max 0.14
+N 128 independent xi at every node   max h|DU| 2.31e-14  seam 2.31e-14  inside 4.44e-16 |psi| max 0.14
+N 128 periodic copies share xi       max h|DU| 1.95e-14  seam 1.95e-14  inside 4.44e-16 |psi| max 0.14
