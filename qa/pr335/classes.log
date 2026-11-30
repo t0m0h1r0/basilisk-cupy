@@ -1,0 +1,11 @@
+  dt^2                 (inside the condition)          r  4.00 q  1.00 -> T2  
+  h dt                 (inside)                        r  2.00 q  2.00 -> P1  
+  h^2 dt               (inside)                        r  2.00 q  4.00 -> P2  
+  dt                   (outside)                       r  2.00 q  1.00 -> T1  
+  dt / h               (outside)                       r  2.00 q  0.50 -> T1  
+  dt^2 / h             (outside: grows with N)         r  4.00 q  0.50 -> T2  <- counted as satisfying
+  dt^2 / h^2           (outside: stiff form)           r  4.00 q  0.25 -> T2  <- counted as satisfying
+  dt^3 / h^2           (outside)                       r  8.00 q  0.25 -> T2  <- counted as satisfying
+  h^2 / dt             (outside: grows as dt -> 0)     r  0.50 q  4.00 -> P2  <- counted as satisfying
+  h^2 / sqrt(dt)       (outside: grows as dt -> 0)     r  0.71 q  4.00 -> P2  <- counted as satisfying
+differences from 4 values of dt: d(dt) = u(dt) - u(dt/2) gives 3 differences and 2 ratios r
