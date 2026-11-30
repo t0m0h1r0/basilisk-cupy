@@ -1,0 +1,44 @@
+re-reading equals the committed reading: True (R-3)  (R-4) 
+hits 16 of 17
+not hit: ["('a', 32, 6.98, 'P0x', 1.0)"]
+== the one missed job (6.98), with its record damaged
+as committed                                                   complete=True that job: grows          | (R-1..3) (R-3) the P0x phase predictions miss (1): th
+job absent                                                     complete=False that job: None           | (R-1..3) incomplete: no row
+job has error                                                  complete=False that job: None           | (R-1..3) incomplete: no row
+S1 and S2 absent (attempts[-1])                                complete=False that job: None           | (R-1..3) incomplete: no row
+attempts empty                                                 complete=False that job: None           | (R-1..3) incomplete: no row
+U absent                                                       complete=False that job: None           | (R-1..3) incomplete: no row
+U's probe absent                                               complete=False that job: None           | (R-1..3) incomplete: no row
+S1 without its solve record                                    complete=False that job: None           | (R-1..3) incomplete: no row
+seeded flag lost                                               complete=False that job: None           | (R-1..3) incomplete: no row
+== stage 1's file (group f's reference) absent, the 6.98 job made a hit (so nothing else misses)
+with stage 1                                                   complete=True that job: does not grow  | (R-1..3) (R-1) the (S3) model holds; the source of M-
+without stage 1 (read(doc, None))                              complete=True that job: does not grow  | (R-1..3) incomplete: no row
+with stage 1, 6.98 damaged: U absent                           complete=False that job: None           | (R-1..3) incomplete: no row
+== records: sizes of what each form ran
+   d P0xg 6.25 steps 1291 {'form': 'P0xg'}
+   d P0xg 6.5 steps 1291 {'form': 'P0xg'}
+   d P0xg 0.25 steps 1291 {'form': 'P0xg'}
+   e P0g 6.25 steps 1291 {'form': 'P0g'}
+   e P0g 6.5 steps 1291 {'form': 'P0g'}
+   f P0x 6.25 steps 2571 {'form': 'P0x'}
+   stage 1 P0x 6.25 steps 1291
+== more damage
+S1 intervals partial                                           complete=False that job: None           | (R-1..3) incomplete: no row
+S2 absent                                                      complete=False that job: None           | (R-1..3) incomplete: no row
+U's completion record absent                                   complete=False that job: None           | (R-1..3) incomplete: no row
+S1 sigma absent on a growing hit         complete=True class=grows hit=None needs_run=False | incomplete: no row
+stage 1's reference job damaged: f -> {'result': 'incomplete'} | incomplete: no row
+== PR 306: sigma absent / non-finite, hits and misses
+  a sigma None      -> result incomplete hit None | incomplete: no row
+  a sigma nan       -> result incomplete hit None | incomplete: no row
+  a sigma inf       -> result incomplete hit None | incomplete: no row
+  a sigma a string  -> result incomplete hit None | incomplete: no row
+  a sigma removed   -> result incomplete hit None | incomplete: no row
+  f sigma None      -> result incomplete hit None | incomplete: no row
+  f sigma nan       -> result incomplete hit None | incomplete: no row
+  f sigma inf       -> result incomplete hit None | incomplete: no row
+  f sigma a string  -> TypeError
+  f sigma removed   -> result incomplete hit None | incomplete: no row
+  stage 1 reference sigma None -> result incomplete hit None | incomplete: no row
+  stage 1 reference sigma nan -> result None hit False | (R-3) the P0x phase pred
