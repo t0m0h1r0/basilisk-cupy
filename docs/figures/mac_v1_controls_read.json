@@ -39,17 +39,17 @@
   "K1b|C": {
    "counts": {
     "\u4e88\u6e2c\u306e\u5185": 12,
-    "missing": 3
+    "diverged": 3
    },
    "condition_met": false,
-   "note": "rows missing (a run diverged or is absent)"
+   "note": "rows ['diverged'] (a run diverged or is absent)"
   },
   "K1b|D": {
    "counts": {
-    "missing": 4
+    "diverged": 4
    },
    "condition_met": false,
-   "note": "rows missing (a run diverged or is absent)"
+   "note": "rows ['diverged'] (a run diverged or is absent)"
   },
   "K2a|C": {
    "counts": {
@@ -66,17 +66,17 @@
   "K2b|C": {
    "counts": {
     "\u6b62\u3081\u308b": 12,
-    "missing": 3
+    "diverged": 3
    },
    "condition_met": false,
-   "note": "rows missing (a run diverged or is absent)"
+   "note": "rows ['diverged'] (a run diverged or is absent)"
   },
   "K2b|D": {
    "counts": {
-    "missing": 4
+    "diverged": 4
    },
    "condition_met": false,
-   "note": "rows missing (a run diverged or is absent)"
+   "note": "rows ['diverged'] (a run diverged or is absent)"
   },
   "K3a|0.001|C": {
    "counts": {
@@ -129,68 +129,101 @@
   "K3b|0.001|C": {
    "counts": {
     "\u6b62\u3081\u308b": 12,
-    "missing": 3
+    "diverged": 3
    },
    "condition_met": false,
-   "note": "rows missing (a run diverged or is absent)"
+   "note": "rows ['diverged'] (a run diverged or is absent)"
   },
   "K3b|0.001|D": {
    "counts": {
-    "missing": 4
+    "diverged": 4
    },
    "condition_met": false,
-   "note": "rows missing (a run diverged or is absent)"
+   "note": "rows ['diverged'] (a run diverged or is absent)"
   },
   "K3b|0.003|C": {
    "counts": {
     "\u6b62\u3081\u308b": 12,
-    "missing": 3
+    "diverged": 3
    },
    "condition_met": false,
-   "note": "rows missing (a run diverged or is absent)"
+   "note": "rows ['diverged'] (a run diverged or is absent)"
   },
   "K3b|0.003|D": {
    "counts": {
-    "missing": 4
+    "diverged": 4
    },
    "condition_met": false,
-   "note": "rows missing (a run diverged or is absent)"
+   "note": "rows ['diverged'] (a run diverged or is absent)"
   },
   "K3b|0.01|C": {
    "counts": {
     "\u6b62\u3081\u308b": 12,
-    "missing": 3
+    "diverged": 3
    },
    "condition_met": false,
-   "note": "rows missing (a run diverged or is absent)"
+   "note": "rows ['diverged'] (a run diverged or is absent)"
   },
   "K3b|0.01|D": {
    "counts": {
-    "missing": 4
+    "diverged": 4
    },
    "condition_met": false,
-   "note": "rows missing (a run diverged or is absent)"
+   "note": "rows ['diverged'] (a run diverged or is absent)"
   },
   "K3b|0.03|C": {
    "counts": {
     "\u6b62\u3081\u308b": 12,
-    "missing": 3
+    "diverged": 3
    },
    "condition_met": false,
-   "note": "rows missing (a run diverged or is absent)"
+   "note": "rows ['diverged'] (a run diverged or is absent)"
   },
   "K3b|0.03|D": {
    "counts": {
-    "missing": 4
+    "diverged": 4
    },
    "condition_met": false,
-   "note": "rows missing (a run diverged or is absent)"
+   "note": "rows ['diverged'] (a run diverged or is absent)"
   },
   "K4|D": {
    "counts": {
     "\u6b62\u3081\u308b": 32
    },
    "condition_met": true
+  },
+  "K5|K1a|C": {
+   "groups": 12,
+   "below_300x": [],
+   "condition_met": true
+  },
+  "K5|K1a|D": {
+   "groups": 16,
+   "below_300x": [
+    [
+     0.05,
+     128,
+     0.5,
+     "band",
+     271.72949102453686
+    ],
+    [
+     0.18,
+     128,
+     1.0,
+     "band",
+     129.81986456812672
+    ]
+   ],
+   "condition_met": true
+  },
+  "K5|K1b|C": {
+   "condition_met": false,
+   "note": "floor not measured for every group"
+  },
+  "K5|K1b|D": {
+   "condition_met": false,
+   "note": "floor not measured for every group"
   }
  },
  "rows": [
@@ -7328,7 +7361,8 @@
    "nu": 0.005,
    "t": 0.125,
    "region": "all",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K1b",
@@ -7336,7 +7370,8 @@
    "nu": 0.005,
    "t": 0.25,
    "region": "all",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K1b",
@@ -7344,7 +7379,8 @@
    "nu": 0.005,
    "t": 0.5,
    "region": "all",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K2b",
@@ -7352,7 +7388,8 @@
    "nu": 0.005,
    "t": 0.125,
    "region": "all",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K2b",
@@ -7360,7 +7397,8 @@
    "nu": 0.005,
    "t": 0.25,
    "region": "all",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K2b",
@@ -7368,7 +7406,8 @@
    "nu": 0.005,
    "t": 0.5,
    "region": "all",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.001",
@@ -7376,7 +7415,8 @@
    "nu": 0.005,
    "t": 0.125,
    "region": "all",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.001",
@@ -7384,7 +7424,8 @@
    "nu": 0.005,
    "t": 0.25,
    "region": "all",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.001",
@@ -7392,7 +7433,8 @@
    "nu": 0.005,
    "t": 0.5,
    "region": "all",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.003",
@@ -7400,7 +7442,8 @@
    "nu": 0.005,
    "t": 0.125,
    "region": "all",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.003",
@@ -7408,7 +7451,8 @@
    "nu": 0.005,
    "t": 0.25,
    "region": "all",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.003",
@@ -7416,7 +7460,8 @@
    "nu": 0.005,
    "t": 0.5,
    "region": "all",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.01",
@@ -7424,7 +7469,8 @@
    "nu": 0.005,
    "t": 0.125,
    "region": "all",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.01",
@@ -7432,7 +7478,8 @@
    "nu": 0.005,
    "t": 0.25,
    "region": "all",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.01",
@@ -7440,7 +7487,8 @@
    "nu": 0.005,
    "t": 0.5,
    "region": "all",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.03",
@@ -7448,7 +7496,8 @@
    "nu": 0.005,
    "t": 0.125,
    "region": "all",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.03",
@@ -7456,7 +7505,8 @@
    "nu": 0.005,
    "t": 0.25,
    "region": "all",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.03",
@@ -7464,7 +7514,8 @@
    "nu": 0.005,
    "t": 0.5,
    "region": "all",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K1a",
@@ -14864,7 +14915,8 @@
    "nu": 0.01,
    "t": 0.5,
    "region": "band",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K1b",
@@ -14872,7 +14924,8 @@
    "nu": 0.01,
    "t": 0.5,
    "region": "interior",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K1b",
@@ -14880,7 +14933,8 @@
    "nu": 0.01,
    "t": 1.0,
    "region": "band",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K1b",
@@ -14888,7 +14942,8 @@
    "nu": 0.01,
    "t": 1.0,
    "region": "interior",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K2b",
@@ -14896,7 +14951,8 @@
    "nu": 0.01,
    "t": 0.5,
    "region": "band",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K2b",
@@ -14904,7 +14960,8 @@
    "nu": 0.01,
    "t": 0.5,
    "region": "interior",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K2b",
@@ -14912,7 +14969,8 @@
    "nu": 0.01,
    "t": 1.0,
    "region": "band",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K2b",
@@ -14920,7 +14978,8 @@
    "nu": 0.01,
    "t": 1.0,
    "region": "interior",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.001",
@@ -14928,7 +14987,8 @@
    "nu": 0.01,
    "t": 0.5,
    "region": "band",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.001",
@@ -14936,7 +14996,8 @@
    "nu": 0.01,
    "t": 0.5,
    "region": "interior",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.001",
@@ -14944,7 +15005,8 @@
    "nu": 0.01,
    "t": 1.0,
    "region": "band",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.001",
@@ -14952,7 +15014,8 @@
    "nu": 0.01,
    "t": 1.0,
    "region": "interior",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.003",
@@ -14960,7 +15023,8 @@
    "nu": 0.01,
    "t": 0.5,
    "region": "band",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.003",
@@ -14968,7 +15032,8 @@
    "nu": 0.01,
    "t": 0.5,
    "region": "interior",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.003",
@@ -14976,7 +15041,8 @@
    "nu": 0.01,
    "t": 1.0,
    "region": "band",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.003",
@@ -14984,7 +15050,8 @@
    "nu": 0.01,
    "t": 1.0,
    "region": "interior",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.01",
@@ -14992,7 +15059,8 @@
    "nu": 0.01,
    "t": 0.5,
    "region": "band",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.01",
@@ -15000,7 +15068,8 @@
    "nu": 0.01,
    "t": 0.5,
    "region": "interior",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.01",
@@ -15008,7 +15077,8 @@
    "nu": 0.01,
    "t": 1.0,
    "region": "band",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.01",
@@ -15016,7 +15086,8 @@
    "nu": 0.01,
    "t": 1.0,
    "region": "interior",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.03",
@@ -15024,7 +15095,8 @@
    "nu": 0.01,
    "t": 0.5,
    "region": "band",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.03",
@@ -15032,7 +15104,8 @@
    "nu": 0.01,
    "t": 0.5,
    "region": "interior",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.03",
@@ -15040,7 +15113,8 @@
    "nu": 0.01,
    "t": 1.0,
    "region": "band",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   },
   {
    "control": "K3b|0.03",
@@ -15048,7 +15122,8 @@
    "nu": 0.01,
    "t": 1.0,
    "region": "interior",
-   "status": "missing"
+   "status": "diverged",
+   "verdict": "diverged"
   }
  ],
  "costs": {

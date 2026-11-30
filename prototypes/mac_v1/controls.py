@@ -89,6 +89,9 @@ def run_job(j):
     from prototypes.mac_v1.mac import Grid, Integrator
 
     t0 = time.time()
+    stale = _path(j["key"])
+    if os.path.exists(stale):                         # PR #352 E's critical 2: a failed rerun never leaves old fields
+        os.remove(stale)
     g = Grid(j["n"], j["flow"] == "mix")
     fl = Flow(j["flow"], g, j["nu"])
     uref = fl.speed_ref()
@@ -113,8 +116,7 @@ def run_job(j):
     except RuntimeError as exc:
         return dict(j, error=repr(exc)[:200], seconds=time.time() - t0)
     os.makedirs(FIELDS, exist_ok=True)
-    np.savez_compressed(os.path.join(FIELDS, j["key"].replace("|", "_").replace("/", "-") + ".npz"),
-                        **fields)
+    np.savez_compressed(_path(j["key"]), key=np.array(j["key"]), tol=np.array(j["tol"]), **fields)
     it = I.stage.iterations
     return dict(j, uref=uref, divergence_max=divmax / uref, momentum_change=max(mom) if mom else None,
                 stage_iterations_max=max(it) if it else 0, stage_iterations_mean=float(np.mean(it)) if it else 0.0,
@@ -157,11 +159,32 @@ def _reading_module():
     return m
 
 
+def _path(k):
+    return os.path.join(FIELDS, k.replace("|", "_").replace("/", "-") + ".npz")
+
+
+RUNS = {}                                             # the records (set by read): a field is read only for a finished run
+
+
+def status_of(k):
+    """'ok' (a finished run in the records), 'diverged' (its record has an error), or 'missing' (no record)."""
+    r = RUNS.get(k)
+    if r is None:
+        return "missing"
+    return "diverged" if r.get("error") else "ok"
+
+
 def load(k, t):
-    path = os.path.join(FIELDS, k.replace("|", "_").replace("/", "-") + ".npz")
+    """The fields of a finished run (PR #352 E's critical 2: never a file without a finished record, never a file
+    written for another key)."""
+    if status_of(k) != "ok":
+        return None
+    path = _path(k)
     if not os.path.exists(path):
         return None
     z = np.load(path)
+    if "key" in z.files and str(z["key"]) != k:
+        return None
     return z["u_t%g" % t], z["v_t%g" % t]
 
 
@@ -201,12 +224,13 @@ def read_group(control, c, nu, floor_control, R):
     for n in cf["grids"]:
         masks = region_masks(flow, n)
         for t in cf["times"]:
+            sts = [status_of(key(control, c, nu, n, dt)) for dt in dts]
             fs = [load(key(control, c, nu, n, dt), t) for dt in dts]
             f12 = [load(key(floor_control[0], c, nu, n, dt), t) for dt in dts] if floor_control else [None] * len(dts)
             fl = [load(key(floor_control[1], c, nu, n, dt), t) for dt in dts] if floor_control else [None] * len(dts)
             for reg, m in masks.items():
-                if any(f is None for f in fs):
-                    out[(n, t, reg)] = {"missing": True}
+                if any(f is None for f in fs):           # 10.6: diverged -> fails (stops); absent -> not confirmed
+                    out[(n, t, reg)] = {"missing": "diverged" if "diverged" in sts else "missing"}
                     continue
                 d = [_vals(fs[k], m) - _vals(fs[k + 1], m) for k in range(4)]
                 fl_ok = all(f is not None for f in fl) and all(f is not None for f in f12)
@@ -214,8 +238,8 @@ def read_group(control, c, nu, floor_control, R):
                 if fl_ok:
                     diffs = [_vals(f12[k], m) - _vals(fl[k], m) for k in range(5)]
                     floor = {q: max(norm(x, q) for x in diffs) for q in ("max", "rms")}
-                phi_c = R.fit_fields3(d[0:3], dts[2] / 2)
-                phi_f = R.fit_fields3(d[1:4], dts[3] / 2)
+                phi_c = R.fit_fields3(d[0:3], dts[2])        # C's minor: dt3 = the smallest dt of the triple
+                phi_f = R.fit_fields3(d[1:4], dts[3])
                 out[(n, t, reg)] = {"d": {q: [norm(x, q) for x in d] for q in ("max", "rms")}, "floor": floor,
                                     "phi3_coarse": phi_c, "phi3_fine": phi_f, "phi_rule": R.phi_rule(phi_c, phi_f)}
     return out
@@ -231,7 +255,8 @@ def verdicts(control, c, nu, floor_control, R):
         for reg in region_masks(cf["flow"], n1):
             a, b = raw[(n1, t, reg)], raw[(n2, t, reg)]
             if a.get("missing") or b.get("missing"):
-                rows.append(dict(control=control, conf=c, nu=nu, t=t, region=reg, status="missing"))
+                st = "diverged" if "diverged" in (a.get("missing"), b.get("missing")) else "missing"
+                rows.append(dict(control=control, conf=c, nu=nu, t=t, region=reg, status=st, verdict=st))
                 continue
             for q in ("max", "rms"):
                 qs = [x / y if y > 0 else math.inf for x, y in zip(a["d"][q], b["d"][q])]
@@ -240,10 +265,13 @@ def verdicts(control, c, nu, floor_control, R):
                     rs = [dd[k] / dd[k + 1] if dd[k + 1] > 0 else math.inf for k in range(3)]
                     fl = g["floor"].get(q)
                     flmax = g["floor"].get("max")
-                    rq_readable = fl is None or min(dd) >= 30 * fl
-                    phi_readable = flmax is None or g["d"]["max"][3] >= 300 * flmax
+                    no_floor = floor_control is not None and fl is None   # PR #352 E's critical 1
+                    rq_readable = not no_floor and (fl is None or min(dd) >= 30 * fl)
+                    phi_readable = not no_floor and (flmax is None or g["d"]["max"][3] >= 300 * flmax)
                     base = R.verdict(rs, qs)
-                    if not rq_readable:                  # 10.6: r <= 2.5 stops only when the floor x 30 holds
+                    if no_floor:
+                        v = "読めない（床が測れない）"
+                    elif not rq_readable:                  # 10.6: r <= 2.5 stops only when the floor x 30 holds
                         v = "読めない（r・q：床の 30 倍未満）"
                     elif min(rs) <= 2.5:
                         v = "止める"
@@ -264,6 +292,8 @@ def verdicts(control, c, nu, floor_control, R):
 def read():
     R = _reading_module()
     recs = json.load(open(RECORDS)) if os.path.exists(RECORDS) else {"runs": {}}
+    RUNS.clear()
+    RUNS.update(recs["runs"])
     errors = {k: r["error"] for k, r in recs["runs"].items() if r.get("error")}
     confs = [c for c in CONF if any(k.split("|")[1] == c for k in recs["runs"])]
     allrows = []
@@ -273,6 +303,7 @@ def read():
         fc = ("K1a", "K5a") if control.startswith(("K1a", "K2a", "K3a", "K4")) else ("K1b", "K5b")
         allrows += verdicts(control, c, nu, fc, R)
     summary = judge(allrows, confs)
+    summary.update(k5(allrows))
     out = {"meta": recs.get("meta"), "errors": errors, "summary": summary, "rows": allrows,
            "costs": {k: {x: r.get(x) for x in ("stage_iterations_max", "stage_iterations_mean", "seconds", "steps",
                                                  "divergence_max", "momentum_change")} for k, r in recs["runs"].items()}}
@@ -292,9 +323,11 @@ def judge(rows, confs):
     for (control, c), rs0 in sorted(by.items()):
         cnt = Counter(r.get("verdict", r.get("status")) for r in rs0)
         base = control.split("|")[0]
-        if any(r.get("status") == "missing" for r in rs0):                 # 10.6: a missing / diverged run: not met
+        sts = {r.get("status") for r in rs0}
+        if "diverged" in sts or "missing" in sts:                          # 10.6: a diverged / absent run: not met
             res["%s|%s" % (control, c)] = {"counts": dict(cnt), "condition_met": False,
-                                           "note": "rows missing (a run diverged or is absent)"}
+                                           "note": "rows %s (a run diverged or is absent)" % sorted(
+                                               x for x in sts if x in ("diverged", "missing"))}
             continue
         # 10.6: the unreadable rows (floor) are left out when they are at most 1/4 of a region's rows
         rs, too_many = [], []
@@ -322,6 +355,28 @@ def judge(rows, confs):
                 ok = None                                                     # eps = 0.001: recorded only
         res["%s|%s" % (control, c)] = {"counts": dict(cnt), "condition_met": ok}
     return res
+
+
+def k5(rows):
+    """design/319 11.6 K5 for the controls that have a floor run (K1a, K1b): per (configuration, nu, grid, time,
+    region), the max-norm row's 4th difference against 300 x the floor (max); met when at most 1/4 fall short.
+    A setting whose floor could not be measured (a run absent / diverged) is reported, never counted as met."""
+    from collections import defaultdict
+
+    by = defaultdict(list)
+    for r in rows:
+        if r["control"] in ("K1a", "K1b") and r.get("norm", "max") == "max":
+            by[(r["control"], r["conf"])].append(r)
+    out = {}
+    for (control, c), rs in sorted(by.items()):
+        if any(r.get("status") in ("diverged", "missing") or r.get("floor_max") is None for r in rs):
+            out["K5|%s|%s" % (control, c)] = {"condition_met": False, "note": "floor not measured for every group"}
+            continue
+        short = [(r["nu"], r["n"], r["t"], r["region"], r["d"][3] / r["floor_max"] if r["floor_max"] else math.inf)
+                 for r in rs if r["d"][3] < 300 * r["floor_max"]]
+        out["K5|%s|%s" % (control, c)] = {"groups": len(rs), "below_300x": short,
+                                          "condition_met": len(short) <= len(rs) / 4}
+    return out
 
 
 if __name__ == "__main__":

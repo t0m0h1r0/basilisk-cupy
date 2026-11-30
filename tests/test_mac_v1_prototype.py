@@ -1,5 +1,7 @@
 """#319 V-1: the fixed-MAC prototype (prototypes/mac_v1, outside the library) - the properties the controls rely on."""
 
+import os
+
 import numpy as np
 import pytest
 
@@ -112,5 +114,83 @@ def test_reader_on_synthetic_fields(monkeypatch, power, want):
         return (e + (1e-16 if floor else 0.0), dt ** power * np.cos(2 * np.pi * xv) + (1e-16 if floor else 0.0))
 
     monkeypatch.setattr(K, "load", fake_load)
+    monkeypatch.setattr(K, "status_of", lambda k: "ok")
     rows = K.verdicts("K1a", "C", 0.01, ("K1a", "K5a"), K._reading_module())
     assert rows and all(r["verdict"] == want for r in rows), {r["verdict"] for r in rows}
+    res = K.judge(rows, ["C"])["K1a|C"]
+    assert res["condition_met"] is (want == "予測の内")
+
+
+# --- PR #352 E's review: the reading never confirms on absent / failed inputs ----------------------------------------
+def _write_fields(K, tmp_path, monkeypatch, power=2, floor=1e-16, skip=(), diverged=()):
+    """Real field files (periodic C setting, nu 0.01) for K1a and K5a, written through ``_path``; records in RUNS."""
+    monkeypatch.setattr(K, "FIELDS", str(tmp_path))
+    K.RUNS.clear()
+    cf = K.CONF["C"]
+    for control in ("K1a", "K5a"):
+        for n in cf["grids"]:
+            g = Grid(n, True)
+            (xu, yu), (xv, yv) = g.face_positions()
+            for dt in cf["dts"]:
+                k = K.key(control, "C", 0.01, n, dt)
+                if k in skip:
+                    continue
+                e = dt ** power * (1.0 + 0.5 * np.sin(2 * np.pi * xu))
+                add = floor if control == "K5a" else 0.0
+                f = {"u_t%g" % t: e + add for t in cf["times"]}
+                f.update({"v_t%g" % t: dt ** power * np.cos(2 * np.pi * xv) + add for t in cf["times"]})
+                np.savez_compressed(K._path(k), key=np.array(k), **f)
+                K.RUNS[k] = {"error": "diverged at step 3"} if k in diverged else {"steps": 1}
+
+
+def test_floor_runs_absent_is_unreadable(tmp_path, monkeypatch):
+    from prototypes.mac_v1 import controls as K
+
+    k = K.key("K5a", "C", 0.01, 64, K.CONF["C"]["dts"][2])
+    _write_fields(K, tmp_path, monkeypatch, skip=(k,))
+    rows = K.verdicts("K1a", "C", 0.01, ("K1a", "K5a"), K._reading_module())
+    n64 = [r for r in rows if r.get("n") == 64]
+    assert n64 and all(r["verdict"] == "読めない（床が測れない）" for r in n64)
+    assert K.judge(rows, ["C"])["K1a|C"]["condition_met"] is False
+    assert K.k5(rows)["K5|K1a|C"]["condition_met"] is False
+
+
+def test_a_diverged_record_is_not_read_even_with_an_old_file(tmp_path, monkeypatch):
+    from prototypes.mac_v1 import controls as K
+
+    k = K.key("K1a", "C", 0.01, 128, K.CONF["C"]["dts"][0])
+    _write_fields(K, tmp_path, monkeypatch, diverged=(k,))
+    assert os.path.exists(K._path(k)) and K.load(k, 0.125) is None
+    rows = K.verdicts("K1a", "C", 0.01, ("K1a", "K5a"), K._reading_module())
+    assert rows and all(r["verdict"] == "diverged" for r in rows)
+    res = K.judge(rows, ["C"])["K1a|C"]
+    assert res["condition_met"] is False and "diverged" in res["note"]
+
+
+def test_judge_conditions_and_k5(tmp_path, monkeypatch):
+    from prototypes.mac_v1 import controls as K
+
+    _write_fields(K, tmp_path, monkeypatch)
+    R = K._reading_module()
+    rows = K.verdicts("K1a", "C", 0.01, ("K1a", "K5a"), R)
+    assert K.judge(rows, ["C"])["K1a|C"]["condition_met"] is True
+    assert K.k5(rows)["K5|K1a|C"]["condition_met"] is True
+    fake = [dict(r, control="K3a|0.003") for r in rows]                   # eps 0.003: a "予測の内" row fails it
+    assert K.judge(fake, ["C"])["K3a|0.003|C"]["condition_met"] is False
+    fake = [dict(r, control="K2a") for r in rows]
+    assert K.judge(fake, ["C"])["K2a|C"]["condition_met"] is False
+    _write_fields(K, tmp_path, monkeypatch, floor=1e-6)                     # a large floor: unreadable, K5 not met
+    rows = K.verdicts("K1a", "C", 0.01, ("K1a", "K5a"), R)
+    assert K.judge(rows, ["C"])["K1a|C"]["condition_met"] is False
+    assert K.k5(rows)["K5|K1a|C"]["condition_met"] is False
+
+
+def test_a_field_file_of_another_key_is_not_read(tmp_path, monkeypatch):
+    from prototypes.mac_v1 import controls as K
+
+    monkeypatch.setattr(K, "FIELDS", str(tmp_path))
+    K.RUNS.clear()
+    k = K.key("K1a", "C", 0.01, 64, 1 / 512)
+    K.RUNS[k] = {"steps": 1}
+    np.savez_compressed(K._path(k), key=np.array("another"), u_t0=np.zeros(2), v_t0=np.zeros(2))
+    assert K.load(k, 0) is None
