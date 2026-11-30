@@ -12,9 +12,10 @@ States (the evaluation entry's style of words):
   FAILED     the job ended with a non-zero status, ended without a recorded status (killed), or ended with 0 but
              without the done pattern
 
-"Alive" is the job's whole process group (the wrapper and everything it started), each process matched by its start
-time, so a reused process id is not read as the job. A "progress mark" is a log line matching ``--progress``
-(default: any non-empty line that is not part of a traceback). A dead job is never SUBMITTED / STARTED / RUNNING.
+Until the exit status is written, "alive" is the job's whole process group (the wrapper and everything it
+started), each process matched by its start time, so a reused process id is not read as the job. Once the exit status
+is written, it decides (DONE / FAILED) even if processes of the group are left; their number is reported. A "progress mark" is a log line matching ``--progress``
+(default: any non-empty line outside a traceback block). A dead job is never SUBMITTED / STARTED / RUNNING.
 
 One job directory is one run (PR #323 E's Major 1): ``launch`` refuses a directory that already holds a run; run
 again in a new directory (the old one is kept as it is).
@@ -49,7 +50,23 @@ NOT_RUN, SUBMITTED, STARTED, RUNNING, STALLED, ERRORED, DONE, FAILED = (
 OK = (SUBMITTED, STARTED, RUNNING, DONE)
 STARTED_OK = (STARTED, RUNNING, DONE)
 TRACEBACK = "Traceback (most recent call last)"
-_TB_LINE = re.compile(r"^(Traceback \(most recent call last\)|\s|[\w.]*(Error|Exception|Interrupt|Exit)\b)")
+
+
+def _outside_tracebacks(lines):
+    """The lines that are not part of a traceback block: from a "Traceback ..." line through its indented lines to
+    the first line at column 0 (the exception), inclusive (PR #323 E's Minor 1: other output counts as progress)."""
+    out, inside = [], False
+    for ln in lines:
+        if ln.startswith((TRACEBACK, "Exception in thread ")):   # a thread's traceback starts with its own line
+            inside = True
+            continue
+        if inside:
+            if ln[:1] in (" ", "\t") or not ln.strip():
+                continue
+            inside = False                              # the exception line ends the block
+            continue
+        out.append(ln)
+    return out
 
 
 # --- processes ---------------------------------------------------------------------------------------------------------
@@ -90,15 +107,20 @@ def alive(pid, ticks=None):
     return ticks is None or s[2] == ticks
 
 
-def group_alive(pgid, since_ticks):
-    """Any live process of the process group ``pgid`` started at or after ``since_ticks`` (the job's own)."""
+def group_members(pgid, since_ticks):
+    """The live processes of the process group ``pgid`` started at or after ``since_ticks`` (the job's own)."""
+    out = []
     for name in os.listdir("/proc"):
         if not name.isdigit():
             continue
         s = _stat(int(name))
         if s is not None and s[0] != "Z" and s[1] == pgid and s[2] >= since_ticks:
-            return True
-    return False
+            out.append(int(name))
+    return out
+
+
+def group_alive(pgid, since_ticks):
+    return bool(group_members(pgid, since_ticks))
 
 
 # --- launch ------------------------------------------------------------------------------------------------------------
@@ -152,7 +174,7 @@ def judge(pid, log, exit_status=None, launched=None, now=None, stall=1800.0, sta
     text = _read(log) or ""
     lines = text.splitlines()
     if progress is None:
-        marks = [ln for ln in lines if ln.strip() and not _TB_LINE.match(ln)]
+        marks = [ln for ln in _outside_tracebacks(lines) if ln.strip()]
     else:
         marks = [ln for ln in lines if re.search(progress, ln)]
     times = [t for t in (_mtime(log) if text else None, _mtime(out) if out else None) if t is not None]
@@ -188,15 +210,15 @@ def check_dir(jobdir, **kw):
         pid = int(p) if p and p.strip() else None
     ex = _read(os.path.join(jobdir, "exit"))
     exit_status = int(ex) if ex and ex.strip() else None
-    live = None
+    live, left = None, []
     if pid is not None:
         ticks = meta.get("start_ticks")
-        # the wrapper itself (same start time), or any process of its group started with it (E's Minor 3)
-        live = exit_status is None and (alive(pid, ticks) or (ticks is not None and group_alive(meta.get("pgid", pid),
-                                                                                                    ticks)))
-        if exit_status is not None:                        # the wrapper wrote the status: the command has ended
-            live = ticks is not None and group_alive(meta.get("pgid", pid), ticks)
+        left = group_members(meta.get("pgid", pid), ticks) if ticks is not None else []
+        # no exit status yet: the wrapper itself (same start time), or any process of its group (E's Minor 3).
+        # An exit status written: the command has ended and that status decides, whatever is left (PR #323 E's M1)
+        live = exit_status is None and (alive(pid, ticks) or bool(left))
     state, facts = judge(pid, os.path.join(jobdir, "log"), exit_status, meta.get("launched"), live=live, **kw)
+    facts["left_processes"] = len(left)                  # processes of the group still alive (left after the end)
     return state, facts
 
 

@@ -224,3 +224,26 @@ def test_wrapper_killed_but_command_alive_is_not_failed(tmp_path):
     while J.check_dir(d)[1]["alive"] and time.time() < t:
         time.sleep(0.05)
     assert J.check_dir(d)[0] == J.FAILED                                      # ended without a status
+
+
+def test_exit_status_decides_even_with_children_left(tmp_path):
+    """PR #323 E's Major 1 (2nd review): the command ended (status written) but a child is left: the status decides."""
+    for code, want in (("1", J.FAILED), ("0", J.DONE)):
+        d = str(tmp_path / ("j" + code))
+        J.launch(d, ["/bin/sh", "-c", "sleep 30 & echo started; exit %s" % code])
+        try:
+            _wait_end(d)
+            state, facts = J.check_dir(d)
+            assert state == want and facts["exit"] == int(code) and facts["left_processes"] >= 1
+        finally:
+            _kill(d)
+
+
+def test_plain_output_lines_are_progress(tmp_path):
+    """PR #323 E's Minor 1 (2nd review): indented lines and lines starting with 'Error' are progress outside a
+    traceback block; the block's own lines (header, frames, the exception line) are not."""
+    log = tmp_path / "x.log"
+    log.write_text("  step 1\nError norm 1e-3\nTraceback (most recent call last):\n  File \"a\", line 1\n"
+                   "ZeroDivisionError: division by zero\n  step 2\n")
+    _, facts = J.judge(os.getpid(), str(log))
+    assert facts["marks"] == 3
