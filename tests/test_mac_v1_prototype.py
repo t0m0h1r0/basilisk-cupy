@@ -363,3 +363,62 @@ def test_lid_and_carry_split_reach_the_same_steady_state():
         assert ch <= 1e-9
         out[split] = u
     assert np.abs(out[False] - out["carry"]).max() < 1e-6
+
+
+# --- PR #356 E's minor 2: every branch of the main reading ------------------------------------------------------------
+def _row(verdict, region="all", tolv=None, row="C1"):
+    return dict(control="V1", conf="C", nu=0.01, n=64, t=0.5, region=region, norm="max", row=row, verdict=verdict,
+                verdict_tolerance_floor=tolv if tolv is not None else verdict)
+
+
+def test_conclusion_branches():
+    from prototypes.mac_v1 import v1
+
+    ok = [_row("予測の内") for _ in range(8)]
+    assert v1.conclusion(ok, {})["C1"]["reading"] == "予測の内"
+    assert v1.conclusion([], {})["C1"]["reading"].startswith("確かめられない")             # no rows
+    one_bad = ok[:6] + [_row("読めない（φ3：床の 300 倍未満）")] * 2                         # 2 / 8: left out
+    assert v1.conclusion(one_bad, {})["C1"]["reading"] == "予測の内"
+    many = ok[:5] + [_row("読めない（φ3：床の 300 倍未満）")] * 3                            # 3 / 8 > 1/4
+    assert v1.conclusion(many, {})["C1"]["reading"].startswith("確かめられない")
+    floorless = ok[:7] + [_row("読めない（床が測れない）")]                                  # never left out
+    assert v1.conclusion(floorless, {})["C1"]["reading"].startswith("確かめられない")
+    c4 = ok[:7] + [_row("読めない（r・q：床の 30 倍未満）", tolv="確かめられない")]          # (4c)
+    assert v1.conclusion(c4, {})["C1"]["reading"].startswith("確かめられない")
+    unconfirmed = ok[:7] + [_row("確かめられない")]
+    assert v1.conclusion(unconfirmed, {})["C1"]["reading"] == "確かめられない"
+    assert v1.conclusion(ok[:7] + [_row("止める")], {})["C1"]["reading"].startswith("悪い側")
+    assert v1.conclusion(ok[:7] + [_row("diverged")], {})["C1"]["reading"].startswith("不成立")
+    band = [_row("止める", region="band", row="D2")] + [_row("予測の内", region="interior", row="D1")]
+    c = v1.conclusion(band, {})
+    assert c["D2"]["reading"].startswith("悪い側") and c["D1"]["reading"] == "予測の内"
+
+
+def test_a_rows_against_the_planned_list():
+    from prototypes.mac_v1 import v1
+
+    planned = ["a", "b"]
+    good = {"a": {"divergence_max": 1e-13, "momentum_change": 1e-14}, "b": {"divergence_max": 1e-13}}
+    assert v1.a_rows(good, planned)["A1"] == "予測の内" and v1.a_rows(good, planned)["A2"] == "予測の内"
+    assert v1.a_rows({"a": good["a"]}, planned)["A1"].startswith("確かめられない")       # an absent run
+    assert v1.a_rows({"a": good["a"], "b": {"error": "diverged"}}, planned)["A1"].startswith("不成立")
+    big = {"a": {"divergence_max": 1e-13, "momentum_change": 1e-9}, "b": good["b"]}
+    assert v1.a_rows(big, planned)["A2"].startswith("悪い側")
+
+
+def test_overall_and_b1_and_e1_and_c4():
+    from prototypes.mac_v1 import v1
+
+    c = {k: {"reading": "予測の内"} for k in ("C1", "D1", "D2")}
+    a = {"A1": "予測の内", "A2": "予測の内"}
+    assert v1.overall(c, a, "予測の内")["V-1"] == "成立"
+    assert v1.overall(c, a, "確かめられない")["V-1"] == "確かめられない"
+    assert v1.overall(c, dict(a, A2="悪い側の外れ（止める）"), "予測の内")["V-1"] == "不成立（止める）"
+    assert v1.b1_row({}) .startswith("確かめられない")
+    assert v1.b1_row({"B1|x": {"reading": "予測の内"}, "B2|x": {"reading": "外れ"}}) == "予測の内"
+    assert v1.b1_row({"B1|x": {"reading": "不成立（発散）"}}).startswith("不成立")
+    e = v1.e1_reading([{"iterations": 6}, {"iterations": 14}])
+    assert e["reading"].startswith("外れ")
+    assert v1.e1_reading([{"iterations": 6}, {"iterations": 8}])["reading"] == "予測の内"
+    assert v1._c4([None, None])["reading"].startswith("確かめられない")
+    assert v1._c4([{"all": {"L2": 4.0, "max": 4.0}}, {"all": {"L2": 1.0, "max": 1.0}}])["reading"] == "予測の内"

@@ -135,10 +135,10 @@ def run_job(j):
             if not (np.isfinite(u).all() and np.isfinite(v).all()) or max(np.abs(u).max(), np.abs(v).max()) > 1e3 * uref:
                 return dict(j, kw=j["kw"], error="diverged at step %d" % (s + 1), seconds=time.time() - t0)
             divmax = max(divmax, g.h * float(np.abs(g.div(u, v)).max()))
+            if g.periodic:                                # design/319 10.3a A2: every step (PR #356 C's minor 2)
+                mom.append(max(abs(float(u.sum()) - P0[0]), abs(float(v.sum()) - P0[1])) * g.h ** 2)
             if s + 1 in stops:
                 fields["u_t%g" % stops[s + 1]], fields["v_t%g" % stops[s + 1]] = u.copy(), v.copy()
-                if g.periodic:
-                    mom.append(max(abs(float(u.sum()) - P0[0]), abs(float(v.sum()) - P0[1])) * g.h ** 2)
     except RuntimeError as exc:
         return dict(j, error=repr(exc)[:200], seconds=time.time() - t0)
     os.makedirs(FIELDS, exist_ok=True)

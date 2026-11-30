@@ -97,7 +97,8 @@ def run_lid(j):
     try:
         while t < t_max - 1e-12:
             un, vn = I.step(u, v, t, dt)
-            if not (np.isfinite(un).all() and np.isfinite(vn).all()):
+            if not (np.isfinite(un).all() and np.isfinite(vn).all()) or max(np.abs(un).max(), np.abs(vn).max()) > 1e3:
+                # PR #356 C's minor 3: a finite blow-up (1e3 x the lid speed 1) is a divergence too
                 return dict(j, error="diverged at step %d" % (steps + 1), seconds=time.time() - t0)
             change = max(np.abs(un - u).max(), np.abs(vn - v).max()) / dt
             u, v = un, vn
@@ -198,7 +199,11 @@ def read():
     out["conclusion"] = conclusion([r for r in rows if r["control"] == "V1"], recs["runs"])
     out["A"] = a_rows(recs["runs"])
     out["B"] = b_rows(recs["runs"])
+    out["B1_row"] = b1_row(out["B"])
+    out["V-1"] = overall(out["conclusion"], out["A"], out["B1_row"])
     out["C4_D4"] = spatial(recs["runs"])
+    out["E1"] = e1_reading(e1())
+    out["F"] = f_rows(recs["runs"])
     out["absolute_errors"] = absolute(recs["runs"])
     with open(READ_OUT, "w") as fh:
         json.dump(out, fh, indent=1, default=float)
@@ -213,6 +218,9 @@ def conclusion(rows, runs):
     for row in ("C1", "D1", "D2"):
         rs = [r for r in rows if r["row"] == row]
         cnt = Counter(r["verdict"] for r in rs)
+        if not rs:                                        # PR #356 E: no rows is never "予測の内"
+            res[row] = {"counts": {}, "reading": "確かめられない（本の欠け）"}
+            continue
         if any(r["verdict"] == "diverged" for r in rs):
             res[row] = {"counts": dict(cnt), "reading": "不成立（止める）：本が発散した"}
             continue
@@ -236,13 +244,36 @@ def conclusion(rows, runs):
     return res
 
 
-def a_rows(runs):
-    div = max((r.get("divergence_max") or 0.0) for r in runs.values() if not r.get("error"))
+def _status(r):
+    if r is None:
+        return "missing"
+    return "diverged" if r.get("error") else "ok"
+
+
+def a_rows(runs, planned=None):
+    """A1 (every run: the projected divergence / U_ref <= 1e-9) and A2 (every periodic run: the total momentum change
+    / the initial total momentum <= 1e-12, every step), against the planned list (PR #356: an absent run -> not
+    confirmed, a diverged run -> fails)."""
+    planned = [j["key"] for j in jobs()] if planned is None else planned
+    st = {k: _status(runs.get(k)) for k in planned}
+    out = {"planned": len(planned), "missing": sorted(k for k, v in st.items() if v == "missing"),
+           "diverged": sorted(k for k, v in st.items() if v == "diverged")}
+    ok = [runs[k] for k, v in st.items() if v == "ok"]
+    div = max(((r.get("divergence_max") or 0.0) for r in ok), default=None)
     p0 = math.hypot(1.0, 0.37)                            # the periodic flows' total momentum / area (the boost)
-    mom = [(k, r["momentum_change"] / p0) for k, r in runs.items() if r.get("momentum_change") is not None]
-    return {"A1_divergence_max_over_uref": div, "A1_within_1e-9": div <= 1e-9,
-            "A2_momentum_change_max": max(m for _, m in mom) if mom else None,
-            "A2_within_1e-12": (max(m for _, m in mom) <= 1e-12) if mom else None}
+    mom = [r["momentum_change"] / p0 for r in ok if r.get("momentum_change") is not None]
+    out["A1_divergence_max_over_uref"] = div
+    out["A2_momentum_change_max"] = max(mom) if mom else None
+    for row, val, lim in (("A1", div, 1e-9), ("A2", out["A2_momentum_change_max"], 1e-12)):
+        if out["diverged"]:
+            out[row] = "不成立（止める）：本が発散した"
+        elif val is not None and val > lim:
+            out[row] = "悪い側の外れ（止める）"
+        elif out["missing"] or val is None:
+            out[row] = "確かめられない（本の欠け）"
+        else:
+            out[row] = "予測の内"
+    return out
 
 
 def b_rows(runs):
@@ -257,9 +288,11 @@ def b_rows(runs):
                     k = "%s|lid|nu=%g|n=%d|c=%g" % (b, nu, n, c)
                     r = runs.get(k)
                     key = "%s|nu=%g|n=%d|c=%g" % (b, nu, n, c)
-                    if r is None or ref is None or r.get("error") or ref.get("error"):
-                        out[key] = {"reading": "確かめられない（本の欠け）" if not (r or {}).get("error") and not
-                                    (ref or {}).get("error") else "不成立（発散）"}
+                    if (r or {}).get("error") or (ref or {}).get("error"):
+                        out[key] = {"reading": "不成立（発散）"}
+                        continue
+                    if r is None or ref is None:
+                        out[key] = {"reading": "確かめられない（本の欠け）"}
                         continue
                     if not (r.get("steady") and ref.get("steady")):
                         out[key] = {"reading": "確かめられない（定常に未到達）", "t": r.get("t")}
@@ -272,6 +305,33 @@ def b_rows(runs):
                                 "reading": ("予測の内" if max(m, x) <= 1e-7 else "悪い側の外れ") if b == "B1" else
                                 ("予測の内" if max(m, x) <= 1e-7 else "外れ（記録して D に戻す）")}
     return out
+
+
+def b1_row(b):
+    """The B1 stop row from the per-(nu, n, c) readings (10.6): diverged -> fails, any outside -> worse side,
+    any not confirmed -> not confirmed, else within."""
+    vals = [v["reading"] for k, v in b.items() if k.startswith("B1|")]
+    if not vals:
+        return "確かめられない（本の欠け）"
+    if any(x.startswith("不成立") for x in vals):
+        return "不成立（止める）：本が発散した"
+    if any(x.startswith("悪い側") for x in vals):
+        return "悪い側の外れ（止める）"
+    if any(x.startswith("確かめられない") for x in vals):
+        return "確かめられない"
+    return "予測の内"
+
+
+def overall(concl, a, b1):
+    """design/319 10.6: the conclusion of V-1 from the stop rows A1, A2, B1, C1 (C2 inside), D1, D2."""
+    readings = {"A1": a["A1"], "A2": a["A2"], "B1": b1, **{k: v["reading"] for k, v in concl.items()}}
+    if any(v.startswith(("不成立", "悪い側")) for v in readings.values()):
+        verdict = "不成立（止める）"
+    elif all(v == "予測の内" for v in readings.values()):
+        verdict = "成立"
+    else:
+        verdict = "確かめられない"
+    return {"rows": readings, "V-1": verdict}
 
 
 def spatial(runs):
@@ -289,19 +349,99 @@ def spatial(runs):
     for nu in K.NU[("a", "C")]:
         for t in K.CONF["C"]["times"]:
             e = [errs("V1", "C", "mix", nu, n, 1 / 8192, t) for n in (64, 128)]
-            if None not in e:
-                out["C4|mix|nu=%g|t=%g" % (nu, t)] = {q: e[0]["all"][q] / e[1]["all"][q] for q in ("L2", "max")}
+            out["C4|mix|nu=%g|t=%g" % (nu, t)] = _c4(e)
     for t in (0.125, 0.25, 0.5):
         e = [errs("C4tg", "T", "tg", 0.0, n, 1 / 8192, t) for n in (64, 128)]
-        if None not in e:
-            out["C4|tg|nu=0|t=%g" % t] = {q: e[0]["all"][q] / e[1]["all"][q] for q in ("L2", "max")}
+        out["C4|tg|nu=0|t=%g" % t] = _c4(e)
     for nu in K.NU[("a", "D")]:
         for t in K.CONF["D"]["times"]:
             e = [errs("V1", "D", "box", nu, n, 1 / 16384, t) for n in (64, 128)]
-            if None not in e:
-                out["D4|nu=%g|t=%g" % (nu, t)] = {"band_max": e[0]["band"]["max"] / e[1]["band"]["max"],
-                                                    "interior_max": e[0]["interior"]["max"] / e[1]["interior"]["max"]}
+            if None in e:
+                out["D4|nu=%g|t=%g" % (nu, t)] = {"reading": "確かめられない（本の欠け）"}
+                continue
+            bm = e[0]["band"]["max"] / e[1]["band"]["max"]
+            out["D4|nu=%g|t=%g" % (nu, t)] = {"band_max": bm,
+                                                "interior_max": e[0]["interior"]["max"] / e[1]["interior"]["max"],
+                                                "reading": "予測の内" if 3.3 <= bm <= 4.7 else
+                                                "外れ（記録して D に戻す）"}
     _ = Grid
+    return out
+
+
+def _c4(e):
+    """C4 (10.4): the error ratio N -> 2N at the smallest dt, L2 within 3.5-4.5 and max within 3.3-4.7."""
+    if None in e:
+        return {"reading": "確かめられない（本の欠け）"}
+    r = {q: e[0]["all"][q] / e[1]["all"][q] for q in ("L2", "max")}
+    ok = 3.5 <= r["L2"] <= 4.5 and 3.3 <= r["max"] <= 4.7
+    return dict(r, reading="予測の内" if ok else "外れ（記録して D に戻す）")
+
+
+E1_NOTE = ("E1 was run once before the review (PR #356: A's declaration) while checking the tool; the run in read() "
+           "is the same computation")
+
+
+def e1_reading(rows):
+    """E1 (10.4): at most 25 iterations, and not varying by more than 1.5 times over the stiffness and the grids."""
+    its = [r["iterations"] for r in rows]
+    if any(x is None for x in its):
+        return {"rows": rows, "reading": "外れ（200 回までに届かない組がある：記録して D に戻す）", "note": E1_NOTE}
+    within = max(its) <= 25 and max(its) <= 1.5 * min(its)
+    return {"rows": rows, "max": max(its), "min": min(its), "ratio": max(its) / min(its), "note": E1_NOTE,
+            "reading": "予測の内" if within else "外れ（記録して D に戻す）"}
+
+
+# F1 / F2 (10.5): the current discretisation + S1 records of note 141 (cases.r0t_v1_b: V1-1b mix, V1-4b box) at the
+# same flow, nu, grid, dt and time; fixed before the main measurement (PR #356 C's note). Errors per component on both
+# sides (the current: cell values against the exact cell averages; the prototype: face values against the exact face
+# values): max and RMS. F1: the periodic whole-domain L2; F2: the box interior (>= 0.125 from the walls) max.
+F_PAIRS = ([("mix", nu, 64, dt, t) for nu in (0.01, 0.05) for dt in (1 / 512, 1 / 1024) for t in (0.125, 0.25, 0.5)]
+           + [("mix", nu, 128, dt, t) for nu in (0.01, 0.05) for dt in (1 / 512, 1 / 1024, 1 / 2048)
+              for t in (0.125, 0.25, 0.5)]
+           + [("box", nu, n, dt, t) for nu in (0.05, 0.18) for n in (64, 128) for dt in (1 / 1024, 1 / 2048, 1 / 4096)
+              for t in (0.5, 1.0)])
+CURRENT_FIELDS = os.environ.get("R0T_V1_B_FIELDS", "")
+
+
+def current_error(flow, nu, n, dt, t):
+    """The current discretisation's error per component (max, RMS) from the saved fields of cases.r0t_v1_b."""
+    cfl = dt * (4 if flow == "box" else 2) * n
+    name = "case-%s_cfl-%s_n-%d_nu-%s.npz" % (flow, repr(cfl) if cfl != int(cfl) else cfl, n, nu)
+    path = os.path.join(CURRENT_FIELDS, name)
+    if not os.path.exists(path):
+        return None
+    f = np.load(path)["t%g" % t]
+    if flow == "box":
+        from cases.r0_box_exact import cell_averages
+        ue, ve = cell_averages(n, t)
+        c = (np.arange(n) + 0.5) / n
+        X, Y = np.meshgrid(c, c, indexing="ij")
+        m = np.minimum(np.minimum(X, 1 - X), np.minimum(Y, 1 - Y)) >= 0.125
+    else:
+        from cases.r0p1_unsteady_viscous import BOOST, exact_cells
+        ue, ve = exact_cells("mix", n, t, nu, BOOST)
+        m = np.ones((n, n), bool)
+    x = np.concatenate([(f[0] - ue)[m], (f[1] - ve)[m]])
+    return {"max": float(np.abs(x).max()), "L2": float(np.sqrt((x ** 2).mean()))}
+
+
+def f_rows(runs):
+    out = {}
+    for flow, nu, n, dt, t in F_PAIRS:
+        c = "C" if flow == "mix" else "D"
+        k = K.key("V1", c, nu, n, dt)
+        key = "%s|nu=%g|n=%d|dt=1/%d|t=%g" % (flow, nu, n, round(1 / dt), t)
+        f = K.load(k, t)
+        cur = current_error(flow, nu, n, dt, t)
+        if f is None or cur is None:
+            out[key] = {"reading": "確かめられない（本か現行の場の欠け）"}
+            continue
+        mine = _err(f, _exact(flow, n, nu, t), K.region_masks(flow, n))["all" if flow == "mix" else "interior"]
+        q = "L2" if flow == "mix" else "max"
+        ratio = mine[q] / cur[q]
+        out[key] = {"prototype": mine, "current": cur, "ratio": ratio, "row": "F1" if flow == "mix" else "F2",
+                    "reading": "予測の内" if 0.7 <= ratio <= 1.1 else
+                    ("悪い側の外れ（記録して D に戻す）" if ratio > 1.1 else "良い側の外れ（記録。利点に数えない）")}
     return out
 
 
