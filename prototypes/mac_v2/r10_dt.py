@@ -230,7 +230,16 @@ def read():
             else:
                 res["reading"] = "確かめられない"
             out[g] = res
-    out["_factor1_vs_R10"] = factor1_check(runs)              # PR #401 C's minor 2
+    f1 = factor1_check(runs)                                  # PR #401 C's minor 2
+    out["_factor1_vs_R10"] = f1
+    bad = {k for k, v in f1.items() if v in ("differs", "missing")} if isinstance(f1, dict) else set()
+    for g, res in out.items():                                # E's minor 2: a mismatch with R10 -> not confirmed
+        if g.startswith("_"):
+            continue
+        kind, pos = g.split("|")
+        if any(k.startswith("%s|%s|" % (kind, pos)) for k in bad):
+            res["reading_before_R10_check"] = res.get("reading")
+            res["reading"] = "確かめられない（倍率 1 の本が R10 の記録と合わない・欠け）"
     with open(READ_OUT, "w") as fh:
         json.dump(out, fh, indent=1, ensure_ascii=False)
     return out
@@ -264,4 +273,5 @@ if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "run":
         run(int(sys.argv[sys.argv.index("--np") + 1]) if "--np" in sys.argv else 8)
     elif len(sys.argv) > 1 and sys.argv[1] == "read":
-        print(json.dumps({k: v["reading"] for k, v in read().items()}, ensure_ascii=False, indent=1))
+        print(json.dumps({k: v["reading"] for k, v in read().items() if not k.startswith("_")}, ensure_ascii=False,
+                         indent=1))                           # PR #401 E's minor 1
