@@ -174,3 +174,42 @@ def test_q6_injections(tmp_path, monkeypatch):
     grow = [(t_end * (i + 1) / 80, 1e-8 * np.exp(0.5 * t_end * (i + 1) / 80)) for i in range(80)]
     r = dict(runs, **{ka: dict(runs[ka], series=grow, dev_max=grow[-1][1])})
     assert _read(r, tmp_path, monkeypatch)["V-2"]["verdict"] == "不成立"
+
+
+def _w4_record(sigma, n0=1e-15, m0=1e-12, dt=0.01, t_end=8.0, blew_at=None, dtn=0.098):
+    """A synthetic seeded W4 record: x-uniformity m0 exp(sigma t) above a noise level n0."""
+    t = np.arange(1, int(round(t_end / dt)) + 1) * dt
+    x = np.maximum(m0 * np.exp(sigma * t), n0)
+    amp = m0 * np.exp(sigma * t)
+    series = [(float(a), float(b), 0.0, float(c), float(np.exp(sigma * dt))) for a, b, c in zip(t, x, amp)]
+    blew = None
+    if blew_at is not None:
+        series = [s for s in series if s[0] <= blew_at]
+        blew = "stopped at t = %.4f, x-uniformity 2" % blew_at
+    S1 = {"series": series, "dt": dt, "t_end": t_end, "blew": blew}
+    return {"cfg": {"n": 32, "ratio": 1000.0, "visc": 55.0, "offset": 0.0, "dtn": dtn}, "n0": n0,
+            "attempts": [{"S1": S1}], "reading": "x"}
+
+
+def test_sigma_tool_12_14():
+    """design/319 12.14: sigma_fit from the intervals >= 30 n0, gamma, sigma_step, noise, a broken run, classes."""
+    from prototypes.mac_v2 import sigma as G
+
+    r = G.one_w4(_w4_record(0.7))
+    assert r["status"] == "ok" and abs(r["sigma_fit"] - 0.7) < 1e-6 and abs(r["sigma_step"] - 0.7) < 1e-9
+    assert abs(r["gamma_minus_1"] - np.expm1(0.7 * 0.01)) < 1e-12 and not r["differ"]
+    assert G.one_w4(_w4_record(-0.3, m0=1e-17))["status"] == "noise"
+    d = G.one_w4(_w4_record(-1.5, m0=1e-12))                          # decays into the noise within 2 intervals
+    assert d["status"] == "unreadable" and d["later_noise"]
+    b = G.one_w4(_w4_record(3.0, blew_at=3.3))                       # broken: only the intervals before it
+    assert b["used"] == [2, 3] and b["status"] == "unreadable" and b["blew_t"] == 3.3
+    b = G.one_w4(_w4_record(3.0, blew_at=4.3))
+    assert b["used"] == [2, 3, 4] and abs(b["sigma_fit"] - 3.0) < 1e-6
+    mk = lambda s, dtn, dt, **k: (dtn, G.one_w4(_w4_record(s, dt=dt, dtn=dtn, **k)))   # noqa: E731
+    assert G.classify([mk(-0.1, 1.0, 0.03), mk(0.02, 0.098, 0.003)])[0] == "A"
+    assert G.classify([mk(0.8, 1.0, 0.03), mk(0.3, 0.5, 0.015), mk(0.03, 0.098, 0.003),
+                       mk(-0.2, 0.057, 0.0018)])[0] == "B"
+    assert G.classify([mk(0.8, 1.0, 0.03), mk(0.7, 0.5, 0.015), mk(0.6, 0.098, 0.003)])[0] == "C"
+    assert G.classify([mk(0.8, 1.0, 0.03), mk(0.2, 0.5, 0.015), mk(0.3, 0.098, 0.003)])[0] == "D"
+    cl, why = G.classify([mk(-1.5, 1.0, 0.03), mk(0.0, 0.098, 0.003, m0=1e-17)])
+    assert cl == "D" and "D の判断" in why
