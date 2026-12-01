@@ -65,6 +65,15 @@ class Flow:
             lu, lv = grid.lid_rhs()
             self._force = lambda t: (nu * lu, nu * lv)
             self.boost = (0.0, 0.0)
+        elif name in ("box7", "box7f"):                            # design/319 15: E-7 (point / face-average force)
+            from cases import r0_box_e7 as E7
+
+            self.psi = lambda x, y, t: E7.psi(x, y, t)
+            if name == "box7":
+                self._force = lambda t: (E7.force(self.Xu, self.Yu, t, nu)[0], E7.force(self.Xv, self.Yv, t, nu)[1])
+            else:
+                self._force = lambda t: E7.force_face_avg(grid.n, t, nu)
+            self.boost = (0.0, 0.0)
         elif name == "box":
             self.psi, force = _psi_box()
             self._force = lambda t: (force(self.Xu, self.Yu, t, nu)[0], force(self.Xv, self.Yv, t, nu)[1])

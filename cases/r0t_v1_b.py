@@ -52,7 +52,9 @@ def run(case, nu, n, cfl, t_ends, omega=3.0, tol_scale=1.0):
 
     box_mod.OMEGA = float(omega)                             # this worker's run only
     h = 1.0 / n
-    dt = cfl / ((4.0 if case == "box" else 2.0) * n)   # box: speeds up to ~3.4 -> CFL / (4 N) keeps it <= 0.5
+    # box (E-6): speeds up to ~3.4 -> CFL / (4 N) keeps it <= 0.5; E-7's speed reaches ~5.4 (advective_cfl_max is
+    # recorded: PR #397 C's minor 2)
+    dt = cfl / ((4.0 if case.startswith("box") else 2.0) * n)
     t0 = time.time()
     with recorded(every_step=False) as rec:
         g = CartesianGrid((n, n), ghosts=2)
@@ -60,8 +62,13 @@ def run(case, nu, n, cfl, t_ends, omega=3.0, tol_scale=1.0):
         common = dict(tolerance=tol, coupled_iterations=3000, coupled_tolerance=tol, coupled_criterion="residual",
                       coupled_anderson=5, coupled_on_failure="ignore")
         stage_time = {"t": 0.0}
-        if case == "box":
-            from cases.r0_box_exact import cell_averages, force
+        if case.startswith("box"):
+            # design/319 15 (V-1b): "box7" E-7 with the force at the face centres (point values), "box7f" with the
+            # face averages of the force (15.3); "box" E-6 as before
+            if case.startswith("box7"):
+                from cases.r0_box_e7 import cell_averages, force, force_face_avg
+            else:
+                from cases.r0_box_exact import cell_averages, force
 
             walls = {w: 0.0 for w in ("left", "right", "bottom", "top")}
             ns = CenteredNS(g, periodic=(), uf_normal=walls, tangential={w: Dirichlet(0.0) for w in walls}, mu=nu,
@@ -72,6 +79,8 @@ def run(case, nu, n, cfl, t_ends, omega=3.0, tol_scale=1.0):
             Xy, Yy = np.meshgrid(xc, xf, indexing="ij")
 
             def fx(tm):
+                if case == "box7f":
+                    return force_face_avg(n, tm, nu)
                 return force(Xx, Yx, tm, nu)[0], force(Xy, Yy, tm, nu)[1]
 
             exact = lambda t: cell_averages(n, t)                   # noqa: E731
@@ -164,6 +173,10 @@ def jobs(which):
                            (128, (0.5, 0.25, 0.125))) for c in cs]
         J += [dict(case="box", nu=nu, n=32, cfl=c) for nu in (0.05, 0.18) for c in (0.25, 0.125, 0.0625, 0.03125)]
         te = (0.5, 1.0)
+    elif which == "V1b-C1":                   # design/319 15.4 C1: E-7, the force 2 ways, dt 1/1024 .. 1/8192
+        J = [dict(case=case, nu=nu, n=n, cfl=4.0 * n * dt) for case in ("box7", "box7f") for nu in (0.05, 0.18)
+             for n in (32, 64, 128) for dt in (1 / 1024, 1 / 2048, 1 / 4096, 1 / 8192)]
+        te = (0.5, 1.0)
     else:
         J = [dict(case="box", nu=nu, n=64, cfl=c) for nu in (0.05, 0.18) for c in (0.5, 0.25, 0.125, 0.0625)]
         J += [dict(case="box", nu=nu, n=128, cfl=c) for nu in (0.05, 0.18) for c in (0.5, 0.25, 0.125)]
@@ -177,27 +190,42 @@ def _job(kw):
     except Exception as exc:  # noqa: BLE001
         import traceback
 
-        return dict(kw, error=repr(exc)[:300], traceback=traceback.format_exc()[-1500:])
+        # PR #397 E's important 1: a failed run keeps its key (recorded, not run again silently on a restart)
+        return dict(kw, key=_key({k: v for k, v in kw.items() if k != "t_ends"}), error=repr(exc)[:300],
+                    traceback=traceback.format_exc()[-1500:], commit=_commit())
     os.makedirs(FIELDS, exist_ok=True)
     key = _key({k: v for k, v in kw.items() if k != "t_ends"})
+    r["commit"] = _commit()                                   # PR #397 E's minor 2: the version of every run
     np.savez_compressed(os.path.join(FIELDS, key.replace("|", "_").replace("=", "-") + ".npz"), **r.pop("fields"))
     r["key"] = key
     return r
+
+
+def _commit():
+    """The version the run started from (PR #397 E's minor: main fixes it once, before any run)."""
+    import subprocess
+
+    if os.environ.get("R0T_V1_B_COMMIT"):
+        return os.environ["R0T_V1_B_COMMIT"]
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip() or None
+    except OSError:
+        return None
 
 
 def main():
     import multiprocessing as mp
 
     which = sys.argv[1] if len(sys.argv) > 1 else "V1-1b"
+    os.environ["R0T_V1_B_COMMIT"] = _commit() or ""            # the workers (spawned after this) inherit it
     path = os.path.join("docs", "figures", "r0t_v1_b_%s.json" % which)
-    done = {r["key"]: r for r in json.load(open(path))} if os.path.exists(path) else {}
+    done = {r["key"]: r for r in json.load(open(path)) if "key" in r} if os.path.exists(path) else {}
     todo = [kw for kw in jobs(which) if _key({k: v for k, v in kw.items() if k != "t_ends"}) not in done]
     with mp.get_context("spawn").Pool(int(os.environ.get("NP", "8"))) as pool:
         for r in pool.imap_unordered(_job, todo):
-            if "key" in r:
-                done[r["key"]] = r
+            done[r["key"]] = r                         # PR #397 E's important 1: failures kept (with their key)
             with open(path + ".tmp", "w") as fh:
-                json.dump(list(done.values()) + ([r] if "error" in r else []), fh, default=float)
+                json.dump(list(done.values()), fh, default=float)
             os.replace(path + ".tmp", path)
             print(r.get("key"), r.get("error") or ["%.3e" % e["max"] for e in r["errors"]], "cfl_adv %.3f" %
                   r.get("advective_cfl_max", 0), "usable", r.get("usable"), "%.0fs" % r.get("seconds", 0), flush=True)

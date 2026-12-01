@@ -568,3 +568,197 @@ def test_t1_bands_error_free_fields_give_zero():
     r = T.bands_from(f, cur, nu, n, t)
     assert all(b["prototype"] == 0.0 and b["current"] == 0.0 for b in r["bands"])
     assert all(0.0 < b["prototype_point"] < 0.05 for b in r["bands"])     # (h^2/24) d2u/dtau2, N = 16
+
+
+def test_v1b_e7_and_list():
+    """design/319 15: E-7's force against finite differences, the wall's d2u/dn2, and the run lists (58 + 48)."""
+    import math
+
+    from cases import r0_box_e7 as E
+    from cases import r0t_v1_b as B
+    from prototypes.mac_v1 import v1b
+
+    c = E.check(0.18)
+    assert c["force"] < 1e-6 and c["divergence"] < 1e-6
+    x, t, h = 0.37, 0.5, 1e-3
+    d2 = (E.velocity(x, 2 * h, t)[0] - 2 * E.velocity(x, h, t)[0] + E.velocity(x, 0.0, t)[0]) / h ** 2
+    assert abs(d2 / (6 * math.pi ** 3 * math.sin(math.pi * x) ** 3 * E._A(t)[0]) - 1) < 1e-3
+    assert len(v1b.jobs()) == 62 and len(B.jobs("V1b-C1")) == 48
+    fa = E.force_face_avg(8, t, 0.05)
+    assert fa[0].shape == (9, 8) and fa[1].shape == (8, 9)
+
+
+def test_r0t_v1_b_keeps_failed_runs(tmp_path, monkeypatch):
+    """PR #397 E's important 1: a failed current run stays in the records with its key and is not run again."""
+    import json as _json
+
+    from cases import r0t_v1_b as B
+
+    calls = []
+
+    def fake_run(**kw):
+        calls.append(kw["n"])
+        if kw["n"] == 64:
+            raise RuntimeError("injected")
+        return {"errors": [{"max": 1.0}], "fields": {}, "seconds": 0.0}
+    monkeypatch.setattr(B, "run", fake_run)
+    monkeypatch.setattr(B, "FIELDS", str(tmp_path / "f"))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "docs" / "figures").mkdir(parents=True)
+    monkeypatch.setattr(B, "jobs", lambda w: [dict(case="box7", nu=0.05, n=n, cfl=0.1, t_ends=(0.5,)) for n in (32, 64, 128)])
+
+    class P:                                                  # an in-process pool
+        def __init__(self, *a):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def imap_unordered(self, f, it):
+            return map(f, it)
+
+    import multiprocessing as mp
+    monkeypatch.setattr(mp, "get_context", lambda *_: type("C", (), {"Pool": P}))
+    monkeypatch.setattr("sys.argv", ["x", "V1b-C1"])
+    B.main()
+    recs = _json.load(open(tmp_path / "docs" / "figures" / "r0t_v1_b_V1b-C1.json"))
+    assert len(recs) == 3 and sum(1 for r in recs if r.get("error")) == 1 and all("key" in r for r in recs)
+    calls.clear()
+    B.main()                                                  # a restart runs nothing again
+    assert calls == []
+
+
+def test_v1b_read_regions_and_references():
+    """V-1b's reading: the regions (components disjoint, inside the band; the 8 distance bands cover every non-wall
+    unknown), the exact face averages equal the flow's initial face values, error-free fields give 0."""
+    from prototypes.mac_v1 import v1b_read as V
+    from prototypes.mac_v1.flows import Flow
+    from prototypes.mac_v1.mac import Grid
+
+    for regs, n in ((V.face_regions(16), 16), (V.cell_regions(16), 16)):
+        for c in (0, 1):
+            par, nor, band = regs["band_parallel"][c], regs["band_normal"][c], regs["band"][c]
+            assert not (par & nor).any() and not (par & ~band).any() and not (nor & ~band).any()
+            dist = sum(regs["dist%d" % k][c].astype(int) for k in range(8))
+            assert dist.max() == 1
+    g = Grid(16, False)
+    u, v = Flow("box7", g, 0.05).velocity(0.3)
+    eu, ev = V.exact_faces(16, 0.3, "average")
+    assert np.abs(u - eu).max() < 1e-14 and np.abs(v - ev).max() < 1e-14
+
+
+def test_v1b_read_current_extrapolation(tmp_path, monkeypatch):
+    """15.4: a field u = exact + a dt gives p0 = p1 = 1, the premises met, the extrapolated field exact."""
+    from prototypes.mac_v1 import v1b_read as V
+
+    n, nu, t = 16, 0.05, 0.5
+    ex = np.stack(V.exact_cells(n, t, "average"))
+    recs = {}
+    monkeypatch.setattr(V, "CUR_FIELDS", str(tmp_path))
+    for dt in (1 / 1024, 1 / 2048, 1 / 4096, 1 / 8192):
+        k = V._cur_key("box7", nu, n, dt)
+        recs[k] = {"key": k, "usable": True}
+        np.savez(tmp_path / (k.replace("|", "_").replace("=", "-") + ".npz"), **{"t%g" % t: ex + 3.0 * dt})
+    ext, prem, st = V.cur_extrapolated(recs, "box7", nu, n, t)
+    assert st == "ok" and np.abs(ext - ex).max() < 1e-12
+    p = prem["average|interior|max"]
+    assert abs(p["p0"] - 1) < 1e-9 and p["premise0"] and p["premise1"]
+
+
+def test_v1b_read_k2_first_order_passes(tmp_path, monkeypatch):
+    """K2': fields u = exact + a dt (first order) give r = 2 in every row -> passes; P1 with u = exact + b dt^2 and
+    floor runs at the rounding level -> D1b / D2b r = 4."""
+    from prototypes.mac_v1 import controls as K
+    from prototypes.mac_v1 import v1b_read as V
+
+    monkeypatch.setattr(K, "FIELDS", str(tmp_path))
+    K.RUNS.clear()
+    R = K._reading_module()
+    nu = 0.05
+    for n in (64, 128):
+        ex = {t: V.exact_faces(n, t, "average") for t in V.TIMES}
+        for ctl, f in (("K2p", lambda dt: 3.0 * dt), ("P1", lambda dt: 50.0 * dt * dt)):
+            for dt in V.DTS:
+                k = K.key(ctl, "E7", nu, n, dt)
+                K.RUNS[k] = {"key": k}
+                arrs = {}
+                for t in V.TIMES:
+                    arrs["u_t%g" % t], arrs["v_t%g" % t] = ex[t][0] + f(dt) * (1 + 0 * ex[t][0]), ex[t][1] + f(dt)
+                np.savez(K._path(k), key=np.array(k), **arrs)
+        for ctl, eps in (("F13", 1e-15), ("Fr1", 2e-15), ("Fr2", -2e-15)):
+            k = K.key(ctl, "E7", nu, n, V.DTS[-1])
+            K.RUNS[k] = {"key": k}
+            arrs = {}
+            for t in V.TIMES:
+                arrs["u_t%g" % t] = ex[t][0] + 50.0 * V.DTS[-1] ** 2 + eps
+                arrs["v_t%g" % t] = ex[t][1] + 50.0 * V.DTS[-1] ** 2 + eps
+            np.savez(K._path(k), key=np.array(k), **arrs)
+    k2 = V.time_rows("K2p", nu, R)
+    assert k2 and all(r["verdict"] == "通る" for r in k2)
+    p1 = V.time_rows("P1", nu, R)
+    assert p1 and all(abs(x - 4) < 1e-6 for r in p1 for x in r["r"])
+    assert {r["row"] for r in p1} == {"D1b", "D2b"}
+    K.RUNS.clear()
+
+
+def test_v1b_read_premise_first_and_current_failures(monkeypatch):
+    """PR #400 C: D4b reads only values whose grids meet the 1 % premise (no stop from unread values); a failed
+    current run stops the conclusion; an incomplete current list is not "成り立つ"."""
+    from prototypes.mac_v1 import v1b_read as V
+
+    def fake(nu, t, force, ok=False, ratio=2.0):
+        out = {}
+        for n in (32, 64, 128):
+            e = {k: {"max": {32: 1.0, 64: 1.0 / ratio, 128: 1.0 / ratio ** 2}[n]} for k in ("band", "interior")}
+            out[n] = {"point": e, "average": e, "A": 1.0,
+                      "time_premise": {r: {"band": {"max": ok, "rms": ok}} for r in ("point", "average")}}
+        return out
+    monkeypatch.setattr(V, "proto_errors", lambda nu, t, f: fake(nu, t, f, ok=False))
+    r = V.d4b(0.05, 0.5)
+    assert r["reading"] == "確かめられない（時間の誤差が残る）" and r["values_not_read"] == 4
+    monkeypatch.setattr(V, "proto_errors", lambda nu, t, f: fake(nu, t, f, ok=True))
+    assert V.d4b(0.05, 0.5)["reading"] == "成り立たない（止める）"
+    base = {"W0": {"table_reproduced": True, "premise_line_met": True}, "errors": {},
+            "D1b": {"reading": "予測の内"}, "D2b": {"reading": "予測の内"}, "K2p": {"pass": {"band": True, "interior": True}},
+            "D4b": {"x": {"reading": "予測の内"}}, "current_records": {"count": 48, "errors": []}}
+    assert V.conclusion(base) == "成り立つ"
+    assert V.conclusion(dict(base, current_records={"count": 48, "errors": ["k"]})).startswith("成り立たない")
+    assert V.conclusion(dict(base, current_records={"count": 47, "errors": []})).startswith("確かめられない")
+
+
+def test_v1b_read_nonfinite_current_and_p3_premise(tmp_path, monkeypatch):
+    """PR #400 E: a current record with non-finite errors (no exception) stops the conclusion; P3 takes the same grid's
+    P1 / P2 premise, and a missing dt = 1/8192 run leaves it unmet (no ratio)."""
+    from prototypes.mac_v1 import controls as K
+    from prototypes.mac_v1 import v1b_read as V
+
+    assert V._nonfinite({"errors": [{"max": float("nan"), "L2": 1.0}]})
+    base = {"W0": {"table_reproduced": True, "premise_line_met": True}, "errors": {},
+            "D1b": {"reading": "予測の内"}, "D2b": {"reading": "予測の内"}, "K2p": {"pass": {"band": True, "interior": True}},
+            "D4b": {"x": {"reading": "予測の内"}}, "current_records": {"count": 48, "errors": [], "non_finite": ["k"]}}
+    assert V.conclusion(base).startswith("成り立たない")
+    monkeypatch.setattr(K, "FIELDS", str(tmp_path))
+    K.RUNS.clear()
+    nu, t, n = 0.05, 0.5, 64
+    ex = V.exact_faces(n, t, "average")
+    for ctl, flow, dts in (("P1", "E7", (V.DTS[-1],)), ("P3", "E7f", (V.DTS[-1],))):     # P1's 1/8192 is missing
+        for dt in dts:
+            k = K.key(ctl, flow, nu, n, dt)
+            K.RUNS[k] = {"key": k}
+            np.savez(K._path(k), key=np.array(k), **{"u_t%g" % t: ex[0] + 1e-3, "v_t%g" % t: ex[1] + 1e-3})
+    pe = V.proto_errors(nu, t, "average")
+    assert pe[n] is not None and pe[n]["time_premise"] is None and not V._prem(pe[n], "point", "band")
+    K.RUNS.clear()
+
+
+def test_v1b_read_runaway_current_is_diverged():
+    """PR #400 C / E's minor 1: a finite runaway current run (error or speed above 1e3 x U_ref) counts as diverged."""
+    from prototypes.mac_v1 import v1b_read as V
+
+    ok = {"errors": [{"max": 1e-2, "L2": 1e-3}], "advective_cfl_max": 0.5, "dt": 1 / 1024, "n": 64}
+    assert not V._nonfinite(ok)
+    assert V._nonfinite(dict(ok, errors=[{"max": 1e4, "L2": 1.0}]))
+    assert V._nonfinite(dict(ok, advective_cfl_max=1e5))
