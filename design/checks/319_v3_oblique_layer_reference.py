@@ -22,6 +22,16 @@
   (S4) 界面の条件：z = α・β の両側（±1e-12）で、法線の成分 U_n が連続（差 1e-9 以下）、接線の成分 U_t の比が密度比（相対の差 1e-8 以下）。
   どれかが通らなければ、この参照解は使わない（直して、流し直す）。
 
+最初の実行（コミット 54b66cd）の結果と、(S4) の直し（**値を見た後の直しである。そのまま書く**）
+  (S1) 5.0e-15、(S2) 2.3e-15、(S3) 1.1e-15・6.5e-10：通った。(S4) 法線の差 6.3e-12：通った。**接線の比は 3.4e-06（密度比 1e6）で、通らなかった。**
+  診断：ずれは、界面からずらした幅 ε に比例した（ε = 1e-12・1e-14 で 3.43e-06・3.43e-08〔密度比 1e6〕、3.43e-09・3.43e-11〔1e3〕）。
+        界面の上の p は軽い相の大きさ（1.6e-07〔1e6〕）で、傾き p′ は重い相の大きさなので、ε だけずらすと、p が相対で 2ε|p′/p| 変わる。
+        **試験の作り方の誤り**（界面からずらした 2 点で、相対の比を測った）で、参照解の誤りではない、と読んだ。
+        隣り合う浮動小数点数（ε → 0）で測ると、比のずれは 7.6e-11〜4.2e-10（1e6）、1.5e-13〜4.1e-13（1e3）。
+  直した (S4′)（このコミットで固定。上の診断の値を見た後である）：界面 z = α・β の、**隣り合う浮動小数点数の 2 点**で、
+        (a) p の差 ÷ 全域の max|p| ≤ 1e-12、(b) p_z/ρ の差 ÷ 全域の max|p_z/ρ| ≤ 1e-12（法線の速度の連続）、
+        (c) 記録：接線の成分の比 ÷ 密度比 − 1（1e-8 以下を見込む。合否にしない）。第 1 版の (S4) の値も、記録として出す。
+
 実行：python design/checks/319_v3_oblique_layer_reference.py        （numpy。数秒）
 """
 
@@ -159,17 +169,27 @@ def self_test():
         worst3b = max(worst3b, float(np.abs(res).max()) / (2 * np.pi * ex.L))
     print("(S3) 点の値での ρ (w − u) − ∇p の最大：%.2e（1e-12 以下）。層の中の式の残差（相対。p_zz は中心差分）：%.2e（1e-5 以下）" % (worst3, worst3b))
     ok &= worst3 <= 1e-12 and worst3b <= 1e-5
-    worst4n, worst4t = 0.0, 0.0
+    worst4n, worst4t = 0.0, 0.0                       # the first edition's (S4): two points shifted by ±1e-12 (recorded; see the docstring)
+    w4a, w4b, w4c = 0.0, 0.0, 0.0
+    zs = np.linspace(0.0, 1.0, 4001)
     for ratio in (1e3, 1e6):
         ex = ObliqueLayer((1, 2), 0.25, 0.75, ratio)
+        allp = ex.profiles(zs)
+        pmax, fmax = float(np.abs(allp[3]).max()), float(np.abs(allp[4] / allp[2]).max())
         for c in (0.25, 0.75):
             Unm, Utm, rm = ex.profiles(c - 1e-12)[:3]
             Unp, Utp, rp = ex.profiles(c + 1e-12)[:3]
             worst4n = max(worst4n, abs(Unm - Unp))
             heavy_t, light_t = (Utm, Utp) if rm > rp else (Utp, Utm)
             worst4t = max(worst4t, abs(abs(light_t / heavy_t) / ratio - 1.0))
-    print("(S4) 界面の両側（±1e-12）：法線の成分の差 %.2e（1e-9 以下）、接線の成分の比 ÷ 密度比 − 1 の最大 %.2e（1e-8 以下）" % (worst4n, worst4t))
-    ok &= worst4n <= 1e-9 and worst4t <= 1e-8
+            lo, hi = ex.profiles(np.nextafter(c, 0.0)), ex.profiles(c)
+            w4a = max(w4a, abs(lo[3] - hi[3]) / pmax)
+            w4b = max(w4b, abs(lo[4] / lo[2] - hi[4] / hi[2]) / fmax)
+            ht, lt = (lo[1], hi[1]) if lo[2] > hi[2] else (hi[1], lo[1])
+            w4c = max(w4c, abs(abs(lt / ht) / ratio - 1.0))
+    print("(S4′) 界面の隣り合う浮動小数点数の 2 点：p の差 ÷ max|p| = %.2e（1e-12 以下）、p_z/ρ の差 ÷ max = %.2e（1e-12 以下）。記録：接線の比のずれ %.2e" % (w4a, w4b, w4c))
+    print("      第 1 版の (S4)（±1e-12 ずらした 2 点。記録）：法線の差 %.2e、接線の比のずれ %.2e（第 1 版の線 1e-8 は外れ：試験の作り方の誤り）" % (worst4n, worst4t))
+    ok &= w4a <= 1e-12 and w4b <= 1e-12
     print("自己試験：" + ("全て通った" if ok else "通らない項目がある（この参照解は使わない）"))
     return ok
 
