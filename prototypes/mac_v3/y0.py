@@ -362,8 +362,10 @@ def y010():
 
 # --- Y0-11 (#420, C's request 3; F's direction; E's review): the time order on a single-phase smooth unsteady flow --
 Y011_LINE = (3.3, 4.7)          # the field-difference ratio r (V-1's 10.6 range for the second order), every pair
-Y011_EXACT = 0.5                # the finest dt's error against the exact solution <= 0.5 x that of the run without
-                                # advection (PR #420 E's important 1: a scheme that drops the advection passes r alone)
+Y011_EXACT = 0.35               # the finest dt's error against the exact solution <= 0.35 x that of the run without
+                                # advection (PR #420 E's important 1: a scheme that drops the advection passes r alone;
+                                # 0.35, not 0.5: C's minor 1 -- the correct form's control gives ~0.2, half the
+                                # advection 0.54; set before the run)
 
 
 def _tg(n, t, nu, U):
@@ -386,32 +388,16 @@ def y011_run(dt, n=32, nu=0.01, T=0.25, U=(0.5, 0.3), path="i", no_advection=Fal
 
     if path == "i":
         g = TwoPhaseGridV3(n, "periodic", rho=(1.0, 1.0), mu=(nu, nu), shear="area")
-        I = S1V3(g, tol=1e-12, uref=1.0)
+        I = S1V3(g, tol=1e-12, uref=1.0, advect=not no_advection)
     else:
         if nu:
             raise ValueError("path ii has no viscosity")
         g = Grid3(n, True, True, rho=(1.0, 1.0))
-        I = S1Box(g, tol=1e-12, uref=1.0)
-    if no_advection:
-        class _NoT:
-            records = []
-
-            def step(self, f, u, v, cu, cv, dt):
-                return f, u.copy(), v.copy()
-        I.T = _NoT()
-        import prototypes.mac_v3.s1v3 as S
-        import prototypes.mac_v3.grid3 as G3
-        saved = (S.advect_rate_T, G3.advect_rate3)
-        S.advect_rate_T = lambda g_, f_, u_, v_: (0.0 * u_, 0.0 * v_)
-        G3.advect_rate3 = lambda g_, f_, u_, v_, consistent=True: (0.0 * u_, 0.0 * v_)
+        I = S1Box(g, tol=1e-12, uref=1.0, advect=not no_advection)     # PR #420 C's minor 2: an explicit flag
     u, v = _tg(n, 0.0, nu, U)
     f = np.ones((n, n))
-    try:
-        for s_ in range(int(round(T / dt))):
-            f, u, v = I.step(f, u, v, s_ * dt, dt)
-    finally:
-        if no_advection:
-            S.advect_rate_T, G3.advect_rate3 = saved
+    for s_ in range(int(round(T / dt))):
+        f, u, v = I.step(f, u, v, s_ * dt, dt)
     return u, v
 
 

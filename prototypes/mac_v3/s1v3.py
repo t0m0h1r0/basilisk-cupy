@@ -21,11 +21,14 @@ class S1V3(S1TwoPhase):
         t0 = time.time()
         g, S = self.g, self.S
         kw = dict(uref=self.uref, explicit_force=self.explicit_force)
-        acu, acv = advect_rate_T(g, f, u, v)
-        fu, fv = self._F(t + 0.5 * dt)
-        Uh, Vh, _ = S.solve(u + 0.5 * dt * acu, v + 0.5 * dt * acv, f, 0.5 * dt, fu, fv, **kw)
-        f1, us, vs = self.T.step(f, u, v, Uh, Vh, dt)
-        au, av = (us - u) / dt, (vs - v) / dt
+        if self.advect:                          # S1TwoPhase's flag: advect=False drops the advection (P and T)
+            acu, acv = advect_rate_T(g, f, u, v)
+            fu, fv = self._F(t + 0.5 * dt)
+            Uh, Vh, _ = S.solve(u + 0.5 * dt * acu, v + 0.5 * dt * acv, f, 0.5 * dt, fu, fv, **kw)
+            f1, us, vs = self.T.step(f, u, v, Uh, Vh, dt)
+            au, av = (us - u) / dt, (vs - v) / dt
+        else:
+            f1, au, av = f, 0.0 * u, 0.0 * v
         gd = GAMMA * dt
         fu, fv = self._F(t + gd)
         U1, V1, _ = S.solve(u + gd * au, v + gd * av, f1, gd, fu, fv, **kw)

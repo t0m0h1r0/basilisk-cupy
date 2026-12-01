@@ -350,8 +350,9 @@ def advect_rate3(g, f, u, v, consistent=True):
 class S1Box:
     """S1 (prototypes.mac_v2.s1.S1TwoPhase's step) on Grid3, the force in each coupled stage."""
 
-    def __init__(self, g, force=None, tol=1e-10, uref=1.0):
+    def __init__(self, g, force=None, tol=1e-10, uref=1.0, advect=True):
         self.g, self.force, self.uref = g, force, uref
+        self.advect = advect                     # False: the advection dropped (P and T), as S1TwoPhase's flag
         self.S = StageSolver3(g, tol)
         self.T = Transport3Box(g)
         self.step_seconds = []
@@ -363,11 +364,14 @@ class S1Box:
         t0 = _t.time()
         S = self.S
         kw = dict(uref=self.uref)
-        acu, acv = advect_rate3(self.g, f, u, v)
-        fu, fv = self._F(t + 0.5 * dt, f)
-        Uh, Vh, _ = S.solve(u + 0.5 * dt * acu, v + 0.5 * dt * acv, f, 0.5 * dt, fu, fv, **kw)
-        f1, us, vs = self.T.step(f, u, v, Uh, Vh, dt)
-        au, av = (us - u) / dt, (vs - v) / dt
+        if self.advect:
+            acu, acv = advect_rate3(self.g, f, u, v)
+            fu, fv = self._F(t + 0.5 * dt, f)
+            Uh, Vh, _ = S.solve(u + 0.5 * dt * acu, v + 0.5 * dt * acv, f, 0.5 * dt, fu, fv, **kw)
+            f1, us, vs = self.T.step(f, u, v, Uh, Vh, dt)
+            au, av = (us - u) / dt, (vs - v) / dt
+        else:
+            f1, au, av = f, 0.0 * u, 0.0 * v
         gd = GAMMA * dt
         fu, fv = self._F(t + gd, f1)
         U1, V1, _ = S.solve(u + gd * au, v + gd * av, f1, gd, fu, fv, **kw)
