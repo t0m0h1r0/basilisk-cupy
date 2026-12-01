@@ -1,10 +1,10 @@
 {
- "commit": "032d01b713265ea3515cfcbd704f863ca4288cdb",
+ "commit": "1754b231efdcf4867763a0286420ea7e8806263f",
  "rows": {
   "Y0-1": {
    "worst": 0.0,
    "pass": true,
-   "seconds": 0.01554417610168457
+   "seconds": 0.015418291091918945
   },
   "Y0-2": {
    "ratios_min": 1.9999999999998275,
@@ -31,7 +31,7 @@
     }
    ],
    "pass": true,
-   "seconds": 0.014261245727539062
+   "seconds": 0.014293909072875977
   },
   "Y0-3": {
    "band(1,2)|periodic": {
@@ -71,6 +71,30 @@
      0.019978757031315686,
      0.004353757031315686,
      0.003458742968684314
+    ],
+    "counts_u": [
+     704,
+     2816,
+     11520,
+     46080
+    ],
+    "formula_u": [
+     704,
+     2816,
+     11520,
+     46080
+    ],
+    "counts_v": [
+     704,
+     2944,
+     11520,
+     45568
+    ],
+    "formula_v": [
+     704,
+     2944,
+     11520,
+     45568
     ]
    },
    "drop|periodic": {
@@ -114,7 +138,7 @@
     ]
    },
    "pass": true,
-   "seconds": 0.02583003044128418
+   "seconds": 0.03934597969055176
   },
   "Y0-5": {
    "self_test_ok": true,
@@ -135,10 +159,108 @@
     true
    ],
    "pass": true,
-   "seconds": 0.07559418678283691
+   "seconds": 0.07735133171081543
+  },
+  "Y0-5b": {
+   "Y2": {
+    "a_same": true,
+    "b_div_unperturbed": 0.0,
+    "b_div_perturbed": 1.4498027998351662e-15,
+    "b_ok": true,
+    "c_eps1": 1.2718758713680227e-10,
+    "c_ok": true,
+    "pass": true
+   },
+   "Y3": {
+    "a_same": true,
+    "b_div_unperturbed": 0.0,
+    "b_div_perturbed": 2.673559823296917e-15,
+    "b_ok": true,
+    "c_eps1": 9.96299066196118e-11,
+    "c_ok": true,
+    "pass": true
+   },
+   "d": {
+    "rows": [
+     {
+      "case": "PASS",
+      "status": "PASS",
+      "why": null,
+      "word": "in",
+      "procedure_ok": true,
+      "rule_E": true,
+      "ok": true
+     },
+     {
+      "case": "g drift 1.6",
+      "status": "FAIL",
+      "why": null,
+      "word": "out",
+      "procedure_ok": true,
+      "rule_E": true,
+      "ok": true
+     },
+     {
+      "case": "S1 stopped",
+      "status": "FAIL",
+      "why": "S1 diverged",
+      "word": "failed",
+      "procedure_ok": true,
+      "rule_E": true,
+      "ok": true
+     },
+     {
+      "case": "linearity 400 / 8",
+      "status": "INVALID",
+      "why": null,
+      "word": "unconfirmed",
+      "procedure_ok": true,
+      "rule_E": true,
+      "ok": true
+     },
+     {
+      "case": "rule G",
+      "status": "INVALID",
+      "why": null,
+      "word": "unconfirmed",
+      "procedure_ok": true,
+      "rule_E": true,
+      "ok": true
+     },
+     {
+      "case": "S2 absent",
+      "status": "MISSING",
+      "why": null,
+      "word": "unconfirmed",
+      "procedure_ok": true,
+      "rule_E": true,
+      "ok": true
+     },
+     {
+      "case": "premise m1",
+      "status": "INVALID",
+      "why": null,
+      "word": "unconfirmed",
+      "procedure_ok": true,
+      "rule_E": true,
+      "ok": true
+     }
+    ],
+    "pass": true
+   },
+   "e": {
+    "status": "STOPPED",
+    "diverged": true,
+    "steps": 1,
+    "synthetic_state": "FAIL",
+    "synthetic_why": "S0 diverged",
+    "pass": true
+   },
+   "pass": true,
+   "seconds": 5.381161451339722
   },
   "Y0-8": {
-   "cases": 90,
+   "cases": 100,
    "rows_covered": [
     1,
     2,
@@ -165,11 +287,17 @@
     23,
     24,
     25,
-    26
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32
    ],
    "failed": [],
    "pass": true,
-   "seconds": 0.013215065002441406
+   "seconds": 0.02701544761657715
   },
   "Y0-9": {
    "same_fields": 0.0,
@@ -187,7 +315,7 @@
     }
    },
    "pass": true,
-   "seconds": 0.14150190353393555
+   "seconds": 0.13702750205993652
   },
   "Y0-10": {
    "a": {
@@ -256,7 +384,686 @@
     "pass": true
    },
    "pass": true,
-   "seconds": 0.10447025299072266
+   "seconds": 0.10141992568969727
+  },
+  "Y0-10abf": {
+   "a": {
+    "rows": [
+     {
+      "path": "i",
+      "case": "(1, 1) psi",
+      "rel": 0.0,
+      "ok": true
+     },
+     {
+      "path": "i",
+      "case": "(1, 1) Y5 exact",
+      "rel": 0.0,
+      "ok": true
+     },
+     {
+      "path": "i",
+      "case": "(1, 2) psi",
+      "rel": 0.0,
+      "ok": true
+     },
+     {
+      "path": "i",
+      "case": "(1, 2) Y5 exact",
+      "rel": 0.0,
+      "ok": true
+     },
+     {
+      "path": "i",
+      "case": "drop psi",
+      "rel": 0.0,
+      "ok": true
+     },
+     {
+      "path": "ii",
+      "case": "(1, 2) psi",
+      "rel": 0.0,
+      "ok": true
+     },
+     {
+      "path": "ii",
+      "case": "drop psi",
+      "rel": 0.0,
+      "ok": true
+     },
+     {
+      "path": "ii",
+      "case": "box plane 30 at 0h psi_box",
+      "rel": 0.0,
+      "ok": true
+     },
+     {
+      "path": "ii",
+      "case": "box plane 30 at 0.3h psi_box",
+      "rel": 0.0,
+      "ok": true
+     }
+    ],
+    "pass": true
+   },
+   "b": {
+    "rows": [
+     {
+      "path": "i",
+      "case": "(1, 2)",
+      "max": 3.5280175559091375e-15,
+      "ok": true
+     },
+     {
+      "path": "i",
+      "case": "drop",
+      "max": 3.987793153465437e-14,
+      "ok": true
+     },
+     {
+      "path": "ii",
+      "case": "(1, 2)",
+      "max": 3.5280175559091375e-15,
+      "ok": true
+     },
+     {
+      "path": "ii",
+      "case": "drop",
+      "max": 3.987793153465437e-14,
+      "ok": true
+     }
+    ],
+    "pass": true
+   },
+   "f": {
+    "rows": [
+     {
+      "case": "Y5 (1, 1) N=32",
+      "order": "xy",
+      "comp": "u",
+      "extrap_rel": 2.4564806551170575e-09,
+      "ratio": 1.999992535585023,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "Y5 (1, 1) N=32",
+      "order": "xy",
+      "comp": "v",
+      "extrap_rel": 2.4564806551170575e-09,
+      "ratio": 1.9999925355863706,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "Y5 (1, 1) N=32",
+      "order": "yx",
+      "comp": "u",
+      "extrap_rel": 2.704188506206898e-09,
+      "ratio": 1.9983756457097388,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "Y5 (1, 1) N=32",
+      "order": "yx",
+      "comp": "v",
+      "extrap_rel": 2.704188506206898e-09,
+      "ratio": 1.9983756457097388,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "Y5 (1, 1) N=64",
+      "order": "xy",
+      "comp": "u",
+      "extrap_rel": 7.600137739562663e-09,
+      "ratio": 1.999989917368344,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "Y5 (1, 1) N=64",
+      "order": "xy",
+      "comp": "v",
+      "extrap_rel": 7.600135403381688e-09,
+      "ratio": 1.999989917371443,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "Y5 (1, 1) N=64",
+      "order": "yx",
+      "comp": "u",
+      "extrap_rel": 3.2686580396691382e-09,
+      "ratio": 1.9992778735474426,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "Y5 (1, 1) N=64",
+      "order": "yx",
+      "comp": "v",
+      "extrap_rel": 3.26865659233816e-09,
+      "ratio": 1.9992778735474426,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "Y5 (1, 2) N=32",
+      "order": "xy",
+      "comp": "u",
+      "extrap_rel": 4.546396737076035e-09,
+      "ratio": 2.0000027048316014,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "Y5 (1, 2) N=32",
+      "order": "xy",
+      "comp": "v",
+      "extrap_rel": 1.4003193251245686e-09,
+      "ratio": 1.999992459198553,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "Y5 (1, 2) N=32",
+      "order": "yx",
+      "comp": "u",
+      "extrap_rel": 3.0197862205897215e-09,
+      "ratio": 2.0012028606307433,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "Y5 (1, 2) N=32",
+      "order": "yx",
+      "comp": "v",
+      "extrap_rel": 1.7407856077753526e-09,
+      "ratio": 1.9996297187995797,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "Y5 (1, 2) N=64",
+      "order": "xy",
+      "comp": "u",
+      "extrap_rel": 1.9369218277975403e-09,
+      "ratio": 1.9999950910285538,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "Y5 (1, 2) N=64",
+      "order": "xy",
+      "comp": "v",
+      "extrap_rel": 2.1946425882156336e-09,
+      "ratio": 1.9999894649475687,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "Y5 (1, 2) N=64",
+      "order": "yx",
+      "comp": "u",
+      "extrap_rel": 1.7583677777514425e-09,
+      "ratio": 2.000030606732045,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "Y5 (1, 2) N=64",
+      "order": "yx",
+      "comp": "v",
+      "extrap_rel": 1.1712678630232486e-09,
+      "ratio": 1.999865621839174,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "layer N=32 psi",
+      "order": "xy",
+      "comp": "u",
+      "extrap_rel": 9.790937961929523e-09,
+      "ratio": 1.9838359696897676,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "layer N=32 psi",
+      "order": "xy",
+      "comp": "v",
+      "extrap_rel": 4.832030365125134e-09,
+      "ratio": 1.993093460353774,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "layer N=32 psi",
+      "order": "yx",
+      "comp": "u",
+      "extrap_rel": 9.790937953781363e-09,
+      "ratio": 1.9930934706550412,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "layer N=32 psi",
+      "order": "yx",
+      "comp": "v",
+      "extrap_rel": 3.8020951343956e-09,
+      "ratio": 1.99999922238556,
+      "ok": true,
+      "path": "i"
+     },
+     {
+      "case": "band (1,2) N=32 psi1",
+      "order": "xy",
+      "comp": "u",
+      "extrap_rel": 1.2885473795697627e-09,
+      "ratio": 1.9999985414486934,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "band (1,2) N=32 psi1",
+      "order": "xy",
+      "comp": "v",
+      "extrap_rel": 2.3130356575951045e-09,
+      "ratio": 1.9999977882085662,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "band (1,2) N=32 psi1",
+      "order": "yx",
+      "comp": "u",
+      "extrap_rel": 1.9350347099366365e-09,
+      "ratio": 1.9999972330208093,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "band (1,2) N=32 psi1",
+      "order": "yx",
+      "comp": "v",
+      "extrap_rel": 2.4328974370983897e-09,
+      "ratio": 1.9999905819170827,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "band (1,2) N=32 psi2",
+      "order": "xy",
+      "comp": "u",
+      "extrap_rel": 1.1218736886146705e-09,
+      "ratio": 1.9999990266437784,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "band (1,2) N=32 psi2",
+      "order": "xy",
+      "comp": "v",
+      "extrap_rel": 2.040674646900996e-09,
+      "ratio": 2.0000034440105274,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "band (1,2) N=32 psi2",
+      "order": "yx",
+      "comp": "u",
+      "extrap_rel": 1.0163710183446299e-09,
+      "ratio": 2.0000000961001447,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "band (1,2) N=32 psi2",
+      "order": "yx",
+      "comp": "v",
+      "extrap_rel": 1.6065531572977701e-09,
+      "ratio": 1.999998721493277,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "box plane 30 at 0h N=32",
+      "order": "xy",
+      "comp": "u",
+      "extrap_rel": 2.791608515727508e-10,
+      "ratio": 1.9999828947301839,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "box plane 30 at 0h N=32",
+      "order": "xy",
+      "comp": "v",
+      "extrap_rel": 1.1755780856040801e-09,
+      "ratio": 2.000002630777846,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "box plane 30 at 0h N=32",
+      "order": "yx",
+      "comp": "u",
+      "extrap_rel": 3.0339053576596395e-10,
+      "ratio": 1.99998241389984,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "box plane 30 at 0h N=32",
+      "order": "yx",
+      "comp": "v",
+      "extrap_rel": 6.22423365716924e-10,
+      "ratio": 1.9999955804645781,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "box plane 30 at 0.3h N=32",
+      "order": "xy",
+      "comp": "u",
+      "extrap_rel": 5.967733930431232e-10,
+      "ratio": 1.9999645055893798,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "box plane 30 at 0.3h N=32",
+      "order": "xy",
+      "comp": "v",
+      "extrap_rel": 7.605594908896284e-10,
+      "ratio": 1.9999624648349867,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "box plane 30 at 0.3h N=32",
+      "order": "yx",
+      "comp": "u",
+      "extrap_rel": 8.759788566803332e-10,
+      "ratio": 1.9999503858420087,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "box plane 30 at 0.3h N=32",
+      "order": "yx",
+      "comp": "v",
+      "extrap_rel": 8.610710569042664e-10,
+      "ratio": 1.9999596792126035,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "band (1,2) N=64 psi1",
+      "order": "xy",
+      "comp": "u",
+      "extrap_rel": 1.5732157415035483e-09,
+      "ratio": 1.9999962053443239,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "band (1,2) N=64 psi1",
+      "order": "xy",
+      "comp": "v",
+      "extrap_rel": 3.249531889748452e-09,
+      "ratio": 1.9999984567450133,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "band (1,2) N=64 psi1",
+      "order": "yx",
+      "comp": "u",
+      "extrap_rel": 1.5732157419990597e-09,
+      "ratio": 1.9999960701363872,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "band (1,2) N=64 psi1",
+      "order": "yx",
+      "comp": "v",
+      "extrap_rel": 2.961015770257551e-09,
+      "ratio": 1.9999958157597975,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "band (1,2) N=64 psi2",
+      "order": "xy",
+      "comp": "u",
+      "extrap_rel": 1.4815592343228855e-09,
+      "ratio": 1.9999969102191082,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "band (1,2) N=64 psi2",
+      "order": "xy",
+      "comp": "v",
+      "extrap_rel": 2.1460367256149e-09,
+      "ratio": 1.9999966566447744,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "band (1,2) N=64 psi2",
+      "order": "yx",
+      "comp": "u",
+      "extrap_rel": 1.495908932875957e-09,
+      "ratio": 1.9999972407782451,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "band (1,2) N=64 psi2",
+      "order": "yx",
+      "comp": "v",
+      "extrap_rel": 1.9804963835079505e-09,
+      "ratio": 1.99999286749576,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "box plane 30 at 0h N=64",
+      "order": "xy",
+      "comp": "u",
+      "extrap_rel": 3.196441365717267e-09,
+      "ratio": 1.9999283655230395,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "box plane 30 at 0h N=64",
+      "order": "xy",
+      "comp": "v",
+      "extrap_rel": 5.105512539297684e-10,
+      "ratio": 1.9999756807952418,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "box plane 30 at 0h N=64",
+      "order": "yx",
+      "comp": "u",
+      "extrap_rel": 3.624955497728234e-09,
+      "ratio": 1.999928953399678,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "box plane 30 at 0h N=64",
+      "order": "yx",
+      "comp": "v",
+      "extrap_rel": 6.458954478976157e-10,
+      "ratio": 1.999983044126584,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "box plane 30 at 0.3h N=64",
+      "order": "xy",
+      "comp": "u",
+      "extrap_rel": 5.910349266182805e-10,
+      "ratio": 1.9999640056646801,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "box plane 30 at 0.3h N=64",
+      "order": "xy",
+      "comp": "v",
+      "extrap_rel": 8.529428791755617e-10,
+      "ratio": 1.9999350151235396,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "box plane 30 at 0.3h N=64",
+      "order": "yx",
+      "comp": "u",
+      "extrap_rel": 5.815266099026961e-10,
+      "ratio": 1.9999645622766606,
+      "ok": true,
+      "path": "ii"
+     },
+     {
+      "case": "box plane 30 at 0.3h N=64",
+      "order": "yx",
+      "comp": "v",
+      "extrap_rel": 6.509721743515606e-10,
+      "ratio": 1.999957488929142,
+      "ok": true,
+      "path": "ii"
+     }
+    ],
+    "drop_record": [
+     {
+      "case": "drop N=32 psi",
+      "order": "xy",
+      "diff": [
+       0.003790196651573652,
+       0.0006440238297806822,
+       0.0002042389545970913
+      ],
+      "ratios": [
+       5.885180759327457,
+       3.1532859686398638
+      ],
+      "path": "i"
+     },
+     {
+      "case": "drop N=32 psi",
+      "order": "yx",
+      "diff": [
+       0.003790196651573652,
+       0.0006440232746689478,
+       0.00020423340348174612
+      ],
+      "ratios": [
+       5.885185832021297,
+       3.1533689577205184
+      ],
+      "path": "i"
+     },
+     {
+      "case": "drop N=32 psi",
+      "order": "xy",
+      "diff": [
+       0.003790196651573652,
+       0.0006440238297793499,
+       0.00020423895459575903
+      ],
+      "ratios": [
+       5.885180759339631,
+       3.15328596865391
+      ],
+      "path": "ii"
+     },
+     {
+      "case": "drop N=32 psi",
+      "order": "yx",
+      "diff": [
+       0.003790196651573652,
+       0.0006440232746689478,
+       0.00020423340348174612
+      ],
+      "ratios": [
+       5.885185832021297,
+       3.1533689577205184
+      ],
+      "path": "ii"
+     },
+     {
+      "case": "drop N=64 psi",
+      "order": "xy",
+      "diff": [
+       0.004398819702585932,
+       0.0004872143920533478,
+       0.00015506952488775205
+      ],
+      "ratios": [
+       9.02850936740038,
+       3.1419093623071372
+      ],
+      "path": "i"
+     },
+     {
+      "case": "drop N=64 psi",
+      "order": "yx",
+      "diff": [
+       0.004398819702441159,
+       0.0004872143920172656,
+       0.00015507507596679293
+      ],
+      "ratios": [
+       9.028509367771871,
+       3.1417968940514687
+      ],
+      "path": "i"
+     },
+     {
+      "case": "drop N=64 psi",
+      "order": "xy",
+      "diff": [
+       0.004398819702585932,
+       0.0004872143920533478,
+       0.00015506952488775205
+      ],
+      "ratios": [
+       9.02850936740038,
+       3.1419093623071372
+      ],
+      "path": "ii"
+     },
+     {
+      "case": "drop N=64 psi",
+      "order": "yx",
+      "diff": [
+       0.004398819702441159,
+       0.0004872143920172656,
+       0.00015507507596679293
+      ],
+      "ratios": [
+       9.028509367771871,
+       3.1417968940514687
+      ],
+      "path": "ii"
+     }
+    ],
+    "pass": true
+   },
+   "pass": true,
+   "seconds": 0.30228471755981445
   },
   "Y0-6": {
    "runs": [
@@ -269,7 +1076,7 @@
      "momentum_max": 1.0968135678997595e-15,
      "div_max": 2.481348460037225e-14,
      "blew": null,
-     "seconds": 4.510038614273071,
+     "seconds": 4.43139386177063,
      "margin_min": 0.004996141336079058,
      "W_min": 0.004560930400944605,
      "f_min": -2.2204460429208331e-16,
@@ -285,7 +1092,7 @@
      "momentum_max": 1.0967499060104726e-15,
      "div_max": 1.5265566588595902e-14,
      "blew": null,
-     "seconds": 14.565412044525146,
+     "seconds": 14.563111305236816,
      "margin_min": 0.006879132516714381,
      "W_min": 0.005938761866509723,
      "f_min": -1.8041124150158794e-16,
@@ -304,7 +1111,7 @@
      "momentum_max": 4.436455642857769e-16,
      "div_max": 6.827871601444713e-15,
      "blew": null,
-     "seconds": 5.627032518386841,
+     "seconds": 5.635249853134155,
      "margin_min": 0.043335607361138125,
      "W_min": 0.024067882930888216,
      "f_min": -5.204170427930421e-17,
@@ -323,7 +1130,7 @@
      "momentum_max": 6.654683464286653e-16,
      "div_max": 7.66053886991358e-15,
      "blew": null,
-     "seconds": 19.739293336868286,
+     "seconds": 19.687331438064575,
      "margin_min": 0.04333560736113835,
      "W_min": 0.024067882930888237,
      "f_min": -6.245004513516506e-17,
@@ -342,7 +1149,7 @@
      "momentum_max": 4.436455642857769e-16,
      "div_max": 3.608224830031759e-15,
      "blew": null,
-     "seconds": 8.242105722427368,
+     "seconds": 8.041350603103638,
      "margin_min": 0.07917641484105901,
      "W_min": 0.02951805803502895,
      "f_min": -4.6837533851373687e-17,
@@ -361,7 +1168,7 @@
      "momentum_max": 8.872911285715538e-16,
      "div_max": 4.385380947269368e-15,
      "blew": null,
-     "seconds": 23.11037015914917,
+     "seconds": 22.854403257369995,
      "margin_min": 0.0791764148410581,
      "W_min": 0.029345709164878036,
      "f_min": -6.245004513516506e-17,
@@ -369,7 +1176,7 @@
      "pass": true
     }
    ],
-   "seconds": 75.94209265708923,
+   "seconds": 75.36117243766785,
    "pass": true
   },
   "Y0-7": {
@@ -393,7 +1200,7 @@
      "blew": null
     }
    ],
-   "seconds": 43.30328702926636,
+   "seconds": 42.69637203216553,
    "pass": true
   }
  },
@@ -402,6 +1209,7 @@
   "Y0-2",
   "Y0-3",
   "Y0-5",
+  "Y0-5b",
   "Y0-6",
   "Y0-7",
   "Y0-8"
