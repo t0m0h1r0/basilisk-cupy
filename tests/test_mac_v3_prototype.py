@@ -131,3 +131,11 @@ def test_y09_eprime():
     from prototypes.mac_v3.y0 import y09
 
     assert y09()["pass"]
+
+
+def test_y08_reading_tool():
+    """Y0-8 (17.6a (3)): the reading tool returns the table's word in all 26 rows (90 synthetic cases)."""
+    from prototypes.mac_v3.y08 import y08
+
+    r = y08()
+    assert r["pass"], r["failed"][:3]
