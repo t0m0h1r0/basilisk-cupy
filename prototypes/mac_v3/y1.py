@@ -8,7 +8,7 @@ n . x = 1/4 passes through nodes), 1/2 (cell centre; parallel only) or 0.3.
 
 One run: the input w (the exact face averages of the reference's w), the cell fractions (exact, below), Grid3's
 projection (dual masses = the arithmetic mean of the cells; tolerance 1e-10). Recorded: the divergence after the
-projection (max |div|, per unit length: Grid3.div), the errors3 split against the exact face averages and against
+projection (design/168 1: h max|div| / U_ref, U_ref = the input's max speed), the errors3 split against the exact face averages and against
 the mass-weighted averages (the reference's ``dual``), per region and component.
 """
 
@@ -88,14 +88,17 @@ def run_one(name, nvec, c, n, ratio=RATIO, ref=None):
     f = layer_fraction(n, nvec, alpha)
     g = Grid3(n, True, True, rho=(1.0, 1.0 / ratio))
     status = "DONE"
+    uref0 = float(max(np.abs(wu).max(), np.abs(wv).max()))
     try:
-        u, v, _ = g.project(wu, wv, f, TOL)
+        u, v, _ = g.project(wu, wv, f, TOL * uref0 / g.h)       # the steps' criterion tol x U_ref / h (PR #439)
     except RuntimeError as exc:
         status, u, v = "UNCONVERGED: " + repr(exc)[:120], wu, wv
-    div = float(np.abs(g.div(u, v)).max())
+    uref = float(max(np.abs(wu).max(), np.abs(wv).max()))        # design/168 1: the input's max speed
+    div = g.h * float(np.abs(g.div(u, v)).max()) / uref          # h |div|_inf / U_ref after the projection
     iface = Band(nvec, alpha, 0.5)
     rec = {"row": "Y1", "name": name, "n_vec": list(nvec), "c": c, "alpha": alpha, "n": n, "ratio": ratio, "tol": TOL,
-           "status": status, "div_after": div, "div_before": float(np.abs(g.div(wu, wv)).max()),
+           "status": status, "div_after": div, "uref": uref,
+           "div_before": g.h * float(np.abs(g.div(wu, wv)).max()) / uref,
            "fraction_sum_error": float(abs(f.sum() / n ** 2 - 0.5)),
            "split_face_average": split(n, u, v, ue, ve, iface, True, True, GRIDS[0]),
            "split_mass_weighted": split(n, u, v, um, vm, iface, True, True, GRIDS[0]),

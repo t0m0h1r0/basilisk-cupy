@@ -203,7 +203,7 @@ def y2_run(theta, off, n=32, form="exact", eps=0.0, ref_first=None, t_end=20.0, 
         warnings.simplefilter("always")
         u, v = pr.start(u, v, wu, wv)
         if pr.p.eps > 0:
-            u, v, _ = g.project(u, v, f, tol)                  # the initial projection at the run's tolerance (PR #439)
+            u, v, _ = g.project(u, v, f, tol * 1.0 / h)        # PR #439: the steps' criterion, tol x U_ref / h (U_ref 1)
         div0 = h * float(np.abs(g.div(u, v)).max())
         I = S1Box(g, force=force, tol=tol, uref=1.0)
         dt = dtn / n
@@ -279,12 +279,12 @@ def drop_run(n=32, curvature="exact", eps=0.0, ref_first=None, random_seed=None,
         warnings.simplefilter("always")
         u, v = pr.start(u, v)
         if pr.p.eps > 0:
-            u, v, _ = gf.project(u, v, f, tol)   # the run's tolerance, counted (PR #439)
+            u, v, _ = gf.project(u, v, f, tol * 1.0 / h)   # PR #439: tol x U_ref / h (U_ref 1), counted
         if random_seed is not None:
             rng = np.random.default_rng(random_seed)
             u = u + spread * (2.0 * rng.random(u.shape) - 1.0)
             v = v + spread * (2.0 * rng.random(v.shape) - 1.0)
-            u, v, _ = gf.project(u, v, f, tol)   # the run's tolerance, counted (PR #439)
+            u, v, _ = gf.project(u, v, f, tol * 1.0 / h)   # PR #439: tol x U_ref / h (U_ref 1), counted
         div0 = h * float(np.abs(gf.div(u, v)).max())
         I = S1V3(g, force=force, tol=tol, uref=1.0)
         dt = capillary_dt(n)
