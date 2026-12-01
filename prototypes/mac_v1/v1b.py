@@ -4,8 +4,10 @@
   P2    the same, N = 32, dt 1/8192, 1/16384                                                         2 x 2     = 4
   P3    the force averaged along the faces (15.3), N = 32, 64, 128, dt 1/16384                       3 x 2     = 6
   K2'   V-1's K2 switch (backward Euler, no advection: controls.groups' K2a), N = 64, 128, P1's dts   2 x 2 x 5 = 20
-  floor N = 64, 128, dt 1/16384: the tolerance 1e-13 (4) and the rounding run psi x (1 + 2^-50) (4)            8
-                                                                                                   total 58
+  floor N = 64, 128, dt 1/16384: the tolerance 1e-13 (4) and the rounding runs psi x (1 +- 2^-50) (8)        12
+                                                                                                   total 62
+(the rounding floor is the larger of the two, as V-1's 10.13 / 11.11: PR #397 C's minor 1 -- 4 runs more than 15.4's
+table, which counted one side)
 nu = 0.05, 0.18; the fields at t = 0.5, 1. The current's 48 runs (C1): ``python -m cases.r0t_v1_b V1b-C1``.
 
     python -m prototypes.mac_v1.v1b_w0                  # W0, the gate (before any run)
@@ -41,6 +43,7 @@ def jobs():
                 add("K2p", "box7", nu, n, dt, dict(scheme="be", advect=False))
             add("F13", "box7", nu, n, DTS[-1], dict(S1), tol=1e-13)
             add("Fr1", "box7", nu, n, DTS[-1], dict(S1, scale=1 + K.ETA))
+            add("Fr2", "box7", nu, n, DTS[-1], dict(S1, scale=1 - K.ETA))     # PR #397 C / E: 1 +- 2^-50, the larger
         for dt in DTS[-2:]:
             add("P2", "box7", nu, 32, dt, dict(S1))
         for n in (32, 64, 128):

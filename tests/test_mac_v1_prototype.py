@@ -583,6 +583,49 @@ def test_v1b_e7_and_list():
     x, t, h = 0.37, 0.5, 1e-3
     d2 = (E.velocity(x, 2 * h, t)[0] - 2 * E.velocity(x, h, t)[0] + E.velocity(x, 0.0, t)[0]) / h ** 2
     assert abs(d2 / (6 * math.pi ** 3 * math.sin(math.pi * x) ** 3 * E._A(t)[0]) - 1) < 1e-3
-    assert len(v1b.jobs()) == 58 and len(B.jobs("V1b-C1")) == 48
+    assert len(v1b.jobs()) == 62 and len(B.jobs("V1b-C1")) == 48
     fa = E.force_face_avg(8, t, 0.05)
     assert fa[0].shape == (9, 8) and fa[1].shape == (8, 9)
+
+
+def test_r0t_v1_b_keeps_failed_runs(tmp_path, monkeypatch):
+    """PR #397 E's important 1: a failed current run stays in the records with its key and is not run again."""
+    import json as _json
+
+    from cases import r0t_v1_b as B
+
+    calls = []
+
+    def fake_run(**kw):
+        calls.append(kw["n"])
+        if kw["n"] == 64:
+            raise RuntimeError("injected")
+        return {"errors": [{"max": 1.0}], "fields": {}, "seconds": 0.0}
+    monkeypatch.setattr(B, "run", fake_run)
+    monkeypatch.setattr(B, "FIELDS", str(tmp_path / "f"))
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "docs" / "figures").mkdir(parents=True)
+    monkeypatch.setattr(B, "jobs", lambda w: [dict(case="box7", nu=0.05, n=n, cfl=0.1, t_ends=(0.5,)) for n in (32, 64, 128)])
+
+    class P:                                                  # an in-process pool
+        def __init__(self, *a):
+            pass
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def imap_unordered(self, f, it):
+            return map(f, it)
+
+    import multiprocessing as mp
+    monkeypatch.setattr(mp, "get_context", lambda *_: type("C", (), {"Pool": P}))
+    monkeypatch.setattr("sys.argv", ["x", "V1b-C1"])
+    B.main()
+    recs = _json.load(open(tmp_path / "docs" / "figures" / "r0t_v1_b_V1b-C1.json"))
+    assert len(recs) == 3 and sum(1 for r in recs if r.get("error")) == 1 and all("key" in r for r in recs)
+    calls.clear()
+    B.main()                                                  # a restart runs nothing again
+    assert calls == []
