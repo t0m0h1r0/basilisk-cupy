@@ -72,7 +72,8 @@ def read(outdir):
             ec = float(max(np.abs(Rc[0] - ue).max(), np.abs(Rc[1] - ve).max()))
             errs.append(e)
             prem.append({"n": n, "shift": d, "ratio": d / e if e > 0 else float("inf"), "ok": bool(d <= 0.01 * e),
-                         "error_R2_coarser": ec})
+                         "error_R2_coarser": ec,
+                         "third_order_remainder_est": d / 7.0})   # E's minor: R2' - u* ~ (R2 - R2') / 7 (a record)
         sl = [math.log2(errs[i] / errs[i + 1]) for i in range(2)]
         ok_p = all(p["ok"] for p in prem if p["n"] in (64, 128))
         word = "確かめられない（前提）" if not ok_p else ("通る" if sl[1] >= 1.8 else "通らない")
