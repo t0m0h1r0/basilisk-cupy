@@ -377,7 +377,7 @@ def _tg(n, t, nu, U):
     return ((P[:, 1:] - P[:, :-1]) / h)[:-1, :] + U[0], (-(P[1:, :] - P[:-1, :]) / h)[:, :-1] + U[1]
 
 
-def y011_run(dt, n=32, nu=0.01, T=0.25, U=(0.5, 0.3), path="i", no_advection=False):
+def y011_run(dt, n=32, nu=0.01, T=0.25, U=(0.5, 0.3), path="i", no_advection=False, tol=1e-12):
     """C's configuration (#420): density 1 (f = 1), periodic, the Taylor-Green carried by U (psi above), the exact face
     averages at t = 0, S1 of the V-3 prototype to T with the fixed dt. path "i": V-2's grid + S1V3 (A_T, PLIC, area
     node viscosity); "ii": Grid3 + S1Box (no viscosity: nu must be 0). no_advection: the predictor's rate 0 and no
@@ -388,12 +388,12 @@ def y011_run(dt, n=32, nu=0.01, T=0.25, U=(0.5, 0.3), path="i", no_advection=Fal
 
     if path == "i":
         g = TwoPhaseGridV3(n, "periodic", rho=(1.0, 1.0), mu=(nu, nu), shear="area")
-        I = S1V3(g, tol=1e-12, uref=1.0, advect=not no_advection)
+        I = S1V3(g, tol=tol, uref=1.0, advect=not no_advection)
     else:
         if nu:
             raise ValueError("path ii has no viscosity")
         g = Grid3(n, True, True, rho=(1.0, 1.0))
-        I = S1Box(g, tol=1e-12, uref=1.0, advect=not no_advection)     # PR #420 C's minor 2: an explicit flag
+        I = S1Box(g, tol=tol, uref=1.0, advect=not no_advection)     # PR #420 C's minor 2: an explicit flag
     u, v = _tg(n, 0.0, nu, U)
     f = np.ones((n, n))
     for s_ in range(int(round(T / dt))):

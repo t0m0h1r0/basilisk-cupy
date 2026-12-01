@@ -166,3 +166,16 @@ def test_y011_config_is_c_s():
     u, v = y011_run(1.0, n=16, T=0.0)
     g = TwoPhaseGridV3(16, "periodic", rho=(1, 1), mu=(0.01, 0.01), shear="area")
     assert g.h * np.abs(g.div(u, v)).max() < 1e-13
+
+
+def test_dt19_reading_calls_the_reference_and_regions_partition():
+    """#420 19: the reading uses the reference implementation (its self-test passes), and the three regions of
+    19.1 partition the faces."""
+    from prototypes.mac_v3 import dt19
+
+    assert dt19.reference().self_test()
+    for n in dt19.GRIDS:
+        r, _ = dt19.regions("S0", n)
+        total = r["band"].astype(int) + r["interior_heavy"] + r["interior_light"]
+        assert (total == 1).all()
+        assert ((r["mixed_t0"].astype(int) + r["not_mixed_t0"]) == 1).all()
