@@ -99,7 +99,21 @@
      なので、(V2-2) と同じ程度（1.01 倍以内）と見込む
      読み：P₄ ≤ P₁、かつ 終わりの値 ≤ 0.9 P₁ → 「増えた後に減る（過渡）」。P₄ ≥ 1.5 P₁ → 「増え続ける」。それ以外 → 「どちらとも言えない」
 
-実行：python design/checks/180_v5_transport.py [--workers 12]     （数分）   追加の行だけ：--post、--post4
+(P5)（`--post5`。**設計の形の変更の後の流し直し。期待は、流す前に、このコミットに固定して push する**）
+     変更：「内部の面」を、**ステップの始めの密度だけ**で決める（1 次元：セルの密度が両隣と等しい〔相対 1e-12〕セルを「一様なセル」、2 つのセルが
+     どちらも一様な双対の制御体積を「内部の制御体積」、U・G・D が 3 つとも内部の制御体積である面を「内部の面」）。理由：予測の段の移流の率
+     （輸送の Δt → 0 の作用素：ノート159 の条件 3）が、輸送と同じ帯を使えるようにするため（上の (V2)・(V3) の形は、ステップの中の質量の変化を
+     見ていて、予測の段の時点では決まらない）。帯は、1 セル広くなる。形の名前：K-As・K-Bs
+  期待：(P5-1) 一様な w のずれ ≤ 10 r ε。最大値の増え方は、密度比 1 の値の 1.01 倍以内（K-As・K-Bs。(V2) と同じ 9 通り × 密度比 3 つ）
+        (P5-2) 密度比 1：K-As・K-Bs は none と同じ値（差 1e-12 以下）
+        (P5-3) 精度（密度比 1e3、(V2) と同じ配置）：K-As の L1 の次数（256 → 512）1.4〜1.9、最大の次数 0.6〜1.1。
+               K-As ÷ donor（N = 512）：L1 ≤ 0.15、最大 ≤ 0.6。K-Bs ÷ K-As（N = 256・512）：L1・最大とも 0.6 以下
+               （(V2) の値〔K-A：1.66・0.86、0.095・0.456。K-B ÷ K-A：0.37〜0.46〕から、帯が 1 セル広い分、少し悪い側に置いた）
+        (P5-4) K-As（線形）の行列のノルム：密度比 1e3・1e6 の値が、密度比 1 の値の 1.01 倍以内、かつ 1.02 以下（位置 0・0.3 h）
+        (P5-5) 記録：K-Bs の探索（位置 0、密度比 1e3・1e6）と、見つかった擾乱を 4 周期運ぶ（読みは (P4) と同じ）。
+               D の見込み（弱い）：見つかる最大は、(V3-2) の値（2.78・3.11）の 0.5〜2 倍
+
+実行：python design/checks/180_v5_transport.py [--workers 12]     （数分）   追加の行だけ：--post、--post4、--post5
 """
 
 import importlib.util
@@ -220,7 +234,17 @@ def interior(mm, mm1):
     return const & np.roll(const, 1) & np.roll(const, -1) & eq_u & eq_d
 
 
-def step_k(w, mm, out, C, scheme):
+def static_inner(n, ratio, a, b):
+    """(P5) the interior faces from the densities at the start of the step only."""
+    h = 1.0 / n
+    xf = np.arange(n + 1) * h
+    m = TB.mass_in(xf[:-1], xf[1:], a, b, 1.0, 1.0 / ratio)                   # the cells; the dual volume d = the cells d, d + 1
+    uni = (np.abs(np.roll(m, 1) - m) <= 1e-12 * m) & (np.abs(np.roll(m, -1) - m) <= 1e-12 * m)
+    cv = uni & np.roll(uni, -1)
+    return cv & np.roll(cv, 1) & np.roll(cv, -1)
+
+
+def step_k(w, mm, out, C, scheme, inner_s=None):
     mm1 = mm - out + np.roll(out, 1)
     if scheme == "donor":
         d = np.zeros_like(w)
@@ -228,7 +252,10 @@ def step_k(w, mm, out, C, scheme):
         dh = MO.swept(w, C, "N3")
         beta = np.maximum(mm - out, 0.0) / out
         strict = TB.limit(dh, w, beta, out, mm, C, "strict", None)[0]
-        inner = interior(mm, mm1)
+        if scheme.endswith("s"):
+            inner, scheme = inner_s, scheme[:-1]
+        else:
+            inner = interior(mm, mm1)
         if scheme == "KA":
             d = np.where(inner, dh, 0.0)
         elif scheme == "KB":
@@ -254,7 +281,7 @@ def run(n, ratio, C, scheme, steps, a0, b0, w0):
     dev1 = 0.0
     for _ in range(steps):
         mm, out = MO.masses(n, ratio, C, "dual", a, b)
-        w, _ = step_k(w, mm, out, C, scheme)
+        w, _ = step_k(w, mm, out, C, scheme, static_inner(n, ratio, a, b) if scheme.endswith("s") else None)
         a, b = a + C * h, b + C * h
         if a >= 1.0:
             a, b = a - 1.0, b - 1.0
@@ -324,7 +351,7 @@ def mass_list(ratio, off):
     a, b = (8 + off) * h, (24 + off) * h
     out = []
     for _ in range(STEPS3):
-        out.append(MO.masses(N3, ratio, C3, "dual", a, b))
+        out.append(MO.masses(N3, ratio, C3, "dual", a, b) + (static_inner(N3, ratio, a, b),))
         a, b = a + C3 * h, b + C3 * h
         if a >= 1.0:
             a, b = a - 1.0, b - 1.0
@@ -337,8 +364,8 @@ def op_norm(ratio, off, scheme):
     P = np.eye(N3)
     m0 = ms[0][0]
     best, where, vecs = 0.0, 0, None
-    for k, (mm, out) in enumerate(ms):
-        A = np.stack([step_k(col, mm, out, C3, scheme)[0] for col in np.eye(N3)], axis=1)
+    for k, (mm, out, inn) in enumerate(ms):
+        A = np.stack([step_k(col, mm, out, C3, scheme, inn)[0] for col in np.eye(N3)], axis=1)
         mm1 = mm - out + np.roll(out, 1)
         P = A @ P
         _, s, vt = np.linalg.svd(np.sqrt(mm1)[:, None] * P / np.sqrt(m0)[None, :])
@@ -353,8 +380,8 @@ def growth(w0, ms, scheme):
     if e0 == 0.0 or not np.isfinite(e0):
         return 0.0
     best = 0.0
-    for mm, out in ms:
-        w, mm1 = step_k(w, mm, out, C3, scheme)
+    for mm, out, inn in ms:
+        w, mm1 = step_k(w, mm, out, C3, scheme, inn)
         best = max(best, float(np.sqrt((mm1 * w * w).sum()) / e0))
     return best
 
@@ -372,7 +399,7 @@ def search(args):
             e[k % N3] = 1.0
             starts.append(e)
     if use_sv:
-        starts = list(op_norm(ratio, off, "iiiL")[2]) + starts
+        starts = list(op_norm(ratio, off, "iiiLs" if scheme.endswith("s") else "iiiL")[2]) + starts
     vals = sorted(((growth(s, ms, scheme), i) for i, s in enumerate(starts)), reverse=True)
     best, vec = vals[0][0], starts[vals[0][1]]
     for _, i in vals[:3]:
@@ -388,16 +415,16 @@ def search(args):
 VEC = {}
 
 
-def post4_job(ratio):
-    args = (ratio, 0.0, "KB", True)
+def post4_job(ratio, scheme="KB"):
+    args = (ratio, 0.0, scheme, True)
     _, best, _ = search(args)
     w = np.asarray(VEC[args], float)
     ms = mass_list(ratio, 0.0)
     e0, m0 = np.sqrt((ms[0][0] * w * w).sum()), np.abs(w).max()
     hist, peak = [], 1.0
     for _ in range(4):
-        for mm, out in ms:
-            w, mm1 = step_k(w, mm, out, C3, "KB")
+        for mm, out, inn in ms:
+            w, mm1 = step_k(w, mm, out, C3, scheme, inn)
             hist.append(float(np.sqrt((mm1 * w * w).sum()) / e0))
             peak = max(peak, float(np.abs(w).max() / m0))
     hist = np.array(hist)
@@ -527,6 +554,59 @@ def part_v4():
            "Δt に比例する成分の係数：donor s = %.3f、N3 s = %.3f（LINEAR：%s・%s）" % (lin["donor"][1], lin["N3"][1], lin["donor"][0], lin["N3"][0]))
 
 
+def post5_job(ratio):
+    return post4_job(ratio, "KBs")
+
+
+def part_post5():
+    from concurrent.futures import ProcessPoolExecutor
+    print("(P5) 設計の形（始めの密度だけで決める帯：K-As・K-Bs）での流し直し")
+    n = 64
+    h = 1.0 / n
+    noise = 1e-3 * np.random.default_rng(0).standard_normal(n)
+    grow, dev = {}, {}
+    for scheme, ratio in itertools.product(("KAs", "KBs"), (1.0, 1e3, 1e6)):
+        g_ = d_ = 0.0
+        for C, off in itertools.product((0.1, 0.25, 0.5), (0.0, 0.3, 0.5)):
+            g_ = max(g_, run(n, ratio, C, scheme, int(30 / C), (8 + off) * h, (24 + off) * h, lambda x: np.sin(2 * np.pi * x) + noise)[0])
+            d_ = max(d_, run(n, ratio, C, scheme, int(30 / C), (8 + off) * h, (24 + off) * h, lambda x: np.ones_like(x))[3])
+        grow[(scheme, ratio)], dev[(scheme, ratio)] = g_, d_
+    for scheme in ("KAs", "KBs"):
+        print("   %-4s 最大値の増え方（密度比 1 / 1e3 / 1e6）：%s   一様な w のずれ：%s" % (
+            scheme, " / ".join("%.6g" % grow[(scheme, r)] for r in (1.0, 1e3, 1e6)), " / ".join("%.1e" % dev[(scheme, r)] for r in (1.0, 1e3, 1e6))))
+    expect("(P5-1)", all(dev[(s_, r)] <= 10 * r * EPS and grow[(s_, r)] <= 1.01 * grow[(s_, 1.0)] for s_ in ("KAs", "KBs") for r in (1.0, 1e3, 1e6)),
+           "一様な w のずれ ≤ 10 r ε、最大値の増え方 ≤ 1.01 倍")
+    C = 0.4
+    w0 = lambda x: np.sin(2 * np.pi * x)                                      # noqa: E731
+    err, fields = {}, {}
+    for scheme, ratio in (("donor", 1e3), ("KAs", 1e3), ("KBs", 1e3), ("KAs", 1e6), ("KBs", 1e6), ("KAs", 1.0), ("KBs", 1.0), ("none", 1.0)):
+        for nn in (64, 128, 256, 512, 1024):
+            steps = int(0.37 * nn / C)
+            _, w, x, _ = run(nn, ratio, C, scheme, steps, 0.2, 0.6, w0)
+            e = np.abs(w - w0(x - steps * C / nn))
+            err[(scheme, ratio, nn)] = (e.mean(), e.max())
+            fields[(scheme, ratio, nn)] = w
+    for scheme, ratio in (("donor", 1e3), ("KAs", 1e3), ("KBs", 1e3), ("KAs", 1e6), ("KBs", 1e6)):
+        print("   %-5s 密度比 %-5g L1 %s  最大 %s" % (scheme, ratio, " ".join("%.2e" % err[(scheme, ratio, q)][0] for q in (64, 128, 256, 512, 1024)),
+                                             " ".join("%.2e" % err[(scheme, ratio, q)][1] for q in (64, 128, 256, 512, 1024))))
+    same = max(np.abs(fields[(s_, 1.0, q)] - fields[("none", 1.0, q)]).max() for s_ in ("KAs", "KBs") for q in (64, 128, 256, 512, 1024))
+    expect("(P5-2)", same <= 1e-12, "密度比 1：none との差 %.1e" % same)
+    od = lambda s_, q: np.log2(err[(s_, 1e3, 256)][q] / err[(s_, 1e3, 512)][q])   # noqa: E731
+    qa = [err[("KAs", 1e3, 512)][k] / err[("donor", 1e3, 512)][k] for k in (0, 1)]
+    qb = [err[("KBs", 1e3, q)][k] / err[("KAs", 1e3, q)][k] for q in (256, 512) for k in (0, 1)]
+    expect("(P5-3)", 1.4 <= od("KAs", 0) <= 1.9 and 0.6 <= od("KAs", 1) <= 1.1 and qa[0] <= 0.15 and qa[1] <= 0.6 and max(qb) <= 0.6,
+           "K-As の次数 L1 %.2f・最大 %.2f（K-Bs：%.2f・%.2f）。K-As ÷ donor：L1 %.3g・最大 %.3g。K-Bs ÷ K-As：%s" % (
+               od("KAs", 0), od("KAs", 1), od("KBs", 0), od("KBs", 1), qa[0], qa[1], "・".join("%.3g" % v for v in qb)))
+    ka = {(r, o): op_norm(r, o, "KAs")[0] for r in (1.0, 1e3, 1e6) for o in (0.0, 0.3)}
+    expect("(P5-4)", all(ka[(r, o)] <= 1.01 * ka[(1.0, o)] and ka[(r, o)] <= 1.02 for r in (1e3, 1e6) for o in (0.0, 0.3)),
+           "K-As の行列のノルム：位置 0 で %s、0.3 h で %s" % (" / ".join("%.6f" % ka[(r, 0.0)] for r in (1.0, 1e3, 1e6)), " / ".join("%.6f" % ka[(r, 0.3)] for r in (1.0, 1e3, 1e6))))
+    with ProcessPoolExecutor(2) as ex:
+        for ratio, best, P, when, end, peak in ex.map(post5_job, (1e3, 1e6)):
+            word = "増えた後に減る（過渡）" if P[3] <= P[0] and end <= 0.9 * P[0] else "増え続ける" if P[3] >= 1.5 * P[0] else "どちらとも言えない"
+            print("(P5-5) 記録：K-Bs 密度比 %-5g 探索の値 %.4f、周期ごとの最大 %s、最大の時刻 %d ステップ目、終わり %.4f、最大のノルムの倍率 %.4f → %s" % (
+                ratio, best, " ".join("%.4f" % x for x in P), when, end, peak, word), flush=True)
+
+
 # ---------------------------------------------------------------- the rows added after the first results (--post)
 def v4_run_fixed(n, dt, steps, scheme):
     u, v, w = v4_setup(n)
@@ -615,6 +695,10 @@ def part_post():
 
 
 if __name__ == "__main__":
+    if "--post5" in sys.argv:
+        part_post5()
+        print("(P5)：全て当たり" if OK[0] else "(P5)：外れあり")
+        sys.exit(0)
     if "--post4" in sys.argv:
         part_post4()
         sys.exit(0)
