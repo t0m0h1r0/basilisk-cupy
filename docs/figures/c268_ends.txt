@@ -6,9 +6,11 @@ adjoint2nd=True  free_weights=False n=40: residual 3.1e-02  weights at the end [
 adjoint2nd=True  free_weights=False n=80: residual 3.1e-02  weights at the end [1.0, 1.0, 1.0, 1.0]  sum(w-1) +0.0e+00  half 1st moment +0.00000 (1/24=0.04167)
 adjoint2nd=True  free_weights=True  n=40: residual 2.6e-02  weights at the end [0.9934, 1.0053, 1.0203, 0.9772]  sum(w-1) -7.7e-03  half 1st moment -0.02446 (1/24=0.04167)
 adjoint2nd=True  free_weights=True  n=80: residual 2.6e-02  weights at the end [0.9934, 1.0053, 1.0203, 0.9772]  sum(w-1) -7.7e-03  half 1st moment -0.02446 (1/24=0.04167)
-adjoint exact on x=False n= 24: residual 3.6e-15  largest change from identity 1.21e-02  end weights h in [0.997,1.003] k in [0.996,1.003]
-adjoint exact on x=False n= 48: residual 5.7e-14  largest change from identity 1.21e-02  end weights h in [0.997,1.003] k in [0.996,1.003]
-adjoint exact on x=False n= 96: residual 2.3e-13  largest change from identity 1.21e-02  end weights h in [0.997,1.003] k in [0.996,1.003]
-adjoint exact on x=True  n= 24: residual 3.6e-15  largest change from identity 1.56e-01  end weights h in [0.971,1.027] k in [0.990,1.005]
-adjoint exact on x=True  n= 48: residual 8.4e-14  largest change from identity 5.05e-01  end weights h in [0.917,1.069] k in [0.979,1.011]
-adjoint exact on x=True  n= 96: residual 2.8e-12  largest change from identity 1.21e+00  end weights h in [0.809,1.153] k in [0.957,1.022]
+adj2=False n=24: residual 3.6e-15 max|end mu| 0.0533  max|h-k| 0.00632  max change 0.0121
+adj2=False n=48: residual 5.7e-14 max|end mu| 0.0534  max|h-k| 0.00632  max change 0.0121
+adj2=False n=96: residual 2.3e-13 max|end mu| 0.0534  max|h-k| 0.00632  max change 0.0121
+adj2=False n=192: residual 9.1e-13 max|end mu| 0.0534  max|h-k| 0.00632  max change 0.0121
+adj2=True n=24: residual 3.6e-15 max|end mu| 0.117  max|h-k| 0.0373  max change 0.156
+adj2=True n=48: residual 8.4e-14 max|end mu| 0.295  max|h-k| 0.0903  max change 0.505
+adj2=True n=96: residual 2.8e-12 max|end mu| 0.703  max|h-k| 0.197  max change 1.21
+adj2=True n=192: residual 2.5e-11 max|end mu| 1.64  max|h-k| 0.409  max change 2.61

@@ -79,9 +79,14 @@ def solve_general(n, band, endw, adj2):
     x0[len(idx):] = 1.0
     sol = x0 + np.linalg.lstsq(A, b - A @ x0, rcond=None)[0]      # minimum-norm change from identity
     h = np.array([sol[hi(g)] for g in ends]); k = np.array([sol[ki(g)] for g in ends])
-    return np.abs(A @ sol - b).max(), np.abs(sol - x0).max(), h, k
+    # end rows: second moment of T = K^-1 A (the theorem needs it bounded), and E = H - K
+    mu = []
+    for f in ends:
+        kf = sol[ki(f)]
+        mu.append(sum(sol[i] / kf * x[g] ** 2 for i, (a, g) in enumerate(idx) if a == f) - x[f] ** 2)
+    return np.abs(A @ sol - b).max(), np.abs(sol - x0).max(), h, k, np.abs(mu).max(), np.abs(h - k).max()
 
 for adj2 in (False, True):
-    for n in (24, 48, 96):
-        res, big, h, k = solve_general(n, 2, 6, adj2)
-        print(f"adjoint exact on x={adj2!s:5s} n={n:3d}: residual {res:.1e}  largest change from identity {big:.2e}  end weights h in [{h.min():.3f},{h.max():.3f}] k in [{k.min():.3f},{k.max():.3f}]")
+    for n in (24, 48, 96, 192):
+        res, big, h, k, mu, E = solve_general(n, 2, 6, adj2)
+        print(f"adj2={adj2} n={n}: residual {res:.1e} max|end mu| {mu:.3g}  max|h-k| {E:.3g}  max change {big:.3g}")
