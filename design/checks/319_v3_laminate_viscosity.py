@@ -64,8 +64,13 @@ V-2 の主の形の比べ。定常の Stokes、周期、小さい疎行列だけ
 `--post2` の結果（期待のコミット 4a6c526 の後）：**(H1) は外れ**（(1, 1) 2.00、(1, 2)・(2, 1) 1.07、(1, 3) 1.23）。
   → 一般の角度での 1 次の原因は、分かっていない（design/319 の 18.3 節）。
 
+外力の離散（前提。監修の軽微、PR #412）：面の外力は、"S" では面の中心の点の値（滑らか）、"E" では μ(z) F(x) の μ を、**面の制御体積
+  （面を中心とする h × h）の面積の割合での算術平均**にして作る。切られた面で点の値にすると、平行な界面の伸長の解でも、V-2 の形が
+  1 次に落ちる（監修の模型）。18.4 節の「平行なら伸長も 2 次」は、この作り方が前提。
+
 実行：python design/checks/319_v3_laminate_viscosity.py        （numpy + scipy。約 2 分。--workers N）
       python design/checks/319_v3_laminate_viscosity.py --post2
+      （--cache PATH：途中から再開するときだけ。既定では、記録を使わず、全て解き直す。記録の鍵に、2 つの台本の sha256 が入る）
       python design/checks/319_v3_laminate_viscosity.py --post （結果の後の切り分け）
 """
 
@@ -274,23 +279,39 @@ def _job(a):
     return a, solve(*a)
 
 
-def run(cases, workers, cache="/tmp/319_v3_laminate_cache.json"):
-    """Resumable: finished solves are kept in ``cache`` (the first run lost everything when one worker was killed for
-    memory at N = 128; nothing had been printed). The large grids run with fewer workers."""
+CACHE = [None]                                    # --cache PATH: resume a sweep; off by default (QA finding on PR #412)
+
+
+def _code_key():
+    """sha256 of this script and of the script it imports: a record made with other code is never read."""
+    import hashlib
+    here = os.path.dirname(os.path.abspath(__file__))
+    hsh = hashlib.sha256()
+    for f in ("319_v3_laminate_viscosity.py", "319_v3_oblique_viscosity.py"):
+        hsh.update(open(os.path.join(here, f), "rb").read())
+    return hsh.hexdigest()
+
+
+def run(cases, workers):
+    """All solves are done afresh unless --cache PATH is given. With a cache, the key holds the sha256 of the two scripts
+    (the first version kept the values in a fixed shared file keyed by the arguments only: a changed formula gave the old
+    verdicts -- QA's injection on PR #412), and the number of solves read from the record is printed."""
     import json
     jobs = [(nv, N, dl, mu2, form, flow) for nv, mu2, form, flow in cases for N in GRIDS for dl in DELTAS]
-    key = lambda a: json.dumps([list(a[0])] + list(a[1:]))
-    done = json.load(open(cache)) if os.path.exists(cache) else {}
-    for big, nw in ((False, workers), (True, max(1, workers // 4))):
-        todo = [a for a in jobs if (a[1] >= 128) == big and key(a) not in done]
-        with ProcessPoolExecutor(nw) as ex:
-            for a, r in ex.map(_job, todo, chunksize=1):
-                done[key(a)] = r
-                if len(done) % 20 == 0 or big:
-                    json.dump(done, open(cache + ".tmp", "w"))
-                    os.replace(cache + ".tmp", cache)
-        json.dump(done, open(cache + ".tmp", "w"))
-        os.replace(cache + ".tmp", cache)
+    cache = CACHE[0]
+    code = _code_key()
+    key = lambda a: json.dumps([code, list(a[0])] + list(a[1:]))
+    done = json.load(open(cache)) if cache and os.path.exists(cache) else {}
+    done = {k: v for k, v in done.items() if json.loads(k)[0] == code}
+    read = sum(key(a) in done for a in jobs)
+    todo = [a for a in jobs if key(a) not in done]
+    with ProcessPoolExecutor(workers) as ex:
+        for q, (a, r) in enumerate(ex.map(_job, todo, chunksize=1)):
+            done[key(a)] = r
+            if cache and (q % 50 == 49 or q == len(todo) - 1):
+                json.dump(done, open(cache + ".tmp", "w"))
+                os.replace(cache + ".tmp", cache)
+    print("（解いた本 %d、記録から読んだ本 %d%s）" % (len(todo), read, "" if cache else "：記録は使っていない"))
     res = {a: done[key(a)] for a in jobs}
     tab = {}
     for nv, mu2, form, flow in cases:
@@ -387,6 +408,8 @@ def post2(workers):
 
 
 if __name__ == "__main__":
+    if "--cache" in sys.argv:
+        CACHE[0] = sys.argv[sys.argv.index("--cache") + 1]
     if "--post2" in sys.argv:
         post2(8)
         sys.exit(0)
