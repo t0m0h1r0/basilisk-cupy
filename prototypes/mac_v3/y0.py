@@ -417,7 +417,9 @@ def y011_run(dt, n=32, nu=0.01, T=0.25, U=(0.5, 0.3), path="i", no_advection=Fal
 
 def y011(n=32, T=0.25, path="i"):
     """(1) the field-difference ratios r_k (max norm, both components) for dt = T/16 .. T/256 all in Y011_LINE;
-    (2) the finest dt's max error against the exact solution <= Y011_EXACT x the same of the run without advection."""
+    (2) the finest dt's max error against the exact solution <= Y011_EXACT x the same of the run without advection.
+    A PASS says: the time order 2 and the advection present -- not that the advection rate is right (a speed off by
+    25 % gives the ratio 0.25: PR #420 E's minor 1; the rate rests on other rows)."""
     nu = 0.01 if path == "i" else 0.0
     U = (0.5, 0.3)
     dts = [T / 2 ** k for k in range(4, 9)]
@@ -428,8 +430,14 @@ def y011(n=32, T=0.25, path="i"):
     err = max(np.abs(fields[-1][0] - ue).max(), np.abs(fields[-1][1] - ve).max())
     na = y011_run(dts[-1], n, nu, T, U, path, no_advection=True)
     err_na = max(np.abs(na[0] - ue).max(), np.abs(na[1] - ve).max())
+    # PR #420 E's minor 2: the control works -- the run without advection against the frozen exact solution (the
+    # Taylor-Green not carried, decayed, plus U)
+    fz = _tg(n, 0.0, 0.0, (0.0, 0.0))
+    dec = math.exp(-8 * math.pi ** 2 * nu * T)
+    frozen = max(np.abs(na[0] - (fz[0] * dec + U[0])).max(), np.abs(na[1] - (fz[1] * dec + U[1])).max())
     ok_r = all(Y011_LINE[0] <= x <= Y011_LINE[1] for x in r)
     ok_e = err <= Y011_EXACT * err_na
     return {"path": path, "nu": nu, "dts": dts, "differences": d, "r": r, "orders": [math.log2(x) for x in r],
-            "error_exact": err, "error_exact_no_advection": err_na, "ok_r": bool(ok_r), "ok_exact": bool(ok_e),
+            "error_exact": err, "error_exact_no_advection": err_na, "no_advection_vs_frozen": frozen,
+            "ok_r": bool(ok_r), "ok_exact": bool(ok_e),
             "pass": bool(ok_r and ok_e)}
