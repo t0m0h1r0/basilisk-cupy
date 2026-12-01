@@ -1,0 +1,146 @@
+{
+ "commit": "45a97c3ddc4be62754dea0d86aae76f2245e9a48",
+ "command": "python -m prototypes.mac_v2.audit1_trials",
+ "N": 32,
+ "ratio": 1000.0,
+ "position": "face",
+ "seed": 0.0,
+ "coupled": {
+  "coupled_iterations": 200,
+  "coupled_tolerance": 1e-10,
+  "coupled_criterion": "residual",
+  "coupled_anderson": 5,
+  "coupled_on_failure": "ignore"
+ },
+ "trials": [
+  {
+   "mode": "default",
+   "dtn": 1.0,
+   "visc": 55.0,
+   "anderson": null,
+   "steps_planned": 8,
+   "steps": 8,
+   "coupled_failures": 0,
+   "blew": null,
+   "dt_min": 0.03125,
+   "dt_max": 0.03125,
+   "seconds": 1.4537889957427979,
+   "x_uniformity": [
+    0.0,
+    1.1501910535116622e-13,
+    1.9815260543509794e-12,
+    1.9531598560718066e-11,
+    9.711376147691908e-10,
+    1.5209004167182627e-08,
+    4.3156930784604697e-07,
+    9.897054937479943e-06
+   ],
+   "x_uniformity_max": 9.897054937479943e-06,
+   "over_1e-6": true
+  },
+  {
+   "mode": "coupled",
+   "dtn": 1.0,
+   "visc": 55.0,
+   "anderson": 5,
+   "steps_planned": 8,
+   "steps": 7,
+   "coupled_failures": 7,
+   "blew": "solver: LinAlgError('SVD did not converge in Linear Least Squares')",
+   "dt_min": 0.03125,
+   "dt_max": 0.03125,
+   "seconds": 1185.0271146297455,
+   "x_uniformity": [
+    6.827871601444713e-14,
+    2.4238389073616418e-12,
+    1.9890755709184305e-11,
+    9.612933893343723e-09,
+    4.3301875742862705e-06,
+    0.0018227552612813946,
+    0.13411009398375118
+   ],
+   "x_uniformity_max": 0.13411009398375118,
+   "over_1e-6": true
+  },
+  {
+   "mode": "coupled",
+   "dtn": 1.0,
+   "visc": 55.0,
+   "anderson": 0,
+   "steps_planned": 3,
+   "steps": 3,
+   "coupled_failures": 3,
+   "blew": null,
+   "dt_min": 0.03125,
+   "dt_max": 0.03125,
+   "seconds": 141.5737133026123,
+   "x_uniformity": [
+    1.4766645545671024e-10,
+    3.242712567105066e-11,
+    1.2616909073059901e-08
+   ],
+   "x_uniformity_max": 1.2616909073059901e-08,
+   "over_1e-6": false
+  },
+  {
+   "mode": "coupled",
+   "dtn": 0.5,
+   "visc": 55.0,
+   "anderson": 5,
+   "steps_planned": 3,
+   "steps": 3,
+   "coupled_failures": 3,
+   "blew": null,
+   "dt_min": 0.015625,
+   "dt_max": 0.015625,
+   "seconds": 113.963942527771,
+   "x_uniformity": [
+    1.6042722705833512e-13,
+    1.7957302311799594e-12,
+    1.0460243782262069e-11
+   ],
+   "x_uniformity_max": 1.0460243782262069e-11,
+   "over_1e-6": false
+  },
+  {
+   "mode": "coupled",
+   "dtn": 0.29,
+   "visc": 55.0,
+   "anderson": 5,
+   "steps_planned": 3,
+   "steps": 3,
+   "coupled_failures": 3,
+   "blew": null,
+   "dt_min": 0.0090625,
+   "dt_max": 0.0090625,
+   "seconds": 96.84681963920593,
+   "x_uniformity": [
+    1.627031842588167e-13,
+    1.4178891734325707e-12,
+    2.0253006504234203e-11
+   ],
+   "x_uniformity_max": 2.0253006504234203e-11,
+   "over_1e-6": false
+  },
+  {
+   "mode": "coupled",
+   "dtn": 0.29,
+   "visc": 1.0,
+   "anderson": 5,
+   "steps_planned": 3,
+   "steps": 3,
+   "coupled_failures": 3,
+   "blew": null,
+   "dt_min": 0.0090625,
+   "dt_max": 0.0090625,
+   "seconds": 45.13923788070679,
+   "x_uniformity": [
+    2.886579864025407e-14,
+    1.0830225605218402e-13,
+    4.961031585537512e-13
+   ],
+   "x_uniformity_max": 4.961031585537512e-13,
+   "over_1e-6": false
+  }
+ ]
+}
