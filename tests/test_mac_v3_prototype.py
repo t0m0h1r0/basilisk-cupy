@@ -97,3 +97,22 @@ def test_errors3_y01_y02():
 
     assert y01()["pass"]
     assert y02()["pass"]
+
+
+def test_surface_tension_exact_curvature_balances():
+    """CSF with the exact curvature: a static drop balances to rounding, the pressure jump sigma / R."""
+    from prototypes.mac_v3.grid3 import Grid3
+    from prototypes.mac_v3.surface import tension_force
+    from prototypes.mac_v3.y0 import initial_fraction
+
+    n = 32
+    g = Grid3(n, True, True, rho=(1, 1e-3))
+    f = initial_fraction(n, "drop")
+    Fu, Fv = tension_force(g, f, 1.0, "exact", 5.0)
+    mu_, mv = g.face_mass(f)
+    pu, pv, phi = g.project(g.V * Fu / mu_, g.V * Fv / mv, f, 1e-13)
+    assert max(np.abs(pu).max(), np.abs(pv).max()) < 1e-11
+    X = (np.arange(n) + 0.5) / n
+    Xc, Yc = np.meshgrid(X, X, indexing="ij")
+    r = np.hypot(Xc - 0.5, Yc - 0.5)
+    assert abs(phi[r < 0.1].mean() - phi[r > 0.35].mean() - 5.0) < 1e-9
