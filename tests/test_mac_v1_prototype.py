@@ -546,3 +546,11 @@ def test_same_point_comparison_on_exact_fields(tmp_path, monkeypatch):
     assert r is not None and r["current_file"] == name
     for where in ("cell", "face"):                     # PR #359 C's important 1: two error-free methods give 0 at both
         assert r[where]["prototype"]["max"] < 1e-14 and r[where]["current"]["max"] < 1e-14
+
+
+def test_t1_bands_distance():
+    """design/319 10.15 T1: the distance from the nearest wall, and the bands cover [0, 0.5]."""
+    from prototypes.mac_v1 import t1_bands as T
+
+    assert T._dist(np.array(0.0), np.array(0.3)) == 0.0 and abs(T._dist(np.array(0.5), np.array(0.5)) - 0.5) < 1e-15
+    assert T.BANDS[0] == 0.0 and T.BANDS[-1] == 0.5 and len(T.BANDS) == 9
