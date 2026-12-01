@@ -112,6 +112,8 @@ def main(out="docs/figures/mac_v1_t1_bands.json"):
                     if r is not None:
                         res.append(r)
     files = sorted({r["current_file"] for r in res})
+    if len(res) != 24:                                    # PR #374 E's minor: never a record with missing fields
+        raise SystemExit("only %d of the 24 pairs could be read (fields missing)" % len(res))
     ok = all(r["current_sha256_matches_record"] for r in res)
     if not ok:                                            # PR #374 C's note 2: never a record from unchecked fields
         raise SystemExit("the current fields do not match the published sha256: " +
