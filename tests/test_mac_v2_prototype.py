@@ -174,3 +174,60 @@ def test_q6_injections(tmp_path, monkeypatch):
     grow = [(t_end * (i + 1) / 80, 1e-8 * np.exp(0.5 * t_end * (i + 1) / 80)) for i in range(80)]
     r = dict(runs, **{ka: dict(runs[ka], series=grow, dev_max=grow[-1][1])})
     assert _read(r, tmp_path, monkeypatch)["V-2"]["verdict"] == "不成立"
+
+
+def test_cost_split_sums_to_the_step():
+    """#319 (directive 14): the parts of a step add up to the step (both methods), the counts are recorded."""
+    from prototypes.mac_v2 import cost as C
+
+    for fn, parts in ((C.prototype, C.PARTS_PROTO), (C.current, C.PARTS_CURRENT)):
+        r = fn("W3", "couette", 8, 3, 1)
+        assert r["steps"] == 3
+        if r["method"] == "current":                       # PR #369 C's important 1: the measured dt is the given dt
+            assert r["dt_full"] and r["dt_min_ratio"] >= 0.999 and r["ramp_steps"] > 0
+        for row in r["per_step"]:
+            assert abs(sum(row[p] for p in parts) - row["step"]) <= 1e-9 + 1e-6 * row["step"]
+            assert all(row[p] >= -1e-6 for p in parts)    # rest too (PR #369 C's note: no double count)
+
+
+def test_cost_reading_and_pressure_calls():
+    """PR #369 (D, E): the pressure calls' record (used only with an outer iteration), the reading leaves out the
+    load_high rows and reads only the parts D named."""
+    from prototypes.mac_v2 import cost as C
+
+    p = C.prototype("W1", "shear_tol1e-12", 16, 3, 0)
+    pc = p["pressure_calls"]
+    assert pc["calls"] == pc["calls_used"] + pc["calls_unused"] > 0
+    assert pc["iterations_used"] <= pc["iterations_total"]
+    c = C.current("W1", "shear_tol1e-12", 16, 3, 0)
+    rows = []
+    for r, high in ((p, False), (c, False), (dict(c, split={k: (dict(v, mean=1e9) if isinstance(v, dict) and "mean"
+                                                             in v else v) for k, v in c["split"].items()}), True)):
+        rows.append(dict(r, n=64, load_high=high))
+    rd = [e for e in C.read(rows) if e["kind"] == "shear_tol1e-12"][0]
+    assert rd["current"]["used"] == 1 and rd["current"]["step"] < 1e9 and set(rd["ratios"]) == {"pressure", "outer"}
+
+
+def test_cost_reading_no_ratio_without_work():
+    """PR #369 E's re-check: no pressure ratio without a used pressure solve, no ratio of different solvers'
+    iterations."""
+    from prototypes.mac_v2 import cost as C
+
+    rows = []
+    for fn in (C.prototype, C.current):
+        rows.append(dict(fn("W1", "shear", 16, 3, 0), n=32, load_high=False))
+        rows.append(dict(fn("W3", "couette", 16, 3, 0), n=64, load_high=False))
+    rd = {(e["row"], e["kind"]): e for e in C.read(rows)}
+    assert rd[("W1", "shear")]["ratios"]["pressure"]["ratio"] is None
+    v = rd[("W3", "couette")]["ratios"]["viscous_iterations"]
+    assert v["ratio"] is None and v["prototype"] is not None and v["current"] is not None
+
+
+def test_cost_reading_leaves_out_broken_runs():
+    """PR #369 C's minor 1: a broken or short run is left out of the reading (and counted)."""
+    from prototypes.mac_v2 import cost as C
+
+    p = dict(C.prototype("W3", "couette", 16, 3, 0), n=64, load_high=False)
+    c = dict(C.current("W3", "couette", 16, 3, 0), n=64, load_high=False)
+    rd = C.read([p, dict(p, blew="stopped"), dict(p, steps=1), c])[0]
+    assert rd["prototype"]["used"] == 1 and rd["prototype"]["left_out_broken_or_short"] == 2
