@@ -1,0 +1,10 @@
+current W2 viscous nested timed calls {} | rest/step min 0.027 | {'transport': '30%', 'pressure': '18%', 'viscous': '49%', 'rest': '3%'} | projections 1.0 pcalls 1.0
+current W2 inviscid nested timed calls {} | rest/step min 0.040 | {'transport': '60%', 'pressure': '35%', 'viscous': '0%', 'rest': '4%'} | projections 1.0 pcalls 1.0
+current W3 poiseuille nested timed calls {} | rest/step min 0.004 | {'transport': '4%', 'pressure': '2%', 'viscous': '93%', 'rest': '0%'} | projections 1.0 pcalls 1.0
+prototype W2 viscous nested timed calls {} | rest/step min 0.004 | {'transport': '11%', 'pressure': '70%', 'inner_viscous': '4%', 'stage_other': '15%', 'rest': '0%'} | projections None pcalls 3.0
+prototype W2 inviscid nested timed calls {} | rest/step min 0.004 | {'transport': '11%', 'pressure': '70%', 'inner_viscous': '4%', 'stage_other': '15%', 'rest': '0%'} | projections None pcalls 3.0
+prototype W3 poiseuille nested timed calls {} | rest/step min 0.003 | {'transport': '6%', 'pressure': '44%', 'inner_viscous': '42%', 'stage_other': '8%', 'rest': '0%'} | projections None pcalls 3.0
+W2  inviscid   prototype: outer its/step 0.0, pressure calls 3.0, MG its 3.0 | current: projections 1.0, pressure solves 1.0, cycles 1.0, viscous cycles 0.0
+W2  viscous    prototype: outer its/step 0.0, pressure calls 3.0, MG its 3.0 | current: projections 1.0, pressure solves 1.0, cycles 1.0, viscous cycles 1.0
+W3  couette    prototype: outer its/step 0.0, pressure calls 3.0, MG its 3.0 | current: projections 1.0, pressure solves 1.0, cycles 1.0, viscous cycles 25.0
+W3  poiseuille prototype: outer its/step 0.0, pressure calls 3.0, MG its 3.0 | current: projections 1.0, pressure solves 1.0, cycles 1.0, viscous cycles 30.2
