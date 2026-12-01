@@ -12,7 +12,7 @@ Items -> runs (a run = (item, key, carry, kwargs); one JSON per run, resumable)
   Z3  one step against a formula written apart: stage0ka.k011; the density ratio 1 two-phase drop: the interior share
   Z4  time order (single phase, Y0-11): y0.y011 (both paths)
   E1  space order (single phase, Y0-11's flow): the fields at N in E1_NS and dt = T / 2^k, k in E1_KS (kept as npz)
-  E2  conservation: stage1.y5_run(translate=True) -> mass, momentum, divergence
+  E2  conservation: E5's moving runs read for mass, momentum, divergence (not run again: C's minor 1 on #453)
   E3  free stream: free_stream(n, ratio, shape): two-phase uniform translation (the drop, the bands), max|q - U|
   E4  (i) stage1.y7_run (the 4 runs);  (ii) stage1.y5_run(n = 32, ratio, dtn): finished or not, the max-speed ratio
   E5  the oblique moving interface: stage1.y5_run(translate=True, n): the tangential / normal errors, kinetic energy
@@ -78,7 +78,7 @@ def jobs():
         out += [("Z2", "y010f", c, {}), ("Z3", "drop_ratio1_share", c, {}), ("Z4", "y011", c, {})]
         out += [("E1", "%s_n%d_k%d" % (p, n, k), c, {"n": n, "k": k, "path": p})
                 for p in ("i", "ii") for n in E1_NS for k in E1_KS]
-        out += [("E2", "moving_n%d" % n, c, {"n": n, "translate": True}) for n in (32, 64)]
+        # E2 reads E5's moving runs (C's minor 1 on #453: the same y5_run, not run twice)
         out += [("E3", "%s_r%g_n%d" % (sh if isinstance(sh, str) else "band%d%d" % sh, r, 32), c,
                  {"n": 32, "ratio": r, "shape": sh}) for sh in ("drop", (1, 2)) for r in (1e3, 1e6)]
         out += [("E4i", "r%g_%s" % (r, ic), c, {"ratio": r, "ic": ic}) for r in (1e3, 1e6) for ic in ("L", "S")]
@@ -130,10 +130,18 @@ def run_one(item, key, carry, kw):
     return r
 
 
+def _commit():
+    import subprocess
+    try:
+        return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    except OSError:
+        return None
+
+
 def _job(a):
     outdir, item, key, carry, kw = a
     p = os.path.join(outdir, "%s_%s_%s.json" % (item, key, carry))
-    if os.path.exists(p):
+    if os.path.exists(p):                                     # resumed: read keeps its commit (C's minor 2)
         return p
     t0 = time.time()
     try:
@@ -141,7 +149,7 @@ def _job(a):
     except Exception as exc:                                  # noqa: BLE001 -- recorded as CRASHED
         r = {"status": "CRASHED", "blew": repr(exc)[:300]}
     r = dict(r if isinstance(r, dict) else {"result": r}, item=item, key=key, carry=carry, kwargs=kw,
-             wall_seconds=time.time() - t0)
+             wall_seconds=time.time() - t0, commit=_commit())
     with open(p + ".tmp", "w") as fh:
         json.dump(r, fh, default=float)
     os.replace(p + ".tmp", p)
@@ -161,9 +169,16 @@ def read(outdir):
     """The quantities side by side, per item and form (no lines, no words)."""
     from prototypes.mac_v3.y0 import _tg
     T = {"E2": {}, "E3": {}, "E4i": {}, "E4ii": {}, "E5": {}, "E1": {}, "E6": {}, "E7": {}}
+    commits = set()
+    for name in os.listdir(outdir) if os.path.isdir(outdir) else []:
+        if name.endswith(("_donor.json", "_KA.json")):         # the run records only
+            with open(os.path.join(outdir, name)) as fh:
+                commits.add(json.load(fh).get("commit"))
+    T["commits"] = sorted(c for c in commits if c) + (["(missing)"] if None in commits else [])
+    T["warning_mixed_versions"] = len(commits) > 1           # C's minor 2: records of different code versions
     for c in FORMS:
         for n in (32, 64):
-            r = _load(outdir, "E2", "moving_n%d" % n, c)
+            r = _load(outdir, "E5", "moving_n%d" % n, c)
             T["E2"]["%s|n%d" % (c, n)] = None if r is None else {k: r.get(k) for k in ("status", "mass", "momentum", "div")}
         for r in (_load(outdir, "E3", k, c) for _, k, cc, _ in jobs() if _ == "E3" and cc == c):
             if r:
@@ -195,7 +210,12 @@ def read(outdir):
                 k = E1_KS
                 R1 = [2 * F[k[-1]][q] - F[k[-2]][q] for q in (0, 1)]
                 R2 = [(8 * F[k[-1]][q] - 6 * F[k[-2]][q] + F[k[-3]][q]) / 3 for q in (0, 1)]
-                T["E1"]["%s|%s|n%d" % (c, p, n)] = {"plain": {kk: err(F[kk]) for kk in k}, "R1": err(R1), "R2": err(R2)}
+                R2c = [(8 * F[k[-2]][q] - 6 * F[k[-3]][q] + F[k[-4]][q]) / 3 for q in (0, 1)]   # one coarser
+                R1c = [2 * F[k[-2]][q] - F[k[-3]][q] for q in (0, 1)]
+                dif = lambda a, b: float(max(np.abs(a[0] - b[0]).max(), np.abs(a[1] - b[1]).max()))  # noqa: E731
+                T["E1"]["%s|%s|n%d" % (c, p, n)] = {          # C's minor 3: the premise quantities beside the errors
+                    "plain": {kk: err(F[kk]) for kk in k}, "R1": err(R1), "R2": err(R2),
+                    "R1_shift": dif(R1, R1c), "R2_shift": dif(R2, R2c), "R2_third_order_est": dif(R2, R2c) / 7.0}
     # E6, E7: the ratios
     for c in FORMS:
         for n in (32, 64, 128):
