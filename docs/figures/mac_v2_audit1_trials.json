@@ -1,0 +1,67 @@
+{
+ "note": "design/319 16.7 (B's audit 1): trials of the library's coupled stage (prototypes/mac_v2/audit1.py w4_current) on W4, N = 32, density ratio 1000, viscosity ratio 55, interface on a face, seed 0, fixed dt; outer iterations to the momentum residual 1e-10, at most 200",
+ "trials": [
+  {
+   "mode": "coupled",
+   "dtn": 1.0,
+   "anderson": 5,
+   "steps_planned": 8,
+   "steps": 7,
+   "coupled_failures": 7,
+   "blew": "solver: LinAlgError('SVD did not converge in Linear Least Squares')",
+   "seconds": 917.1,
+   "x_uniformity_every_2nd_step": [
+    6.8e-14,
+    2e-11,
+    4.3e-06,
+    0.13
+   ]
+  },
+  {
+   "mode": "coupled",
+   "dtn": 1.0,
+   "anderson": 0,
+   "steps_planned": 3,
+   "steps": 3,
+   "coupled_failures": 3,
+   "blew": null,
+   "seconds": 123.5,
+   "x_uniformity": [
+    1.5e-10,
+    3.2e-11,
+    1.3e-08
+   ]
+  },
+  {
+   "mode": "coupled",
+   "dtn": 0.5,
+   "anderson": 5,
+   "steps_planned": 3,
+   "steps": 3,
+   "coupled_failures": 3,
+   "blew": null,
+   "seconds": 111.9,
+   "x_uniformity": [
+    1.6e-13,
+    1.8e-12,
+    1e-11
+   ]
+  },
+  {
+   "mode": "default",
+   "dtn": 1.0,
+   "steps_planned": 8,
+   "steps": 8,
+   "blew": null,
+   "seconds": 1.4,
+   "dt": 0.03125,
+   "x_uniformity_every_2nd_step": [
+    0.0,
+    2e-12,
+    9.7e-10,
+    4.3e-07
+   ]
+  }
+ ],
+ "reading": "F's decision (a): the coupled form cannot be run in this configuration (the stage is not solved in any step) -> 16.7's last row: \u5e30\u5c5e\u306f\u672a\u78ba\u8a8d"
+}
