@@ -177,6 +177,22 @@ def y02(n=64):
             "pass": bool(ok_r and ok_1)}
 
 
+def band_count_formula(n, nvec, d, w, d0):
+    """PR #416's line 1: the number of cells of the physical-width band of a periodic integer-normal band, counted
+    from the lattice of the centres' normal coordinate (independent of errors3): the centre values of
+    s = (n1 (i + 1/2) + n2 (j + 1/2)) / N - d (mod 1) are the levels (k + (n1 + n2) / 2) / N - d, each taken by N
+    cells (gcd(n1, n2, N) = 1); a level is in the band when its distance in s to an edge (0 or w) is <= d0 |n|."""
+    n1, n2 = nvec
+    norm = math.hypot(n1, n2)
+    cnt = 0
+    for k in range(n):
+        sk = ((k + 0.5 * (n1 + n2)) / n - d) % 1.0
+        dist = min(abs(sk), abs(1 - sk), abs(sk - w))
+        if dist <= d0 * norm + 1e-12:
+            cnt += n
+    return cnt
+
+
 def y03(ns=(32, 64, 128, 256)):
     """The regions' areas: the physical-width band's area the same within 2 % on every N; the cell-count band
     shrinks as h."""
@@ -192,8 +208,19 @@ def y03(ns=(32, 64, 128, 256)):
             cells.append(c["band_cells"].sum() / n ** 2)
         spread = (max(phys) - min(phys)) / np.mean(phys)
         shrink = [cells[k] / cells[k + 1] for k in range(len(ns) - 1)]
-        ok = ok and spread <= 0.02 and all(1.8 <= s <= 2.2 for s in shrink)
-        out[name] = {"band_phys_area": phys, "band_phys_spread": float(spread), "band_cells_area": cells,
-                     "band_cells_ratio": shrink}
+        rec = {"band_phys_area": phys, "band_phys_spread": float(spread), "band_cells_area": cells,
+               "band_cells_ratio": shrink}
+        ok_shrink = all(1.8 <= s <= 2.2 for s in shrink)
+        if name.startswith("band"):                       # PR #416: the integer-normal periodic band's lines
+            d0 = 2.5 / ns[0]
+            exact = 4 * d0 * iface.norm
+            counts = [int(regions(n, iface, px, py, ns[0])[0]["band_phys"].sum()) for n in ns]
+            formula = [band_count_formula(n, tuple(int(x) for x in iface.nv), iface.d, iface.w, d0) for n in ns]
+            diffs = [abs(phys[k] - exact) for k in range(len(ns))]
+            rec.update(counts=counts, formula=formula, exact_area=exact, area_diff=diffs)
+            ok = ok and counts == formula and all(dd <= 2.0 / n for dd, n in zip(diffs, ns)) and ok_shrink
+        else:
+            ok = ok and spread <= 0.02 and ok_shrink
+        out[name] = rec
     out["pass"] = bool(ok)
     return out

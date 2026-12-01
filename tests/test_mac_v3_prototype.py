@@ -116,3 +116,11 @@ def test_surface_tension_exact_curvature_balances():
     Xc, Yc = np.meshgrid(X, X, indexing="ij")
     r = np.hypot(Xc - 0.5, Yc - 0.5)
     assert abs(phi[r < 0.1].mean() - phi[r > 0.35].mean() - 5.0) < 1e-9
+
+
+def test_y03_regions():
+    """Y0-3 (PR #416): the drop and the box plane's physical band area within 2 %; the integer-normal periodic band's
+    band cell count equals the lattice formula and its area is within 2 / N of 4 d0 |n|; the cell band shrinks as h."""
+    from prototypes.mac_v3.y0 import y03
+
+    assert y03()["pass"]
