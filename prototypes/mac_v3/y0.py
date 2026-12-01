@@ -358,3 +358,41 @@ def y010():
     out["d"] = {"note": "A_T is the exact limit (advect3): no small tau, Y0-10d does not apply", "pass": True}
     out["pass"] = all(out[k]["pass"] for k in "abcd")
     return out
+
+
+# --- Y0-11 (#420, C's request 3; F's direction): the time order on a single-phase smooth unsteady flow --------------
+Y011_LINE = (3.3, 4.7)          # the field-difference ratio r (V-1's 10.6 range for the second order), every pair
+
+
+def y011_run(dt, n=32, nu=0.01, T=0.25, U=(0.5, 0.3), s1_cls=None):
+    """C's configuration (#420): density 1 (single phase, f = 1), periodic, Taylor-Green carried by U,
+    psi = sin(2 pi (x - U_x t)) sin(2 pi (y - U_y t)) / (2 pi) exp(-8 pi^2 nu t), the exact face averages at t = 0,
+    S1 (the V-3 prototype: A_T predictor, PLIC transport, area node viscosity) to T with the fixed dt. Returns (u, v)."""
+    from prototypes.mac_v3.s1v3 import S1V3
+    from prototypes.mac_v3.viscosity3 import TwoPhaseGridV3
+
+    h = 1.0 / n
+    g = TwoPhaseGridV3(n, "periodic", rho=(1.0, 1.0), mu=(nu, nu), shear="area")
+    nodes = np.arange(n + 1) * h
+    X, Y = np.meshgrid(nodes, nodes, indexing="ij")
+    P = np.sin(2 * math.pi * X) * np.sin(2 * math.pi * Y) / (2 * math.pi)
+    u = ((P[:, 1:] - P[:, :-1]) / h)[:-1, :] + U[0]
+    v = (-(P[1:, :] - P[:-1, :]) / h)[:, :-1] + U[1]
+    f = np.ones((n, n))
+    I = (s1_cls or S1V3)(g, tol=1e-12, uref=1.0)
+    steps = int(round(T / dt))
+    for s in range(steps):
+        f, u, v = I.step(f, u, v, s * dt, dt)
+    return u, v
+
+
+def y011(n=32, T=0.25, s1_cls=None):
+    """The field-difference ratios r_k = ||u(dt_k) - u(dt_k / 2)|| / ||u(dt_k / 2) - u(dt_k / 4)|| (max norm, both
+    components) for dt = T/16 .. T/256: pass if every r is in Y011_LINE (the time order 2; 1 would give r = 2)."""
+    dts = [T / 2 ** k for k in range(4, 9)]
+    fields = [y011_run(dt, n, T=T, s1_cls=s1_cls) for dt in dts]
+    d = [max(np.abs(a[0] - b[0]).max(), np.abs(a[1] - b[1]).max()) for a, b in zip(fields, fields[1:])]
+    r = [d[k] / d[k + 1] for k in range(len(d) - 1)]
+    orders = [math.log2(x) for x in r]
+    return {"dts": dts, "differences": d, "r": r, "orders": orders,
+            "pass": bool(all(Y011_LINE[0] <= x <= Y011_LINE[1] for x in r))}

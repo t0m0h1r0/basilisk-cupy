@@ -155,3 +155,14 @@ def test_y010_advect_rate_T():
     from prototypes.mac_v3.y0 import y010
 
     assert y010()["pass"]
+
+
+def test_y011_config_is_c_s():
+    """Y0-11's configuration (#420): the initial face values are discretely divergence-free and a run of zero steps
+    returns them."""
+    from prototypes.mac_v3.y0 import y011_run
+    from prototypes.mac_v3.viscosity3 import TwoPhaseGridV3
+
+    u, v = y011_run(1.0, n=16, T=0.0)
+    g = TwoPhaseGridV3(16, "periodic", rho=(1, 1), mu=(0.01, 0.01), shear="area")
+    assert g.h * np.abs(g.div(u, v)).max() < 1e-13
