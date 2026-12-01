@@ -47,7 +47,22 @@ V-2 の主の形の比べ。定常の Stokes、周期、小さい疎行列だけ
        （max|u| で割る）が 1e-9 以下（誤差のノルムの相対の差 1.2e-6 は、誤差が解の 1e-4 の大きさなので、解の差 1e-10 の程度に当たる、という読み）
   外れの読み：(G1) か (G2) が外れれば、上の候補は誤り（成分ごとの作り方そのものが、斜めでは足りない）。
 
+`--post` の結果（期待のコミット 2c26cf7 の後）：**(G1)・(G2)・(G3) は外れ**、(G4) は当たり（7.6e-10）。
+  (G1) "HARM"・"S"：(1, 1) 2.01、(1, 2)・(2, 1) 0.07（N = 64 → 128 で誤差が減らない：5.1e-4 → 4.8e-4）、(1, 3) 1.74
+  (G2) "ARITH"・"E"：(1, 1) 2.10、(1, 2)・(2, 1) 0.92、(1, 3) 0.98      (G3) "HARM"・"E" 1.20〜1.39、"ARITH"・"S" 0.97〜0.99
+  → 「成分ごとには、その場所の面積の割合で足りる」という読みは誤り。伸長（速度が滑らかで、ひずみが連続）でも、斜めでは 1 次。
+
+2 つ目の切り分け（`--post2`。**期待は、流す前に、このコミットに固定して push する**）
+  読み（有限体積の形）：運動量の式は、双対の制御体積の辺の上の応力の平均を使う。x の運動量は、σ_xx を「セルの中心を通る縦の辺」の上で、
+    σ_xy を「節点を通る横の辺」の上で使う（y の運動量は、縦横が逆）。伸長の解では、ひずみが連続で応力が跳ぶので、辺の上の応力の平均は
+    2 × (その辺の線分の上の算術平均の粘度) × ひずみ。面積の割合は、その線分の割合と O(1) 違うので、応力が O(1) 誤る。
+  形 "ARITHL"（**診断だけ。対称でない：案ではない**）：x の運動量には、セルの縦の中心線・節点の横の線の割合、y の運動量には、セルの横の
+    中心線・節点の縦の線の割合での算術平均
+  (H1) "ARITHL"、伸長の解 "E"、4 つの斜めの向き：内部の L2（点の値）の傾き（64 → 128）が 1.5 以上
+  外れの読み：外れれば、この読みも誤りで、斜めの界面での 1 次の原因は、分かっていない。
+
 実行：python design/checks/319_v3_laminate_viscosity.py        （numpy + scipy。約 2 分。--workers N）
+      python design/checks/319_v3_laminate_viscosity.py --post2
       python design/checks/319_v3_laminate_viscosity.py --post （結果の後の切り分け）
 """
 
@@ -103,6 +118,18 @@ def stiffness(L, form, O):
     harm = lambda t: 1.0 / (t / L.mu1 + (1 - t) / L.mu2)
     Exx, Eyy, Gam = O["Exx"], O["Eyy"], O["Gam"]
     w2 = h * h
+    if form == "ARITHL":
+        xc, yc = xn + h / 2, yn + h / 2
+        m_cv = arith(L.segment(xc, yc - h / 2, xc, yc + h / 2)).ravel()      # sigma_xx on the vertical line through the cell centre
+        m_ch = arith(L.segment(xc - h / 2, yc, xc + h / 2, yc)).ravel()      # sigma_yy on the horizontal line
+        m_nh = arith(L.segment(xn - h / 2, yn, xn + h / 2, yn)).ravel()      # sigma_xy for the x-momentum: the horizontal line through the node
+        m_nv = arith(L.segment(xn, yn - h / 2, xn, yn + h / 2)).ravel()      # sigma_xy for the y-momentum: the vertical line
+        n2 = O["n2"]
+        Pu = sp.diags(np.concatenate([np.ones(n2), np.zeros(n2)]))
+        Pv = sp.diags(np.concatenate([np.zeros(n2), np.ones(n2)]))
+        Gu, Gv = Gam @ Pu, Gam @ Pv
+        return (Exx.T @ sp.diags(2 * m_cv * w2) @ Exx + Eyy.T @ sp.diags(2 * m_ch * w2) @ Eyy
+                + Gu.T @ sp.diags(m_nh * w2) @ Gam + Gv.T @ sp.diags(m_nv * w2) @ Gam)
     if form in ("HARM", "ARITH"):
         m_ = harm if form == "HARM" else arith
         mc = m_(fc).ravel()
@@ -345,7 +372,21 @@ def post(workers):
     print("(G4) %s  LAM と V2 の解の差の最大（そろう界面、N = 128）：%.1e" % ("当たり" if d <= 1e-9 else "外れ", d))
 
 
+def post2(workers):
+    r55 = 1.0 / 55.0
+    obl = ((1, 1), (1, 2), (2, 1), (1, 3))
+    tab = run([(nv, r55, "ARITHL", "E") for nv in obl], workers)
+    kI = "point|interior|L2"
+    for c, row in tab.items():
+        print("n = %s  μ₂ = %.4g  %-6s %-2s  %s   傾き %s" % (c + (" ".join("%.3e" % x for x in row[kI]), " ".join("%.2f" % s for s in slopes(row[kI])))))
+    h1 = [slopes(tab[(nv, r55, "ARITHL", "E")][kI])[-1] for nv in obl]
+    print("(H1) %s  ARITHL・E：%s" % ("当たり" if all(s >= 1.5 for s in h1) else "外れ", " ".join("%.2f" % s for s in h1)))
+
+
 if __name__ == "__main__":
+    if "--post2" in sys.argv:
+        post2(8)
+        sys.exit(0)
     if "--post" in sys.argv:
         post(int(sys.argv[sys.argv.index("--workers") + 1]) if "--workers" in sys.argv else 12)
         sys.exit(0)
