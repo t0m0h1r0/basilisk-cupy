@@ -253,7 +253,7 @@ def capillary_dt(n, rho=(1.0, 1e-3), sigma=1.0):
 
 
 def drop_run(n=32, curvature="exact", eps=0.0, ref_first=None, random_seed=None, spread=1e-12, t_end=1.0, tol=TOL,
-             probe=None):
+             probe=None, rho=None, dt_scale=1.0):
     """Y3 (exact curvature) / Y4 (height functions). eps: 17.9's perturbation (Y3's seeded runs); random_seed: Y4's
     spread runs (R7: 1e-12, default_rng(k), the same face form, then projected)."""
     import warnings
@@ -266,13 +266,27 @@ def drop_run(n=32, curvature="exact", eps=0.0, ref_first=None, random_seed=None,
     from prototypes.mac_v3.y0 import initial_fraction
 
     t0 = time.time()
-    g = TwoPhaseGridV3(n, "periodic", rho=RHO, mu=MU, shear="area")
-    gf = Grid3(n, True, True, rho=RHO)                     # the same periodic face layout, for the force only
+    rho = RHO if rho is None else tuple(rho)
+    g = TwoPhaseGridV3(n, "periodic", rho=rho, mu=MU, shear="area")
+    gf = Grid3(n, True, True, rho=rho)                     # the same periodic face layout, for the force only
     f = initial_fraction(n, "drop")
     state = {"f": f}
+    if curvature == "frozen":                              # #444 (iii): the t = 0 height-function curvature, kept
+        from prototypes.mac_v3.gravity import _face_value
+        from prototypes.mac_v3.surface import cell_curvature
+        sk0 = cell_curvature(gf, f, 1.0)
 
-    def force(t):
-        return tension_force(gf, state["f"], 1.0, curvature, 1.0 / R_DROP)
+        def force(t):
+            out = []
+            for ax in (0, 1):
+                ff, kk = (state["f"], sk0) if ax == 0 else (state["f"].T, sk0.T)
+                fl, kl = np.roll(ff, 1, 0), np.roll(kk, 1, 0)
+                F = np.where(ff != fl, _face_value(kl, kk) * (ff - fl), 0.0) / gf.h
+                out.append(F if ax == 0 else F.T)
+            return out[0], out[1]
+    else:
+        def force(t):
+            return tension_force(gf, state["f"], 1.0, curvature, 1.0 / R_DROP)
     pr = probe or FaceProbe(eps, ref_first)
     pr.set_f0(f)
     u, v = g.zeros()
@@ -289,18 +303,21 @@ def drop_run(n=32, curvature="exact", eps=0.0, ref_first=None, random_seed=None,
             u, v, _ = gf.project(u, v, f, tol * 1.0 / h)   # PR #439: tol x U_ref / h (U_ref 1), counted
         div0 = h * float(np.abs(gf.div(u, v)).max())
         I = S1V3(g, force=force, tol=tol, uref=1.0)
-        dt = capillary_dt(n)
+        dt = capillary_dt(n) * dt_scale
         steps = int(round(t_end / dt))
         status, blew, div, done = "DONE", None, div0, 0
+        tr = []                                            # #444: margin_min, W_min of every step
         try:
             for s_ in range(steps):
                 f, u, v = I.step(f, u, v, s_ * dt, dt)
                 state["f"] = f
                 done = s_ + 1
+                last = (I.T.records or [{}])[-1]
+                tr.append((done * dt, float(last.get("margin_min", np.nan)), float(last.get("W_min", np.nan))))
                 mu_, mv = g.face_mass(f)
                 pr.step(done * dt, u, v, mu_, mv, f)
                 div = max(div, h * float(np.abs(gf.div(u, v)).max()))
-                st = _status_of(u, v, 1.0, f, RHO)
+                st = _status_of(u, v, 1.0, f, rho)
                 if st:
                     status, blew = st, "at step %d" % done
                     break
@@ -313,7 +330,7 @@ def drop_run(n=32, curvature="exact", eps=0.0, ref_first=None, random_seed=None,
     rec = {"row": "Y3" if curvature == "exact" else "Y4", "n": n, "curvature": curvature, "eps": pr.p.eps,
            "random_seed": random_seed, "tolerance": tol, "dt": dt, "steps_planned": steps, "steps": done,
            "status": status, "blew": blew, "points_ok": done == steps, "div_max": div, "div0": div0, "margin_min": mm,
-           "W_min": wm,
+           "W_min": wm, "rho": list(rho), "dt_scale": dt_scale, "transport_series": tr,
            "seconds": time.time() - t0}
     if done:
         par, dri, sp = (np.array(q[k]) for k in ("parasitic", "drift", "speed"))
