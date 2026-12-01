@@ -89,15 +89,21 @@ def run_one(name, nvec, c, n, ratio=RATIO, ref=None):
     g = Grid3(n, True, True, rho=(1.0, 1.0 / ratio))
     status = "DONE"
     uref0 = float(max(np.abs(wu).max(), np.abs(wv).max()))
-    try:
-        u, v, _ = g.project(wu, wv, f, TOL * uref0 / g.h)       # the steps' criterion tol x U_ref / h (PR #439)
-    except RuntimeError as exc:
-        status, u, v = "UNCONVERGED: " + repr(exc)[:120], wu, wv
+    import warnings
+    with warnings.catch_warnings(record=True) as ws:
+        warnings.simplefilter("always")
+        try:
+            u, v, _ = g.project(wu, wv, f, TOL * uref0 / g.h)   # the steps' criterion tol x U_ref / h (PR #439)
+        except RuntimeError as exc:
+            status, u, v = "UNCONVERGED: " + repr(exc)[:120], wu, wv
+    unconv = sum(1 for w in ws if "not reached" in str(w.message))
+    if unconv and status == "DONE":
+        status = "UNCONVERGED"                                   # C's important 1
     uref = float(max(np.abs(wu).max(), np.abs(wv).max()))        # design/168 1: the input's max speed
     div = g.h * float(np.abs(g.div(u, v)).max()) / uref          # h |div|_inf / U_ref after the projection
     iface = Band(nvec, alpha, 0.5)
     rec = {"row": "Y1", "name": name, "n_vec": list(nvec), "c": c, "alpha": alpha, "n": n, "ratio": ratio, "tol": TOL,
-           "status": status, "div_after": div, "uref": uref,
+           "status": status, "unconverged": unconv, "div_after": div, "uref": uref,
            "div_before": g.h * float(np.abs(g.div(wu, wv)).max()) / uref,
            "fraction_sum_error": float(abs(f.sum() / n ** 2 - 0.5)),
            "split_face_average": split(n, u, v, ue, ve, iface, True, True, GRIDS[0]),

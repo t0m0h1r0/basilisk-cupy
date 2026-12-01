@@ -35,6 +35,18 @@ BAD_STATUS = ("STOPPED", "NONFINITE")
 NOT_DONE = ("UNCONVERGED", "INTERRUPTED", "CRASHED")
 
 
+def _unconverged(r):
+    """C's important 1: a run whose recorded solves have an unconverged one (``solves``) reads as UNCONVERGED."""
+    sol = (r or {}).get("solves") or {}
+    return any((v or {}).get("unconverged") or (v or {}).get("nonfinite") for v in sol.values())
+
+
+def _norm_status(r):
+    if r is not None and r.get("status") == "DONE" and _unconverged(r):
+        return dict(r, status="UNCONVERGED")
+    return r
+
+
 def _premises_ok(r):
     return r.get("points_ok", True) and r.get("time_premise", True) and r.get("seed_premise", True)
 
@@ -42,6 +54,7 @@ def _premises_ok(r):
 def star_row(name, runs, planned=None):
     """One ★ / ◆ row of value limits: "in", "out", "failed" (STOPPED / NONFINITE), "unconfirmed"; and CRASHED."""
     lim = LIMITS[name]
+    runs = [_norm_status(r) for r in runs]
     crashed = any(r is not None and r.get("status") == "CRASHED" for r in runs)
     if any(r is not None and r.get("status") in BAD_STATUS for r in runs):
         return "failed", crashed
@@ -97,6 +110,7 @@ def y5_ii(series, need=4):
 
 
 def _status_class(r):
+    r = _norm_status(r)
     if r is None:
         return "MISSING"
     s = r.get("status")

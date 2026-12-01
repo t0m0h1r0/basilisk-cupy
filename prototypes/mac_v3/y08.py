@@ -72,6 +72,15 @@ def cases():
     r = base()
     r["Y3_seed"] = [seeded("premise")]
     add(6, "Y3 seeded premise not met (INVALID)", r, "確かめられない", "確かめられない")
+    # C's important 1 (stage-1 plan v2): a DONE run whose recorded solves have an unconverged one
+    for row in ("Y1", "Y2_0", "Y3_U", "Y5_i"):
+        r = base()
+        r[row][0] = dict(r[row][0], solves={"pressure": {"solves": 10, "unconverged": 3, "nonfinite": 0}})
+        add(6, "%s DONE with 3 unconverged solves" % row, r, "確かめられない")
+    r = base()
+    r["Y4"]["positions"][0]["U"] = dict(r["Y4"]["positions"][0]["U"],
+                                        solves={"pressure": {"solves": 10, "unconverged": 1, "nonfinite": 0}})
+    add(17, "Y4 DONE with an unconverged solve", r, "INVALID", "確かめられない")
     r = base()
     r["Y3_seed"] = [seeded("pass")]
     add(27, "Y3 seeded PASS", r, "要件の内", "成立")

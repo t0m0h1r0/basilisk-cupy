@@ -141,6 +141,8 @@ class FaceProbe:
 def entry_record(rec, unconverged, nonfinite, solves, reached):
     """The fields that cases.r0_eval_judge.run_state reads, from a prototype run: completion, solves, diverged
     (STOPPED), failed (NONFINITE / UNCONVERGED), monitor."""
+    if unconverged and rec["status"] == "DONE":           # C's important 1: one unconverged solve -> UNCONVERGED
+        rec["status"] = "UNCONVERGED"
     st = rec["status"]
     rec["completion"] = {"reached": bool(reached), "nan": st == "NONFINITE"}
     rec["solves"] = {"pressure": {"solves": int(solves), "unconverged": int(unconverged), "nonfinite": int(nonfinite)}}
@@ -384,6 +386,10 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2)):
     ke_inc = -np.inf
     samples, status, blew = {}, "DONE", None
     a, b = ex.n
+    import warnings
+    wctx = warnings.catch_warnings(record=True)
+    ws = wctx.__enter__()
+    warnings.simplefilter("always")
     try:
         for s_ in range(steps):
             f, u, v = I.step(f, u, v, s_ * dt, dt)
@@ -416,8 +422,13 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2)):
                         "normal_max_all": max(m[r]["e_n"]["max"] for r in regs)}
     except RuntimeError as exc:
         status, blew = "UNCONVERGED", repr(exc)[:150]
+    finally:
+        wctx.__exit__(None, None, None)
+    unconv = _count_unconverged(ws)
+    if unconv and status == "DONE":
+        status = "UNCONVERGED"
     mm, wm = _transport_min(I)
-    return {"row": "Y5", "n": n, "translate": translate, "U": list(U), "dtn": dtn, "dt": dt, "T": T, "tol": tol,
+    return {"row": "Y5", "unconverged": unconv, "n": n, "translate": translate, "U": list(U), "dtn": dtn, "dt": dt, "T": T, "tol": tol,
             "steps_planned": steps, "status": status, "blew": blew, "points_ok": status == "DONE",
             "mass": mass, "momentum": mom, "div": div, "cfl_max": cfl, "ke_increase_max": ke_inc,
             "samples": samples, "margin_min": mm, "W_min": wm, "seconds": time.time() - t0}
@@ -441,6 +452,10 @@ def y7_run(ratio=1e3, ic="L", n=64, steps=1024, tol=TOL):
     r, status, blew = [1.0], "DONE", None
     mx0 = float(max(np.abs(uS - uU).max(), np.abs(vS - vU).max()))
     rmax_inf, mom, dev = 1.0, 0.0, 0.0
+    import warnings
+    wctx = warnings.catch_warnings(record=True)
+    ws = wctx.__enter__()
+    warnings.simplefilter("always")
     try:
         for s_ in range(steps):
             fU, uU, vU = IU.step(fU, uU, vU, s_ * dt, dt)
@@ -457,12 +472,17 @@ def y7_run(ratio=1e3, ic="L", n=64, steps=1024, tol=TOL):
                 break
     except RuntimeError as exc:
         status, blew = "UNCONVERGED", repr(exc)[:150]
+    finally:
+        wctx.__exit__(None, None, None)
+    unconv = _count_unconverged(ws)
+    if unconv and status == "DONE":
+        status = "UNCONVERGED"
     r = np.array(r)
     per = steps // 4
     P = [float(r[1 + k * per: 1 + (k + 1) * per].max()) if r.size > 1 + k * per else None for k in range(4)]
     mmU, wmU = _transport_min(IU)
     mmS, wmS = _transport_min(IS)
-    return {"row": "Y7", "ratio": ratio, "ic": ic, "n": n, "dt": dt, "steps_planned": steps, "steps": int(r.size - 1),
+    return {"row": "Y7", "unconverged": unconv, "ratio": ratio, "ic": ic, "n": n, "dt": dt, "steps_planned": steps, "steps": int(r.size - 1),
             "status": status, "blew": blew, "E0": e0, "r": r.tolist(), "r_max": float(r.max()),
             "t_r_max": float(int(np.argmax(r)) * dt), "r_step1": float(r[1]) if r.size > 1 else None, "P": P,
             "r_end": float(r[-1]), "inf_ratio_max": rmax_inf, "momentum_diff_max": mom, "unperturbed_dev_max": dev,
@@ -568,8 +588,12 @@ def read_stage1(outdir, y1_path):
                   for r in y1["runs"].values()]}
     rec["Y2_0"] = [J[("Y2", "0deg_%s_exact_U" % p)] for p in ("face", "centre", "0.3h")]
     y2s, y3s = J[("Y2s", "45deg_centre_exact_seeded")], J[("Y3s", "drop_exact_seeded")]
-    rec["Y2_obl"] = [y2s.get("U") if y2s else None]
-    rec["Y3_U"] = [y3s.get("U") if y3s else None]
+    def u_of(c):                                         # C's important 2: a crashed compound passes its state
+        if c is None:
+            return None
+        return c.get("U") if c.get("seeded") and isinstance(c.get("U"), dict) else c
+    rec["Y2_obl"] = [u_of(y2s)]
+    rec["Y3_U"] = [u_of(y3s)]
     rec["Y3_seed"] = [seeded_state(y3s)] if y3s else []
     rec["Y2_seed"] = [seeded_state(y2s)] if y2s else []
     y4 = {"U": J[("Y4", "drop_hf_U")], "perturbed": [J[("Y4", "drop_hf_random%d" % k)] for k in (1, 2, 3)],
@@ -597,7 +621,16 @@ def read_stage1(outdir, y1_path):
                 "Y5": "not read (beta: the time-order rows, F's record on PR #421)"}
     all_runs = rec["Y2_0"] + [y2s, y3s] + list(y4.values())[:1] + y4["perturbed"] + y4["tolerance"] + y5 + \
         rec["records"]
-    normal = [r is not None and (r.get("status") == "DONE" or r.get("seeded")) for r in all_runs]
+    def subs(r):
+        if r is None:
+            return [None]
+        if not r.get("seeded"):
+            return [r]
+        out = [r.get(k) for k in ("U", "S0", "Ut", "S0t") if k in r]
+        for a in r.get("attempts", []):
+            out += [a.get(k) for k in ("S1", "S2") if k in a]
+        return out
+    normal = [x is not None and x.get("status") == "DONE" for r in all_runs for x in subs(r)]
     return {"reading": reading, "controls": controls, "runs_present": sum(r is not None for r in all_runs),
             "runs_normal": bool(all(normal)), "Y2_seed_state": rec["Y2_seed"], "Y3_seed_state": rec["Y3_seed"],
             "Y5_ii": ii, "Y5_i": [{k: r.get(k) for k in ("key", "status", "mass", "momentum", "div", "cfl_max")}
