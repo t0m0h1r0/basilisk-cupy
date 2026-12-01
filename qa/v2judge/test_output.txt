@@ -1,0 +1,35 @@
+ok   clean -> established V-2: ESTABLISHED (requires the method approval, 12.6: confirmed separately){'W1': 'within', 'W2': 'within', 'W2a': 'within', 'W3': 'within', 'W4': 'within', 'A-divergence': 'within', 'A-mass': 'within', 'A-momentum': 'within'}
+ok   clean planned/found 430 430
+ok   missing W1 W1 not confirmed | V-2: not confirmed
+ok   tool error W2 not confirmed | V-2: not confirmed
+ok   diverged W2 W2 failed: diverged/stopped (stop) | V-2: NOT ESTABLISHED (a stop row fails)
+ok   gap in W2 steps W2 not confirmed | V-2: not confirmed
+ok   W2 over 1e-8 W2 beyond-requirement (stop) | V-2: NOT ESTABLISHED (a stop row fails)
+ok   momentum over 1e-9 A-momentum beyond-requirement (stop) | V-2: NOT ESTABLISHED (a stop row fails)
+ok   phase mass over A-mass beyond-requirement (stop) | V-2: NOT ESTABLISHED (a stop row fails)
+ok   divergence over A-divergence beyond-requirement (stop) | V-2: NOT ESTABLISHED (a stop row fails)
+ok   W2a grows below 1e-8 floor... above W2a beyond-requirement (stop) | V-2: NOT ESTABLISHED (a stop row fails)
+ok   W3 not monotone W3 beyond-requirement (stop) | V-2: NOT ESTABLISHED (a stop row fails)
+ok   W3 divergence absent A-divergence not confirmed | V-2: not confirmed
+ok   W4 grows (seed above the floor) W4 beyond-requirement (stop) | V-2: NOT ESTABLISHED (a stop row fails)
+ok   W4 grows under the 1e-9 floor -> disagreement W4 not confirmed | V-2: not confirmed
+ok   W4 abs limit (df) W4 beyond-requirement (stop) | V-2: NOT ESTABLISHED (a stop row fails)
+ok   W4 INVALID (the seed did not act) W4 not confirmed | V-2: not confirmed
+ok   W4 seeded run diverged W4 failed: diverged/stopped (stop) | V-2: NOT ESTABLISHED (a stop row fails)
+ok   W4 record gap W4 not confirmed | V-2: not confirmed
+ok   W4 noise above 1e-9 W4 not confirmed | V-2: not confirmed
+ok   W1 gate V-2: not confirmed (W1 gate: back to D before W2)
+ok   gate + stop-row failure -> fails first V-2: NOT ESTABLISHED (a stop row fails); the W1 gate also triggered
+ok   record row broken not counted V-2: ESTABLISHED (requires the method approval, 12.6: confirmed separately)
+ok   class A (decays into noise) A no growth seen at any measured dt
+ok   class B B growth at the large dt, <= 0.05 at the two smallest
+ok   class C C per-step growth falls, growth per unit time stays
+ok   class D (not monotone) D none of A-C
+ok   decayed then rising inside noise -> D D a time step is not readable (rising inside the noise)
+ok   re-exceeds after decay -> D D a time step is not readable (exceeds 30 n0 again after dropping below (not contiguous))
+ok   decayed k=2..3 -> not seen (A) A no growth seen at any measured dt
+ok   label says post hoc and mode 8 
+ok   W4m peaks are lower bounds 
+ok   classes never change the verdict V-2: ESTABLISHED (requires the method approval, 12.6: confirmed separately)
+
+0 failed []
