@@ -103,7 +103,19 @@
        どちらも、算術の形の値（0.76・0.41）から 0.3 以上は上がらない → 「導出は合わない。原因は未特定」。それ以外 → 「確かめられない」
   (S2) 記録：幾何の形の K-C の行列のノルム（密度比 1・1e3・1e6、位置 0・0.3 h）と、最大値の増え方（予測しない）
 
-実行：python design/checks/343_h1_models.py     （numpy。数分）   追加の行だけ：--post、--post2、--post3
+結果（3 回目の追加の行。読みのコミット 90fd206 の後）：幾何の形の K-C でも、最大の誤差の次数 0.72、重い制御体積 0.40（算術の形：0.76・0.41）。
+  固定した読み：**「導出は合わない。原因は未特定」**。幾何の形の行列のノルムは 1.011・1.012（位置 0）、1.005（0.3 h）：有界
+
+4 回目の追加の行（`--post4`。**記録の行：仮説も直しも足さない。どこで局所の誤差が大きいかを、直接測る。読み方は、流す前に、このコミットに固定**）
+  1 ステップの局所の誤差：厳密な初めの値（質量で重みづけた平均）から 1 ステップ進めた値と、1 ステップ後の厳密な値の差 e¹。
+  K-C・K-A・donor、算術の双対の形、滑らかな場、密度比 1e3、C = 0.4、N = 512・1024、帯の位置は [0.2 + s h, 0.6 + s h)、s = 0・0.25・0.5・0.75 の最大
+  制御体積の組（ステップの前の質量で分ける）：(i) 混ざった制御体積（質量が、2 つの純相の値のどちらとも 1e-9 以上違う）、
+    (ii) 界面から 3 つ以内の、純相の重い制御体積、(iii) 同じく純相の軽い制御体積、(iv) それ以外（内部）
+  量：組ごとの max|e¹| ÷ (C h)（1 ステップで運ぶ距離あたりの誤差：p 次の形なら h^p）。N = 512 → 1024 の比から、組ごとの次数 p
+  読み方：p を、組ごとに書く。p が 0.5 未満の組を「0 次（格子を細かくしても、1 ステップの誤差が運ぶ距離に比例して残る）」、0.5〜1.5 を「1 次」、
+    1.5 以上を「2 次以上」と呼ぶ。D の見込み（弱い）：(iv) は 2 次以上、(i) は 1 次以下
+
+実行：python design/checks/343_h1_models.py     （numpy。数分）   追加の行だけ：--post、--post2、--post3、--post4
 """
 
 import importlib.util
@@ -510,6 +522,36 @@ def part_d():
     print("(D4) 記録：C1 の最大：密度比 1e3 で %.4g、1e6 で %.4g → 読み（流す前に固定した表）：%s" % (top3, top6, word))
 
 
+def part_post4():
+    print("4 回目の追加の行（記録：1 ステップの局所の誤差を、制御体積の組ごとに）")
+    smooth = lambda x: np.sin(2 * np.pi * x)                                   # noqa: E731
+    C, ratio = 0.4, 1e3
+    names = ("(i) 混ざった", "(ii) 重い・界面の近く", "(iii) 軽い・界面の近く", "(iv) 内部")
+    out_tab = {}
+    for scheme in ("donor", "KA", "KC"):
+        for nn in (512, 1024):
+            h = 1.0 / nn
+            worst = np.zeros(4)
+            for sft in (0.0, 0.25, 0.5, 0.75):
+                a, b = 0.2 + sft * h, 0.6 + sft * h
+                w0 = dual_average(smooth, nn, ratio, a, b)
+                mm, out = MO.masses(nn, ratio, C, "dual", a, b)
+                w1, _ = step(w0, mm, out, C, scheme, static_inner(nn, ratio, a, b) if scheme == "KA" else None)
+                ex = dual_average(lambda x: smooth(x - C * h), nn, ratio, a + C * h, b + C * h)
+                e = np.abs(w1 - ex) / (C * h)
+                heavy, light = np.abs(mm - h) <= 1e-9 * h, np.abs(mm - h / ratio) <= 1e-9 * h / ratio
+                mixed = ~(heavy | light)
+                near = np.zeros(nn, bool)
+                for k in range(-3, 4):
+                    near |= np.roll(mixed, k)
+                for q, mask in enumerate((mixed, heavy & near, light & near, ~near)):
+                    worst[q] = max(worst[q], e[mask].max() if mask.any() else 0.0)
+            out_tab[(scheme, nn)] = worst
+        p = np.log2(out_tab[(scheme, 512)] / out_tab[(scheme, 1024)])
+        word = ["0 次" if x < 0.5 else "1 次" if x < 1.5 else "2 次以上" for x in p]
+        print("   %-5s %s" % (scheme, "  ".join("%s：%.2e → %.2e（p = %.2f：%s）" % (names[q], out_tab[(scheme, 512)][q], out_tab[(scheme, 1024)][q], p[q], word[q]) for q in range(4))), flush=True)
+
+
 def part_post3():
     print("3 回目の追加の行（直しは足さない。導出を、幾何の双対の形で確かめる。期待は、流す前のコミットに固定）")
     smooth = lambda x: np.sin(2 * np.pi * x)                                   # noqa: E731
@@ -734,6 +776,9 @@ def part_post():
 
 
 if __name__ == "__main__":
+    if "--post4" in sys.argv:
+        part_post4()
+        sys.exit(0)
     if "--post3" in sys.argv:
         part_post3()
         sys.exit(0)
