@@ -146,3 +146,11 @@ def test_y05_seed_reading():
     from prototypes.mac_v3.y0 import y05
 
     assert y05()["pass"]
+
+
+def test_y010_advect_rate_T():
+    """Y0-10a-c (PR #417): A_T = A_c at layers and at density ratio 1, 0 for a uniform flow, within 2x of the
+    density-ratio-1 value on Y5."""
+    from prototypes.mac_v3.y0 import y010
+
+    assert y010()["pass"]

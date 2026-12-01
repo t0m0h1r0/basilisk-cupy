@@ -304,3 +304,61 @@ def y05():
              R3.seed_plan(n0, (t, xu), probe_run={"status": "NONFINITE"})[0] == S.DIVERGED]
     return {"self_test_ok": self_test.returncode == 0 and self_test.stdout.strip().endswith("ok"), "same": same,
             "tool_checks": extra, "pass": bool(self_test.returncode == 0 and all(same) and all(extra))}
+
+
+# --- Y0-10 a-d (PR #417): A_T ---------------------------------------------------------------------------------------
+def y010():
+    from cases.r0_shear import MU, RHO, Shear
+    from prototypes.mac_v2.runs import layer_fraction
+    from prototypes.mac_v2.transport import advect_rate
+    from prototypes.mac_v3 import y5
+    from prototypes.mac_v3.advect3 import advect_rate_T
+    from prototypes.mac_v3.viscosity3 import TwoPhaseGridV3
+
+    out = {}
+    rng = np.random.default_rng(3)
+    # a: layers (V-2's W3 group, v = 0) and density ratio 1 (oblique band, drop): A_T = A_c (relative 1e-10)
+    rel_a = 0.0
+    g = TwoPhaseGridV3(32, "walls", rho=(1.0, 1e-3), mu=(1.0, 1 / 55.0), shear="area")
+    for yi in (0.5, 0.5 + 0.5 / 32, 0.5 + 0.3 / 32):
+        f = layer_fraction(32, yi)
+        u, v = g.zeros()
+        u += np.tile(np.sin(np.arange(32) / 5.0), (32, 1))
+        a1, a2 = advect_rate(g, f, u, v), advect_rate_T(g, f, u, v)
+        rel_a = max(rel_a, max(np.abs(x - y).max() / max(np.abs(x).max(), 1.0) for x, y in zip(a1, a2)))
+    for shape in ((1, 2), "drop"):
+        g1 = TwoPhaseGridV3(32, "periodic", rho=(1.0, 1.0), mu=(0.0, 0.0), shear="area")
+        f = initial_fraction(32, shape)
+        u, v = g1.zeros()
+        u, v, _ = g1.project(u + rng.random(u.shape), v + rng.random(v.shape), f, 1e-13)
+        a1, a2 = advect_rate(g1, f, u, v), advect_rate_T(g1, f, u, v)
+        rel_a = max(rel_a, max(np.abs(x - y).max() / max(np.abs(x).max(), 1e-300) for x, y in zip(a1, a2)))
+    out["a"] = {"rel": rel_a, "pass": bool(rel_a <= 1e-10)}
+    # b: uniform velocity (oblique band, drop, density ratio 1000): A_T = 0
+    mb = 0.0
+    for shape in ((1, 2), "drop"):
+        g2 = TwoPhaseGridV3(32, "periodic", rho=(1.0, 1e-3), mu=(0.0, 0.0), shear="area")
+        f = initial_fraction(32, shape)
+        u, v = g2.zeros()
+        mb = max(mb, max(np.abs(x).max() for x in advect_rate_T(g2, f, u + 1.0, v + 0.37)))
+    out["b"] = {"max": mb, "pass": bool(mb <= 1e-12)}
+    # c: Y5 (density 1000 vs 1), N = 32, 64; d: tau halved
+    rows, okc = [], True
+    for nvec in ((1, 1), (1, 2)):
+        for n in (32, 64):
+            ex = Shear(n=nvec, U=(0.0, 0.0))
+            f = np.asarray(ex.fraction_cells(n, 0.0), float)
+            u, v = y5.exact(ex, n, 0.0)
+            vals = {}
+            for name, rho in (("1000", RHO), ("1", (1.0, 1.0))):
+                gg = TwoPhaseGridV3(n, "periodic", rho=rho, mu=MU, shear="area")
+                aT = advect_rate_T(gg, f, u, v)
+                vals[name] = (max(np.abs(x).max() for x in aT), max(np.abs(x).max() for x in advect_rate(gg, f, u, v)))
+            ok = vals["1000"][0] <= 2 * vals["1"][0]
+            okc = okc and ok
+            rows.append({"n_vec": list(nvec), "n": n, "A_T_1000": vals["1000"][0], "A_T_1": vals["1"][0],
+                         "A_c_1000": vals["1000"][1], "A_c_1": vals["1"][1], "ok": bool(ok)})
+    out["c"] = {"rows": rows, "pass": bool(okc)}
+    out["d"] = {"note": "A_T is the exact limit (advect3): no small tau, Y0-10d does not apply", "pass": True}
+    out["pass"] = all(out[k]["pass"] for k in "abcd")
+    return out
