@@ -568,3 +568,21 @@ def test_t1_bands_error_free_fields_give_zero():
     r = T.bands_from(f, cur, nu, n, t)
     assert all(b["prototype"] == 0.0 and b["current"] == 0.0 for b in r["bands"])
     assert all(0.0 < b["prototype_point"] < 0.05 for b in r["bands"])     # (h^2/24) d2u/dtau2, N = 16
+
+
+def test_v1b_e7_and_list():
+    """design/319 15: E-7's force against finite differences, the wall's d2u/dn2, and the run lists (58 + 48)."""
+    import math
+
+    from cases import r0_box_e7 as E
+    from cases import r0t_v1_b as B
+    from prototypes.mac_v1 import v1b
+
+    c = E.check(0.18)
+    assert c["force"] < 1e-6 and c["divergence"] < 1e-6
+    x, t, h = 0.37, 0.5, 1e-3
+    d2 = (E.velocity(x, 2 * h, t)[0] - 2 * E.velocity(x, h, t)[0] + E.velocity(x, 0.0, t)[0]) / h ** 2
+    assert abs(d2 / (6 * math.pi ** 3 * math.sin(math.pi * x) ** 3 * E._A(t)[0]) - 1) < 1e-3
+    assert len(v1b.jobs()) == 58 and len(B.jobs("V1b-C1")) == 48
+    fa = E.force_face_avg(8, t, 0.05)
+    assert fa[0].shape == (9, 8) and fa[1].shape == (8, 9)

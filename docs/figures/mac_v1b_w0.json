@@ -1,0 +1,144 @@
+{
+ "t": 0.5,
+ "rows": {
+  "32": {
+   "values": {
+    "prototype_parallel_point": 71.76887376525562,
+    "prototype_parallel_avg": 96.12490120961237,
+    "prototype_normal": 0.24704564768944337,
+    "current_parallel_point": 70.22006359099998,
+    "current_normal_point": 3.754029362863463,
+    "current_normal_avg": 5.1650573421309645,
+    "current_parallel_avg": 94.70799012564535,
+    "prototype_normal_avg": 0.3189571716599424
+   },
+   "check": {
+    "prototype_parallel_point": {
+     "got": 71.76887376525562,
+     "table": 71.8,
+     "within_5pct": true
+    },
+    "prototype_parallel_avg": {
+     "got": 96.12490120961237,
+     "table": 94.7,
+     "within_5pct": true
+    },
+    "prototype_normal": {
+     "got": 0.24704564768944337,
+     "table": 0.247,
+     "within_5pct": true
+    },
+    "current_parallel_point": {
+     "got": 70.22006359099998,
+     "table": 70.2,
+     "within_5pct": true
+    },
+    "current_normal_point": {
+     "got": 3.754029362863463,
+     "table": 3.75,
+     "within_5pct": true
+    },
+    "current_normal_avg": {
+     "got": 5.1650573421309645,
+     "table": 5.03,
+     "within_5pct": true
+    }
+   }
+  },
+  "64": {
+   "values": {
+    "prototype_parallel_point": 70.22845904004447,
+    "prototype_parallel_avg": 93.74898597130993,
+    "prototype_normal": 0.031529912263026816,
+    "current_parallel_point": 69.83251083598367,
+    "current_normal_point": 1.950788241306495,
+    "current_normal_avg": 2.6213991693292407,
+    "current_parallel_avg": 93.38752873556075,
+    "prototype_normal_avg": 0.04097055739056721
+   },
+   "check": {
+    "prototype_parallel_point": {
+     "got": 70.22845904004447,
+     "table": 70.2,
+     "within_5pct": true
+    },
+    "prototype_parallel_avg": {
+     "got": 93.74898597130993,
+     "table": 93.4,
+     "within_5pct": true
+    },
+    "prototype_normal": {
+     "got": 0.031529912263026816,
+     "table": 0.0315,
+     "within_5pct": true
+    },
+    "current_parallel_point": {
+     "got": 69.83251083598367,
+     "table": 69.8,
+     "within_5pct": true
+    },
+    "current_normal_point": {
+     "got": 1.950788241306495,
+     "table": 1.95,
+     "within_5pct": true
+    },
+    "current_normal_avg": {
+     "got": 2.6213991693292407,
+     "table": 2.6,
+     "within_5pct": true
+    }
+   }
+  },
+  "128": {
+   "values": {
+    "prototype_parallel_point": 69.83694573680916,
+    "prototype_parallel_avg": 93.14386273591185,
+    "prototype_normal": 0.0039591338029829615,
+    "current_parallel_point": 69.73740424953252,
+    "current_normal_point": 0.9843629726014216,
+    "current_normal_avg": 1.3150141066480883,
+    "current_parallel_avg": 93.05303797637055,
+    "prototype_normal_avg": 0.005155999109931919
+   },
+   "check": {
+    "prototype_parallel_point": {
+     "got": 69.83694573680916,
+     "table": 69.8,
+     "within_5pct": true
+    },
+    "prototype_parallel_avg": {
+     "got": 93.14386273591185,
+     "table": 93.1,
+     "within_5pct": true
+    },
+    "prototype_normal": {
+     "got": 0.0039591338029829615,
+     "table": 0.00396,
+     "within_5pct": true
+    },
+    "current_parallel_point": {
+     "got": 69.73740424953252,
+     "table": 69.7,
+     "within_5pct": true
+    },
+    "current_normal_point": {
+     "got": 0.9843629726014216,
+     "table": 0.984,
+     "within_5pct": true
+    },
+    "current_normal_avg": {
+     "got": 1.3150141066480883,
+     "table": 1.31,
+     "within_5pct": true
+    }
+   }
+  }
+ },
+ "table_reproduced": true,
+ "current_normal_over_parallel": {
+  "32": 0.05346092229037246,
+  "64": 0.0279352441714194,
+  "128": 0.014115279787002112
+ },
+ "premise_line_met": true
+}
