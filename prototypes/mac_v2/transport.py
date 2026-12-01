@@ -75,6 +75,9 @@ class Transport:
         if self.carry == "KA":                   # #449: the sets from f^n only, kept for both sweeps
             from prototypes.mac_v3.ka import cv_masks, uniform_cells
             masks = cv_masks(uniform_cells(f, g.rho1, g.rho2, True, not g.walls), True, not g.walls)
+            hook = getattr(self, "mask_hook", None)     # a test hook only (K0-10's mutant): None in every run
+            if hook is not None:
+                masks = hook(f, masks)
             self._ka = (masks[0], masks[1], {})
         sweeps = ("x", "y") if self.order % 2 == 0 else ("y", "x")
         self.order += 1

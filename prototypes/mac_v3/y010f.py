@@ -70,21 +70,22 @@ def _plane(n, c):
     return half_plane_fraction(n, N30, d)
 
 
-def path_i(n, rho, walls=False):
+def path_i(n, rho, walls=False, carry="donor"):
     from cases.r0_shear import MU
     from prototypes.mac_v2.transport import advect_rate
     from prototypes.mac_v3.advect3 import advect_rate_T
     from prototypes.mac_v3.transport3 import Transport3
     from prototypes.mac_v3.viscosity3 import TwoPhaseGridV3
     g = TwoPhaseGridV3(n, "periodic", rho=rho, mu=MU, shear="area")
-    return g, (lambda f, u, v: advect_rate_T(g, f, u, v)), (lambda f, u, v: advect_rate(g, f, u, v)), Transport3(g)
+    return (g, (lambda f, u, v: advect_rate_T(g, f, u, v, carry=carry)), (lambda f, u, v: advect_rate(g, f, u, v)),
+            Transport3(g, carry=carry))
 
 
-def path_ii(n, rho, px=True, py=True):
+def path_ii(n, rho, px=True, py=True, carry="donor"):
     from prototypes.mac_v3.grid3 import Grid3, Transport3Box, advect_rate3
     g = Grid3(n, px, py, rho=rho)
-    return (g, (lambda f, u, v: advect_rate3(g, f, u, v, True)), (lambda f, u, v: advect_rate3(g, f, u, v, False)),
-            Transport3Box(g))
+    return (g, (lambda f, u, v: advect_rate3(g, f, u, v, True, carry=carry)),
+            (lambda f, u, v: advect_rate3(g, f, u, v, False)), Transport3Box(g, carry=carry))
 
 
 def _rel(a, b):
@@ -170,31 +171,31 @@ def y010b():
     return {"rows": rows, "pass": all(r["ok"] for r in rows)}
 
 
-def y010f():
+def y010f(carry="donor"):
     from cases.r0_shear import Shear
     from prototypes.mac_v3.y5 import exact
     rows, drop = [], []
     for nvec in ((1, 1), (1, 2)):
         for n in (32, 64):
-            g, AT, _, T = path_i(n, (1.0, 1e-3))
+            g, AT, _, T = path_i(n, (1.0, 1e-3), carry=carry)
             f = _band(n, nvec)
             u, v = exact(Shear(n=nvec, U=(0.0, 0.0)), n, 0.0)
             rows += [dict(r, path="i") for r in f_check(T, AT, f, u, v, "Y5 %s N=%d" % (nvec, n))]
-    g, AT, _, T = path_i(32, (1.0, 1e-3))
+    g, AT, _, T = path_i(32, (1.0, 1e-3), carry=carry)
     u, v = psi_faces(32, PSI1)
     rows += [dict(r, path="i") for r in f_check(T, AT, _band(32, "layer"), u, v, "layer N=32 psi")]
     for n in (32, 64):
         for pn, psi in (("psi1", PSI1), ("psi2", PSI2)):
-            g, AT, _, T = path_ii(n, (1.0, 1e-3))
+            g, AT, _, T = path_ii(n, (1.0, 1e-3), carry=carry)
             u, v = psi_faces(n, psi)
             rows += [dict(r, path="ii") for r in f_check(T, AT, _band(n, (1, 2)), u, v, "band (1,2) N=%d %s" % (n, pn))]
         for c in (0.0, 0.3):
-            g, AT, _, T = path_ii(n, (1.0, 1e-3), False, False)
+            g, AT, _, T = path_ii(n, (1.0, 1e-3), False, False, carry=carry)
             u, v = psi_faces(n, PSIB, False, False)
             rows += [dict(r, path="ii") for r in f_check(T, AT, _plane(n, c), u, v,
                                                          "box plane 30 at %gh N=%d" % (c, n))]
         for path in ("i", "ii"):
-            g, AT, _, T = (path_i if path == "i" else path_ii)(n, (1.0, 1e-3))
+            g, AT, _, T = (path_i if path == "i" else path_ii)(n, (1.0, 1e-3), carry=carry)
             u, v = psi_faces(n, PSI1)
             drop += [dict(r, path=path) for r in drop_record(T, AT, _drop(n), u, v, "drop N=%d psi" % n)]
     return {"rows": rows, "drop_record": drop, "pass": all(r["ok"] for r in rows)}

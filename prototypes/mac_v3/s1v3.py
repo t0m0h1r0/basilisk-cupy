@@ -20,7 +20,7 @@ class S1V3(S1TwoPhase):
     def __init__(self, g, force_ff=None, carry="donor", **kw):
         super().__init__(g, **kw)
         self.carry = carry                       # #449: "donor" (the default) or "KA", the transport and the rate
-        self.T = Transport3(g, carry)
+        self.T = Transport3(g, carry=carry)
         self.force_ff = force_ff
 
     def _Fs(self, t, f, f_old):

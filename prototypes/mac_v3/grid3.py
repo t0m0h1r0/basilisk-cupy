@@ -393,7 +393,7 @@ class S1Box:
         self.advect = advect                     # False: the advection dropped (P and T), as S1TwoPhase's flag
         self.S = StageSolver3(g, tol)
         self.carry = carry                       # #449: "donor" (the default) or "KA", the transport and the rate
-        self.T = Transport3Box(g, carry)
+        self.T = Transport3Box(g, carry=carry)
         self.step_seconds = []
 
     def _F(self, t, f, f_old=None):

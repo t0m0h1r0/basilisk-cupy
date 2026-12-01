@@ -85,7 +85,7 @@ def _take(a, i):
     return out, np.broadcast_to(valid, out.shape)
 
 
-def carry(q, interior, M, Phi, h, per, kind, rate=False, stats=None):
+def carry(q, interior, M, Phi, h, per, kind, rate=False, stats=None, return_inner=False):
     """The carried value on the dual faces of a line along axis 0. q, interior: the control volumes' values and
     interior flags (axis 0 along the sweep); M, Phi: the dual faces' mass and volume fluxes (shape of the faces).
     rate=True: the predictor's C = 0 form. Returns c (shape of M); the donor value where the face is a band face."""
@@ -113,4 +113,31 @@ def carry(q, interior, M, Phi, h, per, kind, rate=False, stats=None):
     if stats is not None:
         stats["faces"] = stats.get("faces", 0) + int(inner.size)
         stats["interior"] = stats.get("interior", 0) + int(inner.sum())
-    return np.where(inner, qG + delta, qG)
+    out = np.where(inner, qG + delta, qG)
+    return (out, inner) if return_inner else out
+
+
+class default_ka:
+    """A context in which S1V3 / S1Box / Transport / Transport3Box are built with carry="KA" unless told otherwise
+    (so that the existing Y0 drivers run with K-A unchanged). Outside it, nothing is changed."""
+
+    def __enter__(self):
+        from prototypes.mac_v2 import transport as T2
+        from prototypes.mac_v3 import grid3 as G3
+        from prototypes.mac_v3 import s1v3 as S3
+        self.saved = [(S3.S1V3, S3.S1V3.__init__), (G3.S1Box, G3.S1Box.__init__),
+                      (T2.Transport, T2.Transport.__init__), (G3.Transport3Box, G3.Transport3Box.__init__)]
+
+        def wrap(init):
+            def new(self, *a, **k):
+                k.setdefault("carry", "KA")
+                return init(self, *a, **k)
+            return new
+        for cls, init in self.saved:
+            cls.__init__ = wrap(init)
+        return self
+
+    def __exit__(self, *exc):
+        for cls, init in self.saved:
+            cls.__init__ = init
+        return False
