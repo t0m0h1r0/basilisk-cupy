@@ -1,4 +1,4 @@
-"""#372 (audit, docs/notes/157): small models for the time order. Run: PYTHONPATH=. python docs/checks/372_time_order_models.py
+"""#372 (audit, docs/notes/159): small models for the time order. Run: PYTHONPATH=. python docs/checks/372_time_order_models.py
 (1) kink / value jump of the right-hand side, and SDIRK2 coefficients frozen at the step end (numpy only);
 (2) single phase on the V-2 prototype (prototypes/mac_v2): order-2 transport, predictor rate multiplied by lam."""
 import numpy as np

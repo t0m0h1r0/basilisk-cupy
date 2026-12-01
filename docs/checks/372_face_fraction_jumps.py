@@ -1,4 +1,4 @@
-"""#372 (audit, docs/notes/157): continuity of the PLIC face fraction used by A_T. Needs prototypes/mac_v3 of the branch
+"""#372 (audit, docs/notes/159): continuity of the PLIC face fraction used by A_T. Needs prototypes/mac_v3 of the branch
 mac-v3 at a11452e (not on main). Run in that tree: PYTHONPATH=. python 372_face_fraction_jumps.py"""
 import numpy as np
 from prototypes.mac_v3.advect3 import face_fraction
