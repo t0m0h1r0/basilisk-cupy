@@ -90,7 +90,20 @@
              当たり、1.8 未満 → 「有界だが、2 次に届かない」／外れ → 「有界性を満たさない」
         (R4) 記録：折れのある場での K-C′ の次数（予測しない）
 
-実行：python design/checks/343_h1_models.py     （numpy。数分）   追加の行だけ：--post、--post2
+結果（2 回目の追加の行。期待のコミット 0a3ea48 の後）：**(R1)・(R2) とも外れ。K-C′ は、不安定**
+  行列のノルム 435・455（位置 0。密度比 1e3・1e6：密度比に依らず大きい）、最大値の増え方 93・95。誤差は、格子を細かくすると増える（最大 37 → 1.5e4）。
+  固定した読み：「有界性を満たさない」。**D の導出から作った直しは、成り立たない。導出（評価点のずれが原因）は、この行では確かめられなかった**
+  （評価点を双対の中心より上流に取る係数 ξ − C/2 < 0 が、不安定にした、と読めるが、確かめていない）。**新しい直しは、足さない。**
+
+3 回目の追加の行（`--post3`。**直しは足さない。導出だけを、既にある別の形で確かめる。期待は、流す前に、このコミットに固定して push する**）
+  幾何の双対の形（`180_models.masses` の "geo"：制御体積は [x_{d+1} − h/2, x_{d+1} + h/2]、質量はその区間の積分、流束は、その面の掃過の区間
+  1 つから）には、2 つの流束の平均が無いので、評価点のずれが無い。K-C の式は、そのまま（質量だけ、幾何の質量）。参照は、同じ区間の、質量で重みづけた平均
+  (S1) **D の導出が正しければ**：幾何の形の K-C で、滑らかな場・密度比 1e3 の最大の誤差の次数（512 → 1024）≥ 1.5、重い制御体積の次数 ≥ 1.8。
+       読み（流す前に固定）：両方満たす → 「算術の双対の流束の平均が、界面の近くの次数を落としている（模型）」。
+       どちらも、算術の形の値（0.76・0.41）から 0.3 以上は上がらない → 「導出は合わない。原因は未特定」。それ以外 → 「確かめられない」
+  (S2) 記録：幾何の形の K-C の行列のノルム（密度比 1・1e3・1e6、位置 0・0.3 h）と、最大値の増え方（予測しない）
+
+実行：python design/checks/343_h1_models.py     （numpy。数分）   追加の行だけ：--post、--post2、--post3
 """
 
 import importlib.util
@@ -231,14 +244,14 @@ def kink(x, a):
     return np.where(xi < LBAND, xi, LBAND * (1.0 - xi) / (1.0 - LBAND))
 
 
-def cell_moments(func, n, ratio, a, b):
-    """The mass and the momentum of every cell [i h, (i + 1) h): density 1 in [a, b) (periodic), 1/ratio elsewhere."""
+def cell_moments(func, n, ratio, a, b, shift=0.0):
+    """The mass and the momentum of every cell [(i + shift) h, (i + 1 + shift) h): density 1 in [a, b) (periodic), 1/ratio elsewhere."""
     h = 1.0 / n
     m, P = np.zeros(n), np.zeros(n)
-    brk = sorted({a % 1.0, b % 1.0})
     width = (b - a) % 1.0
     for i in range(n):
-        lo, hi = i * h, (i + 1) * h
+        lo, hi = (i + shift) * h, (i + 1 + shift) * h
+        brk = sorted({a % 1.0, b % 1.0, a % 1.0 + 1.0, b % 1.0 + 1.0})
         pts = [lo] + [e for e in brk if lo < e < hi] + [hi]
         for le, ri in zip(pts[:-1], pts[1:]):
             xm = 0.5 * (le + ri)
@@ -497,6 +510,61 @@ def part_d():
     print("(D4) 記録：C1 の最大：密度比 1e3 で %.4g、1e6 で %.4g → 読み（流す前に固定した表）：%s" % (top3, top6, word))
 
 
+def part_post3():
+    print("3 回目の追加の行（直しは足さない。導出を、幾何の双対の形で確かめる。期待は、流す前のコミットに固定）")
+    smooth = lambda x: np.sin(2 * np.pi * x)                                   # noqa: E731
+    C = 0.4
+
+    def geo_avg(func, n, ratio, a, b):
+        m, P = cell_moments(func, n, ratio, a, b, shift=0.5)                   # the volume d: [x_{d+1} − h/2, x_{d+1} + h/2]
+        return P / m, m
+
+    def detail(nn, ratio):
+        hh = 1.0 / nn
+        steps = int(0.37 * nn / C)
+        w = geo_avg(smooth, nn, ratio, 0.2, 0.6)[0]
+        a, b = 0.2, 0.6
+        for _ in range(steps):
+            mm, out = MO.masses(nn, ratio, C, "geo", a, b)
+            w, _ = step(w, mm, out, C, "KC")
+            a, b = a + C * hh, b + C * hh
+        travel = steps * C * hh
+        exact, mfin = geo_avg(lambda x: smooth(x - travel), nn, ratio, 0.2 + travel, 0.6 + travel)
+        return w - exact, mfin
+    res = {nn: detail(nn, 1e3) for nn in (256, 512, 1024)}
+    mx = {nn: float(np.abs(res[nn][0]).max()) for nn in res}
+    hv = {nn: float(np.abs(res[nn][0])[res[nn][1] >= 0.5 / nn].max()) for nn in res}
+    o1, o2 = np.log2(mx[512] / mx[1024]), np.log2(hv[512] / hv[1024])
+    print("   幾何の形の K-C（密度比 1e3）：最大の誤差 %s（次数 %.2f）、重い制御体積 %s（次数 %.2f）。算術の形：0.76・0.41" % (
+        " ".join("%.2e" % mx[q] for q in (256, 512, 1024)), o1, " ".join("%.2e" % hv[q] for q in (256, 512, 1024)), o2))
+    if o1 >= 1.5 and o2 >= 1.8:
+        word = "算術の双対の流束の平均が、界面の近くの次数を落としている（模型）"
+    elif o1 < 0.76 + 0.3 and o2 < 0.41 + 0.3:
+        word = "導出は合わない。原因は未特定"
+    else:
+        word = "確かめられない"
+    print("(S1) 読み（流す前に固定した表）：%s" % word)
+
+    def make_geo(ratio):
+        def make(mm, out, inn, a, b):
+            mg, og = MO.masses(N3_, ratio, C3_, "geo", a, b)
+            return np.stack([step(col, mg, og, C3_, "KC")[0] for col in np.eye(N3_)], axis=1), mg, og
+        return make
+    for o in (0.0, 0.3):
+        vals = []
+        for r in (1.0, 1e3, 1e6):
+            ms = mass_list(r, o)
+            P = np.eye(N3_)
+            m0 = MO.masses(N3_, r, C3_, "geo", ms[0][3], ms[0][4])[0]
+            best = 0.0
+            for mm, out, inn, a, b in ms:
+                A, mg, og = make_geo(r)(mm, out, inn, a, b)
+                P = A @ P
+                best = max(best, float(np.linalg.norm(np.sqrt(mg - og + np.roll(og, 1))[:, None] * P / np.sqrt(m0)[None, :], 2)))
+            vals.append(best)
+        print("(S2) 記録：幾何の形の K-C の行列のノルム（位置 %.1f h。密度比 1 / 1e3 / 1e6）：%s" % (o, " / ".join("%.6f" % v for v in vals)))
+
+
 def part_post2():
     print("2 回目の追加の行（(Q1)〜(Q4) の外れを見た後に足した。期待は、流す前のコミットに固定）")
     n = 64
@@ -666,6 +734,9 @@ def part_post():
 
 
 if __name__ == "__main__":
+    if "--post3" in sys.argv:
+        part_post3()
+        sys.exit(0)
     if "--post2" in sys.argv:
         part_post2()
         print("2 回目の追加の行：全て当たり" if OK[0] else "2 回目の追加の行：外れあり")
