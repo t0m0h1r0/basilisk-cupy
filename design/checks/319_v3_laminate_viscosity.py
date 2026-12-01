@@ -61,6 +61,9 @@ V-2 の主の形の比べ。定常の Stokes、周期、小さい疎行列だけ
   (H1) "ARITHL"、伸長の解 "E"、4 つの斜めの向き：内部の L2（点の値）の傾き（64 → 128）が 1.5 以上
   外れの読み：外れれば、この読みも誤りで、斜めの界面での 1 次の原因は、分かっていない。
 
+`--post2` の結果（期待のコミット 4a6c526 の後）：**(H1) は外れ**（(1, 1) 2.00、(1, 2)・(2, 1) 1.07、(1, 3) 1.23）。
+  → 一般の角度での 1 次の原因は、分かっていない（design/319 の 18.3 節）。
+
 実行：python design/checks/319_v3_laminate_viscosity.py        （numpy + scipy。約 2 分。--workers N）
       python design/checks/319_v3_laminate_viscosity.py --post2
       python design/checks/319_v3_laminate_viscosity.py --post （結果の後の切り分け）
