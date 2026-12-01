@@ -83,12 +83,13 @@ def y2_seed_flag(states):
     return any((s or {}).get("status") == "FAIL" and "diverged" in str(s.get("why", "")) for s in states)
 
 
-def y5_ii(series):
-    """{time: [L2 over N = 32, 64, 128, 256]}: strictly decreasing at every time -> in; None / short -> unconfirmed."""
+def y5_ii(series, need=4):
+    """{time: [L2 over N = 32, 64, 128, 256]}: strictly decreasing at every time -> in; None / short -> unconfirmed.
+    need = 2: stage 1's line (17.6a (2): N = 32 -> 64 decreasing at the three times)."""
     if not series:
         return "unconfirmed"
     for vals in series.values():
-        if vals is None or len(vals) < 4 or any(v is None for v in vals):
+        if vals is None or len(vals) < need or any(v is None for v in vals):
             return "unconfirmed"
         if any(not (b < a) for a, b in zip(vals, vals[1:])):
             return "out"
@@ -148,7 +149,7 @@ def y4(data):
     return "PASS", crashed
 
 
-def read(rec, planned_y1=None):
+def read(rec, planned_y1=None, y5_ii_need=4):
     """The rows' readings and the V-3 conclusion with its action and flags."""
     out, flags = {}, []
     crash = False
@@ -157,7 +158,7 @@ def read(rec, planned_y1=None):
         out[name] = v
         crash |= c
     out["Y3_seed"] = y3_seed(rec.get("Y3_seed", []))
-    out["Y5_ii"] = y5_ii(rec.get("Y5_ii"))
+    out["Y5_ii"] = y5_ii(rec.get("Y5_ii"), y5_ii_need)
     v, c = star_row("Y2_obl", rec.get("Y2_obl", []))
     out["Y2_obl"] = v
     crash_diamond = c

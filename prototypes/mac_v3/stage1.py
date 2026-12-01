@@ -543,3 +543,63 @@ def main(argv):
 
 if __name__ == "__main__":
     raise SystemExit(main(sys.argv[1:]))
+
+
+# --- stage 1's reading (17.6a (1)(2)): the records -> reading3.read, the controls, the record rows ----------------------
+def _load(outdir, row, key):
+    p = os.path.join(outdir, "%s_%s.json" % (row, key))
+    if not os.path.exists(p):
+        return None
+    with open(p) as fh:
+        return json.load(fh)
+
+
+def read_stage1(outdir, y1_path):
+    """The stage-1 reading: (a) every run ended normally (DONE), (b) the ★ / ◆ lines of the stage-1 table, (c) the
+    controls (Y1: M.5's table on the parallel placements; Y4: the tool returns MISSING on these 6 runs), the record
+    rows. Y5's time-order rows and its control are NOT read (beta, F's record on PR #421)."""
+    from cases.r0_eval_seeded import seeded_state
+    from prototypes.mac_v3 import reading3 as R3
+    from prototypes.mac_v3.y1 import control as y1_control
+
+    with open(y1_path) as fh:
+        y1 = json.load(fh)
+    J = {(r, k): _load(outdir, r, k) for r, k, _ in jobs()}
+    rec = {"Y1": [{"status": "DONE" if r["status"] == "DONE" else "UNCONVERGED", "div_max": r["div_after"]}
+                  for r in y1["runs"].values()]}
+    rec["Y2_0"] = [J[("Y2", "0deg_%s_exact_U" % p)] for p in ("face", "centre", "0.3h")]
+    y2s, y3s = J[("Y2s", "45deg_centre_exact_seeded")], J[("Y3s", "drop_exact_seeded")]
+    rec["Y2_obl"] = [y2s.get("U") if y2s else None]
+    rec["Y3_U"] = [y3s.get("U") if y3s else None]
+    rec["Y3_seed"] = [seeded_state(y3s)] if y3s else []
+    rec["Y2_seed"] = [seeded_state(y2s)] if y2s else []
+    y4 = {"U": J[("Y4", "drop_hf_U")], "perturbed": [J[("Y4", "drop_hf_random%d" % k)] for k in (1, 2, 3)],
+          "tolerance": [J[("Y4", "drop_hf_tol1e-8")], J[("Y4", "drop_hf_tol1e-12")]]}
+    rec["Y4"] = {"positions": {"(0, 0)": y4}}            # 1 of the 5 positions, no existing runs: MISSING expected
+    y5 = [J[("Y5", k)] for r, k, _ in jobs() if r == "Y5"]
+    rec["Y5_i"] = y5
+    ii = {}
+    for fr in ("t0.25", "t0.5", "t1"):
+        vals = []
+        for n in (32, 64):
+            r = J[("Y5", "n12_still_n%d_dtn0.125" % n)]
+            vals.append(r["samples"][fr]["tangential_L2_all"] if r and fr in r.get("samples", {}) else None)
+        ii["still " + fr] = vals
+        vals = []
+        for n in (32, 64):
+            r = J[("Y5", "n12_moving_n%d_dtn0.125" % n)]
+            vals.append(r["samples"][fr]["tangential_L2_all"] if r and fr in r.get("samples", {}) else None)
+        ii["moving " + fr] = vals
+    rec["Y5_ii"] = ii
+    rec["records"] = [J[("Y2", "45deg_m3s0.25_hf_U")]] + [J[("Y7", k)] for r, k, _ in jobs() if r == "Y7"]
+    reading = R3.read(rec, planned_y1=8, y5_ii_need=2)
+    y4_word, _ = R3.y4(rec["Y4"])
+    controls = {"Y1": y1_control(y1["runs"]), "Y4_tool_returns_MISSING": y4_word == "MISSING",
+                "Y5": "not read (beta: the time-order rows, F's record on PR #421)"}
+    all_runs = rec["Y2_0"] + [y2s, y3s] + list(y4.values())[:1] + y4["perturbed"] + y4["tolerance"] + y5 + \
+        rec["records"]
+    normal = [r is not None and (r.get("status") == "DONE" or r.get("seeded")) for r in all_runs]
+    return {"reading": reading, "controls": controls, "runs_present": sum(r is not None for r in all_runs),
+            "runs_normal": bool(all(normal)), "Y2_seed_state": rec["Y2_seed"], "Y3_seed_state": rec["Y3_seed"],
+            "Y5_ii": ii, "Y5_i": [{k: r.get(k) for k in ("key", "status", "mass", "momentum", "div", "cfl_max")}
+                                  if r else None for r in y5]}
