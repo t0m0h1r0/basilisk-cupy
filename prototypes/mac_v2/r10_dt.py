@@ -7,12 +7,14 @@ DT-limited steps halve alike; the CFL number is set after TwoPhase, which caps i
 their fields). The fields (u_x at the three fractions 0.25, 0.5, 1 of the slowest decay time) are saved for the
 reading.
 
-Reading (16.6, fixed before the values), per group and time:
-  premise (10.15): from the four dt levels, p0 = log2(||d0|| / ||d1||), p1 = log2(||d1|| / ||d2||) (the max over the
-          cells, d_k = u(f_k) - u(f_{k+1})), |p0 - p1| <= 0.2, and the finest field's time error ||d2|| / (2^p1 - 1)
-          <= 1 % of its error (max), on N = 64 and 128. A group / time that fails is "確かめられない" (not read).
-  slope   "細": log2(e(64) / e(128)) of the max error (the finest dt), e = |u - the exact cell average| over all cells.
-  size    e(128) / (theta^2 / 2 x kink x h), theta = 0.5 (centre), 0.3 (0.3 h), 0 (face: no prediction), kink = the
+Reading (16.6 as fixed by PR #402, before the values), per group and time, on N = 64 and 128:
+  field   the field extrapolated in dt, u_ext = u_3 - d_2 (d_k = u(f_k) - u(f_{k+1}), the four levels); the finest
+          field's error is recorded too.
+  premise A: ||d0|| / ||d1|| and ||d1|| / ||d2|| both in 1.7..2.3; B: ||d1 - 2 d2|| / 3 <= 1 % of the extrapolated
+          field's error (max norms). A group / time that fails is "確かめられない" (not read).
+  slope   "細": log2(e(64) / e(128)) of the extrapolated field's max error against the exact cell averages.
+  size    e(128) / (theta^2 / 2 x kink x h), theta = 0.5 (centre), 0.3 (0.3 h), 0 (face: no prediction -- the face
+          groups are controls with two readings only, PR #402), kink = the
           jump of du/dy across the interface of the exact solution at that time.
   in      every time: slope in 0.9..1.1 and size in 0.7..1.3 -> "予測の内"
   no      every time: slope >= 1.8 -> "現行は、この低次を持たない"
@@ -177,19 +179,27 @@ def read():
                 out[g] = res
                 continue
             per_t = []
+            from cases.r0_layers_exact import Layers
             for fr in FRACTIONS:
                 e, prem = {}, True
                 for n in (64, 128):
                     fs = [np.load(os.path.join(FIELDS, key(kind, pos, n, f).replace("|", "_") + ".npz"))["t%g" % fr]
                           for f in FACTORS]
-                    d = [float(np.abs(fs[k] - fs[k + 1]).max()) for k in range(3)]
-                    p0 = math.log2(d[0] / d[1]) if d[0] > 0 and d[1] > 0 else math.nan
-                    p1 = math.log2(d[1] / d[2]) if d[1] > 0 and d[2] > 0 else math.nan
-                    err = [r["max"] for r in runs[key(kind, pos, n, FACTORS[-1])]["rows"] if r["fraction"] == fr][0]
-                    est = d[2] / (2 ** p1 - 1) if math.isfinite(p1) and p1 > 0 else math.inf
-                    ok = bool(abs(p0 - p1) <= 0.2 and est <= 0.01 * err)
-                    prem = prem and ok
-                    e[n] = {"error_max": err, "p0": p0, "p1": p1, "time_error_estimate": est, "premise": ok}
+                    t_n = [r["t"] for r in runs[key(kind, pos, n, FACTORS[-1])]["rows"] if r["fraction"] == fr][0]
+                    yi = 0.5 + {"face": 0.0, "centre": 0.5, "0.3h": 0.3}[pos] / n
+                    ex = Layers(kind, yi, rho=(1.0, 1.0 / RATIO[0]), mu=(1.0, 1.0 / RATIO[1]), drive=dict(KINDS)[kind])
+                    ue = np.tile(ex.cell_averages(n, t_n), (n, 1))
+                    d = [fs[k] - fs[k + 1] for k in range(3)]
+                    nd = [float(np.abs(x).max()) for x in d]
+                    ext = fs[3] - d[2]                                # design/319 16.6 (PR #402): u_ext = u_3 - d_2
+                    err = float(np.abs(ext - ue).max())
+                    ra = [nd[0] / nd[1] if nd[1] > 0 else math.inf, nd[1] / nd[2] if nd[2] > 0 else math.inf]
+                    rem = float(np.abs(d[1] - 2 * d[2]).max()) / 3
+                    okA = all(1.7 <= x <= 2.3 for x in ra)
+                    okB = rem <= 0.01 * err
+                    prem = prem and okA and okB
+                    e[n] = {"error_max": err, "error_max_finest": float(np.abs(fs[3] - ue).max()), "ratios": ra,
+                            "premise_A": okA, "remainder": rem, "premise_B": okB}
                 t = [r["t"] for r in runs[key(kind, pos, 128, FACTORS[-1])]["rows"] if r["fraction"] == fr][0]
                 slope = math.log2(e[64]["error_max"] / e[128]["error_max"])
                 kink = _kink(kind, pos, 128, t)
