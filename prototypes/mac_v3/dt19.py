@@ -341,6 +341,56 @@ def controls(sets):
     return {"words": w, "R1_ok": ok1, "R2_ok": ok2, "pass": ok1 and ok2}
 
 
+# --- the tables of the report (written from the record, not by hand) ------------------------------------------------
+def _g(x, fmt="%.3g"):
+    return "—" if x is None else fmt % x
+
+
+def report(res):
+    """Markdown tables from the record of ``read``: the controls (19.2), table A (19.5; every region x norm), the
+    numbers of each grid, table B with E_t and the ratio, the band spread and the t = 0 mixed-cell split."""
+    sets, L = res["sets"], []
+    rows_order = [r for r in ("all",) + REGIONS_READ + ("mixed_t0", "not_mixed_t0")]
+    L.append("| 組 | 領域 / ノルム | 型 | 粗（N=32）の語 | 細（N=64）の語 | s | φ（粗・細） | a の 2 つの見積もりの差（粗・細） "
+             "| ‖d₀‖・‖d₁‖・‖d₂‖（細） | 床（粗・細） | E_t（粗・細） | 面の数（粗・細） |")
+    L.append("| --- | --- | --- | --- | --- | ---: | --- | --- | --- | --- | --- | --- |")
+    for name, x in sets.items():
+        if x.get("status") == "MISSING":
+            L.append("| %s | — | 欠け | | | | | | | | | |" % name)
+            continue
+        for reg in rows_order:
+            for kind in ("max", "L2"):
+                key = "%s/%s" % (reg, kind)
+                if key not in x["rows"]:
+                    continue
+                r = x["rows"][key]
+                ic, i_f = r["info"]
+                ic, i_f = ic or {}, i_f or {}
+                L.append("| %s | %s | %s | %s | %s | %s | %s・%s | %s・%s | %s | %s・%s | %s・%s | %d・%d |" % (
+                    name, key, r["word"], r["coarse"], r["fine"], _g(r["s"]), _g(ic.get("phi")), _g(i_f.get("phi")),
+                    _g(ic.get("a_mismatch")), _g(i_f.get("a_mismatch")),
+                    "・".join(_g(v) for v in i_f.get("d", [])), _g(r["floors"][0]), _g(r["floors"][1]),
+                    _g(r["E_t_coarse"]), _g(r["E_t"]), r["faces"][0], r["faces"][1]))
+    out = {"table_A": "\n".join(L)}
+    if "sizes" in res and "records" in res["sizes"]:
+        sz = res["sizes"]
+        B = ["| 領域 / ノルム | 組 | 大きさの語 | E_t（N=64） | 基準 S-0 の E_t | 比 |", "| --- | --- | --- | --- | --- | --- |"]
+        for key, rec in sz["records"].items():
+            for name, v in rec.items():
+                if v is None:
+                    continue
+                mark = "（読み）" if key == "%s/max" % sz["main_region"] else ""
+                B.append("| %s%s | %s | %s | %s | %s | %s |" % (key, mark, name, v["word"], _g(v["E_t"]),
+                                                              _g(v["E_t_base"]), v["note"]))
+        out["table_B"] = "\n".join(B)
+    S = ["| 組 | 相 / 格子 | A_j | その格子の内部の語（最大） | 形の語 |", "| --- | --- | --- | --- | --- |"]
+    for name, x in sets.items():
+        for key, v in (x.get("band_spread") or {}).items():
+            S.append("| %s | %s | %s | %s | %s |" % (name, key, "・".join(_g(a) for a in v["A"]), v["grid_word"], v["shape"]))
+    out["band_spread"] = "\n".join(S)
+    return out
+
+
 def main(argv):
     """python -m prototypes.mac_v3.dt19 run OUTDIR SET[,SET..] [WORKERS] | read OUTDIR OUT.json SET[,SET..] | selftest"""
     if argv[0] == "selftest":
@@ -369,6 +419,12 @@ def main(argv):
         print(json.dumps(res["controls"], ensure_ascii=False))
         if "sizes" in res:
             print(json.dumps({k: v for k, v in res["sizes"].items() if k != "records"}, ensure_ascii=False))
+        return 0
+    if argv[0] == "report":
+        with open(argv[1]) as fh:
+            tabs = report(json.load(fh))
+        for k, v in tabs.items():
+            print("### %s\n\n%s\n" % (k, v))
         return 0
     raise SystemExit(main.__doc__)
 
