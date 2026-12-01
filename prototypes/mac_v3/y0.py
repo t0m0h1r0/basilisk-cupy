@@ -360,39 +360,76 @@ def y010():
     return out
 
 
-# --- Y0-11 (#420, C's request 3; F's direction): the time order on a single-phase smooth unsteady flow --------------
+# --- Y0-11 (#420, C's request 3; F's direction; E's review): the time order on a single-phase smooth unsteady flow --
 Y011_LINE = (3.3, 4.7)          # the field-difference ratio r (V-1's 10.6 range for the second order), every pair
+Y011_EXACT = 0.5                # the finest dt's error against the exact solution <= 0.5 x that of the run without
+                                # advection (PR #420 E's important 1: a scheme that drops the advection passes r alone)
 
 
-def y011_run(dt, n=32, nu=0.01, T=0.25, U=(0.5, 0.3), s1_cls=None):
-    """C's configuration (#420): density 1 (single phase, f = 1), periodic, Taylor-Green carried by U,
-    psi = sin(2 pi (x - U_x t)) sin(2 pi (y - U_y t)) / (2 pi) exp(-8 pi^2 nu t), the exact face averages at t = 0,
-    S1 (the V-3 prototype: A_T predictor, PLIC transport, area node viscosity) to T with the fixed dt. Returns (u, v)."""
+def _tg(n, t, nu, U):
+    h = 1.0 / n
+    nodes = np.arange(n + 1) * h
+    X, Y = np.meshgrid(nodes, nodes, indexing="ij")
+    P = np.sin(2 * math.pi * (X - U[0] * t)) * np.sin(2 * math.pi * (Y - U[1] * t)) / (2 * math.pi) \
+        * math.exp(-8 * math.pi ** 2 * nu * t)
+    return ((P[:, 1:] - P[:, :-1]) / h)[:-1, :] + U[0], (-(P[1:, :] - P[:-1, :]) / h)[:, :-1] + U[1]
+
+
+def y011_run(dt, n=32, nu=0.01, T=0.25, U=(0.5, 0.3), path="i", no_advection=False):
+    """C's configuration (#420): density 1 (f = 1), periodic, the Taylor-Green carried by U (psi above), the exact face
+    averages at t = 0, S1 of the V-3 prototype to T with the fixed dt. path "i": V-2's grid + S1V3 (A_T, PLIC, area
+    node viscosity); "ii": Grid3 + S1Box (no viscosity: nu must be 0). no_advection: the predictor's rate 0 and no
+    transport (the control of E's important 1). Returns (u, v)."""
+    from prototypes.mac_v3.grid3 import Grid3, S1Box
     from prototypes.mac_v3.s1v3 import S1V3
     from prototypes.mac_v3.viscosity3 import TwoPhaseGridV3
 
-    h = 1.0 / n
-    g = TwoPhaseGridV3(n, "periodic", rho=(1.0, 1.0), mu=(nu, nu), shear="area")
-    nodes = np.arange(n + 1) * h
-    X, Y = np.meshgrid(nodes, nodes, indexing="ij")
-    P = np.sin(2 * math.pi * X) * np.sin(2 * math.pi * Y) / (2 * math.pi)
-    u = ((P[:, 1:] - P[:, :-1]) / h)[:-1, :] + U[0]
-    v = (-(P[1:, :] - P[:-1, :]) / h)[:, :-1] + U[1]
+    if path == "i":
+        g = TwoPhaseGridV3(n, "periodic", rho=(1.0, 1.0), mu=(nu, nu), shear="area")
+        I = S1V3(g, tol=1e-12, uref=1.0)
+    else:
+        if nu:
+            raise ValueError("path ii has no viscosity")
+        g = Grid3(n, True, True, rho=(1.0, 1.0))
+        I = S1Box(g, tol=1e-12, uref=1.0)
+    if no_advection:
+        class _NoT:
+            records = []
+
+            def step(self, f, u, v, cu, cv, dt):
+                return f, u.copy(), v.copy()
+        I.T = _NoT()
+        import prototypes.mac_v3.s1v3 as S
+        import prototypes.mac_v3.grid3 as G3
+        saved = (S.advect_rate_T, G3.advect_rate3)
+        S.advect_rate_T = lambda g_, f_, u_, v_: (0.0 * u_, 0.0 * v_)
+        G3.advect_rate3 = lambda g_, f_, u_, v_, consistent=True: (0.0 * u_, 0.0 * v_)
+    u, v = _tg(n, 0.0, nu, U)
     f = np.ones((n, n))
-    I = (s1_cls or S1V3)(g, tol=1e-12, uref=1.0)
-    steps = int(round(T / dt))
-    for s in range(steps):
-        f, u, v = I.step(f, u, v, s * dt, dt)
+    try:
+        for s_ in range(int(round(T / dt))):
+            f, u, v = I.step(f, u, v, s_ * dt, dt)
+    finally:
+        if no_advection:
+            S.advect_rate_T, G3.advect_rate3 = saved
     return u, v
 
 
-def y011(n=32, T=0.25, s1_cls=None):
-    """The field-difference ratios r_k = ||u(dt_k) - u(dt_k / 2)|| / ||u(dt_k / 2) - u(dt_k / 4)|| (max norm, both
-    components) for dt = T/16 .. T/256: pass if every r is in Y011_LINE (the time order 2; 1 would give r = 2)."""
+def y011(n=32, T=0.25, path="i"):
+    """(1) the field-difference ratios r_k (max norm, both components) for dt = T/16 .. T/256 all in Y011_LINE;
+    (2) the finest dt's max error against the exact solution <= Y011_EXACT x the same of the run without advection."""
+    nu = 0.01 if path == "i" else 0.0
+    U = (0.5, 0.3)
     dts = [T / 2 ** k for k in range(4, 9)]
-    fields = [y011_run(dt, n, T=T, s1_cls=s1_cls) for dt in dts]
+    fields = [y011_run(dt, n, nu, T, U, path) for dt in dts]
     d = [max(np.abs(a[0] - b[0]).max(), np.abs(a[1] - b[1]).max()) for a, b in zip(fields, fields[1:])]
     r = [d[k] / d[k + 1] for k in range(len(d) - 1)]
-    orders = [math.log2(x) for x in r]
-    return {"dts": dts, "differences": d, "r": r, "orders": orders,
-            "pass": bool(all(Y011_LINE[0] <= x <= Y011_LINE[1] for x in r))}
+    ue, ve = _tg(n, T, nu, U)
+    err = max(np.abs(fields[-1][0] - ue).max(), np.abs(fields[-1][1] - ve).max())
+    na = y011_run(dts[-1], n, nu, T, U, path, no_advection=True)
+    err_na = max(np.abs(na[0] - ue).max(), np.abs(na[1] - ve).max())
+    ok_r = all(Y011_LINE[0] <= x <= Y011_LINE[1] for x in r)
+    ok_e = err <= Y011_EXACT * err_na
+    return {"path": path, "nu": nu, "dts": dts, "differences": d, "r": r, "orders": [math.log2(x) for x in r],
+            "error_exact": err, "error_exact_no_advection": err_na, "ok_r": bool(ok_r), "ok_exact": bool(ok_e),
+            "pass": bool(ok_r and ok_e)}
