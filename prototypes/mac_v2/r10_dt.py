@@ -10,7 +10,8 @@ reading.
 Reading (16.6 as fixed by PR #402, before the values), per group and time, on N = 64 and 128:
   field   the field extrapolated in dt, u_ext = u_3 - d_2 (d_k = u(f_k) - u(f_{k+1}), the four levels); the finest
           field's error is recorded too.
-  premise A: ||d0|| / ||d1|| and ||d1|| / ||d2|| both in 1.7..2.3; B: ||d1 - 2 d2|| / 3 <= 1 % of the extrapolated
+  premise 0: |p0 - p1| <= 0.2 (p = log2 of the two ratios; 15.4's premise 0, PR #401 C);
+          A: ||d0|| / ||d1|| and ||d1|| / ||d2|| both in 1.7..2.3; B: ||d1 - 2 d2|| / 3 <= 1 % of the extrapolated
           field's error (max norms). A group / time that fails is "確かめられない" (not read).
   slope   "細": log2(e(64) / e(128)) of the extrapolated field's max error against the exact cell averages.
   size    e(128) / (theta^2 / 2 x kink x h), theta = 0.5 (centre), 0.3 (0.3 h), 0 (face: no prediction -- the face
@@ -197,9 +198,13 @@ def read():
                     rem = float(np.abs(d[1] - 2 * d[2]).max()) / 3
                     okA = all(1.7 <= x <= 2.3 for x in ra)
                     okB = rem <= 0.01 * err
-                    prem = prem and okA and okB
+                    p0 = math.log2(ra[0]) if 0 < ra[0] < math.inf else math.nan   # 15.4's premise 0 (PR #401 C)
+                    p1 = math.log2(ra[1]) if 0 < ra[1] < math.inf else math.nan
+                    ok0 = bool(abs(p0 - p1) <= 0.2)
+                    prem = prem and ok0 and okA and okB
                     e[n] = {"error_max": err, "error_max_finest": float(np.abs(fs[3] - ue).max()), "ratios": ra,
-                            "premise_A": okA, "remainder": rem, "premise_B": okB}
+                            "p0": p0, "p1": p1, "premise_0": ok0, "premise_A": okA, "remainder": rem,
+                            "premise_B": okB}
                 t = [r["t"] for r in runs[key(kind, pos, 128, FACTORS[-1])]["rows"] if r["fraction"] == fr][0]
                 slope = math.log2(e[64]["error_max"] / e[128]["error_max"])
                 kink = _kink(kind, pos, 128, t)
@@ -213,7 +218,8 @@ def read():
             elif all(0.9 <= s <= 1.1 and z is not None and 0.7 <= z <= 1.3 for _, s, z in per_t):
                 res["reading"] = "予測の内"
             elif all(s >= 1.8 for _, s, _ in per_t):
-                res["reading"] = "現行は、この低次を持たない"
+                res["reading"] = ("面の上では、この低次は無い（対照のとおり）" if pos == "face"   # PR #402's words
+                                  else "現行は、この低次を持たない")
             else:
                 res["reading"] = "確かめられない"
             out[g] = res
