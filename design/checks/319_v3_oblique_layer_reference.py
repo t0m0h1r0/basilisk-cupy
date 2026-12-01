@@ -33,6 +33,18 @@
         (c) 記録：接線の成分の比 ÷ 密度比 − 1（1e-8 以下を見込む。合否にしない）。第 1 版の (S4) の値も、記録として出す。
 
 実行：python design/checks/319_v3_oblique_layer_reference.py        （numpy。数秒）
+
+質量で重みづけた平均の参照（監修・品質保証の軽微で足した：13.3 節・17.4 節の Y1 は、面の平均との差と、質量で重みづけた平均との差の両方を記録する）
+  定義   面 f の**幾何の**双対の制御体積 Ω_f（x の面：[x_i − h/2, x_i + h/2] × [y_j, y_j + h]。y の面：[x_i, x_i + h] × [y_j − h/2, y_j + h/2]）の、
+         厳密な運動量 ÷ 厳密な質量：ū^m_f = ∫_Ω ρ u_成分 dA / ∫_Ω ρ dA。試作の算術の質量（両側のセルの質量の平均）とは別の量で、厳密解の側の定義。
+  作り方 内側の向きに、界面と交わる点で区切った Gauss（8 点）。外側の向きは、界面が制御体積の角を通る位置で区切った Gauss（8 点）。
+  自己試験（`--mass`。期待は、実行の前に固定：このコミットを push してから流す）
+  (Q1) 双対の質量の総和（x の面・y の面のそれぞれ）が、厳密な全質量 ρ_重 (β − α) + ρ_軽 (1 − β + α) と、相対 1e-12 以下で一致。
+  (Q2) 全運動量：Σ_f（質量 × ū^m_f）が 0（モード m = 1 の解は、s の向きの積分が 0）。|Σ| ÷（全質量 × 速度の最大）≤ 1e-12。
+  (Q3) n = (0, 1) の y の面：1 次元の、界面で区切った別の積分（`319_mac_layered` の解）と、1e-12 以下で一致。
+  (Q4) 密度比 1：区切らない 16 × 16 点の Gauss の面積の平均と、1e-11 以下で一致（解は滑らか）。
+  (Q5) 密度比 1e3：界面が通らない制御体積では、区切らない 16 × 16 点の Gauss の面積の平均と、1e-11 以下で一致。
+  配置：(Q1)(Q2)(Q5) は n = (0, 1)・(1, 1)・(1, 2)、位置 3 通り、N = 16・32、密度比 1e3（(Q1)(Q2) は 1e6 も）。(Q4) は同じ n・N = 16。
 """
 
 import importlib.util
@@ -102,6 +114,19 @@ class ObliqueLayer:
             tot += (t1 - t0) * float((GW * self.velocity(x, y, field)[comp]).sum())
         return tot
 
+    def _weighted(self, p0, p1, comp, field):
+        """(the average of rho * component, the average of rho) over the segment p0 -> p1 (split at the interfaces)."""
+        z0, z1 = self.a * p0[0] + self.b * p0[1], self.a * p1[0] + self.b * p1[1]
+        ts = [0.0] + self._breaks(z0, z1) + [1.0]
+        mom = mass = 0.0
+        for t0, t1 in zip(ts[:-1], ts[1:]):
+            t = np.clip(t0 + (t1 - t0) * GQ, t0 + 1e-15, t1 - 1e-15)
+            x, y = p0[0] + t * (p1[0] - p0[0]), p0[1] + t * (p1[1] - p0[1])
+            rho = self.profiles(self.a * x + self.b * y)[2]
+            mom += (t1 - t0) * float((GW * rho * self.velocity(x, y, field)[comp]).sum())
+            mass += (t1 - t0) * float((GW * rho).sum())
+        return mom, mass
+
     def faces(self, N, field="u"):
         """Face averages: U[i, j] on the x-face (x = i h, y in [j h, (j + 1) h]); V[i, j] on the y-face (y = j h)."""
         h = 1.0 / N
@@ -111,6 +136,123 @@ class ObliqueLayer:
                 U[i, j] = self._segment((i * h, j * h), (i * h, (j + 1) * h), 0, field)
                 V[i, j] = self._segment((i * h, j * h), ((i + 1) * h, j * h), 1, field)
         return U, V
+
+
+def _rect(ex, x0, x1, y0, y1, comp, field="u"):
+    """∫ ρ u_comp dA and ∫ ρ dA over the rectangle, split along the interfaces."""
+    a, b = ex.a, ex.b
+    if b != 0:                                    # inner: along y; outer: along x
+        cuts = [0.0, 1.0]
+        if a != 0:
+            for ye in (y0, y1):
+                for c in (ex.alpha, ex.beta):
+                    z0, z1 = a * x0 + b * ye, a * x1 + b * ye
+                    lo, hi = min(z0, z1), max(z0, z1)
+                    k = int(np.ceil(lo - c - 1e-14))
+                    while c + k <= hi + 1e-14:
+                        t = (c + k - z0) / (z1 - z0)
+                        if 1e-13 < t < 1.0 - 1e-13:
+                            cuts.append(t)
+                        k += 1
+        cuts = sorted(cuts)
+        mom = mass = 0.0
+        for t0, t1 in zip(cuts[:-1], cuts[1:]):
+            for g, w in zip(GQ, GW):
+                x = x0 + (t0 + (t1 - t0) * g) * (x1 - x0)
+                m1, m0 = ex._weighted((x, y0), (x, y1), comp, field)
+                mom += w * (t1 - t0) * m1
+                mass += w * (t1 - t0) * m0
+        area = (x1 - x0) * (y1 - y0)
+        return mom * area, mass * area
+    cuts = [0.0, 1.0]                             # b == 0: the density depends on x only; inner along x
+    mom = mass = 0.0
+    for g, w in zip(GQ, GW):
+        y = y0 + g * (y1 - y0)
+        m1, m0 = ex._weighted((x0, y), (x1, y), comp, field)
+        mom += w * m1
+        mass += w * m0
+    area = (x1 - x0) * (y1 - y0)
+    return mom * area, mass * area
+
+
+def dual(ex, N, field="u"):
+    """Mass-weighted averages on the geometric dual control volumes and their masses: (Um, Vm, Mu, Mv)."""
+    h = 1.0 / N
+    Um, Vm, Mu, Mv = (np.zeros((N, N)) for _ in range(4))
+    for i in range(N):
+        for j in range(N):
+            p, m = _rect(ex, (i - 0.5) * h, (i + 0.5) * h, j * h, (j + 1) * h, 0, field)
+            Um[i, j], Mu[i, j] = p / m, m
+            p, m = _rect(ex, i * h, (i + 1) * h, (j - 0.5) * h, (j + 0.5) * h, 1, field)
+            Vm[i, j], Mv[i, j] = p / m, m
+    return Um, Vm, Mu, Mv
+
+
+def _plain(ex, x0, x1, y0, y1, comp):
+    g, w = np.polynomial.legendre.leggauss(16)
+    g, w = 0.5 * (g + 1.0), 0.5 * w
+    X, Y = np.meshgrid(x0 + g * (x1 - x0), y0 + g * (y1 - y0), indexing="ij")
+    return float((w[:, None] * w[None, :] * ex.velocity(X, Y)[comp]).sum())
+
+
+def mass_test():
+    ok = True
+    q1 = q2 = q3 = q4 = q5 = 0.0
+    for n in ((0, 1), (1, 1), (1, 2)):
+        for N in (16, 32):
+            h = 1.0 / N
+            for off in (0.0, 0.5, 0.3):
+                al, be = 0.25 + off / N, 0.75 + off / N
+                for ratio in (1e3, 1e6):
+                    ex = ObliqueLayer(n, al, be, ratio)
+                    Um, Vm, Mu, Mv = dual(ex, N)
+                    mtot = 1.0 * (be - al) + (1.0 / ratio) * (1.0 - be + al)
+                    q1 = max(q1, abs(Mu.sum() / mtot - 1.0), abs(Mv.sum() / mtot - 1.0))
+                    umax = max(np.abs(Um).max(), np.abs(Vm).max())
+                    q2 = max(q2, abs((Mu * Um).sum()) / (mtot * umax), abs((Mv * Vm).sum()) / (mtot * umax))
+                    if ratio == 1e3:
+                        zc = lambda x, y: ex.a * x + ex.b * y                    # noqa: E731
+                        for i in range(N):
+                            for j in range(N):
+                                for kind, (x0, x1, y0, y1), comp, val in (("u", ((i - 0.5) * h, (i + 0.5) * h, j * h, (j + 1) * h), 0, Um[i, j]),
+                                                                           ("v", (i * h, (i + 1) * h, (j - 0.5) * h, (j + 0.5) * h), 1, Vm[i, j])):
+                                    zs = [zc(x, y) for x in (x0, x1) for y in (y0, y1)]
+                                    lo, hi = min(zs), max(zs)
+                                    cut = any(np.floor(hi - c) != np.floor(lo - c) or abs((lo - c) % 1.0) < 1e-12 or abs((hi - c) % 1.0) < 1e-12 for c in (al, be))
+                                    if not cut:
+                                        q5 = max(q5, abs(val - _plain(ex, x0, x1, y0, y1, comp)))
+                        if n == (0, 1):
+                            f, _ = LAY.exact(al, be, ratio, 1)
+                            for j in range(N):
+                                y0, y1 = (j - 0.5) * h, (j + 0.5) * h
+                                pts = sorted({y0, y1} | {c + k for c in (al, be) for k in (-1, 0, 1) if y0 < c + k < y1})
+                                num = den = 0.0
+                                for a0, a1 in zip(pts[:-1], pts[1:]):
+                                    yy = a0 + (a1 - a0) * GQ
+                                    yy = np.clip(yy, a0 + 1e-15, a1 - 1e-15)
+                                    yw = al + np.mod(yy - al, 1.0)
+                                    p, dp, rho = f(yw)
+                                    un = np.cos(2 * np.pi * yw) - dp / rho
+                                    num += (a1 - a0) * float((GW * rho * un).sum())
+                                    den += (a1 - a0) * float((GW * rho).sum())
+                                for i in range(N):
+                                    avg = (np.sin(ex.kappa * (i + 1) * h) - np.sin(ex.kappa * i * h)) / (ex.kappa * h)
+                                    q3 = max(q3, abs(Vm[i, j] - num / den * avg))
+        ex1 = ObliqueLayer(n, 0.25 + 0.3 / 16, 0.75 + 0.3 / 16, 1.0)
+        Um, Vm, Mu, Mv = dual(ex1, 16)
+        h = 1.0 / 16
+        for i in range(16):
+            for j in range(16):
+                q4 = max(q4, abs(Um[i, j] - _plain(ex1, (i - 0.5) * h, (i + 0.5) * h, j * h, (j + 1) * h, 0)),
+                         abs(Vm[i, j] - _plain(ex1, i * h, (i + 1) * h, (j - 0.5) * h, (j + 0.5) * h, 1)))
+    print("(Q1) 双対の質量の総和 ÷ 厳密な全質量 − 1 の最大：%.2e（1e-12 以下）" % q1)
+    print("(Q2) 全運動量 ÷（全質量 × 速度の最大）の最大：%.2e（1e-12 以下）" % q2)
+    print("(Q3) n = (0, 1) の y の面：1 次元の別の積分との差の最大：%.2e（1e-12 以下）" % q3)
+    print("(Q4) 密度比 1：区切らない 16 × 16 点の面積の平均との差の最大：%.2e（1e-11 以下）" % q4)
+    print("(Q5) 密度比 1e3・界面が通らない制御体積：同じ差の最大：%.2e（1e-11 以下）" % q5)
+    ok = q1 <= 1e-12 and q2 <= 1e-12 and q3 <= 1e-12 and q4 <= 1e-11 and q5 <= 1e-11
+    print("質量で重みづけた平均の自己試験：" + ("全て通った" if ok else "通らない項目がある（この参照は使わない）"))
+    return ok
 
 
 def divergence(U, V):
@@ -195,4 +337,8 @@ def self_test():
 
 
 if __name__ == "__main__":
-    self_test()
+    import sys
+    if "--mass" in sys.argv:
+        mass_test()
+    else:
+        self_test()
