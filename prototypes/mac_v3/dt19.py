@@ -269,10 +269,10 @@ def band_spread(name, data, out):
                     break
                 A.append(float(a1[m].max()))
                 j += 1
-            if grid_word != "LINEAR":
+            if len(A) < 3:                    # D's decision on #420: the row is not applied, the width kept
+                shape = "どちらとも言えない（この配置では、内部が薄く、列が作れない。区間が %d つ）" % len(A)
+            elif grid_word != "LINEAR":
                 shape = "当てない（その格子の内部の語が LINEAR でない：%s）" % grid_word
-            elif len(A) < 3:
-                shape = "当てない（区間が %d つ：A_3 が無い）" % len(A)
             else:
                 mono = all(A[i] >= A[i + 1] for i in range(len(A) - 1))
                 if A[0] >= 2 * A[2] and mono:
