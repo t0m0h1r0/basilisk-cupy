@@ -352,3 +352,12 @@ def test_r10_dt_read_runs(tmp_path, monkeypatch):
     out = R.read()                                            # must not raise
     assert all("reading" in v for k, v in out.items() if not k.startswith("_"))
     assert out["_factor1_vs_R10"] == {"status": "no R10 records"}
+    assert all(v["reading"].startswith("確かめられない（R10 の記録が無く") for k, v in out.items()
+               if not k.startswith("_"))                       # PR #405 C / E: no check -> not confirmed
+    f1 = {"%s|%s|%d" % (k, p, n): "same" for k, _ in R.KINDS for p in R.POS for n in R.GRIDS}
+    f1["couette|centre|64"] = "differs"
+    monkeypatch.setattr(R, "factor1_check", lambda runs: dict(f1))
+    out = R.read()
+    assert out["couette|centre"]["reading"].startswith("確かめられない（倍率 1 の本が R10")
+    assert "reading_before_R10_check" in out["couette|centre"]
+    assert not out["poiseuille|centre"]["reading"].startswith("確かめられない（倍率 1")

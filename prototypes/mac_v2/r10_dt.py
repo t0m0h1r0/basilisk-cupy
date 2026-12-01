@@ -232,12 +232,16 @@ def read():
             out[g] = res
     f1 = factor1_check(runs)                                  # PR #401 C's minor 2
     out["_factor1_vs_R10"] = f1
-    bad = {k for k, v in f1.items() if v in ("differs", "missing")} if isinstance(f1, dict) else set()
+    no_records = f1.get("status") == "no R10 records"           # PR #405 C / E: no check -> not confirmed either
+    bad = {k for k, v in f1.items() if v in ("differs", "missing")}
     for g, res in out.items():                                # E's minor 2: a mismatch with R10 -> not confirmed
         if g.startswith("_"):
             continue
         kind, pos = g.split("|")
-        if any(k.startswith("%s|%s|" % (kind, pos)) for k in bad):
+        if no_records:
+            res["reading_before_R10_check"] = res.get("reading")
+            res["reading"] = "確かめられない（R10 の記録が無く、倍率 1 の本を照合できない）"
+        elif any(k.startswith("%s|%s|" % (kind, pos)) for k in bad):
             res["reading_before_R10_check"] = res.get("reading")
             res["reading"] = "確かめられない（倍率 1 の本が R10 の記録と合わない・欠け）"
     with open(READ_OUT, "w") as fh:
