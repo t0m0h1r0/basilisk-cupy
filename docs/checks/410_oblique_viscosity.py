@@ -173,6 +173,12 @@ def solve(flow, n, N, delta, mu2, scheme):
     xv, yv = (I + 0.5) * h, J * h
     ue, _, fu, _, _ = exact(flow, n, mu2, xu, yu, shift)
     _, ve, _, fv, _ = exact(flow, n, mu2, xv, yv, shift)
+    if flow == "N":
+        # the forcing is proportional to mu (with p = 2 mu D_nn): its control-volume average on a face is
+        # <mu>_box x (f / mu), not the point value (the singular parts cancel: the traction is continuous)
+        for x_, y_, f_ in ((xu, yu, fu), (xv, yv, fv)):
+            pt = np.where(phase1(nx * x_ + ny * y_ - shift), 1.0, mu2)
+            f_ *= ari(box_fraction(x_, y_, h, nx, ny, shift)) / pt
     A = sp.bmat([[K, -h * h * D.T], [h * h * D, None]], format="csr")      # p = pressure (grad = -D^T)
     rhs = np.concatenate([h * h * (fu - fu.mean()).ravel(), h * h * (fv - fv.mean()).ravel(), np.zeros(n2)])
     keep = np.ones(3 * n2, bool)
