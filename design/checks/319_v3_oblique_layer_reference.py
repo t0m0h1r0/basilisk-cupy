@@ -45,6 +45,15 @@
   (Q4) 密度比 1：区切らない 16 × 16 点の Gauss の面積の平均と、1e-11 以下で一致（解は滑らか）。
   (Q5) 密度比 1e3：界面が通らない制御体積では、区切らない 16 × 16 点の Gauss の面積の平均と、1e-11 以下で一致。
   配置：(Q1)(Q2)(Q5) は n = (0, 1)・(1, 1)・(1, 2)、位置 3 通り、N = 16・32、密度比 1e3（(Q1)(Q2) は 1e6 も）。(Q4) は同じ n・N = 16。
+
+第 2 版（品質保証の軽微、PR #398：(Q1)〜(Q5) は、斜めの界面が切る制御体積の誤り〔外側の向きの区切りを外す変異〕を捕まえない。
+         期待は、実行の前に固定：このコミットを push してから流す）
+  (Q6) **界面が切る制御体積を、1 個ずつ、別の方法と比べる**：長方形を、界面の直線（z = α + k、β + k）で凸多角形に切り分け、
+       多角形ごとに三角形に分けて、三角形の上の Gauss（Duffy の写像、12 × 12 点）で ∫ρu と ∫ρ を出す（`dual` と別の積分の作り方）。
+       n = (1, 1)・(1, 2)、位置 3 通り、N = 16、密度比 1e3・1e6 の、界面が切る全ての制御体積（x の面・y の面）で、
+       ū^m の差 ≤ 1e-11、質量の相対の差 ≤ 1e-11。
+  (Q7) **試験が誤りを捕まえることの確かめ**：`dual` の外側の向きの区切りを外した変異（`outer_cuts=False`）で、同じ比べを行うと、
+       ū^m の差の最大が 1e-5 以上になる（(Q6) が、この変異を落とす）。n = (1, 2)、位置 0.3 h、N = 16、密度比 1e3。
 """
 
 import importlib.util
@@ -138,12 +147,12 @@ class ObliqueLayer:
         return U, V
 
 
-def _rect(ex, x0, x1, y0, y1, comp, field="u"):
+def _rect(ex, x0, x1, y0, y1, comp, field="u", outer_cuts=True):
     """∫ ρ u_comp dA and ∫ ρ dA over the rectangle, split along the interfaces."""
     a, b = ex.a, ex.b
     if b != 0:                                    # inner: along y; outer: along x
         cuts = [0.0, 1.0]
-        if a != 0:
+        if a != 0 and outer_cuts:
             for ye in (y0, y1):
                 for c in (ex.alpha, ex.beta):
                     z0, z1 = a * x0 + b * ye, a * x1 + b * ye
@@ -175,17 +184,110 @@ def _rect(ex, x0, x1, y0, y1, comp, field="u"):
     return mom * area, mass * area
 
 
-def dual(ex, N, field="u"):
+def dual(ex, N, field="u", outer_cuts=True):
     """Mass-weighted averages on the geometric dual control volumes and their masses: (Um, Vm, Mu, Mv)."""
     h = 1.0 / N
     Um, Vm, Mu, Mv = (np.zeros((N, N)) for _ in range(4))
     for i in range(N):
         for j in range(N):
-            p, m = _rect(ex, (i - 0.5) * h, (i + 0.5) * h, j * h, (j + 1) * h, 0, field)
+            p, m = _rect(ex, (i - 0.5) * h, (i + 0.5) * h, j * h, (j + 1) * h, 0, field, outer_cuts)
             Um[i, j], Mu[i, j] = p / m, m
-            p, m = _rect(ex, i * h, (i + 1) * h, (j - 0.5) * h, (j + 0.5) * h, 1, field)
+            p, m = _rect(ex, i * h, (i + 1) * h, (j - 0.5) * h, (j + 0.5) * h, 1, field, outer_cuts)
             Vm[i, j], Mv[i, j] = p / m, m
     return Um, Vm, Mu, Mv
+
+
+def _clip(poly, a, b, level, keep_above):
+    """Sutherland–Hodgman: the part of the convex polygon with a x + b y >= level (keep_above) or <= level."""
+    out = []
+    n = len(poly)
+    for q in range(n):
+        p0, p1 = poly[q], poly[(q + 1) % n]
+        d0, d1 = a * p0[0] + b * p0[1] - level, a * p1[0] + b * p1[1] - level
+        if not keep_above:
+            d0, d1 = -d0, -d1
+        if d0 >= 0:
+            out.append(p0)
+        if (d0 > 0 and d1 < 0) or (d0 < 0 and d1 > 0):
+            t = d0 / (d0 - d1)
+            out.append((p0[0] + t * (p1[0] - p0[0]), p0[1] + t * (p1[1] - p0[1])))
+    return out
+
+
+_G12, _W12 = np.polynomial.legendre.leggauss(12)
+_G12, _W12 = 0.5 * (_G12 + 1.0), 0.5 * _W12
+
+
+def polygon_average(ex, x0, x1, y0, y1, comp):
+    """(the mass-weighted average, the mass, the number of pieces): the rectangle is cut into convex polygons by the interface
+    lines; each polygon is a fan of triangles, integrated with the Duffy map (12 x 12 Gauss points). Independent of `dual`."""
+    a, b = ex.a, ex.b
+    rect = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    zs = [a * p[0] + b * p[1] for p in rect]
+    lo, hi = min(zs), max(zs)
+    levels = sorted(c + k for c in (ex.alpha, ex.beta) for k in range(int(np.floor(lo)) - 2, int(np.ceil(hi)) + 2) if lo + 1e-13 < c + k < hi - 1e-13)
+    bounds = [None] + levels + [None]
+    mom = mass = 0.0
+    U, V = np.meshgrid(_G12, _G12, indexing="ij")
+    W = _W12[:, None] * _W12[None, :]
+    for l0, l1 in zip(bounds[:-1], bounds[1:]):
+        poly = rect
+        if l0 is not None:
+            poly = _clip(poly, a, b, l0, True)
+        if l1 is not None and len(poly) >= 3:
+            poly = _clip(poly, a, b, l1, False)
+        if len(poly) < 3:
+            continue
+        cx, cy = sum(p[0] for p in poly) / len(poly), sum(p[1] for p in poly) / len(poly)
+        rho = float(ex.profiles(a * cx + b * cy)[2])
+        for q in range(1, len(poly) - 1):
+            A, B, C = poly[0], poly[q], poly[q + 1]
+            jac = abs((B[0] - A[0]) * (C[1] - A[1]) - (C[0] - A[0]) * (B[1] - A[1]))
+            if jac < 1e-300:
+                continue
+            X = A[0] + U * (B[0] - A[0]) + U * V * (C[0] - B[0])           # Duffy: (u, v) -> A + u (B − A) + u v (C − B)
+            Y = A[1] + U * (B[1] - A[1]) + U * V * (C[1] - B[1])
+            Xc = cx + (X - cx) * (1.0 - 1e-13)                               # stay strictly inside the piece
+            Yc = cy + (Y - cy) * (1.0 - 1e-13)
+            f = ex.velocity(Xc, Yc)[comp]
+            mom += rho * jac * float((W * U * f).sum())
+            mass += rho * jac * float((W * U).sum())
+    return mom / mass, mass, len(levels) + 1
+
+
+def cut_test():
+    worst_u = worst_m = 0.0
+    count = 0
+    for n in ((1, 1), (1, 2)):
+        N = 16
+        h = 1.0 / N
+        for off in (0.0, 0.5, 0.3):
+            for ratio in (1e3, 1e6):
+                ex = ObliqueLayer(n, 0.25 + off / N, 0.75 + off / N, ratio)
+                Um, Vm, Mu, Mv = dual(ex, N)
+                for i in range(N):
+                    for j in range(N):
+                        for (x0, x1, y0, y1), comp, val, m in ((((i - 0.5) * h, (i + 0.5) * h, j * h, (j + 1) * h), 0, Um[i, j], Mu[i, j]),
+                                                              ((i * h, (i + 1) * h, (j - 0.5) * h, (j + 0.5) * h), 1, Vm[i, j], Mv[i, j])):
+                            ref, mref, pieces = polygon_average(ex, x0, x1, y0, y1, comp)
+                            if pieces > 1:
+                                count += 1
+                                worst_u = max(worst_u, abs(val - ref))
+                                worst_m = max(worst_m, abs(m / mref - 1.0))
+    print("(Q6) 界面が切る制御体積 %d 個：ū^m の差の最大 %.2e（1e-11 以下）、質量の相対の差の最大 %.2e（1e-11 以下）" % (count, worst_u, worst_m))
+    ex = ObliqueLayer((1, 2), 0.25 + 0.3 / 16, 0.75 + 0.3 / 16, 1e3)
+    Um, Vm, Mu, Mv = dual(ex, 16, outer_cuts=False)
+    h = 1.0 / 16
+    mut = 0.0
+    for i in range(16):
+        for j in range(16):
+            ref, _, pieces = polygon_average(ex, (i - 0.5) * h, (i + 0.5) * h, j * h, (j + 1) * h, 0)
+            if pieces > 1:
+                mut = max(mut, abs(Um[i, j] - ref))
+    print("(Q7) 外側の向きの区切りを外した変異：ū^m の差の最大 %.2e（1e-5 以上：(Q6) が、この変異を落とす）" % mut)
+    ok = worst_u <= 1e-11 and worst_m <= 1e-11 and mut >= 1e-5 and count > 0
+    print("切られた制御体積の自己試験：" + ("全て通った" if ok else "通らない項目がある"))
+    return ok
 
 
 def _plain(ex, x0, x1, y0, y1, comp):
@@ -338,7 +440,9 @@ def self_test():
 
 if __name__ == "__main__":
     import sys
-    if "--mass" in sys.argv:
+    if "--cut" in sys.argv:
+        cut_test()
+    elif "--mass" in sys.argv:
         mass_test()
     else:
         self_test()
