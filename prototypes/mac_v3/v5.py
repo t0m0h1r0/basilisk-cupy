@@ -165,6 +165,11 @@ def _load(outdir, item, key, carry):
         return json.load(fh)
 
 
+def _ratio(a, b):
+    """E's minor on #453: a zero or absent denominator gives None, not an error."""
+    return None if (a is None or b is None or b == 0) else a / b
+
+
 def read(outdir):
     """The quantities side by side, per item and form (no lines, no words)."""
     from prototypes.mac_v3.y0 import _tg
@@ -223,19 +228,19 @@ def read(outdir):
         for n in (32, 64, 128):
             a, b = T["E5"].get("%s|moving|n%d" % (c, n)), T["E5"].get("%s|still|n%d" % (c, n))
             if a and b and a["tangential_L2_all"] and b["tangential_L2_all"]:
-                T["E6"]["%s|n%d" % (c, n)] = {s: a["tangential_L2_all"][s] / b["tangential_L2_all"][s]
+                T["E6"]["%s|n%d" % (c, n)] = {s: _ratio(a["tangential_L2_all"][s], b["tangential_L2_all"][s])
                                               for s in a["tangential_L2_all"] if s in b["tangential_L2_all"]}
     for key, v in T["E5"].items():
         if key.startswith("KA|") and v and v["tangential_L2_all"]:
             d = T["E5"].get("donor|" + key[3:])
             if d and d["tangential_L2_all"]:
-                T["E7"]["E5|" + key[3:]] = {s: v["tangential_L2_all"][s] / d["tangential_L2_all"][s]
+                T["E7"]["E5|" + key[3:]] = {s: _ratio(v["tangential_L2_all"][s], d["tangential_L2_all"][s])
                                              for s in v["tangential_L2_all"] if s in d["tangential_L2_all"]}
     for key, v in T["E1"].items():
         if key.startswith("KA|") and v and "R1" in v:
             d = T["E1"].get("donor|" + key[3:])
             if d and "R1" in d:
-                T["E7"]["E1|" + key[3:]] = {q: v[q] / d[q] for q in ("R1", "R2")}
+                T["E7"]["E1|" + key[3:]] = {q: _ratio(v[q], d[q]) for q in ("R1", "R2")}
     return T
 
 

@@ -204,3 +204,8 @@ def test_v5_read_keeps_e3_and_survives_crashed(tmp_path):
     assert r["E3"]["KA|drop_r1000_n32"]["dev_max"] == 1e-14
     assert r["E1"]["KA|i|n32"]["missing_or_crashed"][6] == "CRASHED"
     assert r["E5"]["KA|moving|n32"]["status"] == "CRASHED"
+
+
+def test_v5_ratio_zero_denominator():
+    from prototypes.mac_v3.v5 import _ratio
+    assert _ratio(1.0, 0.0) is None and _ratio(None, 1.0) is None and _ratio(2.0, 4.0) == 0.5
