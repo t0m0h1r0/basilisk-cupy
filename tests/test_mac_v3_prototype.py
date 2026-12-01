@@ -1,0 +1,78 @@
+"""#319 V-3 (design/319 17.2): the prototype's pieces -- the PLIC phase flux, Grid3 (walls on either axis), gravity
+in the jump form."""
+
+import math
+import warnings
+
+import numpy as np
+
+warnings.filterwarnings("ignore")
+
+
+def test_plic_flux_equals_layer_flux():
+    from prototypes.mac_v2.runs import layer_fraction
+    from prototypes.mac_v2.tp import TwoPhaseGrid
+    from prototypes.mac_v2.transport import heavy_flux_x, heavy_flux_y
+    from prototypes.mac_v3.transport3 import plic_phase_flux
+
+    g = TwoPhaseGrid(16, "walls", rho=(1, 1e-3), mu=(0, 0))
+    f = layer_fraction(16, 0.5 + 0.3 / 16)
+    u = np.full((16, 16), 0.7)
+    v = np.zeros((16, 17))
+    v[:, 1:-1] = 0.3
+    assert np.abs(plic_phase_flux(g, f, u, 0.01, 0) - heavy_flux_x(g, f, u, 0.01)).max() < 1e-15
+    assert np.abs(plic_phase_flux(g, f, v, 0.01, 1) - heavy_flux_y(g, f, v, 0.01)).max() < 1e-15
+
+
+def test_grid3_equals_v2_and_is_transpose_symmetric():
+    from prototypes.mac_v2.s1 import S1TwoPhase
+    from prototypes.mac_v2.tp import TwoPhaseGrid
+    from prototypes.mac_v3.grid3 import Grid3, S1Box
+    from prototypes.mac_v3.transport3 import Transport3
+    from prototypes.mac_v3.y0 import initial_fraction
+
+    n, rng = 16, np.random.default_rng(1)
+    f = initial_fraction(n, "drop")
+    g2, g3 = TwoPhaseGrid(n, "walls", rho=(1, 1e-3), mu=(0, 0)), Grid3(n, True, False, rho=(1, 1e-3))
+    u, v = g2.zeros()
+    u, v, _ = g2.project(u + rng.random(u.shape), v + rng.random(v.shape), f, 1e-12)
+    I2 = S1TwoPhase(g2, tol=1e-10)
+    I2.T = Transport3(g2)
+    a, b = I2.step(f, u, v, 0, 0.004), S1Box(g3, tol=1e-10).step(f, u, v, 0, 0.004)
+    assert max(np.abs(x - y).max() for x, y in zip(a, b)) < 1e-13
+    g = Grid3(n, False, False, rho=(1, 1e-3))
+    f = np.roll(f, 2, 0)
+    u, v = g.zeros()
+    u, v = g.zero_walls(u + 0.3 * rng.random(u.shape), v + 0.3 * rng.random(v.shape))
+    u, v, _ = g.project(u, v, f, 1e-12)
+    I, J = S1Box(g, tol=1e-13), S1Box(g, tol=1e-13)
+    J.T.order = 1                                         # the transposed problem sweeps y first
+    fa, ua, va, fb, ub, vb = f, u, v, f.T.copy(), v.T.copy(), u.T.copy()
+    m0 = f.sum()
+    for s in range(5):
+        fa, ua, va = I.step(fa, ua, va, s * 0.004, 0.004)
+        fb, ub, vb = J.step(fb, ub, vb, s * 0.004, 0.004)
+    assert np.abs(fa - fb.T).max() < 1e-12 and np.abs(ua - vb.T).max() < 1e-12
+    assert abs(fa.sum() - m0) / m0 < 1e-14 and g.h * np.abs(g.div(ua, va)).max() < 1e-11
+
+
+def test_gravity_jump_form_balances_every_angle():
+    """design/319 4.4 (B2): the jump form balances a planar interface at any angle to rounding; the plain form
+    leaves 0.49 / 0.23 / 0.11 of g at 15 / 30 / 37 degrees."""
+    from prototypes.mac_v3 import gravity as Gv
+    from prototypes.mac_v3.grid3 import Grid3, c2f
+
+    n = 16
+    g = Grid3(n, False, False, rho=(1, 1e-3))
+    for deg, plain in ((0, 0.0), (15, 0.49), (30, 0.23), (37, 0.11), (45, 0.0)):
+        th = math.radians(deg)
+        nv = (math.sin(th), math.cos(th))
+        d = 0.5 * (nv[0] + nv[1])
+        f = Gv.half_plane_fraction(n, nv, d)
+        G = (-nv[0], -nv[1])
+        for mode in ("exact", "hf", "hfx"):
+            Fu, Fv = Gv.gravity_force(g, f, G, mode, d)
+            assert Gv.residual_acceleration(g, f, Fu, Fv) < 1e-11
+        rho = g.rho1 * f + g.rho2 * (1 - f)
+        r = Gv.residual_acceleration(g, f, c2f(rho, False) * G[0], c2f(rho.T, False).T * G[1])
+        assert abs(r - plain) < 0.01 if plain else r < 1e-11
