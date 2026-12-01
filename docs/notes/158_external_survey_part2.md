@@ -20,7 +20,7 @@
 | --- | --- | --- | --- | --- | --- | --- |
 | (A) 両隣のセルの算術平均 | この研究（`design/319` 2.2 節）。外部では、Arrufat らが**射影の側の面の密度だけ**に使う（3.5 節）【原著】 | `(m_L + m_R)/2` | 両隣のセルの流束の平均 | 厳密（(T1)・(T3)） | 上流なら凸結合（(T5)）。この研究の証明 | 追加の幾何の計算なし |
 | (B) 両隣の PLIC の半分ずつ（shifted fraction） | Arrufat ら（2021）3.4.6 節【原著】 | 両隣のセルの PLIC から、半分ずつの体積率を足す | それを方向ごとに VOF で運ぶ | **ステップの間で保存しない**（作り直すため。3.4.6 節） | 記載なし | 運ぶ体積率が成分ごとに 1 つ増える |
-| (C) 細かい格子 | Rudman（1998）【引用】、Owkes・Desjardins（2017）【要旨】、Pal ら（2021）3.4 節【原著】 | 2 倍に細かい格子の体積率の積分 | 細かい格子の幾何の流束 | 厳密（Pal ら：3 次元。Owkes・Desjardins：機械の精度まで【要旨】） | 体積率は 0〜1（Weymouth–Yue）。運動量は記載なし | 細かい格子の VOF（Poisson は粗い格子） |
+| (C) 細かい格子 | Rudman（1998）【引用】、Owkes・Desjardins（2017）【要旨】、Pal ら（2021）3.4 節【原著】 | 2 倍に細かい格子の体積率の積分 | 細かい格子の幾何の流束 | 厳密（Pal ら：3 次元。Owkes・Desjardins：機械の精度まで【要旨】） | 体積率は 0〜1（Weymouth–Yue）。運動量は記載なし（Pal ら。Rudman・Owkes・Desjardins は未読） | 細かい格子の VOF（Poisson は粗い格子） |
 | (A′) セルの密度を面へ 2 次の中心の補間 | HOMP（Desmons・Coquerelle、注 3）【原著】 | セルで予測した密度を、面へ 2 次の中心の補間（一様な格子では両隣の平均） | 質量の予測の流束はセルの上。面の制御体積の流束とは一致しない（著者：「追加の数値誤差」を入れるが、密度比 1e3 まで問題は無かった） | 近似（面の密度は補間） | 記載なし | 追加の輸送なし（面の密度を運ぶ形も実装し、3 次元で 2 本多く要る、と書く） |
 | (D) 独立の質量の式 | Nangia ら（2019）3.5 節【原著】 | 面の密度を、面の制御体積の質量の式で運ぶ（CUI の制限、SSP-RK3） | その式の流束を運動量に使う | ステップの中は整合。各ステップの始めに Level Set から作り直す（推奨）ので、ステップの間は厳密でない | CBC の制限で密度の振動を抑える（証明なし） | 質量の式 1 本 |
 
@@ -100,7 +100,7 @@
 ## 参考文献（この部で使った物。第 1 部の物は除く）
 - Y. Morinishi, CTR Annual Research Briefs 1995, 121.【原著】
 - Y. Morinishi, T. S. Lund, O. V. Vasilyev, P. Moin, J. Comput. Phys. 143 (1998) 90–124.【要旨】
-- O. V. Vasilyev, CTR Annual Research Briefs 1998, 311.【原著】
+- O. V. Vasilyev, CTR Annual Research Briefs 1998, 311.【原著】（序論と 2 節の見出しだけ。内容の残りは要旨の程度）
 - R. W. C. P. Verstappen, A. E. P. Veldman, J. Comput. Phys. 187 (2003), DOI 10.1016/S0021-9991(03)00126-8.【要旨】
 - O. Desjardins, G. Blanquart, G. Balarac, H. Pitsch, J. Comput. Phys. (2008).【要旨】
 - O. O'Reilly, T. Lundquist, E. M. Dunham, J. Nordström, J. Comput. Phys. 346 (2017) 572–589.【引用】
