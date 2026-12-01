@@ -295,3 +295,24 @@ def test_sigma_sub_sampled_completed_run_keeps_the_last_interval():
                    "W4m|0.02|32|1e-09": {"series": [(x, 1e-9 * np.exp(-0.05 * x)) for x in keep], "t_end": 20.0,
                                          "steps": 6000}}, 32, 0.02)
     assert w["time"]["used"] == [2, 3, 4, 5, 6, 7, 8] and abs(w["time"]["sigma_fit"] + 0.05) < 2e-3
+
+
+def test_r10_dt_list_and_kink():
+    """design/319 16.6: 96 runs (6 groups x 4 grids x 4 dt factors); the exact solution's kink is finite and nonzero
+    at an interface inside a cell."""
+    from prototypes.mac_v2 import r10_dt as R
+
+    J = R.jobs()
+    assert len(J) == 96 and len({k for k, _ in J}) == 96
+    assert abs(R._kink("poiseuille", "centre", 64, 0.1)) > 0
+    assert R.THETA["centre"] ** 2 / 2 == 0.125 and abs(R.THETA["0.3h"] ** 2 / 2 - 0.045) < 1e-12
+
+
+def test_r10_dt_premises_border():
+    """PR #401 C: ||d0|| / ||d1|| = 2.4 with ||d1|| / ||d2|| = 2.2 passes A-0 and A-1 (the d0 ratio acts only
+    through A-0)."""
+    from prototypes.mac_v2 import r10_dt as R
+
+    a0, a1, b = R.premises([2.4 * 2.2, 2.2, 1.0], 0.0, 1.0)
+    assert a0 and a1 and b
+    assert not R.premises([4.0, 2.0, 1.0 / 1.6], 0.0, 1.0)[1]
