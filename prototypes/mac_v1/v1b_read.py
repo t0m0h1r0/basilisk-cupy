@@ -24,8 +24,15 @@ Rows
         1 % of the extrapolated field's error), per region and norm; a pair failing a premise is not compared ("時間の
         誤差が残る"). The current's records with usable = False or an error are recorded and not read.
   C-b   the current's grid ratios of the extrapolated field: recorded.
-Conclusion (15.6): 成り立つ (W0, K2' pass; every D1b / D2b row and D4b in) / 成り立たない (a D1b / D2b r <= 2.5, a D4b
-value <= 2.5, phi3 "止める", a diverged run) / 確かめられない (otherwise).
+Conclusion (15.6): 成り立つ (W0, K2' pass; every D1b / D2b row and D4b in; the current's 48 runs present) / 成り立たない
+(a D1b / D2b r <= 2.5, a read D4b value <= 2.5, phi3 "止める", a diverged / failed run, the prototype's or the
+current's) / 確かめられない (otherwise, among them the current's list incomplete).
+
+Notes (PR #400 C): (1) as V-1's section 11, a row's "r <= 2.5 -> stop" stands even where K2' does not pass (K2' only
+makes the other rows of its region "確かめられない"). (2) The floor is taken at dt = 1/16384 only (the floor runs of
+15.4) and used for every dt; V-1 took the max over all dts -- not the same construction (a limit of the result).
+(3) D4b: a value whose two grids do not meet the 1 % premise (for its reference) is not read; the stop rule applies
+to the read values only. P3 (the face-average force) uses the same grid's P1 / P2 premise (15.4).
 """
 
 from __future__ import annotations
@@ -242,13 +249,41 @@ def proto_errors(nu, t, force):
             ex = exact_faces(n, t, ref)
             e = (f[0] - ex[0], f[1] - ex[1])
             res[ref] = {k: {q: norm(vals(e, m), q) for q in ("max", "rms")} for k, m in regs.items()}
-        if f2 is not None:                                    # 15.4: the dt premise (same grid, dt vs dt / 2)
-            dd = (f2[0] - f[0], f2[1] - f[1])
-            res["time_premise"] = {k: {q: (norm(vals(dd, m), q) <= 0.01 * res["point"][k][q])
-                                       for q in ("max", "rms")} for k, m in regs.items()}
+        if f2 is not None:                                    # 15.4: the dt premise (same grid, dt vs dt / 2), per
+            dd = (f2[0] - f[0], f2[1] - f[1])                 # reference (PR #400 C's important 1)
+            res["time_premise"] = {ref: {k: {q: (norm(vals(dd, m), q) <= 0.01 * res[ref][k][q])
+                                             for q in ("max", "rms")} for k, m in regs.items()}
+                                   for ref in ("point", "average")}
+        else:                                                 # P3: the same grid's P1 / P2 check (15.4)
+            pt = proto_errors_premise(nu, t, n)
+            res["time_premise"] = pt
         res["A"] = float(E._A(t)[0])
         out[n] = res
     return out
+
+
+def proto_errors_premise(nu, t, n):
+    """15.4: P3 uses the same grid's P1 / P2 check (the force-point runs' dt premise), per reference."""
+    ctl = "P2" if n == 32 else "P1"
+    f, f2 = proto_field(ctl, nu, n, DTS[-1], t), proto_field(ctl, nu, n, DTS[-2], t)
+    if f is None or f2 is None:
+        return None
+    regs = face_regions(n)
+    dd = (f2[0] - f[0], f2[1] - f[1])
+    out = {}
+    for ref in ("point", "average"):
+        ex = exact_faces(n, t, ref)
+        e = (f[0] - ex[0], f[1] - ex[1])
+        out[ref] = {k: {q: norm(vals(dd, m), q) <= 0.01 * norm(vals(e, m), q) for q in ("max", "rms")}
+                    for k, m in regs.items()}
+    return out
+
+
+def _prem(p, ref, k, q="max"):
+    tp = p.get("time_premise") if p else None
+    if not tp:
+        return False
+    return bool(tp[ref][k][q])
 
 
 def d4b(nu, t):
@@ -256,20 +291,24 @@ def d4b(nu, t):
     out = {"values": {}, "magnitude": {}}
     if any(errs.get(n) is None for n in (32, 64, 128)):
         return dict(out, reading="確かめられない（本の欠け）")
-    prem = all(errs[n]["time_premise"]["band"]["max"] for n in (32, 64, 128))
+    # PR #400 C's important 1: the premise first -- a value whose grids fail the 1 % premise (for its reference) is
+    # not read ("時間の誤差が残る"); the stop / in rules apply to the read values only
+    read_v, unread = [], []
     for ref in ("point", "average"):
         for a, b in ((32, 64), (64, 128)):
             x, y = errs[a][ref]["band"]["max"], errs[b][ref]["band"]["max"]
-            out["values"]["%s|%d-%d" % (ref, a, b)] = x / y if y > 0 else math.inf
+            k = "%s|%d-%d" % (ref, a, b)
+            ok = _prem(errs[a], ref, "band") and _prem(errs[b], ref, "band")
+            out["values"][k] = {"ratio": x / y if y > 0 else math.inf, "time_premise_met": ok}
+            (read_v if ok else unread).append(x / y if y > 0 else math.inf)
         for n in (32, 64, 128):
             out["magnitude"]["%s|%d" % (ref, n)] = errs[n][ref]["band"]["max"] / ((1.0 / n) ** 2 * errs[n]["A"])
-    v = list(out["values"].values())
-    out["time_premise_met"] = prem
-    if any(x <= 2.5 for x in v):
+    out["values_not_read"] = len(unread)
+    if any(x <= 2.5 for x in read_v):
         out["reading"] = "成り立たない（止める）"
-    elif not prem:
-        out["reading"] = "確かめられない（時間の誤差の前提）"
-    elif all(3.3 <= x <= 4.7 for x in v):
+    elif unread:
+        out["reading"] = "確かめられない（時間の誤差が残る）"
+    elif all(3.3 <= x <= 4.7 for x in read_v):
         out["reading"] = "予測の内"
     else:
         out["reading"] = "確かめられない"
@@ -329,8 +368,9 @@ def cur_extrapolated(recs, case, nu, n, t):
     return ext, prem, "ok"
 
 
-def compare(nu, t, recs):
-    """15.3 (2): prototype / current, the 4 ways, per region (max), per grid."""
+def compare(nu, t, recs, w0_line=True):
+    """15.3 (2): prototype / current, the 4 ways, per region (max), per grid. ``w0_line``: W0's premise line (15.5:
+    if not met, F2b / F3b are not confirmed)."""
     out = {}
     pe = {f: proto_errors(nu, t, f) for f in ("point", "average")}
     for n in (32, 64, 128):
@@ -352,7 +392,7 @@ def compare(nu, t, recs):
                     pr = prem["%s|%s|max" % (ref, k)]
                     ok = pr["premise0"] and pr["premise1"] and pr["premise2"]
                     pp = p[ref][k]["max"]
-                    prem_p = p.get("time_premise", {}).get(k, {}).get("max", True)
+                    prem_p = _prem(p, ref, k)                 # PR #400 C: never a default True
                     res[w][k] = {"prototype": pp, "current": c, "ratio": pp / c if (ok and prem_p and c > 0) else None,
                                  "current_premises": pr, "prototype_time_premise": prem_p}
         dirs = {}
@@ -360,7 +400,9 @@ def compare(nu, t, recs):
             if any("status" not in v for v in res.values()) else set()
         for k in sorted(regions):
             rs = [res[w][k]["ratio"] for w in res if "status" not in res[w]]
-            if len(rs) < 4 or any(r is None for r in rs):
+            if not w0_line:
+                dirs[k] = "確かめられない（W0 の前提の線）"
+            elif len(rs) < 4 or any(r is None for r in rs):
                 dirs[k] = "確かめられない（時間の誤差が残る・欠け）"
             elif all(r > 1.1 for r in rs):
                 dirs[k] = "この解では、試作の方が大きい"
@@ -382,11 +424,16 @@ def current_spatial(nu, t, recs):
                 e[n] = None
                 continue
             regs = cell_regions(n)
-            e[n] = {ref: {k: norm(vals((ext[0] - exact_cells(n, t, ref)[0], ext[1] - exact_cells(n, t, ref)[1]), m),
-                                  "max") for k, m in regs.items() if k in ("band", "interior")}
+            e[n] = {ref: {k: (norm(vals((ext[0] - exact_cells(n, t, ref)[0], ext[1] - exact_cells(n, t, ref)[1]), m),
+                                   "max"),
+                              all(prem["%s|%s|max" % (ref, k)][x] for x in ("premise0", "premise1", "premise2")))
+                          for k, m in regs.items() if k in ("band", "interior")}
                     for ref in ("point", "average")}
-        out[case] = {"%s|%s|%d-%d" % (ref, k, a, b): (e[a][ref][k] / e[b][ref][k] if e[a] and e[b] else None)
-                     for ref in ("point", "average") for k in ("band", "interior") for a, b in ((32, 64), (64, 128))}
+        out[case] = {"%s|%s|%d-%d" % (ref, k, a, b): (
+            {"ratio": e[a][ref][k][0] / e[b][ref][k][0],
+             "time_premises_met": e[a][ref][k][1] and e[b][ref][k][1]}            # PR #400 C's minor 1
+            if e[a] and e[b] else None)
+            for ref in ("point", "average") for k in ("band", "interior") for a, b in ((32, 64), (64, 128))}
     return out
 
 
@@ -415,7 +462,8 @@ def read():
                               "not_usable": [k for k, r in crecs.items() if not r.get("error") and not r.get("usable")],
                               "advective_cfl_max": max((r.get("advective_cfl_max", 0) for r in crecs.values()),
                                                        default=None)}
-    out["F"] = {"%g|%g" % (nu, t): compare(nu, t, crecs) for nu in NU for t in TIMES}
+    line = bool(w0.get("premise_line_met"))
+    out["F"] = {"%g|%g" % (nu, t): compare(nu, t, crecs, line) for nu in NU for t in TIMES}
     out["C_b"] = {"%g|%g" % (nu, t): current_spatial(nu, t, crecs) for nu in NU for t in TIMES}
     out["conclusion"] = conclusion(out)
     with open(OUT, "w") as fh:
@@ -424,16 +472,21 @@ def read():
 
 
 def conclusion(out):
-    if not (out["W0"].get("table_reproduced") and out["W0"].get("premise_line_met") is not None):
+    if not out["W0"].get("table_reproduced"):
         return "確かめられない（W0）"
     if out["errors"]:
         return "成り立たない（止める）：本が発散した・止まった"
+    cr = out["current_records"]
+    if cr["errors"]:                                      # PR #400 C's important 2: 15.6's stop (1) covers the current
+        return "成り立たない（止める）：現行の本が失敗した（%d 本）" % len(cr["errors"])
     d4 = [v["reading"] for v in out["D4b"].values()]
     rows = (out["D1b"]["reading"], out["D2b"]["reading"])
     if any(str(x).startswith("成り立たない") for x in rows + tuple(d4)):
         return "成り立たない（止める）"
     if not all(out["K2p"]["pass"].values()):
         return "確かめられない（K2′）"
+    if cr["count"] < 48:                                  # the current's list incomplete: not "成り立つ"
+        return "確かめられない（現行の本の欠け：%d / 48）" % cr["count"]
     if all(x == "予測の内" for x in rows) and all(x == "予測の内" for x in d4):
         return "成り立つ"
     return "確かめられない"

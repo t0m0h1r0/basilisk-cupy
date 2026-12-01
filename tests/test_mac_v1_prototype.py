@@ -702,3 +702,28 @@ def test_v1b_read_k2_first_order_passes(tmp_path, monkeypatch):
     assert p1 and all(abs(x - 4) < 1e-6 for r in p1 for x in r["r"])
     assert {r["row"] for r in p1} == {"D1b", "D2b"}
     K.RUNS.clear()
+
+
+def test_v1b_read_premise_first_and_current_failures(monkeypatch):
+    """PR #400 C: D4b reads only values whose grids meet the 1 % premise (no stop from unread values); a failed
+    current run stops the conclusion; an incomplete current list is not "成り立つ"."""
+    from prototypes.mac_v1 import v1b_read as V
+
+    def fake(nu, t, force, ok=False, ratio=2.0):
+        out = {}
+        for n in (32, 64, 128):
+            e = {k: {"max": {32: 1.0, 64: 1.0 / ratio, 128: 1.0 / ratio ** 2}[n]} for k in ("band", "interior")}
+            out[n] = {"point": e, "average": e, "A": 1.0,
+                      "time_premise": {r: {"band": {"max": ok, "rms": ok}} for r in ("point", "average")}}
+        return out
+    monkeypatch.setattr(V, "proto_errors", lambda nu, t, f: fake(nu, t, f, ok=False))
+    r = V.d4b(0.05, 0.5)
+    assert r["reading"] == "確かめられない（時間の誤差が残る）" and r["values_not_read"] == 4
+    monkeypatch.setattr(V, "proto_errors", lambda nu, t, f: fake(nu, t, f, ok=True))
+    assert V.d4b(0.05, 0.5)["reading"] == "成り立たない（止める）"
+    base = {"W0": {"table_reproduced": True, "premise_line_met": True}, "errors": {},
+            "D1b": {"reading": "予測の内"}, "D2b": {"reading": "予測の内"}, "K2p": {"pass": {"band": True, "interior": True}},
+            "D4b": {"x": {"reading": "予測の内"}}, "current_records": {"count": 48, "errors": []}}
+    assert V.conclusion(base) == "成り立つ"
+    assert V.conclusion(dict(base, current_records={"count": 48, "errors": ["k"]})).startswith("成り立たない")
+    assert V.conclusion(dict(base, current_records={"count": 47, "errors": []})).startswith("確かめられない")
