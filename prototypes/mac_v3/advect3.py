@@ -58,8 +58,9 @@ def face_fraction(g, f, vel, axis, rec=None):
     return np.where((cu <= 0.0) | (cu >= 1.0), cu, frac)
 
 
-def advect_rate_T(g, f, u, v):
-    """A_T on V-2's grids (TwoPhaseGrid / TwoPhaseGridV3)."""
+def advect_rate_T(g, f, u, v, carry="donor"):
+    """A_T on V-2's grids (TwoPhaseGrid / TwoPhaseGridV3). carry="KA" (#449): the carried value of K-A's C = 0 form
+    on the interior faces (prototypes.mac_v3.ka; the sets from f), the donor value on the band faces."""
     rec = plic(g, f)
     mu_, mv = g.face_mass(f)
     h = g.h
@@ -70,19 +71,35 @@ def advect_rate_T(g, f, u, v):
     if g.walls:
         My[:, 0] = My[:, -1] = 0.0
     # V-2's advect_rate from here on, with these mass fluxes
+    if carry == "KA":
+        from prototypes.mac_v3.ka import carry as kc
+        from prototypes.mac_v3.ka import cv_masks, uniform_cells
+        im_u, im_v = cv_masks(uniform_cells(f, g.rho1, g.rho2, True, not g.walls), True, not g.walls)
+
+        def cx(q, im, M, kind, per):                       # the carried value along axis 0
+            return kc(q, im, M, None, h, per, kind, rate=True)
     Mc = 0.5 * (Mx + np.roll(Mx, -1, 0))
-    Fu = Mc * np.where(Mc > 0, u, np.roll(u, -1, 0))
+    if carry == "KA":
+        Fu = Mc * cx(u, im_u, Mc, "centre", True)
+    else:
+        Fu = Mc * np.where(Mc > 0, u, np.roll(u, -1, 0))
     su = -(Fu - np.roll(Fu, 1, 0)) + u * (Mc - np.roll(Mc, 1, 0))
     if g.walls:
         Mv = np.zeros_like(v)
         Mv[:, 1:-1] = 0.5 * (Mx[:, 1:] + Mx[:, :-1])
     else:
         Mv = 0.5 * (Mx + np.roll(Mx, 1, 1))
-    Fv = Mv * np.where(Mv > 0, np.roll(v, 1, 0), v)
+    if carry == "KA":
+        Fv = Mv * cx(v, im_v, Mv, "face", True)
+    else:
+        Fv = Mv * np.where(Mv > 0, np.roll(v, 1, 0), v)
     sv = -(np.roll(Fv, -1, 0) - Fv) + v * (np.roll(Mv, -1, 0) - Mv)
     if g.walls:
         Mc = 0.5 * (My[:, 1:] + My[:, :-1])
-        Fv2 = Mc * np.where(Mc > 0, v[:, :-1], v[:, 1:])
+        if carry == "KA":
+            Fv2 = Mc * cx(v.T, im_v.T, Mc.T, "centre", False).T
+        else:
+            Fv2 = Mc * np.where(Mc > 0, v[:, :-1], v[:, 1:])
         dF = np.zeros_like(v)
         dF[:, 1:-1] = Fv2[:, 1:] - Fv2[:, :-1]
         dM = np.zeros_like(v)
@@ -90,13 +107,22 @@ def advect_rate_T(g, f, u, v):
         sv = sv - dF + v * dM
         Mu = 0.5 * (My + np.roll(My, 1, 0))
         Fu2 = np.zeros((g.n, g.n + 1))
-        Fu2[:, 1:-1] = Mu[:, 1:-1] * np.where(Mu[:, 1:-1] > 0, u[:, :-1], u[:, 1:])
+        if carry == "KA":
+            Fu2[:, 1:-1] = Mu[:, 1:-1] * cx(u.T, im_u.T, Mu.T, "face", False).T[:, 1:-1]
+        else:
+            Fu2[:, 1:-1] = Mu[:, 1:-1] * np.where(Mu[:, 1:-1] > 0, u[:, :-1], u[:, 1:])
         su = su - (Fu2[:, 1:] - Fu2[:, :-1]) + u * (Mu[:, 1:] - Mu[:, :-1])
     else:
         Mc = 0.5 * (My + np.roll(My, -1, 1))
-        Fv2 = Mc * np.where(Mc > 0, v, np.roll(v, -1, 1))
+        if carry == "KA":
+            Fv2 = Mc * cx(v.T, im_v.T, Mc.T, "centre", True).T
+        else:
+            Fv2 = Mc * np.where(Mc > 0, v, np.roll(v, -1, 1))
         sv = sv - (Fv2 - np.roll(Fv2, 1, 1)) + v * (Mc - np.roll(Mc, 1, 1))
         Mu = 0.5 * (My + np.roll(My, 1, 0))
-        Fu2 = Mu * np.where(Mu > 0, np.roll(u, 1, 1), u)
+        if carry == "KA":
+            Fu2 = Mu * cx(u.T, im_u.T, Mu.T, "face", True).T
+        else:
+            Fu2 = Mu * np.where(Mu > 0, np.roll(u, 1, 1), u)
         su = su - (np.roll(Fu2, -1, 1) - Fu2) + u * (np.roll(Mu, -1, 1) - Mu)
     return g.zero_walls(su / mu_, sv / mv)

@@ -206,7 +206,9 @@ def phase_flux(g, f, vel, dt, axis, rec=None):
 
 
 # --- the sweep, oriented with the sweep axis first --------------------------------------------------------------------
-def _sweep0(f, pa, pb, ua, ub, ua0, ub0, cel, phi, dt, c, pa_per, pb_per, r1, r2, h, V):
+def _sweep0(f, pa, pb, ua, ub, ua0, ub0, cel, phi, dt, c, pa_per, pb_per, r1, r2, h, V, ka=None):
+    """ka (#449): None (the donor value) or (ima, imb, stats): the interior masks of the pa / pb control volumes in
+    this orientation (K-A, prototypes.mac_v3.ka)."""
     Phi = cel * dt * h
     if not pa_per:
         Phi[0] = Phi[-1] = 0.0
@@ -216,8 +218,12 @@ def _sweep0(f, pa, pb, ua, ub, ua0, ub0, cel, phi, dt, c, pa_per, pb_per, r1, r2
     Kc = (r1 * c + r2 * (1 - c)) * dPhi
     # the duals of the sweep-direction velocities (faces of axis 0): fluxes at the cell centres
     Mc = f2c(M, pa_per)
-    lf, rf = (ua, np.roll(ua, -1, 0)) if pa_per else (ua[:-1], ua[1:])
-    Fu = Mc * np.where(Mc > 0, lf, rf)
+    if ka is None:
+        lf, rf = (ua, np.roll(ua, -1, 0)) if pa_per else (ua[:-1], ua[1:])
+        Fu = Mc * np.where(Mc > 0, lf, rf)
+    else:
+        from prototypes.mac_v3.ka import carry
+        Fu = Mc * carry(ua, ka[0], Mc, f2c(Phi, pa_per), h, pa_per, "centre", stats=ka[2])
     Ku = c2f(Kc, pa_per)
     if pa_per:
         dF = Fu - np.roll(Fu, 1, 0)
@@ -231,8 +237,12 @@ def _sweep0(f, pa, pb, ua, ub, ua0, ub0, cel, phi, dt, c, pa_per, pb_per, r1, r2
     # the duals of the other velocities (faces of axis 1): fluxes through the axis-0 faces, averaged along axis 1
     Mv = c2f(M.T, pb_per).T
     Kv = c2f(Kc.T, pb_per).T
-    left, right = _left_right(ub, pa_per)
-    Fv = Mv * np.where(Mv > 0, left, right)
+    if ka is None:
+        left, right = _left_right(ub, pa_per)
+        Fv = Mv * np.where(Mv > 0, left, right)
+    else:
+        from prototypes.mac_v3.ka import carry
+        Fv = Mv * carry(ub, ka[1], Mv, c2f(Phi.T, pb_per).T, h, pa_per, "face", stats=ka[2])
     pb = pb - fdiff(Fv, pa_per) + Kv * ub0
     out_v = (np.maximum(np.roll(Mv, -1, 0), 0) + np.maximum(-Mv, 0)) if pa_per else \
         (np.maximum(Mv[1:], 0) + np.maximum(-Mv[:-1], 0))
@@ -242,16 +252,24 @@ def _sweep0(f, pa, pb, ua, ub, ua0, ub0, cel, phi, dt, c, pa_per, pb_per, r1, r2
 class Transport3Box:
     """V-2's transport (prototypes.mac_v2.transport.Transport) on Grid3: either axis periodic or walled."""
 
-    def __init__(self, g):
+    def __init__(self, g, carry="donor"):
         self.g = g
         self.order = 0
         self.records = []
+        self.carry = carry                       # "donor" (the default, unchanged) or "KA" (#449)
+        self._prev_masks = None
 
     def step(self, f, u, v, cu, cv, dt):
         g = self.g
         mu0, mv0 = g.face_mass(f)
         pu, pv = mu0 * u, mv0 * v
         c = (f > 0.5).astype(float)
+        kax = kay = None
+        if self.carry == "KA":                   # the sets from f^n only, kept for both sweeps (design/180 2.3)
+            from prototypes.mac_v3.ka import cv_masks, uniform_cells
+            mu_m, mv_m = cv_masks(uniform_cells(f, g.rho1, g.rho2, g.px, g.py), g.px, g.py)
+            stats = {}
+            kax, kay = (mu_m, mv_m, stats), (mv_m.T, mu_m.T, stats)
         u0, v0 = u.copy(), v.copy()
         sweeps = ("x", "y") if self.order % 2 == 0 else ("y", "x")
         self.order += 1
@@ -261,13 +279,13 @@ class Transport3Box:
             if d == "x":
                 phi = phase_flux(g, f, cu, dt, 0)
                 f, pu, pv, out, K = _sweep0(f, pu, pv, u, v, u0, v0, cu, phi, dt, c, g.px, g.py, g.rho1, g.rho2,
-                                            g.h, g.V)
+                                            g.h, g.V, ka=kax)
                 outu, outv = out
                 Ku, Kv = K
             else:
                 phi = phase_flux(g, f, cv, dt, 1)
                 fT, pvT, puT, out, K = _sweep0(f.T, pv.T, pu.T, v.T, u.T, v0.T, u0.T, cv.T, phi.T, dt, c.T, g.py,
-                                               g.px, g.rho1, g.rho2, g.h, g.V)
+                                               g.px, g.rho1, g.rho2, g.h, g.V, ka=kay)
                 f, pv, pu = fT.T, pvT.T, puT.T
                 outu, outv = out[1].T, out[0].T
                 Ku, Kv = K[1].T, K[0].T
@@ -285,6 +303,12 @@ class Transport3Box:
                      m00[1] - o1v - outv * (m00[1] - o1v + K1v) / m1[1]]
                 rec["W_min"] = float(min((W[0] / m00[0])[mu_i].min(), (W[1] / m00[1])[:, mv_i].min()))
             u, v = g.zero_walls(pu / mu_, pv / mv)
+        if self.carry == "KA":                   # C's minors 2, 3 on #449: the interior share and the switches
+            rec["interior_fraction"] = kax[2].get("interior", 0) / max(kax[2].get("faces", 1), 1)
+            cur = (mu_m, mv_m)
+            rec["switched"] = (0 if self._prev_masks is None else
+                               int((cur[0] != self._prev_masks[0]).sum() + (cur[1] != self._prev_masks[1]).sum()))
+            self._prev_masks = cur
         self.records.append(rec)
         return f, u, v
 
@@ -309,7 +333,7 @@ def face_fraction3(g, f, vel, axis, rec=None):
     return cf if axis == 0 else cf.T
 
 
-def advect_rate3(g, f, u, v, consistent=True):
+def advect_rate3(g, f, u, v, consistent=True, carry="donor"):
     """The predictor's advection on Grid3: A_T (PR #417, F's decision 1: the face density from the upwind cell's PLIC
     fraction on the face, consistent with T) or, consistent=False, V-2's A_c (the arithmetic face density)."""
     mu_, mv = g.face_mass(f)
@@ -326,23 +350,37 @@ def advect_rate3(g, f, u, v, consistent=True):
         Mx[0] = Mx[-1] = 0.0
     if not g.py:
         My[:, 0] = My[:, -1] = 0.0
+    if carry == "KA":                            # #449: the predictor's K-A rate (C = 0, the same sets from f)
+        from prototypes.mac_v3.ka import carry as ka_carry
+        from prototypes.mac_v3.ka import cv_masks, uniform_cells
+        mu_m, mv_m = cv_masks(uniform_cells(f, g.rho1, g.rho2, g.px, g.py), g.px, g.py)
 
-    def one(M, ua, ub, pa_per, pb_per):
+    def one(M, ua, ub, pa_per, pb_per, ima=None, imb=None):
         Mc = f2c(M, pa_per)
-        lf, rf = (ua, np.roll(ua, -1, 0)) if pa_per else (ua[:-1], ua[1:])
-        Fu = Mc * np.where(Mc > 0, lf, rf)
+        if carry == "KA":
+            Fu = Mc * ka_carry(ua, ima, Mc, None, g.h, pa_per, "centre", rate=True)
+        else:
+            lf, rf = (ua, np.roll(ua, -1, 0)) if pa_per else (ua[:-1], ua[1:])
+            Fu = Mc * np.where(Mc > 0, lf, rf)
         if pa_per:
             sa = -(Fu - np.roll(Fu, 1, 0)) + ua * (Mc - np.roll(Mc, 1, 0))
         else:
             sa = np.zeros_like(ua)
             sa[1:-1] = -(Fu[1:] - Fu[:-1]) + ua[1:-1] * (Mc[1:] - Mc[:-1])
         Mv = c2f(M.T, pb_per).T
-        left, right = _left_right(ub, pa_per)
-        Fv = Mv * np.where(Mv > 0, left, right)
+        if carry == "KA":
+            Fv = Mv * ka_carry(ub, imb, Mv, None, g.h, pa_per, "face", rate=True)
+        else:
+            left, right = _left_right(ub, pa_per)
+            Fv = Mv * np.where(Mv > 0, left, right)
         sb = -fdiff(Fv, pa_per) + ub * fdiff(Mv, pa_per)
         return sa, sb
-    sux, svx = one(Mx, u, v, g.px, g.py)
-    svy, suy = one(My.T, v.T, u.T, g.py, g.px)
+    if carry == "KA":
+        sux, svx = one(Mx, u, v, g.px, g.py, mu_m, mv_m)
+        svy, suy = one(My.T, v.T, u.T, g.py, g.px, mv_m.T, mu_m.T)
+    else:
+        sux, svx = one(Mx, u, v, g.px, g.py)
+        svy, suy = one(My.T, v.T, u.T, g.py, g.px)
     au, av = (sux + suy.T) / mu_, (svx + svy.T) / mv
     return g.zero_walls(au, av)
 
@@ -350,11 +388,12 @@ def advect_rate3(g, f, u, v, consistent=True):
 class S1Box:
     """S1 (prototypes.mac_v2.s1.S1TwoPhase's step) on Grid3, the force in each coupled stage."""
 
-    def __init__(self, g, force=None, tol=1e-10, uref=1.0, advect=True):
+    def __init__(self, g, force=None, tol=1e-10, uref=1.0, advect=True, carry="donor"):
         self.g, self.force, self.uref = g, force, uref
         self.advect = advect                     # False: the advection dropped (P and T), as S1TwoPhase's flag
         self.S = StageSolver3(g, tol)
-        self.T = Transport3Box(g)
+        self.carry = carry                       # #449: "donor" (the default) or "KA", the transport and the rate
+        self.T = Transport3Box(g, carry)
         self.step_seconds = []
 
     def _F(self, t, f, f_old=None):
@@ -372,7 +411,7 @@ class S1Box:
         S = self.S
         kw = dict(uref=self.uref)
         if self.advect:
-            acu, acv = advect_rate3(self.g, f, u, v)
+            acu, acv = advect_rate3(self.g, f, u, v, carry=self.carry)
             fu, fv = self._F(t + 0.5 * dt, f)
             Uh, Vh, _ = S.solve(u + 0.5 * dt * acu, v + 0.5 * dt * acv, f, 0.5 * dt, fu, fv, **kw)
             f1, us, vs = self.T.step(f, u, v, Uh, Vh, dt)

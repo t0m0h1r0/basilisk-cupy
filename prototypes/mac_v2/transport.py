@@ -57,10 +57,13 @@ def heavy_flux_x(g, f, u, dt):
 
 
 class Transport:
-    def __init__(self, g):
+    def __init__(self, g, carry="donor"):
         self.g = g
         self.order = 0
         self.records = []
+        self.carry = carry                       # #449: "donor" (the default, unchanged) or "KA" (prototypes.mac_v3.ka)
+        self._ka = None
+        self._prev_masks = None
 
     def step(self, f, u, v, cu, cv, dt):
         """f^n, u^n, v^n carried by the faces velocities (cu, cv) over dt. Returns f^{n+1}, u*, v* (p* / m^{n+1})."""
@@ -69,6 +72,10 @@ class Transport:
         pu, pv = mu0 * u, mv0 * v
         c = (f > 0.5).astype(float)                                          # the corrected phase, at the start
         u0, v0 = u.copy(), v.copy()
+        if self.carry == "KA":                   # #449: the sets from f^n only, kept for both sweeps
+            from prototypes.mac_v3.ka import cv_masks, uniform_cells
+            masks = cv_masks(uniform_cells(f, g.rho1, g.rho2, True, not g.walls), True, not g.walls)
+            self._ka = (masks[0], masks[1], {})
         sweeps = ("x", "y") if self.order % 2 == 0 else ("y", "x")
         self.order += 1
         rec = {"margin_min": np.inf}
@@ -85,6 +92,13 @@ class Transport:
             mu_, mv = g.face_mass(f)
             u, v = pu / mu_, pv / mv
             u, v = g.zero_walls(u, v)
+        if self.carry == "KA":                   # C's minors 2, 3 on #449
+            st = self._ka[2]
+            rec["interior_fraction"] = st.get("interior", 0) / max(st.get("faces", 1), 1)
+            cur = self._ka[:2]
+            rec["switched"] = (0 if self._prev_masks is None else
+                               int((cur[0] != self._prev_masks[0]).sum() + (cur[1] != self._prev_masks[1]).sum()))
+            self._prev_masks = cur
         self.records.append(rec)
         return f, u, v
 
@@ -120,8 +134,13 @@ class Transport:
         if d == "x":
             Mc = 0.5 * (M + np.roll(M, -1, 0))                               # at the cell centres (+x)
             # u dual i: east = Mc[i], west = Mc[i-1]; carried: donor u
-            ue = np.where(Mc > 0, u, np.roll(u, -1, 0))                       # through the centre of cell i
-            Fu = Mc * ue
+            if self.carry == "KA":
+                from prototypes.mac_v3.ka import carry
+                Pc = 0.5 * (Phi + np.roll(Phi, -1, 0))
+                Fu = Mc * carry(u, self._ka[0], Mc, Pc, h, True, "centre", stats=self._ka[2])
+            else:
+                ue = np.where(Mc > 0, u, np.roll(u, -1, 0))                   # through the centre of cell i
+                Fu = Mc * ue
             Ku = 0.5 * (Kc + np.roll(Kc, 1, 0))
             pu = pu - (Fu - np.roll(Fu, 1, 0)) + Ku * u0
             out_u = np.maximum(Mc, 0) + np.maximum(-np.roll(Mc, 1, 0), 0)
@@ -134,16 +153,30 @@ class Transport:
             else:
                 Mv = 0.5 * (M + np.roll(M, 1, 1))
                 Kv = 0.5 * (Kc + np.roll(Kc, 1, 1))
-            vw = np.where(Mv > 0, np.roll(v, 1, 0), v)                        # through x = i h
-            Fv = Mv * vw
+            if self.carry == "KA":
+                from prototypes.mac_v3.ka import carry
+                if g.walls:
+                    Pv = np.zeros((g.n, g.n + 1))
+                    Pv[:, 1:-1] = 0.5 * (Phi[:, 1:] + Phi[:, :-1])
+                else:
+                    Pv = 0.5 * (Phi + np.roll(Phi, 1, 1))
+                Fv = Mv * carry(v, self._ka[1], Mv, Pv, h, True, "face", stats=self._ka[2])
+            else:
+                vw = np.where(Mv > 0, np.roll(v, 1, 0), v)                    # through x = i h
+                Fv = Mv * vw
             pv = pv - (np.roll(Fv, -1, 0) - Fv) + Kv * v0
             out_v = np.maximum(np.roll(Mv, -1, 0), 0) + np.maximum(-Mv, 0)
         else:
             # v dual j: north = through the centre of cell j, south = of cell j - 1
             if g.walls:
                 Mc = 0.5 * (M[:, 1:] + M[:, :-1])                            # (n, n) at the cell centres (+y)
-                vn = np.where(Mc > 0, v[:, :-1], v[:, 1:])                    # donor: dual j (below) or j+1
-                Fv = Mc * vn
+                if self.carry == "KA":
+                    from prototypes.mac_v3.ka import carry
+                    Pc = 0.5 * (Phi[:, 1:] + Phi[:, :-1])
+                    Fv = Mc * carry(v.T, self._ka[1].T, Mc.T, Pc.T, h, False, "centre", stats=self._ka[2]).T
+                else:
+                    vn = np.where(Mc > 0, v[:, :-1], v[:, 1:])                # donor: dual j (below) or j+1
+                    Fv = Mc * vn
                 Kv = np.zeros_like(v)
                 Kv[:, 1:-1] = 0.5 * (Kc[:, 1:] + Kc[:, :-1])
                 dF = np.zeros_like(v)
@@ -153,23 +186,39 @@ class Transport:
                 out_v[:, 1:-1] = np.maximum(Mc[:, 1:], 0) + np.maximum(-Mc[:, :-1], 0)
                 # u dual (i, j): y faces at y = j h and (j+1) h: the mean of cells (i-1, .), (i, .) fluxes
                 Mu = 0.5 * (M + np.roll(M, 1, 0))                             # (n, n + 1) at the y faces
-                ug = u
-                us = np.where(Mu[:, 1:-1] > 0, ug[:, :-1], ug[:, 1:])         # interior y faces j = 1..n-1
                 Fu = np.zeros((g.n, g.n + 1))
-                Fu[:, 1:-1] = Mu[:, 1:-1] * us
+                if self.carry == "KA":
+                    from prototypes.mac_v3.ka import carry
+                    Pu = 0.5 * (Phi + np.roll(Phi, 1, 0))
+                    cu_ = carry(u.T, self._ka[0].T, Mu.T, Pu.T, h, False, "face", stats=self._ka[2]).T
+                    Fu[:, 1:-1] = Mu[:, 1:-1] * cu_[:, 1:-1]
+                else:
+                    ug = u
+                    us = np.where(Mu[:, 1:-1] > 0, ug[:, :-1], ug[:, 1:])     # interior y faces j = 1..n-1
+                    Fu[:, 1:-1] = Mu[:, 1:-1] * us
                 Ku = 0.5 * (Kc + np.roll(Kc, 1, 0))
                 pu = pu - (Fu[:, 1:] - Fu[:, :-1]) + Ku * u0
                 out_u = np.maximum(Mu[:, 1:], 0) + np.maximum(-Mu[:, :-1], 0)
             else:
                 Mc = 0.5 * (M + np.roll(M, -1, 1))
-                vn = np.where(Mc > 0, v, np.roll(v, -1, 1))
-                Fv = Mc * vn
+                if self.carry == "KA":
+                    from prototypes.mac_v3.ka import carry
+                    Pc = 0.5 * (Phi + np.roll(Phi, -1, 1))
+                    Fv = Mc * carry(v.T, self._ka[1].T, Mc.T, Pc.T, h, True, "centre", stats=self._ka[2]).T
+                else:
+                    vn = np.where(Mc > 0, v, np.roll(v, -1, 1))
+                    Fv = Mc * vn
                 Kv = 0.5 * (Kc + np.roll(Kc, 1, 1))
                 pv = pv - (Fv - np.roll(Fv, 1, 1)) + Kv * v0
                 out_v = np.maximum(Mc, 0) + np.maximum(-np.roll(Mc, 1, 1), 0)
                 Mu = 0.5 * (M + np.roll(M, 1, 0))                             # (n, n) at y = j h
-                us = np.where(Mu > 0, np.roll(u, 1, 1), u)
-                Fu = Mu * us
+                if self.carry == "KA":
+                    from prototypes.mac_v3.ka import carry
+                    Pu = 0.5 * (Phi + np.roll(Phi, 1, 0))
+                    Fu = Mu * carry(u.T, self._ka[0].T, Mu.T, Pu.T, h, True, "face", stats=self._ka[2]).T
+                else:
+                    us = np.where(Mu > 0, np.roll(u, 1, 1), u)
+                    Fu = Mu * us
                 Ku = 0.5 * (Kc + np.roll(Kc, 1, 0))
                 pu = pu - (np.roll(Fu, -1, 1) - Fu) + Ku * u0
                 out_u = np.maximum(np.roll(Mu, -1, 1), 0) + np.maximum(-Mu, 0)
