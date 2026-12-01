@@ -3,7 +3,7 @@ library's two-phase CenteredNS, configuration r0, the harmonic viscosity mean: t
 on V-2's W3 configuration with viscosity ratio 55 and density ratio 1 -- Couette and Poiseuille (the force drive)
 x the interface on a face / at a cell centre / 0.3 h off a face -- N = 16, 32, 64, 128, with the time step scaled by
 1, 1/2, 1/4, 1/8 (both the step bound DT = h / 2 and the CFL number scaled, so that the CFL-limited and the
-DT-limited steps halve alike). 6 x 4 x 4 = 96 runs (the factor-1 runs repeat the R10 records' settings, rerun to keep
+DT-limited steps halve alike; the CFL number is set after TwoPhase, which caps it at 0.5). 6 x 4 x 4 = 96 runs (the factor-1 runs repeat the R10 records' settings, rerun to keep
 their fields). The fields (u_x at the three fractions 0.25, 0.5, 1 of the slowest decay time) are saved for the
 reading.
 
@@ -84,7 +84,6 @@ def run_one(kind, drive, position, n, factor, tolerance=1e-10, mu1=1.0):
         ns = CenteredNS(grid, periodic=(0,), uf_normal={"bottom": 0.0, "top": 0.0},
                         tangential={"bottom": Dirichlet(ub), "top": Dirichlet(ut)}, tolerance=tolerance, mu=mu[0])
         ns.DT = 0.5 * h * factor
-        ns.cfl = ns.cfl * factor
         bc = BoundaryConditions()
         for side in (0, 1):
             bc.set((0, side), Periodic())
@@ -92,6 +91,7 @@ def run_one(kind, drive, position, n, factor, tolerance=1e-10, mu1=1.0):
         f0 = np.tile(np.clip((yi - np.arange(n) * h) / h, 0.0, 1.0), (n, 1))
         TwoPhase(ns, CellField.from_interior(grid, grid.xp.asarray(f0), bc), rho1=rho[0], rho2=rho[1], mu1=mu[0],
                  mu2=mu[1], conserving=True)
+        ns.cfl = ns.cfl * factor          # after TwoPhase (it sets cfl = min(cfl, 0.5)): PR #401 C's minor 1
         if kind == "poiseuille":
             ns.a_is_constant = False
 
@@ -114,7 +114,8 @@ def run_one(kind, drive, position, n, factor, tolerance=1e-10, mu1=1.0):
             failed = repr(exc)[:200]
     rec = {"kind": kind, "drive": drive, "position": position, "n": n, "factor": factor, "yi": yi,
            "tau": ex.slowest_time(), "rows": rows, "steps": len(dts), "dt_min": min(dts) if dts else None,
-           "dt_max": max(dts) if dts else None, "failed": failed, "seconds": time.time() - t0}
+           "dt_max": max(dts) if dts else None, "cfl": float(ns.cfl), "failed": failed, "seconds": time.time() - t0,
+           "commit": os.environ.get("R10_DT_COMMIT")}                              # PR #401 E's minor 1
     return rec, fields
 
 
@@ -133,8 +134,11 @@ def _one(job):
 
 
 def run(np_=8):
+    import subprocess
     from multiprocessing import get_context
 
+    os.environ["R10_DT_COMMIT"] = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True,
+                                                 text=True).stdout.strip()
     done = json.load(open(OUT))["runs"] if os.path.exists(OUT) else {}
     todo = [j for j in jobs() if j[0] not in done]
     todo.sort(key=lambda j: -j[1]["n"] ** 3 / j[1]["factor"])
@@ -203,8 +207,33 @@ def read():
             else:
                 res["reading"] = "確かめられない"
             out[g] = res
+    out["_factor1_vs_R10"] = factor1_check(runs)              # PR #401 C's minor 2
     with open(READ_OUT, "w") as fh:
         json.dump(out, fh, indent=1, ensure_ascii=False)
+    return out
+
+
+def factor1_check(runs):
+    """The factor-1 runs against the R10 records of v3_r0.json.gz (the same settings): the max errors and steps."""
+    import gzip
+
+    path = "docs/figures/v3_r0.json.gz"
+    if not os.path.exists(path):
+        return {"status": "no R10 records"}
+    C = json.load(gzip.open(path))["runs"]
+    out = {}
+    for kind, drive in KINDS:
+        for pos in POS:
+            for n in GRIDS:
+                r = runs.get(key(kind, pos, n, 1.0))
+                c = C.get("R10|harmonic|%s/%s|%s|%s|%d" % (kind, drive, RATIO, pos, n))
+                if r is None or c is None or r.get("failed") or c.get("failed"):
+                    out["%s|%s|%d" % (kind, pos, n)] = "missing"
+                    continue
+                same = (r["steps"] == c["steps"] and all(
+                    abs(a["max"] - b["error"]["all"]["Linf"]) <= 1e-12 * max(1.0, abs(b["error"]["all"]["Linf"]))
+                    for a, b in zip(r["rows"], c["rows"])))
+                out["%s|%s|%d" % (kind, pos, n)] = "same" if same else "differs"
     return out
 
 
