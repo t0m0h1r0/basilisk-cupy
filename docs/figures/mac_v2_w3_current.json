@@ -1,0 +1,297 @@
+{
+ "current_source": "docs/figures/v3_r0.json.gz",
+ "rows": [
+  {
+   "kind": "couette",
+   "ratio": [
+    1.0,
+    55.0
+   ],
+   "position": "centre",
+   "prototype_harmonic_line": {
+    "slope_min": 1.010786834916272,
+    "slope_max": 1.5459829910436609,
+    "N128_tau_max": 0.0020513310647812255,
+    "N128_tau_L2": 0.00018242642074931757,
+    "N128_steps": 2646
+   },
+   "prototype_arithmetic_cell": {
+    "slope_min": 0.9767704512581328,
+    "slope_max": 1.0094374858650874,
+    "N128_tau_max": 0.015196200609440602,
+    "N128_tau_L2": 0.005885656567412324,
+    "N128_steps": 2646
+   },
+   "current_harmonic": {
+    "status": "ok",
+    "slope_min": 1.0264078314079195,
+    "slope_max": 1.4833508958186625,
+    "N128_tau_max": 0.002090436705439791,
+    "N128_tau_L2": 0.00021051549205174726,
+    "N128_steps": 377
+   },
+   "current_arithmetic": {
+    "status": "ok",
+    "slope_min": 0.9757685477318043,
+    "slope_max": 1.0093326828583749,
+    "N128_tau_max": 0.015170591059460503,
+    "N128_tau_L2": 0.005844939908743592,
+    "N128_steps": 377
+   }
+  },
+  {
+   "kind": "couette",
+   "ratio": [
+    1.0,
+    55.0
+   ],
+   "position": "0.3h",
+   "prototype_harmonic_line": {
+    "slope_min": 0.875866966756395,
+    "slope_max": 1.6681362347795134,
+    "N128_tau_max": 0.0007324167298549122,
+    "N128_tau_L2": 6.617022712810774e-05,
+    "N128_steps": 2662
+   },
+   "prototype_arithmetic_cell": {
+    "slope_min": 0.9652603860377523,
+    "slope_max": 1.003074848251862,
+    "N128_tau_max": 0.017613860577510188,
+    "N128_tau_L2": 0.006824086535105838,
+    "N128_steps": 2662
+   },
+   "current_harmonic": {
+    "status": "ok",
+    "slope_min": 1.024553621356206,
+    "slope_max": 1.4635408597124517,
+    "N128_tau_max": 0.0017569717155500597,
+    "N128_tau_L2": 0.00018407488561783409,
+    "N128_steps": 379
+   },
+   "current_arithmetic": {
+    "status": "ok",
+    "slope_min": 0.9646010032359736,
+    "slope_max": 1.0034512651028122,
+    "N128_tau_max": 0.017588254695591055,
+    "N128_tau_L2": 0.006783863795435193,
+    "N128_steps": 379
+   }
+  },
+  {
+   "kind": "couette",
+   "ratio": [
+    1000.0,
+    55.0
+   ],
+   "position": "centre",
+   "prototype_harmonic_line": {
+    "slope_min": 0.9866063368436895,
+    "slope_max": 1.54194295053045,
+    "N128_tau_max": 0.0014591573716810635,
+    "N128_tau_L2": 0.00012962628340830868,
+    "N128_steps": 189
+   },
+   "prototype_arithmetic_cell": {
+    "slope_min": 0.9978973151282386,
+    "slope_max": 1.004120068387614,
+    "N128_tau_max": 0.010960122785109355,
+    "N128_tau_L2": 0.004465668338170243,
+    "N128_steps": 189
+   },
+   "current_harmonic": {
+    "status": "ok",
+    "slope_min": 0.5318288759342698,
+    "slope_max": 1.3426169565872177,
+    "N128_tau_max": 0.005521207707268244,
+    "N128_tau_L2": 0.0023370795942211243,
+    "N128_steps": 39
+   },
+   "current_arithmetic": {
+    "status": "failed",
+    "N64": null,
+    "N128": "Diverged('speed 1.41e+08 > 1e+06 max(u_ref, 1)')"
+   }
+  },
+  {
+   "kind": "couette",
+   "ratio": [
+    1000.0,
+    55.0
+   ],
+   "position": "0.3h",
+   "prototype_harmonic_line": {
+    "slope_min": 1.8933843853163617,
+    "slope_max": 1.9691746100711829,
+    "N128_tau_max": 0.0004320463806484487,
+    "N128_tau_L2": 0.00017809458946965942,
+    "N128_steps": 188
+   },
+   "prototype_arithmetic_cell": {
+    "slope_min": 0.9990248968897076,
+    "slope_max": 1.0042830940137353,
+    "N128_tau_max": 0.012724243503228982,
+    "N128_tau_L2": 0.005187900591133002,
+    "N128_steps": 188
+   },
+   "current_harmonic": {
+    "status": "ok",
+    "slope_min": 0.5300045354370254,
+    "slope_max": 1.3423264381279771,
+    "N128_tau_max": 0.005130499597402777,
+    "N128_tau_L2": 0.0022897827160903053,
+    "N128_steps": 39
+   },
+   "current_arithmetic": {
+    "status": "ok",
+    "slope_min": 0.8590417783309098,
+    "slope_max": 1.0780782979914842,
+    "N128_tau_max": 0.009573990577766645,
+    "N128_tau_L2": 0.0042260531798289005,
+    "N128_steps": 39
+   }
+  },
+  {
+   "kind": "poiseuille",
+   "ratio": [
+    1.0,
+    55.0
+   ],
+   "position": "centre",
+   "prototype_harmonic_line": {
+    "slope_min": 0.9265492740893803,
+    "slope_max": 1.5391561427745784,
+    "N128_tau_max": 0.008357765341431761,
+    "N128_tau_L2": 0.0007557831295112778,
+    "N128_steps": 2646
+   },
+   "prototype_arithmetic_cell": {
+    "slope_min": 0.8587367620618669,
+    "slope_max": 0.963469117264946,
+    "N128_tau_max": 0.05858092422676253,
+    "N128_tau_L2": 0.016394609707759345,
+    "N128_steps": 2646
+   },
+   "current_harmonic": {
+    "status": "ok",
+    "slope_min": 1.0495099568935944,
+    "slope_max": 1.5231576632493808,
+    "N128_tau_max": 0.008796105259428061,
+    "N128_tau_L2": 0.0008437093098224319,
+    "N128_steps": 382
+   },
+   "current_arithmetic": {
+    "status": "ok",
+    "slope_min": 0.8615721593735108,
+    "slope_max": 0.9630721776436663,
+    "N128_tau_max": 0.05863420025257579,
+    "N128_tau_L2": 0.01664321828042359,
+    "N128_steps": 381
+   }
+  },
+  {
+   "kind": "poiseuille",
+   "ratio": [
+    1.0,
+    55.0
+   ],
+   "position": "0.3h",
+   "prototype_harmonic_line": {
+    "slope_min": 0.6382447961543073,
+    "slope_max": 1.7906154911932504,
+    "N128_tau_max": 0.002676034694711449,
+    "N128_tau_L2": 0.0003057627953828398,
+    "N128_steps": 2662
+   },
+   "prototype_arithmetic_cell": {
+    "slope_min": 0.8492718575848053,
+    "slope_max": 0.9637574251090002,
+    "N128_tau_max": 0.06806186244139237,
+    "N128_tau_L2": 0.01908743621897741,
+    "N128_steps": 2662
+   },
+   "current_harmonic": {
+    "status": "ok",
+    "slope_min": 1.0738054976960065,
+    "slope_max": 1.5220937398676608,
+    "N128_tau_max": 0.007523443107843225,
+    "N128_tau_L2": 0.0007417750700574265,
+    "N128_steps": 384
+   },
+   "current_arithmetic": {
+    "status": "ok",
+    "slope_min": 0.851633169087467,
+    "slope_max": 0.9634110414229923,
+    "N128_tau_max": 0.06811489247719793,
+    "N128_tau_L2": 0.01933550239878299,
+    "N128_steps": 383
+   }
+  },
+  {
+   "kind": "poiseuille",
+   "ratio": [
+    1000.0,
+    55.0
+   ],
+   "position": "centre",
+   "prototype_harmonic_line": {
+    "slope_min": 0.9791794898947109,
+    "slope_max": 1.5170047251527519,
+    "N128_tau_max": 0.012683613488774781,
+    "N128_tau_L2": 0.0011511606866470845,
+    "N128_steps": 189
+   },
+   "prototype_arithmetic_cell": {
+    "slope_min": 0.9551378751682397,
+    "slope_max": 0.9604416121381157,
+    "N128_tau_max": 0.09310078856638013,
+    "N128_tau_L2": 0.03792027919388985,
+    "N128_steps": 189
+   },
+   "current_harmonic": {
+    "status": "failed",
+    "N64": null,
+    "N128": "Diverged('mgu: 100 cycles, residual 415 -> 1.45e+05')"
+   },
+   "current_arithmetic": {
+    "status": "failed",
+    "N64": "Diverged('mgu: 100 cycles, residual 2.88e+03 -> 5.56e+03')",
+    "N128": "Diverged('speed 1.13e+09 > 1e+06 max(u_ref, 1)')"
+   }
+  },
+  {
+   "kind": "poiseuille",
+   "ratio": [
+    1000.0,
+    55.0
+   ],
+   "position": "0.3h",
+   "prototype_harmonic_line": {
+    "slope_min": 0.9386039211224478,
+    "slope_max": 1.6678984841757623,
+    "N128_tau_max": 0.00444760279443282,
+    "N128_tau_L2": 0.00047758329681704166,
+    "N128_steps": 188
+   },
+   "prototype_arithmetic_cell": {
+    "slope_min": 0.95652471865119,
+    "slope_max": 0.9595297446615774,
+    "N128_tau_max": 0.10836184035009486,
+    "N128_tau_L2": 0.04418474862596557,
+    "N128_steps": 188
+   },
+   "current_harmonic": {
+    "status": "failed",
+    "N64": null,
+    "N128": "Diverged('mgu: 100 cycles, residual 411 -> 1.88e+03')"
+   },
+   "current_arithmetic": {
+    "status": "ok",
+    "slope_min": 0.9550592080033757,
+    "slope_max": 0.9568976202685202,
+    "N128_tau_max": 0.10926883084019057,
+    "N128_tau_L2": 0.04451931362195552,
+    "N128_steps": 54
+   }
+  }
+ ]
+}
