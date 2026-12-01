@@ -71,7 +71,26 @@
   (Q5) β の重み min(1, β) を外した形（K-C0）：有界でなくなる（行列のノルムが、密度比 1e6 で 2 以上、または、最大値の増え方が 1.05 を超える。中）。
        その滑らかな場の最大の誤差の次数は、記録
 
-実行：python design/checks/343_h1_models.py     （numpy。数分）   追加の行だけ：--post
+結果（追加の行。期待のコミット 542cc18 の後）：(Q5) だけ当たり、**(Q1)〜(Q4) は外れ：D の読み（軽い相の、後ろの界面の後ろに残る）は、合わなかった**
+  (Q1) 外れ：最大の誤差は、**前の界面の 1.6〜1.8 セル前**の、軽い制御体積。 (Q2) 外れ：重い制御体積に限っても、K-C の次数は 0.41（K-A は 0.77）
+  (Q3) 外れ：質量で重みづけた L2 の次数は、K-C 0.94、K-A 1.30。 (Q4) 外れ：密度比 10 の最大の誤差は、密度比 1e3 の 0.76 倍（密度比にほとんど依らない）
+  (Q5) 当たり：β の重みを外すと、行列のノルム 8.3・262（密度比 1e3・1e6）、最大値の増え方 18・1.9e4
+
+2 回目の追加の行（`--post2`。**(Q1)〜(Q4) の外れを見た後に足した。期待は、流す前に、このコミットに固定して push する**）
+  D の導出（確かめる前）：算術の双対の形では、双対の面 d の質量の流束は、2 つのセルの面の流束の平均 ½(Mr_d + Mr_{d+1}) で、運ぶ値は 1 つ。
+  セルの面 x_{d+1}（双対 d の中心）と x_{d+2}（双対 d + 1 の中心）の掃過の区間は、h だけ離れている。2 つの流束が等しければ、平均の評価点は、
+  双対の面から C h/2 上流で、δ = ½(1 − C) × 傾き × h が、それに当たる。**密度の跳びでは 2 つの流束が違い、質量の流束で重みづけた評価点は
+  x_{d+1} − C h/2 + ξ h、ξ = Mr_{d+1}/(Mr_d + Mr_{d+1})** である。½(1 − C) をそのまま使うと、運ぶ値に (½ − ξ) × 傾き × h の、**1 次の誤差**が入る
+  （再構成の次数に依らない。密度比が 10 でも ξ = 1/11：(Q4) と合う。前の界面で大きい：(Q1) と合う）
+  **K-C′：δ = min(1, β_G) × (ξ − C/2) × (ω_a a + ω_b b)**（ω_a・ω_b・β は K-C と同じ。一様な質量では ξ = ½ で、K-C と同じ）
+  期待：(R1) K-C′：一様な w のずれ ≤ 10 r ε。行列のノルムは、密度比 1 の値の 2 倍以内、1e6 は 1e3 の 2 倍以内。最大値の増え方は、密度比 1 の値の 1.05 倍以内
+        (R2) 滑らかな場、密度比 1e3・1e6：K-C′ の最大の誤差の次数（512 → 1024）≥ 1.5。密度比 1e3 で、重い制御体積の最大の誤差の次数 ≥ 1.8、
+             質量で重みづけた L2 の次数 ≥ 1.8、最大の誤差（N = 512）≤ 0.3 × K-C の値（中：導出から）
+        (R3) 読み（(C) と同じ表を K-C′ に当てる）：(R1) のノルムの条件が当たり、最大の誤差の次数（密度比 1e3・1e6）≥ 1.8 → 「有界で、滑らかな場では界面の近くも 2 次」／
+             当たり、1.8 未満 → 「有界だが、2 次に届かない」／外れ → 「有界性を満たさない」
+        (R4) 記録：折れのある場での K-C′ の次数（予測しない）
+
+実行：python design/checks/343_h1_models.py     （numpy。数分）   追加の行だけ：--post、--post2
 """
 
 import importlib.util
@@ -248,6 +267,14 @@ def n3_delta(a, b, C):
     return (1.0 - C) / 6.0 * ((2.0 - C) * a + (1.0 + C) * b)
 
 
+def xi_of(n, ratio, C, a, b):
+    """The mass-flux weighted position of the two swept slabs of a dual face: Mr_{d+1} / (Mr_d + Mr_{d+1})."""
+    h = 1.0 / n
+    xf = np.arange(1, n + 1) * h
+    Mr = TB.mass_in(xf - C * h, xf, a, b, 1.0, 1.0 / ratio)
+    return np.roll(Mr, -1) / (Mr + np.roll(Mr, -1))
+
+
 def step(w, mm, out, C, scheme, inner=None):
     m1 = mm - out + np.roll(out, 1)
     a_, b_ = np.roll(w, -1) - w, w - np.roll(w, 1)
@@ -263,6 +290,12 @@ def step(w, mm, out, C, scheme, inner=None):
         wa, wb = gD * (w0 + (1.0 - w0) * (1.0 - gU)), gU * ((1.0 - w0) + w0 * (1.0 - gD))
         beta = np.maximum(mm - out, 0.0) / out
         d = (np.minimum(1.0, beta) if scheme == "KC" else 1.0) * 0.5 * (1.0 - C) * (wa * a_ + wb * b_)
+    elif scheme == "KCx":                                           # inner: the array xi of this step
+        gD, gU = np.minimum(1.0, np.roll(mm, -1) / mm), np.minimum(1.0, np.roll(mm, 1) / mm)
+        w0 = (2.0 - C) / 3.0
+        wa, wb = gD * (w0 + (1.0 - w0) * (1.0 - gU)), gU * ((1.0 - w0) + w0 * (1.0 - gD))
+        beta = np.maximum(mm - out, 0.0) / out
+        d = np.minimum(1.0, beta) * (inner - 0.5 * C) * (wa * a_ + wb * b_)
     else:
         raise ValueError(scheme)
     wh = w + d
@@ -464,6 +497,93 @@ def part_d():
     print("(D4) 記録：C1 の最大：密度比 1e3 で %.4g、1e6 で %.4g → 読み（流す前に固定した表）：%s" % (top3, top6, word))
 
 
+def part_post2():
+    print("2 回目の追加の行（(Q1)〜(Q4) の外れを見た後に足した。期待は、流す前のコミットに固定）")
+    n = 64
+    h = 1.0 / n
+    noise = 1e-3 * np.random.default_rng(0).standard_normal(n)
+    smooth = lambda x, a: np.sin(2 * np.pi * x)                                # noqa: E731
+    kinked = lambda x, a: np.sin(2 * np.pi * x) + 0.5 * kink(x, a)             # noqa: E731
+    grow, dev = {}, {}
+    for ratio in (1.0, 1e3, 1e6):
+        g_ = d_ = 0.0
+        for C, off in itertools.product((0.1, 0.25, 0.5), (0.0, 0.3, 0.5)):
+            w = np.sin(2 * np.pi * np.arange(1, n + 1) * h) + noise
+            one = np.ones(n)
+            a, b = (8 + off) * h, (24 + off) * h
+            start = peak = np.abs(w).max()
+            for _ in range(int(30 / C)):
+                mm, out = MO.masses(n, ratio, C, "dual", a, b)
+                xi = xi_of(n, ratio, C, a, b)
+                w, _ = step(w, mm, out, C, "KCx", xi)
+                one, _ = step(one, mm, out, C, "KCx", xi)
+                a, b = a + C * h, b + C * h
+                if a >= 1.0:
+                    a, b = a - 1.0, b - 1.0
+                peak = max(peak, np.abs(w).max())
+                d_ = max(d_, np.abs(one - 1.0).max())
+            g_ = max(g_, peak / start)
+        grow[ratio], dev[ratio] = g_, d_
+
+    def make_x(ratio):
+        def make(mm, out, inn, a, b):
+            xi = xi_of(N3_, ratio, C3_, a, b)
+            return np.stack([step(col, mm, out, C3_, "KCx", xi)[0] for col in np.eye(N3_)], axis=1)
+        return make
+    nrm = {(r, o): op_norm(r, o, make_x(r)) for r in (1.0, 1e3, 1e6) for o in (0.0, 0.3)}
+    print("   K-C′ 行列のノルム：位置 0 で %s、0.3 h で %s。最大値の増え方 %s、一様な w のずれ %s" % (
+        " / ".join("%.6f" % nrm[(r, 0.0)] for r in (1.0, 1e3, 1e6)), " / ".join("%.6f" % nrm[(r, 0.3)] for r in (1.0, 1e3, 1e6)),
+        " / ".join("%.6g" % grow[r] for r in (1.0, 1e3, 1e6)), " / ".join("%.1e" % dev[r] for r in (1.0, 1e3, 1e6))))
+    r1 = all(dev[r] <= 10 * r * EPS for r in (1.0, 1e3, 1e6)) and all(nrm[(r, o)] <= 2.0 * nrm[(1.0, o)] for r in (1e3, 1e6) for o in (0.0, 0.3)) \
+        and all(nrm[(1e6, o)] <= 2.0 * nrm[(1e3, o)] for o in (0.0, 0.3)) and all(grow[r] <= 1.05 * grow[1.0] for r in (1e3, 1e6))
+    expect("(R1)", r1, "K-C′：一様な w、行列のノルム、最大値の増え方")
+
+    C = 0.4
+
+    def detail(nn, ratio, scheme, func):
+        hh = 1.0 / nn
+        steps = int(0.37 * nn / C)
+        w = dual_average(lambda x: func(x, 0.2), nn, ratio, 0.2, 0.6)
+        a, b = 0.2, 0.6
+        for _ in range(steps):
+            mm, out = MO.masses(nn, ratio, C, "dual", a, b)
+            w, _ = step(w, mm, out, C, scheme, xi_of(nn, ratio, C, a, b) if scheme == "KCx" else None)
+            a, b = a + C * hh, b + C * hh
+        travel = steps * C * hh
+        exact = dual_average(lambda x: func(x - travel, 0.2), nn, ratio, 0.2 + travel, 0.6 + travel)
+        return w - exact, MO.masses(nn, ratio, C, "dual", 0.2 + travel, 0.6 + travel)[0]
+    grids = (64, 128, 256, 512, 1024)
+    res = {}
+    for name, func in (("滑", smooth), ("折", kinked)):
+        for ratio in (1e3, 1e6):
+            for nn in grids:
+                res[(name, ratio, nn)] = detail(nn, ratio, "KCx", func)
+            print("   %s K-C′ 密度比 %-5g L1 %s  最大 %s" % (name, ratio, " ".join("%.2e" % np.abs(res[(name, ratio, q)][0]).mean() for q in grids),
+                                                 " ".join("%.2e" % np.abs(res[(name, ratio, q)][0]).max() for q in grids)), flush=True)
+    kc512 = float(np.abs(detail(512, 1e3, "KC", smooth)[0]).max())
+    emax = lambda name, r, q: float(np.abs(res[(name, r, q)][0]).max())        # noqa: E731
+    o_max = [np.log2(emax("滑", r, 512) / emax("滑", r, 1024)) for r in (1e3, 1e6)]
+
+    def heavy(q):
+        e, m = res[("滑", 1e3, q)]
+        return float(np.abs(e)[m >= 0.5 / q].max())
+
+    def ml2(q):
+        e, m = res[("滑", 1e3, q)]
+        return float(np.sqrt((m * e * e).sum() / m.sum()))
+    oh, om = np.log2(heavy(512) / heavy(1024)), np.log2(ml2(512) / ml2(1024))
+    expect("(R2)", min(o_max) >= 1.5 and oh >= 1.8 and om >= 1.8 and emax("滑", 1e3, 512) <= 0.3 * kc512,
+           "滑らかな場：最大の誤差の次数 %.2f・%.2f、重い制御体積 %.2f、質量の L2 %.2f。最大の誤差（N = 512）÷ K-C = %.3g" % (
+               o_max[0], o_max[1], oh, om, emax("滑", 1e3, 512) / kc512))
+    word = "有界性を満たさない" if not r1 else "有界で、滑らかな場では界面の近くも 2 次" if min(o_max) >= 1.8 else \
+        "有界だが、2 次に届かない（最大の誤差の次数 %.2f・%.2f）" % (o_max[0], o_max[1])
+    print("(R3) 読み（流す前に固定した表）：K-C′ は、%s" % word)
+    print("(R4) 記録：折れのある場の K-C′ の次数（512 → 1024）：最大 %.2f・%.2f、L1 %.2f・%.2f（密度比 1e3・1e6）" % (
+        np.log2(emax("折", 1e3, 512) / emax("折", 1e3, 1024)), np.log2(emax("折", 1e6, 512) / emax("折", 1e6, 1024)),
+        np.log2(np.abs(res[("折", 1e3, 512)][0]).mean() / np.abs(res[("折", 1e3, 1024)][0]).mean()),
+        np.log2(np.abs(res[("折", 1e6, 512)][0]).mean() / np.abs(res[("折", 1e6, 1024)][0]).mean())))
+
+
 # ---------------------------------------------------------------- the rows added after the first results (--post)
 def run_detail(n, ratio, C, scheme, a0, b0, func):
     """The signed error, the final dual masses, the centres of the dual volumes and the final band."""
@@ -546,6 +666,10 @@ def part_post():
 
 
 if __name__ == "__main__":
+    if "--post2" in sys.argv:
+        part_post2()
+        print("2 回目の追加の行：全て当たり" if OK[0] else "2 回目の追加の行：外れあり")
+        sys.exit(0)
     if "--post" in sys.argv:
         part_post()
         print("追加の行：全て当たり" if OK[0] else "追加の行：外れあり")
