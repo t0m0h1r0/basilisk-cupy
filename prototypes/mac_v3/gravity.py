@@ -102,8 +102,18 @@ def _face_value(pl, pr):
     return np.where(okl & okr, 0.5 * (pl + pr), np.where(okr, pr, np.where(okl, pl, 0.0)))
 
 
-def gravity_force(g, f, G, mode="exact", phi_gamma=None):
-    """(Fu, Fv) per unit volume on the faces of Grid3 (the jump form)."""
+def phi_bar(p_new, p_old):
+    """design/240 3.2: the cells of f^{n+1}'s interface; the mean where both times define the potential, the new value
+    where only the new one does, undefined (NaN) elsewhere (an old-only value is not used)."""
+    if p_old is None:
+        return p_new
+    both = np.isfinite(p_new) & np.isfinite(p_old)
+    return np.where(both, 0.5 * (p_new + p_old), np.where(np.isfinite(p_new), p_new, np.nan))
+
+
+def gravity_force(g, f, G, mode="exact", phi_gamma=None, f_old=None):
+    """(Fu, Fv) per unit volume on the faces of Grid3 (the jump form). f_old (#445): the corrections' force,
+    -grad(rho(f) Phi) + phi_bar(Phi_Gamma(f), Phi_Gamma(f_old)) grad rho(f) (design/240 3.2)."""
     if (g.px and G[0]) or (g.py and G[1]):
         raise ValueError("a periodic axis must have no gravity component")
     X, Y = cell_centres(g.n)
@@ -114,6 +124,8 @@ def gravity_force(g, f, G, mode="exact", phi_gamma=None):
         pg = np.full_like(f, float(phi_gamma))
     else:
         pg = interface_potential(g, f, G, mode)
+        if f_old is not None:
+            pg = phi_bar(pg, interface_potential(g, f_old, G, mode))
     h = g.h
     out = []
     for ax, per in ((0, g.px), (1, g.py)):

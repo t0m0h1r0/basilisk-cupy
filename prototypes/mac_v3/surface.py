@@ -28,9 +28,13 @@ def cell_curvature(g, f, sigma=1.0):
     return np.where(k == H.NODATA, np.nan, k)
 
 
-def tension_force(g, f, sigma, mode="exact", kappa=None):
-    """(Fu, Fv) per unit volume on the faces of Grid3."""
+def tension_force(g, f, sigma, mode="exact", kappa=None, f_old=None):
+    """(Fu, Fv) per unit volume on the faces of Grid3. f_old (#445): the corrections' force, phi_bar(sigma kappa(f),
+    sigma kappa(f_old)) (f's interfacial cells; design/240 3.2) times the jump of f."""
     sk = np.full_like(f, sigma * float(kappa)) if mode == "exact" else cell_curvature(g, f, sigma)
+    if f_old is not None and mode != "exact":
+        from prototypes.mac_v3.gravity import phi_bar
+        sk = phi_bar(sk, cell_curvature(g, f_old, sigma))
     h = g.h
     out = []
     for ax, per in ((0, g.px), (1, g.py)):

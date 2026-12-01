@@ -357,8 +357,15 @@ class S1Box:
         self.T = Transport3Box(g)
         self.step_seconds = []
 
-    def _F(self, t, f):
-        return (None, None) if self.force is None else self.force(t, f)
+    def _F(self, t, f, f_old=None):
+        """#445: a force taking (t, f, f_old) gets the predictor's (f^n, None) and the corrections' (f^{n+1}, f^n)
+        (design/240 3.2); a force taking (t, f) keeps the old call."""
+        if self.force is None:
+            return (None, None)
+        import inspect
+        if len(inspect.signature(self.force).parameters) >= 3:
+            return self.force(t, f, f_old)
+        return self.force(t, f)
 
     def step(self, f, u, v, t, dt):
         t0 = _t.time()
@@ -373,10 +380,10 @@ class S1Box:
         else:
             f1, au, av = f, 0.0 * u, 0.0 * v
         gd = GAMMA * dt
-        fu, fv = self._F(t + gd, f1)
+        fu, fv = self._F(t + gd, f1, f)
         U1, V1, _ = S.solve(u + gd * au, v + gd * av, f1, gd, fu, fv, **kw)
         k1u, k1v = (U1 - u) / gd, (V1 - v) / gd
-        fu, fv = self._F(t + dt, f1)
+        fu, fv = self._F(t + dt, f1, f)
         U2, V2, _ = S.solve(u + (1 - GAMMA) * dt * k1u + gd * au, v + (1 - GAMMA) * dt * k1v + gd * av, f1, gd,
                             fu, fv, **kw)
         self.step_seconds.append(_t.time() - t0)
