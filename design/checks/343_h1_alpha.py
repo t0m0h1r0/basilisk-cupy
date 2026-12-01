@@ -57,7 +57,31 @@
         (β3) S3：(c)・(n) とも p ≥ 0.8（中：最初の実行で 1.00・0.97）。S3g：(c) は「0 次」（中）
   読み：上の R-a・R-b・R-c と同じ表（(α0)〜(α3) を (β0)〜(β3) に読み替える。R-b は、O3 の (n) が p ≥ 0.8 であることも条件に入れる）
 
-実行：python design/checks/343_h1_alpha.py     （numpy。1 分ほど）   追加の行：--post
+結果（追加の行。予測のコミット 2c1e51b の後。帯 [0.25 + s h, 0.625 + s h)。max|e¹| ÷ (C h)、N = 512 → 1024）：当たり 2、外れ 2
+  O1・O1a：丸め → (β0) 当たり
+  O2 ：(c) 1.37 → 1.38（p = −0.00：0 次）、(n)・(f) 丸め。O2a：(c) 6.75 → 6.80（0 次）、(n)・(f) 丸め → (β1) 当たり
+  O3 ：(c) 0.126 → 0.0628（**p = 1.00**）、(n) 5.09e-3 → 2.54e-3（1.00）。O3g：(c) 1.38 → 1.38（0 次）→ **(β2) 外れ**（O3 の (c) は p ≥ 1.5 と予測した）
+       D の予測の誤り（結果の後に分かった）：運ぶ値の誤差が h² でも、界面の所では流入と流出の誤差が打ち消さないので、e¹ ÷ (C h) は h¹ である
+  S3 ：(c) 2.16e-2 → 1.08e-2（1.00）、(n) 2.30e-2 → 1.15e-2（1.00）。S3g：(c) 6.77 → 3.39（**p = 1.00：1 次**）、**(n) 2.63 → 2.64（0 次）**
+       → **(β3) 外れ**（S3g の 0 次は、(c) ではなく (n) の組に出た）
+  固定した読み：**R-a は成立**（0 次の元の 1 つは、掃過の区間の中の密度の分布）。R-b・R-c は「確かめられない」（D が置いた線に、値が当たらなかった）
+  組 (f) の注意：s = 0.5（界面が制御体積の面の上：混ざった制御体積が無い）では、界面の隣の制御体積が (f) に入る。上の実行の (f) の 1 次
+  （O3：9.1e-4 → 4.5e-4 など）は、内部の値ではない。
+
+2 回目の追加の行（`--post2`。**まだ流していない条件での確かめ。予測と読みは、流す前に、このコミットに固定して push する**）
+  条件：(密度比, C) = (10, 0.4)・(1e6, 0.4)・(1e3, 0.25)。帯は、格子に合う位置。幾何の双対の形。
+  組は、界面からの距離で分ける：(c) 切られた区間に接する、(n) それ以外で、制御体積の中心が、どちらかの界面から 3.5 h 以内、(f) それ以外
+  運ぶ値：O2・O3・O3g・S3・S3g と、比べる相手として donor・K-C（`343_h1_models.step`。幾何の質量）
+  予測：(γ0) O2：3 条件とも、(c) は「0 次」、(n)・(f) は「0（丸め）」（中〜強）
+        (γ1) **S3：3 条件とも、(c)・(n) は p ≥ 0.8、(f) は p ≥ 1.5**（中：上の実行で 1.00・1.00。(f) は、上流側の片側 2 次の内部の値）
+        (γ2) S3g：3 条件とも、(c)・(n) の少なくとも 1 つが「0 次」（中）
+        (γ3) O3：3 条件とも、(c)・(n) は p ≥ 0.8。O3g：(c) は「0 次」（中）
+        (γ4) 記録：donor・K-C の組ごとの値（予測：donor の (f) は p = 0.8〜1.2、K-C の (f) は p ≥ 2.5。(c)・(n) の少なくとも 1 つが「0 次」）
+  読み（流す前に固定）：(γ1)・(γ2) が当たり → 「**状態を、制御体積の質量の重心の値と読み、掃過の区間の質量の重心で評価する、という位置の扱いで、
+        1 ステップの局所の誤差の 0 次は消えて、1 次になる**（密度比 10〜1e6、C = 0.25・0.4。安定性・多ステップは、見ていない）」
+        (γ1) が外れ → 「位置の扱いだけでは、消えない条件がある」。(γ1) が当たり、(γ2) が外れ → 「確かめられない」
+
+実行：python design/checks/343_h1_alpha.py     （numpy。1 分ほど）   追加の行：--post、--post2
 """
 
 import importlib.util
@@ -76,8 +100,10 @@ def _load(name, file):
 
 
 MO = _load("mo", "180_models.py")
+HM = _load("hm", "343_h1_models.py")
 XQ, WQ = np.polynomial.legendre.leggauss(6)
 RATIO, C = 1e3, 0.4
+DIST = [False]                                                     # --post2: the classes by the distance from the interfaces
 BAND = [0.2, 0.6]
 WIDE_C = [False]                                                   # --post: the class (c) of the arithmetic form also where the two slab masses differ
 OK = [True]
@@ -129,14 +155,21 @@ def slabs(n, a, b, face_of):
                 cut=np.array([o[4] for o in out]), xg=np.array([face_of(d) - 0.5 * C * h for d in range(n)]))
 
 
-def classes(mm, cut_face, h):
-    """(c) the volumes touching a cut slab, (n) the others within 3 of a mixed volume, (f) the rest."""
+def classes(mm, cut_face, h, ab=None):
+    """(c) the volumes touching a cut slab, (n) the others within 3 of a mixed volume (--post2: with the centre within 3.5 h of
+    an interface), (f) the rest."""
     heavy, light = np.abs(mm - h) <= 1e-9 * h, np.abs(mm - h / RATIO) <= 1e-9 * h / RATIO
     mixed = ~(heavy | light)
     touch = cut_face | np.roll(cut_face, 1)                          # the outflow face d or the inflow face d − 1
-    near = np.zeros(mm.size, bool)
-    for k in range(-3, 4):
-        near |= np.roll(mixed, k)
+    if DIST[0] and ab is not None:
+        xc = (np.arange(mm.size) + 1.0) * h
+        near = np.zeros(mm.size, bool)
+        for e in ab:
+            near |= np.abs(np.mod(xc - e + 0.5, 1.0) - 0.5) <= 3.5 * h
+    else:
+        near = np.zeros(mm.size, bool)
+        for k in range(-3, 4):
+            near |= np.roll(mixed, k)
     return touch, near & ~touch, ~(near | touch)
 
 
@@ -156,6 +189,10 @@ def one_step_geo(n, sft, kind):
         wh = smooth(sl["xs"])
     elif kind == "O3g":
         wh = smooth(sl["xg"])
+    elif kind in ("donor", "KC"):
+        w1h = HM.step(w0, mm, out, C, kind)[0]
+        ex = geo_state(n, a + C * h, b + C * h, lambda x: smooth(x - C * h))[1]
+        return np.abs(w1h - ex) / (C * h), classes(mm, sl["cut"], h, (a, b))
     elif kind in ("S3", "S3g"):
         xc = (np.arange(n) + 1.0) * h                                 # the geometric centres
         xg_, xu_ = (xstar, np.roll(xstar, 1)) if kind == "S3" else (xc, np.roll(xc, 1))
@@ -167,7 +204,7 @@ def one_step_geo(n, sft, kind):
     mm1 = mm - out + np.roll(out, 1)
     w1 = (mm * w0 - out * wh + np.roll(out * wh, 1)) / mm1
     ex = geo_state(n, a + C * h, b + C * h, lambda x: smooth(x - C * h))[1]
-    return np.abs(w1 - ex) / (C * h), classes(mm, sl["cut"], h)
+    return np.abs(w1 - ex) / (C * h), classes(mm, sl["cut"], h, (a, b))
 
 
 def one_step_dual(n, sft, kind):
@@ -225,8 +262,41 @@ def table(kind):
     return res, ps, words
 
 
+def post2():
+    global RATIO, C
+    print("2 回目の追加の行：まだ流していない条件（予測と読みは、流す前のコミットに固定）。組は、界面からの距離で分ける")
+    BAND[0], BAND[1] = 0.25, 0.625
+    DIST[0] = True
+    g0 = g1 = g2 = g3 = True
+    for ratio, cc in ((10.0, 0.4), (1e6, 0.4), (1e3, 0.25)):
+        RATIO, C = ratio, cc
+        print(" 密度比 %g、C = %.2f" % (RATIO, C))
+        T = {k: table(k) for k in ("O2", "O3", "O3g", "S3", "S3g", "donor", "KC")}
+        g0 = g0 and T["O2"][2] == ["0 次", "0（丸め）", "0（丸め）"]
+        p3 = T["S3"][1]
+        g1 = g1 and p3[0] >= 0.8 and p3[1] >= 0.8 and p3[2] >= 1.5
+        g2 = g2 and ("0 次" in T["S3g"][2][:2])
+        po = T["O3"][1]
+        g3 = g3 and po[0] >= 0.8 and po[1] >= 0.8 and T["O3g"][2][0] == "0 次"
+    expect("(γ0)", g0, "O2：(c) は 0 次、(n)・(f) は丸め（3 条件）")
+    expect("(γ1)", g1, "S3：(c)・(n) は p ≥ 0.8、(f) は p ≥ 1.5（3 条件）")
+    expect("(γ2)", g2, "S3g：(c)・(n) の少なくとも 1 つが 0 次（3 条件）")
+    expect("(γ3)", g3, "O3：(c)・(n) は p ≥ 0.8。O3g：(c) は 0 次（3 条件）")
+    if g1 and g2:
+        print("読み（流す前に固定した表）：状態を、制御体積の質量の重心の値と読み、掃過の区間の質量の重心で評価する、という位置の扱いで、"
+              "1 ステップの局所の誤差の 0 次は消えて、1 次になる（密度比 10〜1e6、C = 0.25・0.4。安定性・多ステップは、見ていない）")
+    elif not g1:
+        print("読み（流す前に固定した表）：位置の扱いだけでは、消えない条件がある")
+    else:
+        print("読み（流す前に固定した表）：確かめられない")
+    print("2 回目の追加の行：全て当たり" if OK[0] else "2 回目の追加の行：外れあり")
+
+
 if __name__ == "__main__":
     import sys
+    if "--post2" in sys.argv:
+        post2()
+        sys.exit(0)
     post = "--post" in sys.argv
     if post:
         BAND[0], BAND[1] = 0.25, 0.625
