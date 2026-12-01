@@ -174,3 +174,15 @@ def test_q6_injections(tmp_path, monkeypatch):
     grow = [(t_end * (i + 1) / 80, 1e-8 * np.exp(0.5 * t_end * (i + 1) / 80)) for i in range(80)]
     r = dict(runs, **{ka: dict(runs[ka], series=grow, dev_max=grow[-1][1])})
     assert _read(r, tmp_path, monkeypatch)["V-2"]["verdict"] == "不成立"
+
+
+def test_cost_split_sums_to_the_step():
+    """#319 (directive 14): the parts of a step add up to the step (both methods), the counts are recorded."""
+    from prototypes.mac_v2 import cost as C
+
+    for fn, parts in ((C.prototype, C.PARTS_PROTO), (C.current, C.PARTS_CURRENT)):
+        r = fn("W3", "couette", 8, 3, 1)
+        assert r["steps"] == 3
+        for row in r["per_step"]:
+            assert abs(sum(row[p] for p in parts) - row["step"]) <= 1e-9 + 1e-6 * row["step"]
+            assert all(row[p] >= -1e-6 for p in parts if p != "rest")
