@@ -44,6 +44,10 @@
  使う形」の棄却である（(iv-L) の行が、またがない形の結果）。それでも、4 節の条件のとおり「棄却」と記録し、F に上げる。
 
 実行：OMP_NUM_THREADS=4 python -u design/checks/180_models.py        （数分〜十数分）
+
+結果の後に足したもの（監修の判定、PR #383 の重要 1・軽微 1。**予測は無い**。`--post`）
+  土台（Fromm：ŵ = w + (1 − C)(w_{i+1} − w_{i−1})/4。`349_transport_bounds.py` の補正と同じ）を、(b1)・(d) の同じ配置に入れる。
+  変種 (iv) の「純相」の判定の許容を、絶対（1e-12 h）から相対（その相の質量の 1e-12 倍）に替えて、(b1)・(d) の (iv) の行が変わらないことを見る。
 """
 
 import importlib.util
@@ -92,8 +96,13 @@ def faces(w, kind, cache={}):
     return np.real(np.fft.ifft(np.fft.fft(d) * cache[(n, kind)]))
 
 
+REL_PURE = [False]                                 # --post: the purity test of (iv) relative to the mass of that phase
+
+
 def swept(w, C, kind):
     """δ^H = ŵ − w_i for a flow to the right."""
+    if kind == "Fromm":                            # --post: the base (not a candidate)
+        return 0.25 * (1.0 - C) * (np.roll(w, -1) - np.roll(w, 1))
     if kind == "N3":
         wr = w + (2 * (np.roll(w, -1) - w) + (w - np.roll(w, 1))) / 6.0                                     # (−w_{i−1} + 5 w_i + 2 w_{i+1})/6
         wl = w - (2 * (w - np.roll(w, 1)) + (np.roll(w, -1) - w)) / 6.0                                     # (2 w_{i−1} + 5 w_i − w_{i+1})/6
@@ -127,7 +136,7 @@ def step(w, mm, out, C, kind, lim, ratio):
     beta = np.maximum(mm - out, 0.0) / out
     dh = swept(w, C, kind)
     small = beta < 1.0 - 1e-12
-    pure_h, pure_l = np.abs(mm - h) <= 1e-12 * h, np.abs(mm - h / ratio) <= 1e-12 * h
+    pure_h, pure_l = np.abs(mm - h) <= 1e-12 * h, np.abs(mm - h / ratio) <= 1e-12 * h * (1.0 / ratio if REL_PURE[0] else 1.0)
     same = (pure_h & np.roll(pure_h, 1) & np.roll(pure_h, -1)) | (pure_l & np.roll(pure_l, 1) & np.roll(pure_l, -1))
     cross = ~same if ratio != 1.0 else np.zeros(w.size, bool)
     if lim == "none":
@@ -184,12 +193,12 @@ def part_a():
         print("   %-4s %s" % (kind, "  ".join(row)), flush=True)
 
 
-def part_b1():
+def part_b1(kinds=KINDS):
     print("(b1) 最大値の増え方：並進 30 セル分の間の max|w| ÷ 初めの最大（9 通りの最大。形ごと・密度比ごと）")
     n = 64
     h = 1.0 / n
     noise = 1e-3 * np.random.default_rng(0).standard_normal(n)
-    for kind in KINDS:
+    for kind in kinds:
         for form in ("dual", "geo"):
             vals = {}
             for ratio in (1.0, 1e3, 1e6):
@@ -260,13 +269,13 @@ def part_c():
             print("   %-4s %-12s %s   最大 %+.2e" % (kind, label, " ".join("%+.3e" % x for x in v), max(v)), flush=True)
 
 
-def part_d():
+def part_d(kinds=KINDS, lims=("iiiL", "ivL")):
     print("(d) 過渡の増幅：N = 64、C = 0.25、n = 1〜256 の ‖M_n^{1/2} P_n M_0^{−1/2}‖₂ の最大（組ごと）と、P_256 のスペクトル半径の 1/256 乗")
     n, C = 64, 0.25
     h = 1.0 / n
     eye = np.eye(n)
-    for kind in KINDS:
-        for lim in ("iiiL", "ivL"):
+    for kind in kinds:
+        for lim in lims:
             for form, off in itertools.product(("dual", "geo"), (0.0, 0.3)):
                 res = []
                 for ratio in (1.0, 1e3, 1e6):
@@ -327,6 +336,16 @@ def part_e():
 
 
 if __name__ == "__main__":
+    import sys
+    if "--post" in sys.argv:
+        print("[結果の後] 土台（Fromm）")
+        part_b1(("Fromm",))
+        part_d(("Fromm",))
+        REL_PURE[0] = True
+        print("[結果の後] 変種 (iv) の純相の判定を相対の許容に替えた場合（(b1) は (iv) の列、(d) は (iv-L)）")
+        part_b1(KINDS + ("Fromm",))
+        part_d(KINDS + ("Fromm",), ("ivL",))
+        sys.exit(0)
     part_a()
     part_b1()
     part_b2()
