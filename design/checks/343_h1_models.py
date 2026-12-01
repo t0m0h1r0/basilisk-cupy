@@ -1,0 +1,453 @@
+"""design/343 の H1（#343 の 2026-12-01 の再開：密度の不連続をまたぐ作用素）の模型。小さい行列と 1 次元の模型だけ（ソルバーは動かさない）。
+**期待と読みは、流す前に、このコミットに固定して push する。**
+
+補題（design/367 の 1 節）：‖M_a^{1/2} B M_b^{−1/2}‖₂ ≥ max |b_ij| √(m_{a,i}/m_{b,j})。
+
+(A1) (L2)：T = I − N（design/319 の M.3 節の (M4)。`319_mac_primary.centroid` と同じ T と質量を組み直す：最大の固有値が、もとの関数の値と相対 1e-10 で一致）
+     期待：密度比 1e3・1e6 のそれぞれで、固有値が最大の位置（20 通りのうち）で、補題の下界（非対角の成分の max |T_jk|² m_j/m_k）÷ 固有値 が 0.25〜1。
+           その成分は、行の質量 ÷ 列の質量 ≥ 10（重い行・軽い列）
+(A2) (L3)：相ごとの圧力の射影（design/343 の 8 節。`343_projection.setup`・`projector`。N = 64、波数 1・4・16、界面の位置 23 通り）
+     期待：密度比 1e6 の 3 つの波数のそれぞれで、ノルムが最大の位置で、(a) 質量で重みづけた行列の最大の成分 ÷ ノルム ≥ 0.5、
+           (b) その成分は「行：界面をまたぐ y の面、列：切られた x の面の軽い相の部分」、(c) 射影の行列のその成分の絶対値 ÷ (2 sin(kh/2) a_L) が 0.5〜1.2
+     (A2′) 随伴の勾配の射影（質量の内積で直交）：全ての成分で |Π_ij| √(m_i/m_j) ≤ 1 + 1e-9、かつ m_i Π_ij = m_j conj(Π_ji)（相対 1e-9）
+(B)  十分条件の確かめ（定理：帯の幅 p の行列で、全ての成分が |b_ij| ≤ K √(m_j/m_i) なら、質量のノルムは (2p + 1) K 以下。Schur の判定）
+     乱数の帯の行列（N = 64、p = 2、質量は 1 と 1e-6 の間の乱数、成分は上限の ± 乱数倍）200 個。期待：ノルム ≤ (2p + 1) K
+(C)  候補 (i)：質量の比で重みづけた結合（輸送。1 次元・1 回の掃過・算術の双対の質量。`180_models.masses` と同じ質量と流束）
+     運ぶ値 ŵ = w_G + δ、a = w_D − w_G、b = w_G − w_U、ω₀ = (2 − C)/3、g_D = min(1, m_D/m_G)、g_U = min(1, m_U/m_G)（掃過の前の質量）
+       ω_a = g_D [ω₀ + (1 − ω₀)(1 − g_U)]、 ω_b = g_U [(1 − ω₀) + ω₀ (1 − g_D)]、 β_G = (m_G − 𝓜_出)/𝓜_出
+       **K-C：δ = min(1, β_G) × ½ (1 − C)(ω_a a + ω_b b)**
+     （質量が等しければ N3 の形。D が軽ければ b だけ〔上流側の片側 2 次〕、U が軽ければ a だけ、両方軽ければ提供側の値。線形）
+     対照：donor（提供側の値）、K-A（design/180 の 5 本目の 2.3 節の形：始めの密度が一様な所だけ N3、帯は提供側の値）、N3（密度比 1 だけ）
+     初めの値と参照は、双対の制御体積の、質量で重みづけた平均（厳密な積分）。滑らかな場 w = sin 2πx と、**界面に折れのある場**
+     w = sin 2πx + 0.5 k(x)（k は、帯の中で傾き 1、外で傾き −2/3 の折れ線：折れは 2 つの界面の上で、界面と一緒に動く）
+     有界性：N = 64、帯 16 セル、並進 30 セル分、C = 0.1・0.25・0.5、位置 0・0.3・0.5。精度：帯 [0.2, 0.6]、並進 0.37、C = 0.4、N = 64〜1024
+     行列のノルム：N = 64、C = 0.25、256 ステップ、位置 0・0.3 h
+     期待：(C1) 一様な w のずれ ≤ 10 r ε
+           (C2) **K-C の行列のノルム（256 ステップの間の最大）：密度比 1e3・1e6 の値が、密度比 1 の値の 2 倍以内、かつ 1e6 の値が 1e3 の値の 2 倍以内**
+                （design/180_r2_candidates.md の 4.1 節の (d) の線。根拠：成分の条件を、作りで満たす：中）
+           (C3) K-C の最大値の増え方（密度比 1e3・1e6）：密度比 1 の値の 1.05 倍以内（弱い：線形で制限が無い）
+           (C4) 滑らかな場、密度比 1e3・1e6：K-C の最大の誤差の次数（512 → 1024）≥ 1.5、L1 の次数 ≥ 1.8（弱い〜中）。
+                K-C の最大の誤差 ≤ 0.5 × K-A の最大の誤差（N = 512、密度比 1e3。弱い）
+           (C5) 折れのある場：密度比 1（全ての面が N3）と、密度比 1e3 の K-C の、最大の誤差の次数（512 → 1024）が 0.7〜1.3
+                （読み：軽い行は、折れをまたいで N3 を使う：折れの所で 1 次。弱い）。K-A・donor の値は記録
+     読み（H1 の打ち切りの条件〔質量のノルムの有界性と、界面の近くの 2 次以上〕への、候補 (i) の当て方。流す前に固定）
+       (C2) が当たり、かつ 滑らかな場の最大の誤差の次数（密度比 1e3・1e6 とも）≥ 1.8 → 「有界で、滑らかな場では界面の近くも 2 次」
+       (C2) が当たり、次数が 1.8 未満 → 「有界だが、2 次に届かない」（次数を書く）
+       (C2) が外れ → 「質量のノルムの有界性を満たさない」
+(D)  予測の段の移流の率と、C1・C2（#343 への F の引き渡し：C1 の形に、密度の跳びをまたぐ結合が入っていないか）。同じ 1 次元の模型・提供側の値
+     予測の段（移流だけ。連成の求解は無い）：U^h = uⁿ + (τ/2) R uⁿ、(R u)_i = (𝓜̇_入,i/m_i)(u_{i−1} − u_i)、𝓜̇ は面のすぐ上流の密度 × 速さ（Δt → 0 の形）
+     T（いまの輸送）：m′u⋆ = m u − Δ(𝓜 u_提供側)。C2：m′u⋆ = m u − Δ(𝓜 U^h_提供側)。
+     C1：m′u⋆ = m′T(u) − Δ(𝓜 θ ξ)、ξ = U^h_提供側 − u_提供側、θ_e = min(θ_提供側, θ_受け取る側)、θ_X = min(m, m′)_X/max(m, m′)_X
+     量：1 ステップの行列の積の、質量の内積のノルムの、256 ステップの間の最大。N = 64、C = 0.25、位置 0・0.3 h、密度比 1e3・1e4・1e5・1e6
+     期待：(D1) 予測の段の行列 I + (τ/2) R の質量のノルム：密度比 1e6 で 20 以上、1e6 ÷ 1e3 が 20〜45（√1000 = 31.6）。最大の成分は「軽い行・重い列」
+                （導出：重い相の前の、軽い制御体積の行の係数は r C/4：質量で重みづけて (C/4) √(2r)）
+           (D2) T：1 + 1e-9 以下。 (D3) C2：密度比 1e6 で 10 以上
+           (D4) C1：**予測しない**。読み（流す前に固定）：密度比 1e6 の値 ≥ 2、かつ 1e6 ÷ 1e3 ≥ 2 → 「この線形の模型でも、C1 は密度比とともに増える」
+                全ての値 ≤ 1.5 → 「この模型では、出ない」。それ以外 → 「確かめられない」
+限界   1 次元・1 回の掃過・格子にそろう帯・一様な並進・受動的な量。(D) は、連成の段（粘性・圧力）を含まない。候補 (i) は線形の形（制限なし）。
+
+実行：python design/checks/343_h1_models.py     （numpy。数分）
+"""
+
+import importlib.util
+import itertools
+import pathlib
+import sys
+
+import numpy as np
+
+_here = pathlib.Path(__file__)
+
+
+def _load(name, file):
+    spec = importlib.util.spec_from_file_location(name, _here.with_name(file))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+MO = _load("mo", "180_models.py")
+TB = MO.TB
+PR = _load("pr", "343_projection.py")
+PM = _load("pm", "319_mac_primary.py")
+EPS = np.finfo(float).eps
+OK = [True]
+
+
+def expect(name, good, text):
+    OK[0] = OK[0] and bool(good)
+    print("%s %s  %s" % (name, "当たり" if good else "外れ", text), flush=True)
+
+
+# ---------------------------------------------------------------- (A1)
+def centroid_T(n, ratio, pos):
+    """The same T = I − N and masses as 319_mac_primary.centroid."""
+    a, b = pos, pos + n / 2 + 0.37
+    m, d = np.zeros(n), np.zeros(n)
+    for j in range(n):
+        lo, hi = j - 0.5, j + 0.5
+        seg = [(max(lo, a + s0), min(hi, b + s0)) for s0 in (-n, 0, n) if min(hi, b + s0) > max(lo, a + s0)]
+        mh = sum(r - l for l, r in seg)
+        mom = sum(0.5 * (r * r - l * l) for l, r in seg)
+        m[j] = mh + (1.0 - mh) / ratio
+        d[j] = (mom + (0.5 * (hi * hi - lo * lo) - mom) / ratio) / m[j] - j
+    T = np.eye(n)
+    for j in range(n):
+        T[j, (j + 1) % n] -= d[j] / 2
+        T[j, (j - 1) % n] += d[j] / 2
+    return T, m
+
+
+def part_a1():
+    print("(A1) (L2)：T = I − N への、補題の当て方")
+    good = True
+    for ratio in (1e3, 1e6):
+        rows = []
+        for k_ in range(20):
+            pos = 4 + k_ / 20.0
+            T, m = centroid_T(32, ratio, pos)
+            s = np.sqrt(m)
+            S = s[:, None] * T / s[None, :]
+            eig = np.linalg.svd(S, compute_uv=False).max() ** 2
+            ref = PM.centroid(32, ratio, pos)[0]
+            off = np.abs(S - np.diag(np.diag(S)))
+            j, k = np.unravel_index(off.argmax(), off.shape)
+            rows.append((eig, off[j, k] ** 2, m[j] / m[k], abs(eig / ref - 1.0)))
+        worst = max(rows)
+        print("   密度比 %-5g 最大の固有値 %.4g、補題の下界 %.4g（比 %.3f）、その成分の 行の質量 ÷ 列の質量 %.3g。もとの関数との差 %.1e" % (
+            ratio, worst[0], worst[1], worst[1] / worst[0], worst[2], max(r[3] for r in rows)))
+        good = good and 0.25 <= worst[1] / worst[0] <= 1.0 + 1e-12 and worst[2] >= 10.0 and max(r[3] for r in rows) <= 1e-10
+    expect("(A1)", good, "(L2) の最大の固有値は、重い行・軽い列の成分の下界と同じ桁")
+
+
+# ---------------------------------------------------------------- (A2)
+def part_a2():
+    print("(A2) (L3)：相ごとの圧力の射影への、補題の当て方（N = 64）")
+    n = 64
+    h = 1.0 / n
+    fracs = [kk / 20.0 for kk in range(1, 20)] + [0.001, 0.01, 0.99, 0.999]
+    good, good_adj = True, True
+    for ratio in (1e3, 1e6):
+        for mode in (1, 4, 16):
+            best = None
+            for fr in fracs:
+                a, b = (int(0.21 * n) + 0.37) * h, (int(0.74 * n) + fr) * h
+                o = PR.setup(n, a, b, ratio, mode)
+                D, mass = o["D"], o["mass"]
+                sq = np.sqrt(mass)
+                Pi = PR.projector(D, o["Gph"])
+                S = np.abs(sq[:, None] * Pi / sq[None, :])
+                nrm = np.linalg.norm(sq[:, None] * Pi / sq[None, :], 2)
+                if best is None or nrm > best[0]:
+                    off = S - np.diag(np.diag(S))
+                    i, j = np.unravel_index(off.argmax(), off.shape)
+                    best = (nrm, off[i, j], i, j, abs(Pi[i, j]), mass[i], mass[j], D.shape[1] - n, D, fr)
+                Pa = PR.projector(D, o["Gadj"])
+                Sa = np.abs(sq[:, None] * Pa / sq[None, :])
+                sym = np.abs(mass[:, None] * Pa - (mass[:, None] * Pa).conj().T).max() / mass.max()
+                good_adj = good_adj and Sa.max() <= 1.0 + 1e-9 and sym <= 1e-9
+            nrm, ent, i, j, pij, mi, mj, nx, D, fr = best
+            dxa = abs(D[:, j]).max() * h                       # |dx| a_L h = 2 sin(kh/2) a_L for an x-unknown
+            is_y, is_x = i >= nx, j < nx
+            area = dxa / (2.0 * np.sin(np.pi * mode * h))
+            light_col = is_x and mj <= (1.0 / ratio) * (1.0 + 1e-9) and area < 1.0 - 1e-9     # the light part of a cut x-face
+            form = pij / dxa if dxa > 0 else float("nan")
+            print("   密度比 %-5g 波数 %-2d ノルム %.4g（位置 fr = %.3f）、最大の成分 %.4g（比 %.3f）、行 %s（質量 %.3g）・列 %s（質量 %.3g）、|Π_ij| ÷ (2 sin(kh/2) a_L) = %.3f" % (
+                ratio, mode, nrm, fr, ent, ent / nrm, "y の面" if is_y else "x の面", mi, "x の面" if is_x else "y の面", mj, form))
+            if ratio == 1e6:
+                good = good and ent / nrm >= 0.5 and is_y and light_col and 0.5 <= form <= 1.2
+    expect("(A2)", good, "(L3) のノルムは、「重い y の面の行・軽い相の部分の列」の成分の下界と同じ桁（密度比 1e6、波数 3 つ）")
+    expect("(A2′)", good_adj, "随伴の勾配の射影：全ての成分が |Π_ij| √(m_i/m_j) ≤ 1 で、m_i Π_ij = m_j conj(Π_ji)")
+
+
+# ---------------------------------------------------------------- (B)
+def part_b():
+    rng = np.random.default_rng(2)
+    n, p, K = 64, 2, 0.7
+    worst = 0.0
+    for _ in range(200):
+        m = 10.0 ** (-6.0 * rng.random(n))
+        B = np.zeros((n, n))
+        for i in range(n):
+            for o in range(-p, p + 1):
+                j = (i + o) % n
+                B[i, j] = K * np.sqrt(m[j] / m[i]) * rng.uniform(-1.0, 1.0)
+        s = np.sqrt(m)
+        worst = max(worst, np.linalg.norm(s[:, None] * B / s[None, :], 2))
+    expect("(B)", worst <= (2 * p + 1) * K, "乱数の帯の行列 200 個：質量のノルムの最大 %.3f（上界 (2p + 1) K = %.2f）" % (worst, (2 * p + 1) * K))
+
+
+# ---------------------------------------------------------------- (C)
+XQ, WQ = np.polynomial.legendre.leggauss(6)
+LBAND = 0.4
+
+
+def kink(x, a):
+    xi = np.mod(x - a, 1.0)
+    return np.where(xi < LBAND, xi, LBAND * (1.0 - xi) / (1.0 - LBAND))
+
+
+def cell_moments(func, n, ratio, a, b):
+    """The mass and the momentum of every cell [i h, (i + 1) h): density 1 in [a, b) (periodic), 1/ratio elsewhere."""
+    h = 1.0 / n
+    m, P = np.zeros(n), np.zeros(n)
+    brk = sorted({a % 1.0, b % 1.0})
+    width = (b - a) % 1.0
+    for i in range(n):
+        lo, hi = i * h, (i + 1) * h
+        pts = [lo] + [e for e in brk if lo < e < hi] + [hi]
+        for le, ri in zip(pts[:-1], pts[1:]):
+            xm = 0.5 * (le + ri)
+            rho = 1.0 if np.mod(xm - a, 1.0) < width else 1.0 / ratio
+            x = xm + 0.5 * (ri - le) * XQ
+            m[i] += rho * (ri - le)
+            P[i] += rho * 0.5 * (ri - le) * float((WQ * func(x)).sum())
+    return m, P
+
+
+def dual_average(func, n, ratio, a, b):
+    m, P = cell_moments(func, n, ratio, a, b)
+    return (P + np.roll(P, -1)) / (m + np.roll(m, -1))
+
+
+def static_inner(n, ratio, a, b):
+    h = 1.0 / n
+    xf = np.arange(n + 1) * h
+    m = TB.mass_in(xf[:-1], xf[1:], a, b, 1.0, 1.0 / ratio)
+    uni = (np.abs(np.roll(m, 1) - m) <= 1e-12 * m) & (np.abs(np.roll(m, -1) - m) <= 1e-12 * m)
+    cv = uni & np.roll(uni, -1)
+    return cv & np.roll(cv, 1) & np.roll(cv, -1)
+
+
+def n3_delta(a, b, C):
+    return (1.0 - C) / 6.0 * ((2.0 - C) * a + (1.0 + C) * b)
+
+
+def step(w, mm, out, C, scheme, inner=None):
+    m1 = mm - out + np.roll(out, 1)
+    a_, b_ = np.roll(w, -1) - w, w - np.roll(w, 1)
+    if scheme == "donor":
+        d = np.zeros_like(w)
+    elif scheme == "N3":
+        d = n3_delta(a_, b_, C)
+    elif scheme == "KA":
+        d = np.where(inner, n3_delta(a_, b_, C), 0.0)
+    elif scheme == "KC":
+        gD, gU = np.minimum(1.0, np.roll(mm, -1) / mm), np.minimum(1.0, np.roll(mm, 1) / mm)
+        w0 = (2.0 - C) / 3.0
+        wa, wb = gD * (w0 + (1.0 - w0) * (1.0 - gU)), gU * ((1.0 - w0) + w0 * (1.0 - gD))
+        beta = np.maximum(mm - out, 0.0) / out
+        d = np.minimum(1.0, beta) * 0.5 * (1.0 - C) * (wa * a_ + wb * b_)
+    else:
+        raise ValueError(scheme)
+    wh = w + d
+    return (mm * w - out * wh + np.roll(out * wh, 1)) / m1, m1
+
+
+def run(n, ratio, C, scheme, steps, a0, b0, func):
+    """func(x, a): the profile for the band starting at a. Returns (peak / start, the error against the exact mass-weighted averages, dev from 1)."""
+    h = 1.0 / n
+    w = dual_average(lambda x: func(x, a0), n, ratio, a0, b0)
+    a, b = a0, b0
+    start = peak = np.abs(w).max()
+    dev1 = 0.0
+    for _ in range(steps):
+        mm, out = MO.masses(n, ratio, C, "dual", a, b)
+        w, _ = step(w, mm, out, C, scheme, static_inner(n, ratio, a, b) if scheme == "KA" else None)
+        a, b = a + C * h, b + C * h
+        if a >= 1.0:
+            a, b = a - 1.0, b - 1.0
+        peak = max(peak, np.abs(w).max())
+        dev1 = max(dev1, np.abs(w - 1.0).max())
+    travel = steps * C * h
+    exact = dual_average(lambda x: func(x - travel, a0), n, ratio, a0 + travel, b0 + travel)
+    return peak / start, np.abs(w - exact), dev1
+
+
+N3_, C3_, STEPS3_ = 64, 0.25, 256
+
+
+def mass_list(ratio, off):
+    h = 1.0 / N3_
+    a, b = (8 + off) * h, (24 + off) * h
+    out = []
+    for _ in range(STEPS3_):
+        out.append(MO.masses(N3_, ratio, C3_, "dual", a, b) + (static_inner(N3_, ratio, a, b), a, b))
+        a, b = a + C3_ * h, b + C3_ * h
+        if a >= 1.0:
+            a, b = a - 1.0, b - 1.0
+    return out
+
+
+def op_norm(ratio, off, make):
+    """max_n of the M-norm of the product of the step matrices; make(mm, out, inner, a, b) -> the step matrix."""
+    ms = mass_list(ratio, off)
+    P = np.eye(N3_)
+    m0 = ms[0][0]
+    best = 0.0
+    for mm, out, inn, a, b in ms:
+        A = make(mm, out, inn, a, b)
+        mm1 = mm - out + np.roll(out, 1)
+        P = A @ P
+        best = max(best, float(np.linalg.norm(np.sqrt(mm1)[:, None] * P / np.sqrt(m0)[None, :], 2)))
+    return best
+
+
+def scheme_matrix(scheme):
+    def make(mm, out, inn, a, b):
+        return np.stack([step(col, mm, out, C3_, scheme, inn)[0] for col in np.eye(N3_)], axis=1)
+    return make
+
+
+def part_c():
+    print("(C) 候補 (i)：質量の比で重みづけた結合（K-C）")
+    n = 64
+    h = 1.0 / n
+    noise = 1e-3 * np.random.default_rng(0).standard_normal(n)
+    smooth = lambda x, a: np.sin(2 * np.pi * x)                                # noqa: E731
+    kinked = lambda x, a: np.sin(2 * np.pi * x) + 0.5 * kink(x, a)             # noqa: E731
+    grow, dev = {}, {}
+    for scheme, ratio in itertools.product(("KA", "KC"), (1.0, 1e3, 1e6)):
+        g_ = d_ = 0.0
+        for C, off in itertools.product((0.1, 0.25, 0.5), (0.0, 0.3, 0.5)):
+            a0, b0 = (8 + off) * h, (24 + off) * h
+            hh = 1.0 / n
+            w = np.sin(2 * np.pi * np.arange(1, n + 1) * hh) + noise
+            one = np.ones(n)
+            a, b = a0, b0
+            start = peak = np.abs(w).max()
+            for _ in range(int(30 / C)):
+                mm, out = MO.masses(n, ratio, C, "dual", a, b)
+                inn = static_inner(n, ratio, a, b) if scheme == "KA" else None
+                w, _ = step(w, mm, out, C, scheme, inn)
+                one, _ = step(one, mm, out, C, scheme, inn)
+                a, b = a + C * hh, b + C * hh
+                if a >= 1.0:
+                    a, b = a - 1.0, b - 1.0
+                peak = max(peak, np.abs(w).max())
+                d_ = max(d_, np.abs(one - 1.0).max())
+            g_ = max(g_, peak / start)
+        grow[(scheme, ratio)], dev[(scheme, ratio)] = g_, d_
+    for scheme in ("KA", "KC"):
+        print("   %-3s 最大値の増え方（密度比 1 / 1e3 / 1e6）：%s   一様な w のずれ：%s" % (
+            scheme, " / ".join("%.6g" % grow[(scheme, r)] for r in (1.0, 1e3, 1e6)), " / ".join("%.1e" % dev[(scheme, r)] for r in (1.0, 1e3, 1e6))))
+    expect("(C1)", all(dev[("KC", r)] <= 10 * r * EPS for r in (1.0, 1e3, 1e6)), "K-C：一様な w のずれ ≤ 10 r ε")
+    nrm = {(s_, r, o): op_norm(r, o, scheme_matrix(s_)) for s_ in ("KA", "KC") for r in (1.0, 1e3, 1e6) for o in (0.0, 0.3)}
+    for s_ in ("KA", "KC"):
+        print("   %-3s 行列のノルム：位置 0 で %s、0.3 h で %s" % (s_, " / ".join("%.6f" % nrm[(s_, r, 0.0)] for r in (1.0, 1e3, 1e6)),
+                                                  " / ".join("%.6f" % nrm[(s_, r, 0.3)] for r in (1.0, 1e3, 1e6))))
+    c2 = all(nrm[("KC", r, o)] <= 2.0 * nrm[("KC", 1.0, o)] for r in (1e3, 1e6) for o in (0.0, 0.3)) and \
+        all(nrm[("KC", 1e6, o)] <= 2.0 * nrm[("KC", 1e3, o)] for o in (0.0, 0.3))
+    expect("(C2)", c2, "K-C の行列のノルム：密度比 1 の値の 2 倍以内、1e6 は 1e3 の 2 倍以内")
+    expect("(C3)", all(grow[("KC", r)] <= 1.05 * grow[("KC", 1.0)] for r in (1e3, 1e6)),
+           "K-C の最大値の増え方 ÷ 密度比 1 の値：%.4f・%.4f" % (grow[("KC", 1e3)] / grow[("KC", 1.0)], grow[("KC", 1e6)] / grow[("KC", 1.0)]))
+
+    C = 0.4
+    grids = (64, 128, 256, 512, 1024)
+    err = {}
+    for name, func in (("滑", smooth), ("折", kinked)):
+        for scheme, ratio in itertools.product(("donor", "KA", "KC"), (1.0, 1e3, 1e6)):
+            for nn in grids:
+                e = run(nn, ratio, C, scheme, int(0.37 * nn / C), 0.2, 0.6, func)[1]
+                err[(name, scheme, ratio, nn)] = (e.mean(), e.max())
+            print("   %s %-5s 密度比 %-5g L1 %s  最大 %s" % (name, scheme, ratio, " ".join("%.2e" % err[(name, scheme, ratio, q)][0] for q in grids),
+                                                  " ".join("%.2e" % err[(name, scheme, ratio, q)][1] for q in grids)), flush=True)
+    od = lambda name, s_, r, k: float(np.log2(err[(name, s_, r, 512)][k] / err[(name, s_, r, 1024)][k]))   # noqa: E731
+    o_max = [od("滑", "KC", r, 1) for r in (1e3, 1e6)]
+    o_l1 = [od("滑", "KC", r, 0) for r in (1e3, 1e6)]
+    q = err[("滑", "KC", 1e3, 512)][1] / err[("滑", "KA", 1e3, 512)][1]
+    expect("(C4)", min(o_max) >= 1.5 and min(o_l1) >= 1.8 and q <= 0.5,
+           "滑らかな場：K-C の次数 最大 %.2f・%.2f、L1 %.2f・%.2f（密度比 1e3・1e6）。K-A は 最大 %.2f、L1 %.2f。K-C ÷ K-A の最大の誤差（N = 512）%.3g" % (
+               o_max[0], o_max[1], o_l1[0], o_l1[1], od("滑", "KA", 1e3, 1), od("滑", "KA", 1e3, 0), q))
+    k1, k3 = od("折", "KC", 1.0, 1), od("折", "KC", 1e3, 1)
+    expect("(C5)", 0.7 <= k1 <= 1.3 and 0.7 <= k3 <= 1.3,
+           "折れのある場：最大の誤差の次数 K-C 密度比 1 で %.2f、1e3 で %.2f（L1：%.2f・%.2f）。K-A 1e3：最大 %.2f・L1 %.2f。donor 1e3：最大 %.2f・L1 %.2f" % (
+               k1, k3, od("折", "KC", 1.0, 0), od("折", "KC", 1e3, 0), od("折", "KA", 1e3, 1), od("折", "KA", 1e3, 0), od("折", "donor", 1e3, 1), od("折", "donor", 1e3, 0)))
+    if not c2:
+        word = "質量のノルムの有界性を満たさない"
+    elif min(o_max) >= 1.8:
+        word = "有界で、滑らかな場では界面の近くも 2 次"
+    else:
+        word = "有界だが、2 次に届かない（最大の誤差の次数 %.2f・%.2f）" % (o_max[0], o_max[1])
+    print("   読み（流す前に固定した表）：候補 (i) は、%s" % word)
+
+
+# ---------------------------------------------------------------- (D)
+def rate_coef(ratio, a, b, mm):
+    """(tau/2) x the inflow mass-flux rate / the mass, for the flow to the right (U = 1, tau = C h): the density just upstream of the faces."""
+    h = 1.0 / N3_
+    xf = np.arange(1, N3_ + 1) * h                                 # the upper face of the cell i
+    eps = 1e-9 * h
+    rho_face = TB.mass_in(xf - eps, xf, a, b, 1.0, 1.0 / ratio) / eps
+    rate_out = 0.5 * (rho_face + np.roll(rho_face, -1))             # the dual d: the mean of the faces d + 1, d + 2 (as MO.masses "dual")
+    return 0.5 * C3_ * h * np.roll(rate_out, 1) / mm
+
+
+def form_matrix(form, ratio):
+    def make(mm, out, inn, a, b):
+        n = N3_
+        mm1 = mm - out + np.roll(out, 1)
+        I = np.eye(n)
+        S = np.roll(I, 1, axis=0)                                    # (S u)_i = u_{i−1}
+        donor = (np.diag(mm - out) + np.diag(np.roll(out, 1)) @ S) / mm1[:, None]
+        if form == "T":
+            return donor
+        Pr = I + np.diag(rate_coef(ratio, a, b, mm)) @ (S - I)
+        if form == "P":
+            return Pr
+        flux = lambda F: (-(np.diag(out) @ F) + np.diag(np.roll(out, 1)) @ S @ F) / mm1[:, None]   # noqa: E731  −Δ(𝓜 F u)/m′
+        if form == "C2":
+            return np.diag(mm / mm1) + flux(Pr)
+        th = np.minimum(mm, mm1) / np.maximum(mm, mm1)
+        the = np.minimum(th, np.roll(th, -1))
+        return donor + flux(np.diag(the) @ (Pr - I))
+    return make
+
+
+def part_d():
+    print("(D) 予測の段の移流の率と、C1・C2（1 次元の線形の模型。連成の求解は無い）")
+    ratios = (1e3, 1e4, 1e5, 1e6)
+    res = {}
+    for form in ("T", "C2", "C1"):
+        for o in (0.0, 0.3):
+            res[(form, o)] = [op_norm(r, o, form_matrix(form, r)) for r in ratios]
+            print("   %-2s 位置 %.1f h：%s" % (form, o, " / ".join("%.4g" % v for v in res[(form, o)])), flush=True)
+    pn, where = {}, {}
+    for r in ratios:
+        mm, out, inn, a, b = mass_list(r, 0.0)[0]
+        Pm = form_matrix("P", r)(mm, out, inn, a, b)
+        s = np.sqrt(mm)
+        Sc = np.abs(s[:, None] * Pm / s[None, :])
+        pn[r] = float(np.linalg.norm(s[:, None] * Pm / s[None, :], 2))
+        off = Sc - np.diag(np.diag(Sc))
+        i, j = np.unravel_index(off.argmax(), off.shape)
+        where[r] = (off[i, j], mm[i] / mm[j], abs(Pm[i, j]))
+    print("   予測の段 I + (τ/2) R の質量のノルム（位置 0、1 ステップ）：%s。最大の成分（1e6）：重みつき %.4g、行の質量 ÷ 列の質量 %.3g、係数 %.4g（r C/4 = %.4g）" % (
+        " / ".join("%.4g" % pn[r] for r in ratios), where[1e6][0], where[1e6][1], where[1e6][2], 1e6 * C3_ / 4))
+    expect("(D1)", pn[1e6] >= 20.0 and 20.0 <= pn[1e6] / pn[1e3] <= 45.0 and where[1e6][1] < 0.1,
+           "予測の段：1e6 で %.4g、1e6 ÷ 1e3 = %.1f、最大の成分は 軽い行・重い列（質量の比 %.2g）" % (pn[1e6], pn[1e6] / pn[1e3], where[1e6][1]))
+    expect("(D2)", all(v <= 1.0 + 1e-9 for o in (0.0, 0.3) for v in res[("T", o)]), "T（提供側の値）：最大 %.9f" % max(max(res[("T", o)]) for o in (0.0, 0.3)))
+    expect("(D3)", all(res[("C2", o)][3] >= 10.0 for o in (0.0, 0.3)), "C2：密度比 1e6 で %.4g・%.4g" % (res[("C2", 0.0)][3], res[("C2", 0.3)][3]))
+    top3, top6 = max(res[("C1", o)][0] for o in (0.0, 0.3)), max(res[("C1", o)][3] for o in (0.0, 0.3))
+    allv = [v for o in (0.0, 0.3) for v in res[("C1", o)]]
+    if top6 >= 2.0 and top6 / top3 >= 2.0:
+        word = "この線形の模型でも、C1 は密度比とともに増える"
+    elif max(allv) <= 1.5:
+        word = "この模型では、出ない"
+    else:
+        word = "確かめられない"
+    print("(D4) 記録：C1 の最大：密度比 1e3 で %.4g、1e6 で %.4g → 読み（流す前に固定した表）：%s" % (top3, top6, word))
+
+
+if __name__ == "__main__":
+    parts = [a for a in sys.argv[1:] if a.startswith("--")]
+    if not parts or "--a" in parts:
+        part_a1()
+        part_a2()
+    if not parts or "--b" in parts:
+        part_b()
+    if not parts or "--c" in parts:
+        part_c()
+    if not parts or "--d" in parts:
+        part_d()
+    print("全て当たり" if OK[0] else "外れあり")
