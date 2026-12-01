@@ -60,7 +60,35 @@
 限界   1 次元の模型は、1 回の掃過・格子にそろう帯・一様な並進。2 次元の模型は、単相（帯が無い）。**帯のある 2 次元の掃過（膨張の補正が 0 でない
        帯、W < 0 の場合）・射影・粘性・時間積分の段との組み合わせは、見ていない。** 試作での確かめは、V-5。
 
-実行：python design/checks/180_v5_transport.py [--workers 12]     （数分）
+結果（期待のコミット 7a229cc の後）：当たり 13、外れ 5。
+  (V0) 当たり（式の差 2.4e-16、max|g| − 1 = 4.4e-16、比 15.99）
+  (V1-a)・(V1-b)・(V1-c) 当たり（new：外れ 0・上限が負 0 個。naive：96.8・2.43e3。W < 0 は 9.0 %・8.9 % で、外れ 56.9・137）
+  (V2-1)・(V2-2)・(V2-3)・(V2-5) 当たり。**(V2-4) 外れ**：K-A の L1 の次数 1.66（期待 1.7〜2.3）、最大の次数 0.86（期待の内）
+  **(V2-6) 外れ**：K-B ÷ K-A は L1 0.42・0.46、最大 0.37・0.43（N = 256・512）→ 固定した条件で、K-B を候補に残す
+  (V3-1) 当たり（K-A：1.000000）。(V3-0) 当たり（探索は、線形の形の厳密な最大 113.7・47.15 を、比 1.000 で見つけた）
+  **(V3-2) 外れ**：K-B に、見つかった最大 2.78（密度比 1e3）・3.11（1e6）。固定した読みは「確かめられない」（1e6 ÷ 1e3 = 1.12 で、2 倍に届かない）
+  (V4-0)・(V4-1) 当たり（空間の次数：donor 0.91、N3 2.68）
+  **(V4-2)・(V4-3) 外れ**：N3 の時間の隣の差の比は 3.66・3.38（期待 1.6〜2.6）、s = 4.39（期待 0.7〜1.4）。donor は 2.02・2.01、s = 0.907（期待のとおり）
+
+追加の行（`--post`。**上の結果を見た後に足した。期待は、流す前に、このコミットに固定して push する**）
+(P1) (V4-2) の外れの確かめ：D の、結果の後の導出では、1 回の掃過の局所の誤差 (Δt²/2)(u u_x w_x + v v_y w_y) と、2 回目の補正に始めの値を使う分
+     Δt²（1 回目の移流の量）×（2 回目の向きの速度の発散）の和が、発散 0 の速度では、掃過の順で符号が逆になり、順の入れ替えで打ち消す。
+     期待：**順を入れ替えない（常に x → y）N3** では、N = 128 の隣の差の比が 1.6〜2.6 に戻る。s = ‖a(64)‖/‖a(128)‖ は 0.7〜1.4（LINEAR）
+(P2) (V2-6) の続き（記録に近い）：N = 1024・2048 でも、密度比 1e3 で、K-B の最大の誤差と L1 の誤差が、K-A 以下である
+(P3) S1 の段の構成（design/240 の 3.2 節：P → T → C1・C2）の中での、輸送の時間の形（1 次元の模型：u_t + c u_x = −κ(x) u、c = 1、
+     κ = 1 + 0.8 sin 2πx、周期、N = 128、T = 0.25、Δt₀ = 1/256 から半分ずつ 4 本の、隣の差〔二乗平均の平方根〕の比）。
+     P：U^h = (uⁿ + (Δt/2) A(uⁿ))/(1 + (Δt/2) κ)。T：a = (u⋆ − uⁿ)/Δt。C1・C2：a を一定の外力とする SDIRK2（γ = 1 − 1/√2）。
+     輸送の形 3 つ（P の率 A は、どれも、その輸送の Δt → 0 の作用素：ノート159 の条件 3 は満たす）
+       mid   ：u⋆ = uⁿ − C Δ(U^h + δ⁰(U^h))、δ⁰ = (2a + b)/6（運ぶ値は U^h：design/240 の 3.2 節の形）
+       donor ：u⋆ = uⁿ − C Δ(uⁿ)（いまの試作の形：運ぶ値は uⁿ の提供側）
+       swept ：u⋆ = uⁿ − C Δ(uⁿ + δ^H(uⁿ; C))（候補 K-A・K-B の、内部の面の形：運ぶ値は uⁿ の、掃過の区間の平均）
+     期待：(P3-1) mid の比は 3.4〜4.6（時間 2 次）。(P3-2) donor の比は 1.6〜2.6。
+           (P3-3) **swept の比は 1.6〜2.6（時間 1 次のまま）**。読み：掃過の区間の平均は、運ぶ値を、移流の分だけ半ステップ進める。連成の段の分
+                  （ここでは −κ u）の半ステップが欠けるので、増分 a に O(Δt) の誤差が残る（ノート159 の条件 1）。根拠は中
+           (P3-4) 記録：Δt に比例する成分の係数の大きさの比 ‖a⁽¹⁾‖(swept) ÷ ‖a⁽¹⁾‖(donor)（予測しない）
+           (P3-5) 対照：κ ≡ 0（連成の段が何もしない）では、swept の最も粗い差 ‖d₀‖ が、donor の ‖d₀‖ の 1/100 以下（移流だけなら、時間の誤差は小さい）
+
+実行：python design/checks/180_v5_transport.py [--workers 12]     （数分）   追加の行だけ：--post
 """
 
 import importlib.util
@@ -456,7 +484,98 @@ def part_v4():
            "Δt に比例する成分の係数：donor s = %.3f、N3 s = %.3f（LINEAR：%s・%s）" % (lin["donor"][1], lin["N3"][1], lin["donor"][0], lin["N3"][0]))
 
 
+# ---------------------------------------------------------------- the rows added after the first results (--post)
+def v4_run_fixed(n, dt, steps, scheme):
+    u, v, w = v4_setup(n)
+    h = 1.0 / n
+    for _ in range(steps):
+        ws = w
+        for vel, ax in ((u, 0), (v, 1)):
+            w = v4_sweep(w, ws, vel, ax, dt, h, scheme, True)
+    return w
+
+
+def s1_model(n, dt, steps, form, kappa_on=True):
+    h = 1.0 / n
+    x = (np.arange(n) + 0.5) * h
+    kap = (1.0 + 0.8 * np.sin(2 * np.pi * x)) if kappa_on else np.zeros(n)
+    u = np.sin(2 * np.pi * x) + 0.5 * np.cos(4 * np.pi * x)
+    C = dt / h
+    gam = 1.0 - 1.0 / np.sqrt(2.0)
+
+    def face(w, cc, kind):
+        if kind == "donor":
+            return w
+        return w + n3_delta(np.roll(w, -1) - w, w - np.roll(w, 1), cc)
+
+    def div(fv):
+        return (fv - np.roll(fv, 1)) / h
+    for _ in range(steps):
+        rate = -div(face(u, 0.0, "donor" if form == "donor" else "n3"))
+        Uh = (u + 0.5 * dt * rate) / (1.0 + 0.5 * dt * kap)
+        if form == "mid":
+            us = u - dt * div(face(Uh, 0.0, "n3"))
+        elif form == "donor":
+            us = u - dt * div(u)
+        else:
+            us = u - dt * div(face(u, C, "n3"))
+        a = (us - u) / dt
+        U1 = (u + gam * dt * a) / (1.0 + gam * dt * kap)
+        k1 = (U1 - u) / (gam * dt)
+        u = (u + (1.0 - gam) * dt * k1 + gam * dt * a) / (1.0 + gam * dt * kap)
+    return u
+
+
+def part_post():
+    print("追加の行（結果を見た後に足した。期待は、流す前のコミットに固定）")
+    T, dt0 = 0.25, 1.0 / 256
+    info = {}
+    for n in (64, 128):
+        f = [v4_run_fixed(n, dt0 / 2**k, int(round(T / (dt0 / 2**k))), "N3") for k in range(4)]
+        d = [f[k] - f[k + 1] for k in range(3)]
+        a0, a1 = 2.0 * (4.0 * d[1] - d[0]) / dt0, 4.0 * (4.0 * d[2] - d[1]) / dt0
+        info[n] = dict(r=(rms(d[0]) / rms(d[1]), rms(d[1]) / rms(d[2])), a=rms(a1), phi=rms(a1) * dt0 / 8.0 / rms(d[2]), mis=rms(a0 - a1) / rms(a1))
+    s_ = info[64]["a"] / info[128]["a"]
+    lin = all(info[n]["phi"] > 0.1 and info[n]["mis"] <= 0.2 for n in (64, 128))
+    expect("(P1)", all(1.6 <= x <= 2.6 for x in info[128]["r"]) and lin and 0.7 <= s_ <= 1.4,
+           "順を入れ替えない N3：N = 128 の隣の差の比 %.2f・%.2f、s = %.3f（LINEAR：%s。φ %.2f・%.2f）" % (*info[128]["r"], s_, lin, info[64]["phi"], info[128]["phi"]))
+
+    C = 0.4
+    w0 = lambda x: np.sin(2 * np.pi * x)                                      # noqa: E731
+    err = {}
+    for scheme, nn in itertools.product(("KA", "KB"), (1024, 2048)):
+        steps = int(0.37 * nn / C)
+        _, w, x, _ = run(nn, 1e3, C, scheme, steps, 0.2, 0.6, w0)
+        e = np.abs(w - w0(x - steps * C / nn))
+        err[(scheme, nn)] = (e.mean(), e.max())
+    expect("(P2)", all(err[("KB", q)][k] <= err[("KA", q)][k] for q in (1024, 2048) for k in (0, 1)),
+           "密度比 1e3：K-A の L1 %.2e・%.2e、最大 %.2e・%.2e。K-B の L1 %.2e・%.2e、最大 %.2e・%.2e（N = 1024・2048）" % (
+               err[("KA", 1024)][0], err[("KA", 2048)][0], err[("KA", 1024)][1], err[("KA", 2048)][1],
+               err[("KB", 1024)][0], err[("KB", 2048)][0], err[("KB", 1024)][1], err[("KB", 2048)][1]))
+
+    res = {}
+    for form in ("mid", "donor", "swept"):
+        f = [s1_model(128, dt0 / 2**k, int(round(T / (dt0 / 2**k))), form) for k in range(4)]
+        d = [f[k] - f[k + 1] for k in range(3)]
+        res[form] = dict(r=(rms(d[0]) / rms(d[1]), rms(d[1]) / rms(d[2])), a=rms(4.0 * (4.0 * d[2] - d[1]) / dt0), d0=rms(d[0]))
+        print("   S1 の模型 %-5s 隣の差 %.3e %.3e %.3e、比 %.2f・%.2f" % (form, rms(d[0]), rms(d[1]), rms(d[2]), *res[form]["r"]))
+    expect("(P3-1)", all(3.4 <= x <= 4.6 for x in res["mid"]["r"]), "mid：%.2f・%.2f" % res["mid"]["r"])
+    expect("(P3-2)", all(1.6 <= x <= 2.6 for x in res["donor"]["r"]), "donor：%.2f・%.2f" % res["donor"]["r"])
+    expect("(P3-3)", all(1.6 <= x <= 2.6 for x in res["swept"]["r"]), "swept：%.2f・%.2f" % res["swept"]["r"])
+    print("(P3-4) 記録：‖a⁽¹⁾‖(swept) ÷ ‖a⁽¹⁾‖(donor) = %.3f（‖a⁽¹⁾‖：mid %.3e、donor %.3e、swept %.3e）" % (
+        res["swept"]["a"] / res["donor"]["a"], res["mid"]["a"], res["donor"]["a"], res["swept"]["a"]))
+    d0 = {}
+    for form in ("donor", "swept"):
+        f = [s1_model(128, dt0 / 2**k, int(round(T / (dt0 / 2**k))), form, kappa_on=False) for k in range(2)]
+        d0[form] = rms(f[0] - f[1])
+    expect("(P3-5)", d0["swept"] <= 0.01 * d0["donor"], "κ ≡ 0：‖d₀‖ swept %.3e、donor %.3e（比 %.2e）" % (d0["swept"], d0["donor"], d0["swept"] / d0["donor"]))
+
+
 if __name__ == "__main__":
+    if "--post" in sys.argv:
+        part_post()
+        print("追加の行：全て当たり" if OK[0] else "追加の行：外れあり")
+        sys.exit(0)
     workers = int(sys.argv[sys.argv.index("--workers") + 1]) if "--workers" in sys.argv else 8
     parts = [a for a in sys.argv[1:] if a.startswith("--v")]
     if not parts or "--v0" in parts:
