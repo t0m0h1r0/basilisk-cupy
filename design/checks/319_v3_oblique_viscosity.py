@@ -35,7 +35,10 @@
   "A" 1.7e-2 → 2.0e-3（1.01、N = 128 で "N" の 19.3 倍）。(1, 1)：2.2e-2（N = 128。傾き 0.99。3 つの形は同じ値）。(1, 2)：2.7e-2（0.98）。
   (1, 1) の診断（"hseg"）：1.0e-4（2.00）。読みは design/319 の 17.2a 節。
 
-実行：python design/checks/319_v3_oblique_viscosity.py        （numpy + scipy。数分）
+実行：python design/checks/319_v3_oblique_viscosity.py [--workers 3]   （numpy + scipy）
+  **必要な資源（品質保証の軽微、PR #409）**：鞍点の形を疎な直接解法で解くので、N = 128 の 1 本が、約 300 秒・約 5 GB（n = (1, 2)）。
+  並列の数 × 5 GB のメモリーが要る（既定は 3。8 では、64 GB の計算機で、ほかの仕事があると子のプロセスが落ちた：監修・品質保証の両方）。
+  同じ拘束つきの問題を、流れ関数の形で解く台本（`319_v3_laminate_viscosity.py`：1 本 1 秒・0.1 GB）が、続きの確かめにある。
 """
 
 from __future__ import annotations
@@ -221,7 +224,7 @@ def _job(a):
     return a, solve(nvec, N, delta, mu2, cell, node)
 
 
-def table(cases, workers=8):
+def table(cases, workers=3):
     jobs = [(nv, N, dl, mu2, cell, node) for nv, mu2, cell, node in cases for N in GRIDS for dl in DELTAS]
     with ProcessPoolExecutor(workers) as ex:
         res = dict(ex.map(_job, jobs))
@@ -238,12 +241,12 @@ def slopes(v):
     return [math.log2(a / b) if b > 0 else float("nan") for a, b in zip(v[:-1], v[1:])]
 
 
-def main():
+def main(workers=3):
     mu2 = 1.0 / 55.0
     cases = [((1, 2), 1.0, "arith", nd) for nd in "NAV"]
     cases += [(nv, mu2, "arith", nd) for nv in ((0, 1), (1, 1), (1, 2)) for nd in "NAV"]
     cases += [((1, 1), mu2, "hseg", "N")]
-    tab = table(cases)
+    tab = table(cases, workers)
     keys = ("point|all|L2", "point|interior|L2", "point|band|max", "average|band|max", "average|all|L2")
     for c, row in tab.items():
         print("n = %s  μ₂ = %.4f  セル %-5s 節点 %s   発散の最大 %.1e" % (c[0], c[1], c[2], c[3], max(row["divergence"])))
@@ -283,4 +286,4 @@ if __name__ == "__main__":
     if "--one" in sys.argv:
         print(solve((1, 2), 16, 0.3, 1.0 / 55.0, "arith", "N"))
         sys.exit(0)
-    main()
+    main(int(sys.argv[sys.argv.index("--workers") + 1]) if "--workers" in sys.argv else 3)
