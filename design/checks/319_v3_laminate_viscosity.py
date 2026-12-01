@@ -166,19 +166,24 @@ def solve(nvec, N, delta, mu2, form, flow):
     O = operators(N)
     h, n2 = O["h"], O["n2"]
     K = stiffness(L, form, O)
-    D = O["Exx"] + O["Eyy"]
     ua, va, up, vp, fu, fv, scale = exact(L, flow, O)
+    # The constraint D u = 0 is removed with the discrete stream function (u = C psi + the mean; D C = 0 identically; on the
+    # periodic grid every discretely divergence-free field is of this form). Same constrained problem as the saddle-point
+    # system with the multipliers (which needed 400 s and 5.6 GB for one N = 128 solve of "LAM"); psi at one node is pinned.
+    idx = (O["I"] * N + O["J"]).ravel()
+    up1 = (O["I"] * N + (O["J"] + 1) % N).ravel()
+    rt1 = (((O["I"] + 1) % N) * N + O["J"]).ravel()
     one = np.ones(n2)
-    cu = sp.csr_matrix(np.concatenate([one, 0 * one])[:, None])
-    cv = sp.csr_matrix(np.concatenate([0 * one, one])[:, None])
-    cp = sp.csr_matrix(one[:, None])
-    Z = None
-    A = sp.bmat([[K, h * h * D.T, cu, cv, Z], [h * h * D, Z, Z, Z, cp], [cu.T, Z, Z, Z, Z], [cv.T, Z, Z, Z, Z],
-                 [Z, cp.T, Z, Z, Z]], format="csc")
-    rhs = np.concatenate([h * h * fu.ravel(), h * h * fv.ravel(), np.zeros(n2 + 3)])
-    rhs[3 * n2] = ua.sum()
-    rhs[3 * n2 + 1] = va.sum()
-    x = spl.spsolve(A, rhs)
+    r = np.arange(n2)
+    Cu = sp.csr_matrix((np.concatenate([one, -one]) / h, (np.concatenate([r, r]), np.concatenate([up1, idx]))), shape=(n2, n2))
+    Cv = sp.csr_matrix((np.concatenate([-one, one]) / h, (np.concatenate([r, r]), np.concatenate([rt1, idx]))), shape=(n2, n2))
+    C = sp.vstack([Cu, Cv]).tocsr()
+    A = (C.T @ K @ C).tocsc()[1:, 1:]
+    rhs = (C.T @ np.concatenate([h * h * fu.ravel(), h * h * fv.ravel()]))[1:]
+    psi = np.concatenate([[0.0], spl.splu(A.tocsc()).solve(rhs)])
+    x = C @ psi
+    x[:n2] += ua.mean()
+    x[n2:] += va.mean()
     u, v = x[:n2].reshape(N, N), x[n2:2 * n2].reshape(N, N)
     I, J = O["I"], O["J"]
     dist = []
@@ -216,10 +221,24 @@ def _job(a):
     return a, solve(*a)
 
 
-def run(cases, workers):
+def run(cases, workers, cache="/tmp/319_v3_laminate_cache.json"):
+    """Resumable: finished solves are kept in ``cache`` (the first run lost everything when one worker was killed for
+    memory at N = 128; nothing had been printed). The large grids run with fewer workers."""
+    import json
     jobs = [(nv, N, dl, mu2, form, flow) for nv, mu2, form, flow in cases for N in GRIDS for dl in DELTAS]
-    with ProcessPoolExecutor(workers) as ex:
-        res = dict(ex.map(_job, jobs, chunksize=1))
+    key = lambda a: json.dumps([list(a[0])] + list(a[1:]))
+    done = json.load(open(cache)) if os.path.exists(cache) else {}
+    for big, nw in ((False, workers), (True, max(1, workers // 4))):
+        todo = [a for a in jobs if (a[1] >= 128) == big and key(a) not in done]
+        with ProcessPoolExecutor(nw) as ex:
+            for a, r in ex.map(_job, todo, chunksize=1):
+                done[key(a)] = r
+                if len(done) % 20 == 0 or big:
+                    json.dump(done, open(cache + ".tmp", "w"))
+                    os.replace(cache + ".tmp", cache)
+        json.dump(done, open(cache + ".tmp", "w"))
+        os.replace(cache + ".tmp", cache)
+    res = {a: done[key(a)] for a in jobs}
     tab = {}
     for nv, mu2, form, flow in cases:
         keys = set.intersection(*[set(res[(nv, N, dl, mu2, form, flow)]) for N in GRIDS for dl in DELTAS])
