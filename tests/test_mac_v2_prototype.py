@@ -200,7 +200,18 @@ def test_sigma_tool_12_14():
     assert abs(r["gamma_minus_1"] - np.expm1(0.7 * 0.01)) < 1e-12 and not r["differ"]
     assert G.one_w4(_w4_record(-0.3, m0=1e-17))["status"] == "noise"
     d = G.one_w4(_w4_record(-1.5, m0=1e-12))                          # decays into the noise within 2 intervals
-    assert d["status"] == "unreadable" and d["later_noise"]
+    assert d["status"] == "decayed" and d["sigma_later"] is not None and d["sigma_later"] <= 0.05   # PR #371
+    rec = _w4_record(-1.5, m0=1e-12)                                  # rising inside the noise: not "decayed"
+    for i, x in enumerate(rec["attempts"][0]["S1"]["series"]):
+        if x[0] > 3.0:
+            rec["attempts"][0]["S1"]["series"][i] = (x[0], 1e-15 * 2 * np.exp(0.4 * (x[0] - 3.0)), 0.0, x[3], x[4])
+    r2 = G.one_w4(rec)
+    assert r2["status"] == "unreadable" and r2["decayed_rejected"] == "slope over 0.05"
+    rec = _w4_record(-3.0, m0=1e-12)                                  # back above 30 n0 later: not "decayed"
+    rec["attempts"][0]["S1"]["series"] = [(x[0], 1e-12 if 6.0 < x[0] < 6.5 else x[1]) + tuple(x[2:])
+                                          for x in rec["attempts"][0]["S1"]["series"]]
+    r3 = G.one_w4(rec)
+    assert r3["status"] == "unreadable" and r3["contiguous"] is False
     b = G.one_w4(_w4_record(3.0, blew_at=3.3))                       # broken: only the intervals before it
     assert b["used"] == [2, 3] and b["status"] == "unreadable" and b["blew_t"] == 3.3
     b = G.one_w4(_w4_record(3.0, blew_at=4.3))
@@ -211,5 +222,9 @@ def test_sigma_tool_12_14():
                        mk(-0.2, 0.057, 0.0018)])[0] == "B"
     assert G.classify([mk(0.8, 1.0, 0.03), mk(0.7, 0.5, 0.015), mk(0.6, 0.098, 0.003)])[0] == "C"
     assert G.classify([mk(0.8, 1.0, 0.03), mk(0.2, 0.5, 0.015), mk(0.3, 0.098, 0.003)])[0] == "D"
-    cl, why = G.classify([mk(-1.5, 1.0, 0.03), mk(0.0, 0.098, 0.003, m0=1e-17)])
-    assert cl == "D" and "D の判断" in why
+    assert G.classify([mk(-1.5, 1.0, 0.03), mk(0.0, 0.098, 0.003, m0=1e-17)])[0] == "A"     # decayed + noise
+    w = G.w4m_row({"W4m|0.1|32|0.0": {"series": [(t, 1e-16) for t in np.linspace(0.01, 20, 2000)]},
+                   "W4m|0.1|32|1e-09": {"series": [(t, 1e-9 * np.exp(0.5 * t)) for t in np.linspace(0.01, 20, 2000)],
+                                        "steps": 2000}}, 32, 0.1)
+    assert abs(w["crossings"]["sigma_fit"] - 0.5) < 1e-6 and w["crossings"]["window"] == [0.0, 4.0]
+    assert w["time"]["status"] == "ok" and abs(w["crossings"]["crossings"] - 12.8) < 1e-12
