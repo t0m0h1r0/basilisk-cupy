@@ -2,7 +2,8 @@
 n = (1, 1), (1, 2), density ratio 1000, viscosity ratio 55) on the V-3 prototype (V-2's grid periodic in x and y,
 the PLIC transport, the node viscosity from the control-volume area fraction), and the residual R of 17.7:
 
-    R(t) = M_h d/dt u_ex - F_h(u_ex(t)),   F_h(u) = M_h A_c(u) + K(u)   (the pressure of this flow is constant)
+    R(t) = M_h d/dt u_ex - F_h(u_ex(t)),   F_h(u) = M_h A_T(u) + K(u)   (the pressure of this flow is constant;
+    A_T: the advection rate consistent with T, PR #417 F's decision 2)
 
 u_ex: the exact face averages of the normal velocity (Shear.face_fluxes), d/dt from the solution's formula (each
 mode's amplitude times -lambda; not a difference). R enters each S1 stage as the force +R (V F = R): ``where`` all /
@@ -18,9 +19,8 @@ import numpy as np
 
 from cases.r0_shear import MODES, MU, RHO, Shear
 from prototypes.mac_v2.runs2 import _nsteps
-from prototypes.mac_v2.s1 import S1TwoPhase
-from prototypes.mac_v2.transport import advect_rate
-from prototypes.mac_v3.transport3 import Transport3
+from prototypes.mac_v3.advect3 import advect_rate_T
+from prototypes.mac_v3.s1v3 import S1V3
 from prototypes.mac_v3.viscosity3 import TwoPhaseGridV3
 
 FRACTIONS = (0.25, 0.5, 1.0)
@@ -41,7 +41,7 @@ def residual(g, ex, f, t):
     u, v = exact(ex, g.n, t)
     du, dv = exact(ex, g.n, t, rate=True)
     mu_, mv = g.face_mass(f)
-    au, av = advect_rate(g, f, u, v)
+    au, av = advect_rate_T(g, f, u, v)
     mc, mn = g.viscosities(f)
     ku, kv = g.visc(u, v, mc, mn)
     return mu_ * du - (mu_ * au + ku), mv * dv - (mv * av + kv)
@@ -82,8 +82,7 @@ def run(nvec=(1, 2), n=32, dtn=0.125, add=None, n_coarse=32, tol=1e-10, fraction
         if masks is not None:
             Ru, Rv = Ru * masks[0], Rv * masks[1]
         return Ru / g.V, Rv / g.V
-    I = S1TwoPhase(g, force=force if add else None, tol=tol, uref=1.0)
-    I.T = Transport3(g)
+    I = S1V3(g, force=force if add else None, tol=tol, uref=1.0)
     fields, rows, blew = {}, [], None
     steps = 0
     status = "DONE"
