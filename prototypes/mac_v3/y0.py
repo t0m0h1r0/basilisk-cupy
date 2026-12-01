@@ -224,3 +224,48 @@ def y03(ns=(32, 64, 128, 256)):
         out[name] = rec
     out["pass"] = bool(ok)
     return out
+
+
+def y09(model_path=None):
+    """Y0-9: the E' tool: (i) the same fields -> 0, (ii) a uniform du = (eps, 0) -> 1/2 eps^2 sum m (relative 1e-12),
+    (iii) E'(0) of the perturbations L and S equal to design/checks/180_momentum_model.py --y7's construction
+    (relative 1e-10; the model's masses are per unit length in y (rho h), the prototype's include V = h^2: the
+    prototype's E' = h x the model's)."""
+    import importlib.util
+    import pathlib
+
+    from prototypes.mac_v3.eprime import band_fraction, eprime, y7_fields
+    from prototypes.mac_v3.grid3 import Grid3
+
+    n = 64
+    g = Grid3(n, True, True, rho=(1.0, 1e-3))
+    f = band_fraction(n)
+    mu, mv = g.face_mass(f)
+    u, v = y7_fields(n, "L")
+    r1 = eprime(u - u, v - v, mu, mv)
+    eps = 1e-6
+    r2 = eprime(np.full_like(u, eps), np.zeros_like(v), mu, mv) / (0.5 * eps * eps * mu.sum())
+    root = pathlib.Path(model_path) if model_path else pathlib.Path(__file__).resolve().parents[2] / "design" / "checks"
+    spec = importlib.util.spec_from_file_location("m180", root / "180_momentum_model.py")
+    M = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(M)
+    h = 1.0 / n
+    a, b = 8 * h, 24 * h
+    res = {}
+    for ic in ("L", "S"):
+        uu, vv = y7_fields(n, ic)
+        mine = eprime(uu - 1.0, vv, mu, mv)
+        I, J = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+        # the model's construction (y7_run's first lines): its u index d is the face x_{d+1}
+        if ic == "L":
+            psi = np.where(I == 25, 1.0, 0.0) * np.cos(2 * np.pi * 4 * J / n) * eps / (2 * np.pi * 4)
+        else:
+            psi = np.cos(2 * np.pi * 4 * I / n) * np.cos(2 * np.pi * 4 * J / n) * eps / (2 * np.pi * 4)
+        uf = (np.roll(psi, -1, 1) - psi) / h
+        vm = -(np.roll(psi, -1, 0) - psi) / h
+        um = 1.0 + np.roll(uf, -1, 0)
+        mum, mvm = M.MO.masses(n, 1e3, M.C, "dual", a, b)[0], M.cell_masses(n, 1e3, a, b)[0]
+        e0 = 0.5 * float((mum[:, None] * (um - 1.0) ** 2).sum() + (mvm[:, None] * vm ** 2).sum())
+        res[ic] = {"prototype": mine, "model_x_h": e0 * h, "relative": abs(mine - e0 * h) / (e0 * h)}
+    ok = r1 == 0.0 and abs(r2 - 1) <= 1e-12 and all(x["relative"] <= 1e-10 for x in res.values())
+    return {"same_fields": r1, "uniform_ratio": r2, "initial": res, "pass": bool(ok)}
