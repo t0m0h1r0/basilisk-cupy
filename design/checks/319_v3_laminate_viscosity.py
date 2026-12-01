@@ -1,0 +1,292 @@
+"""design/319 18 節：斜めの界面での粘性の応力（ずりと伸長の両方）。界面にそろえた形（層の重ね合わせの有効な粘度のテンソル）と、
+V-2 の主の形の比べ。定常の Stokes、周期、小さい疎行列だけ（ソルバーは動かさない）。#367 の 12（ユーザーの指示その 17 の 1）。
+
+形（配置・記号は `319_v3_oblique_viscosity.py` と同じ。f_c：セルの面積の割合、θ_n：節点の制御体積の面積の割合。
+    μ_A(θ) = θ μ₁ + (1 − θ) μ₂、μ_H(θ) = 1/(θ/μ₁ + (1 − θ)/μ₂)、c₂ = cos 2φ、s₂ = sin 2φ、界面の法線 (cos φ, sin φ)）
+  "V2"    V-2 の主の形：Φ = Σ_セル 2 μ_A(f_c) h² (e_xx² + e_yy²) + Σ_節点 μ_H(θ_n) h² γ²
+  "LAM"   界面にそろえた形：Φ = Σ_セル 2 μ_H(f_c) h² (e_xx² + e_yy²) + Σ_節点 μ_H(θ_n) h² γ²
+                              + Σ_セル (μ_A − μ_H)(f_c) h² c₂² g_c² + Σ_節点 (μ_A − μ_H)(θ_n) h² s₂² g_n²
+          g = (e_xx − e_yy) c₂ + γ s₂（= e_nn − e_tt。セルでは γ を 4 つの節点の平均、節点では e_xx − e_yy を 4 つのセルの平均）
+  "LAMc"  同じ式で、補正を全てセルに置く（重み c₂²・s₂² を使わない）：+ Σ_セル (μ_A − μ_H)(f_c) h² g_c²
+  どれも K = (2 次形式 Φ の行列) で、力は −K u。
+
+製造解（どちらも、速度と、界面の応力ベクトルが連続）
+  "S"  界面に平行なずり流れ（`319_v3_oblique_viscosity.py` の解。界面で速度の勾配が跳ぶ。圧力 0）
+  "E"  界面に沿う伸長：ψ = cos 2πz cos 2πw（w = m·x、m = (−n_y, n_x)）。速度は滑らかで、界面の座標のずり e_nt は恒等的に 0。
+       偏差応力 2μ e は界面で跳び、圧力 p = 2 μ e_nn が跳んで、応力ベクトルが連続（σ_nn = 0）。外力 f = μ(z) F(x)（F は滑らか）
+  "SE" 和
+
+期待（**実行の前に、このコミットに固定して push する**）
+  (F0) 道具：粘度が一様、n = (1, 2)、"S"・"E"：全体の L2（点の値）の傾きが 32 → 64・64 → 128 とも 1.8〜2.2。"LAM" は "V2" と同じ値（相対 1e-8）
+  (F1) 退化：n = (0, 1)・(1, 0)、粘度比 55、"S"・"E"：全体の L2（点の値）が、"LAM"・"LAMc" とも "V2" と相対 1e-6 で一致（全ての N）。
+       "V2" の傾き（64 → 128）は、"S"・"E" とも 1.8 以上（"E" の製造解の作りの確かめを兼ねる）
+  (F2) n = (1, 1)・(1, 2)・(2, 1)・(1, 3)、粘度比 55、"V2"：内部の L2（点の値）の傾き（64 → 128）が、"S"・"E" とも、8 つの全てで 0.8〜1.3
+  (F3) 同じ 4 つの向き、"LAM"、"S"・"E"・"SE"：内部の L2（点の値）の傾き（64 → 128）が、12 の全てで 1.5 以上。
+       かつ、N = 128 の全体の L2（点の値）が、"S"・"E" の 8 つの全てで、"V2" の 1/10 以下
+  (F4) "LAMc"：予測は置かない（記録。"LAM" と並べる）
+  (F5) 対称性・散逸性：N = 8、n = (1, 2)、粘度比 1e4、ずらし 0.3：3 つの形とも、K が対称（相対 1e-12）、固有値が −1e-10 × 最大 以上、
+       零空間がちょうど 2 次元（並進）
+  (F6) 高い粘度比：n = (1, 2)、"SE"、"LAM"、粘度比 1000・1e4：内部の L2（点の値）の傾き（64 → 128）が 1.5 以上。
+       N = 128 の全体の L2（max|u| で割った値）が、粘度比 55 の値の 3 倍以内
+  外れの読み：(F3) が外れれば、「界面にそろえた形でも、この置き方では内部が 2 次にならない」（置き方か、導出の当て方の誤り）。
+              (F1) が外れれば、退化の条件を満たさない（採れない）。(F2) の "E" が外れれば、「V-2 の形は、伸長では斜めでも 2 次」（D の読みの誤り）。
+
+実行：python design/checks/319_v3_laminate_viscosity.py        （numpy + scipy。20〜30 分。--workers N）
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import math
+import os
+import sys
+from concurrent.futures import ProcessPoolExecutor
+
+import numpy as np
+import scipy.sparse as sp
+import scipy.sparse.linalg as spl
+
+_spec = importlib.util.spec_from_file_location("oblique", os.path.join(os.path.dirname(os.path.abspath(__file__)), "319_v3_oblique_viscosity.py"))
+OB = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(OB)
+PI = math.pi
+
+
+def operators(N):
+    h = 1.0 / N
+    n2 = N * N
+    I, J = np.meshgrid(np.arange(N), np.arange(N), indexing="ij")
+    idx = (I * N + J).ravel()
+
+    def shift(di, dj):
+        return (((I + di) % N) * N + (J + dj) % N).ravel()
+
+    one = np.ones(n2)
+
+    def mat(cols_vals, ncol):
+        r = np.concatenate([np.arange(n2)] * len(cols_vals))
+        c = np.concatenate([cv[0] for cv in cols_vals])
+        v = np.concatenate([cv[1] for cv in cols_vals])
+        return sp.csr_matrix((v, (r, c)), shape=(n2, ncol))
+
+    Exx = mat([(shift(1, 0), one / h), (idx, -one / h)], 2 * n2)
+    Eyy = mat([(n2 + shift(0, 1), one / h), (n2 + idx, -one / h)], 2 * n2)
+    Gam = mat([(idx, one / h), (shift(0, -1), -one / h), (n2 + idx, one / h), (n2 + shift(-1, 0), -one / h)], 2 * n2)
+    n2c = mat([(idx, one / 4), (shift(1, 0), one / 4), (shift(0, 1), one / 4), (shift(1, 1), one / 4)], n2)   # nodes -> cell (i, j)
+    c2n = mat([(idx, one / 4), (shift(-1, 0), one / 4), (shift(0, -1), one / 4), (shift(-1, -1), one / 4)], n2)  # cells -> node
+    return dict(Exx=Exx, Eyy=Eyy, Gam=Gam, n2c=n2c, c2n=c2n, I=I, J=J, h=h, n2=n2)
+
+
+def stiffness(L, form, O):
+    h, I, J = O["h"], O["I"], O["J"]
+    xn, yn = I * h, J * h
+    fc = L.box(xn + h / 2, yn + h / 2)
+    tn = L.box(xn, yn)
+    arith = lambda t: t * L.mu1 + (1 - t) * L.mu2
+    harm = lambda t: 1.0 / (t / L.mu1 + (1 - t) / L.mu2)
+    Exx, Eyy, Gam = O["Exx"], O["Eyy"], O["Gam"]
+    w2 = h * h
+    if form == "V2":
+        mc = arith(fc).ravel()
+        return Exx.T @ sp.diags(2 * mc * w2) @ Exx + Eyy.T @ sp.diags(2 * mc * w2) @ Eyy + Gam.T @ sp.diags(harm(tn).ravel() * w2) @ Gam
+    mc = harm(fc).ravel()
+    K = Exx.T @ sp.diags(2 * mc * w2) @ Exx + Eyy.T @ sp.diags(2 * mc * w2) @ Eyy + Gam.T @ sp.diags(harm(tn).ravel() * w2) @ Gam
+    c2 = (L.nx**2 - L.ny**2) / L.nn**2
+    s2 = 2.0 * L.nx * L.ny / L.nn**2
+    Gc = c2 * (Exx - Eyy) + s2 * (O["n2c"] @ Gam)
+    Gn = c2 * (O["c2n"] @ (Exx - Eyy)) + s2 * Gam
+    dc = (arith(fc) - harm(fc)).ravel()
+    dn = (arith(tn) - harm(tn)).ravel()
+    if form == "LAM":
+        return K + Gc.T @ sp.diags(dc * w2 * c2 * c2) @ Gc + Gn.T @ sp.diags(dn * w2 * s2 * s2) @ Gn
+    if form == "LAMc":
+        return K + Gc.T @ sp.diags(dc * w2) @ Gc
+    raise ValueError(form)
+
+
+def exact(L, flow, O):
+    """Face averages, point values, the right-hand side (per unit volume) and the scale."""
+    h, I, J = O["h"], O["I"], O["J"]
+    xn, yn = I * h, J * h
+    mx, my = -L.ny, L.nx
+    n2_ = L.nn**2
+
+    def zw(x, y):
+        return L.z(x, y), mx * x + my * y
+
+    def mu_at(z):
+        zf = z - np.floor(z)
+        return np.where((zf >= 0.25) & (zf < 0.75), L.mu1, L.mu2)
+
+    psi = np.zeros_like(xn)
+    up, vp = np.zeros_like(xn), np.zeros_like(xn)
+    fu, fv = np.zeros_like(xn), np.zeros_like(xn)
+    scale = 0.0
+    xu, yu, xv, yv = xn, yn + h / 2, xn + h / 2, yn
+    if "S" in flow:
+        psi += L.Psi(L.z(xn, yn)) / L.nn
+        zu, zv = L.z(xu, yu), L.z(xv, yv)
+        up += L.tx * L.U(zu)
+        vp += L.ty * L.U(zv)
+        amp = 2 * PI * n2_
+        fu += -amp * np.cos(2 * PI * zu) * L.tx
+        fv += -amp * np.cos(2 * PI * zv) * L.ty
+        scale += np.abs(L.U(np.linspace(0, 1, 4001))).max()
+    if "E" in flow:
+        z, w = zw(xn, yn)
+        psi += np.cos(2 * PI * z) * np.cos(2 * PI * w)
+
+        def vel(x, y):
+            z, w = zw(x, y)
+            pz = -2 * PI * np.sin(2 * PI * z) * np.cos(2 * PI * w)
+            pw = -2 * PI * np.cos(2 * PI * z) * np.sin(2 * PI * w)
+            return pz * L.ny + pw * my, -(pz * L.nx + pw * mx)
+
+        def big_f(x, y):
+            z, w = zw(x, y)
+            a = 16 * PI**3 * n2_ * np.cos(2 * PI * z) * np.sin(2 * PI * w)
+            b = 16 * PI**3 * n2_ * np.sin(2 * PI * z) * np.cos(2 * PI * w)
+            u, v = vel(x, y)
+            return a * L.nx + b * mx + 8 * PI**2 * n2_ * u, a * L.ny + b * my + 8 * PI**2 * n2_ * v
+
+        up += vel(xu, yu)[0]
+        vp += vel(xv, yv)[1]
+        mu_u = L.box(xu, yu) * (L.mu1 - L.mu2) + L.mu2
+        mu_v = L.box(xv, yv) * (L.mu1 - L.mu2) + L.mu2
+        fu += mu_u * big_f(xu, yu)[0]
+        fv += mu_v * big_f(xv, yv)[1]
+        scale += 2 * PI * L.nn
+    ua = (np.roll(psi, -1, 1) - psi) / h
+    va = -(np.roll(psi, -1, 0) - psi) / h
+    return ua, va, up, vp, fu, fv, scale
+
+
+def solve(nvec, N, delta, mu2, form, flow):
+    L = OB.Layer(nvec, N, delta, mu2)
+    O = operators(N)
+    h, n2 = O["h"], O["n2"]
+    K = stiffness(L, form, O)
+    D = O["Exx"] + O["Eyy"]
+    ua, va, up, vp, fu, fv, scale = exact(L, flow, O)
+    one = np.ones(n2)
+    cu = sp.csr_matrix(np.concatenate([one, 0 * one])[:, None])
+    cv = sp.csr_matrix(np.concatenate([0 * one, one])[:, None])
+    cp = sp.csr_matrix(one[:, None])
+    Z = None
+    A = sp.bmat([[K, h * h * D.T, cu, cv, Z], [h * h * D, Z, Z, Z, cp], [cu.T, Z, Z, Z, Z], [cv.T, Z, Z, Z, Z],
+                 [Z, cp.T, Z, Z, Z]], format="csc")
+    rhs = np.concatenate([h * h * fu.ravel(), h * h * fv.ravel(), np.zeros(n2 + 3)])
+    rhs[3 * n2] = ua.sum()
+    rhs[3 * n2 + 1] = va.sum()
+    x = spl.spsolve(A, rhs)
+    u, v = x[:n2].reshape(N, N), x[n2:2 * n2].reshape(N, N)
+    I, J = O["I"], O["J"]
+    dist = []
+    for zz in (L.z(I * h, J * h + h / 2), L.z(I * h + h / 2, J * h)):
+        zf = zz - np.floor(zz)
+        dist.append(np.minimum(np.abs(zf - 0.25), np.abs(zf - 0.75)) / L.nn)
+    d = np.concatenate([dist[0].ravel(), dist[1].ravel()])
+    out = {}
+    for ref, (ru, rv) in (("point", (up, vp)), ("average", (ua, va))):
+        e = np.concatenate([(u - ru).ravel(), (v - rv).ravel()]) / scale
+        for name, sel in (("all", d >= 0), ("band", d <= 1.5 * h), ("interior", d >= 1.0 / 16)):
+            if sel.any():
+                out[ref + "|" + name + "|max"] = float(np.abs(e[sel]).max())
+                out[ref + "|" + name + "|L2"] = float(np.sqrt((e[sel] ** 2).mean()))
+    return out
+
+
+def spectrum(nvec=(1, 2), N=8, delta=0.3, mu2=1e-4):
+    L = OB.Layer(nvec, N, delta, mu2)
+    O = operators(N)
+    res = {}
+    for form in ("V2", "LAM", "LAMc"):
+        K = stiffness(L, form, O).toarray()
+        asym = np.abs(K - K.T).max() / np.abs(K).max()
+        ev = np.linalg.eigvalsh(0.5 * (K + K.T))
+        res[form] = (asym, ev.min() / ev.max(), int((ev < 1e-9 * ev.max()).sum()))
+    return res
+
+
+DELTAS = (0.0, 0.3, 0.5)
+GRIDS = (16, 32, 64, 128)
+
+
+def _job(a):
+    return a, solve(*a)
+
+
+def run(cases, workers):
+    jobs = [(nv, N, dl, mu2, form, flow) for nv, mu2, form, flow in cases for N in GRIDS for dl in DELTAS]
+    with ProcessPoolExecutor(workers) as ex:
+        res = dict(ex.map(_job, jobs, chunksize=1))
+    tab = {}
+    for nv, mu2, form, flow in cases:
+        keys = set.intersection(*[set(res[(nv, N, dl, mu2, form, flow)]) for N in GRIDS for dl in DELTAS])
+        tab[(nv, mu2, form, flow)] = {k: [max(res[(nv, N, dl, mu2, form, flow)][k] for dl in DELTAS) for N in GRIDS] for k in keys}
+    return tab
+
+
+def slopes(v):
+    return [math.log2(a / b) if b > 0 else float("nan") for a, b in zip(v[:-1], v[1:])]
+
+
+def main(workers):
+    r55 = 1.0 / 55.0
+    obl = ((1, 1), (1, 2), (2, 1), (1, 3))
+    cases = [((1, 2), 1.0, form, flow) for form in ("V2", "LAM") for flow in ("S", "E")]
+    cases += [(nv, r55, form, flow) for nv in ((0, 1), (1, 0)) for form in ("V2", "LAM", "LAMc") for flow in ("S", "E")]
+    cases += [(nv, r55, form, flow) for nv in obl for form in ("V2", "LAM", "LAMc") for flow in ("S", "E")]
+    cases += [(nv, r55, "LAM", "SE") for nv in obl]
+    cases += [((1, 2), m, form, "SE") for m in (1e-3, 1e-4) for form in ("V2", "LAM")]
+    cases += [((1, 2), r55, "V2", "SE")]
+    tab = run(cases, workers)
+    kI, kA = "point|interior|L2", "point|all|L2"
+    for c, row in tab.items():
+        print("n = %s  μ₂ = %.4g  %-4s %-2s" % c)
+        for k in (kA, kI, "point|band|max", "average|band|max", "average|interior|L2"):
+            if k in row:
+                print("    %-20s %s   傾き %s" % (k, " ".join("%.3e" % x for x in row[k]), " ".join("%.2f" % s for s in slopes(row[k]))))
+    ok = True
+
+    def check(name, cond, text):
+        nonlocal ok
+        ok = ok and bool(cond)
+        print("%s %s  %s" % (name, "当たり" if cond else "外れ", text))
+
+    fine = lambda c, k: slopes(tab[c][k])[-1]
+    s0 = [s for fl in "SE" for s in slopes(tab[((1, 2), 1.0, "V2", fl)][kA])[1:]]
+    d0 = max(abs(tab[((1, 2), 1.0, "LAM", fl)][kA][q] / tab[((1, 2), 1.0, "V2", fl)][kA][q] - 1) for fl in "SE" for q in range(4))
+    check("(F0)", all(1.8 <= s <= 2.2 for s in s0) and d0 < 1e-8, "傾き %s、LAM と V2 の差 %.1e" % (" ".join("%.2f" % s for s in s0), d0))
+    d1 = max(abs(tab[(nv, r55, form, fl)][kA][q] / tab[(nv, r55, "V2", fl)][kA][q] - 1)
+             for nv in ((0, 1), (1, 0)) for form in ("LAM", "LAMc") for fl in "SE" for q in range(4))
+    s1 = {(nv, fl): fine((nv, r55, "V2", fl), kA) for nv in ((0, 1), (1, 0)) for fl in "SE"}
+    check("(F1)", d1 < 1e-6 and all(s >= 1.8 for s in s1.values()), "V2 との差の最大 %.1e、V2 の傾き %s" % (d1, "、".join("%s %s：%.2f" % (k[0], k[1], s) for k, s in s1.items())))
+    s2 = {(nv, fl): fine((nv, r55, "V2", fl), kI) for nv in obl for fl in "SE"}
+    check("(F2)", all(0.8 <= s <= 1.3 for s in s2.values()), "V2 の内部の傾き " + "、".join("%s %s：%.2f" % (k[0], k[1], s) for k, s in s2.items()))
+    s3 = {(nv, fl): fine((nv, r55, "LAM", fl), kI) for nv in obl for fl in ("S", "E", "SE")}
+    g3 = {(nv, fl): tab[(nv, r55, "LAM", fl)][kA][-1] / tab[(nv, r55, "V2", fl)][kA][-1] for nv in obl for fl in "SE"}
+    check("(F3)", all(s >= 1.5 for s in s3.values()) and all(g <= 0.1 for g in g3.values()),
+          "LAM の内部の傾き " + "、".join("%s %s：%.2f" % (k[0], k[1], s) for k, s in s3.items()) + " ｜ LAM ÷ V2（N = 128、全体）" + "、".join("%s %s：%.3f" % (k[0], k[1], g) for k, g in g3.items()))
+    s4 = {(nv, fl): fine((nv, r55, "LAMc", fl), kI) for nv in obl for fl in "SE"}
+    g4 = {(nv, fl): tab[(nv, r55, "LAMc", fl)][kA][-1] / tab[(nv, r55, "LAM", fl)][kA][-1] for nv in obl for fl in "SE"}
+    print("(F4) 記録  LAMc の内部の傾き " + "、".join("%s %s：%.2f" % (k[0], k[1], s) for k, s in s4.items()) + " ｜ LAMc ÷ LAM（N = 128、全体）" + "、".join("%s %s：%.2f" % (k[0], k[1], g) for k, g in g4.items()))
+    sp_ = spectrum()
+    check("(F5)", all(a < 1e-12 and m > -1e-10 and nz == 2 for a, m, nz in sp_.values()),
+          "、".join("%s：非対称 %.1e、最小 ÷ 最大 %.1e、零空間 %d" % (k, *v) for k, v in sp_.items()))
+    s6 = {m: fine(((1, 2), m, "LAM", "SE"), kI) for m in (1e-3, 1e-4)}
+    g6 = {m: tab[((1, 2), m, "LAM", "SE")][kA][-1] / tab[((1, 2), r55, "LAM", "SE")][kA][-1] for m in (1e-3, 1e-4)}
+    v6 = {m: (fine(((1, 2), m, "V2", "SE"), kI), tab[((1, 2), m, "V2", "SE")][kA][-1]) for m in (r55, 1e-3, 1e-4)}
+    check("(F6)", all(s >= 1.5 for s in s6.values()) and all(g <= 3 for g in g6.values()),
+          "LAM の内部の傾き " + "、".join("比 %g：%.2f" % (1 / m, s) for m, s in s6.items()) + " ｜ 粘度比 55 の値の " + "、".join("%.2f 倍" % g for g in g6.values())
+          + " ｜ 参考 V2：" + "、".join("比 %g：傾き %.2f・誤差 %.2e" % (1 / m, a, b) for m, (a, b) in v6.items()))
+    print("全て当たり" if ok else "外れあり（上の行）")
+
+
+if __name__ == "__main__":
+    if "--one" in sys.argv:
+        print(solve((1, 2), 16, 0.3, 1.0 / 55.0, "LAM", "SE"))
+        print(spectrum(mu2=1.0))                     # the code path only (uniform viscosity: says nothing about (F5))
+        sys.exit(0)
+    w = int(sys.argv[sys.argv.index("--workers") + 1]) if "--workers" in sys.argv else 12
+    main(w)
