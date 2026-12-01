@@ -38,6 +38,13 @@
         (ii) 最初の区間の後に伸びる（t > 1 で 100 倍）→ c は 4.5e-4 の 1 % 以内（最初の区間だけを使う）。
   (T11) (T2) の s2 が s1 の 10 倍（6 通り。相対 1e-12）。
   (T12) U_ref = 5：n0′ = 320 ε = 7.105e-14。seeds(2.22e-16, 3.0e-4, uref = 5) の s1 = 2.132e-08（uref = 1 の 5 倍）。
+
+第 3 版（監修・品質保証の軽微、対象 46cb896。期待は、実行の前に固定：このコミットを push してから流す）
+  直すこと  `plan` は、n0′ > 1e-9（雑音が高い）を、発散・未完了の次に見て、**「確かめられない（雑音）」**を返す（`319_v2_reading` と同じ語。
+            種つきの本を流さずに F に上げる：段 5 に回さない、大きな種を返さない）。
+  (T13) plan(2e-9, 探りの本) → 「確かめられない（雑音）」、s1・s2 は None。
+  (T14) plan を通した上限：c = 1.0e-4 の探りの本（n0 = 2.22e-16）→ 「この種では読めない」。c = 4.5e-4 → 「読める」、s1 = 2.842e-09。
+  (T15) plan を通した U_ref：plan(2.22e-16, c = 4.5e-4 の探りの本, uref = 5) の s1 = 1.421e-08（uref = 1 の 5 倍）。
 """
 
 import importlib.util
@@ -58,6 +65,7 @@ def n0_prime(n0, uref=1.0):
 
 
 DIVERGED, UNFINISHED, UNREADABLE, READABLE = "不成立（発散）", "確かめられない（未完了）", "この種では読めない", "読める"
+NOISY, N0_MAX = "確かめられない（雑音）", 1e-9
 
 
 def response_coefficient(probe, s_probe=S_PROBE, t_end=8.0):
@@ -79,6 +87,8 @@ def plan(n0, probe, uref=1.0, s_probe=S_PROBE, t_end=8.0):
         return DIVERGED, None, None, c
     if state == UNFINISHED:
         return UNFINISHED, None, None, c
+    if n0_prime(n0, uref) > N0_MAX:                # the noise is too high: no seeded runs (as 319_v2_reading)
+        return NOISY, None, None, c
     if not c > 0.0:
         return UNREADABLE, None, None, c
     s1, s2, ok = seeds(n0, c, uref)
@@ -155,4 +165,14 @@ if __name__ == "__main__":
     s1u = seeds(2.22e-16, 3.0e-4, uref=5.0)[0]
     print("(T12) U_ref = 5：n0′ = %.4e（期待 7.105e-14）、s1 = %.4e（期待 2.132e-08）" % (n0_prime(2.22e-16, 5.0), s1u))
     assert abs(n0_prime(2.22e-16, 5.0) / 7.105e-14 - 1.0) < 1e-3 and abs(s1u / 2.132e-08 - 1.0) < 1e-3
+    st13 = plan(2e-9, (t, xu))
+    print("(T13) n0 = 2e-9：%s、s1 = %s（期待 %s、None）" % (st13[0], st13[1], NOISY))
+    assert st13[0] == NOISY and st13[1] is None and st13[2] is None
+    low = _decay(1.0e-4, S_PROBE, 21, n0)[:2]
+    st14a, st14b = plan(n0, low), plan(n0, (t, xu))
+    print("(T14) plan：c = 1e-4 の探りの本 → %s（期待 %s）。c = 4.5e-4 → %s、s1 = %.4e（期待 %s、2.842e-09）" % (st14a[0], UNREADABLE, st14b[0], st14b[1], READABLE))
+    assert st14a[0] == UNREADABLE and st14b[0] == READABLE and abs(st14b[1] / 2.842e-09 - 1.0) < 2e-3
+    st15 = plan(n0, (t, xu), uref=5.0)
+    print("(T15) plan、U_ref = 5：s1 = %.4e（期待 1.421e-08）" % st15[1])
+    assert abs(st15[1] / 1.421e-08 - 1.0) < 2e-3
     print("ok")
