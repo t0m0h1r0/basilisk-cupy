@@ -202,8 +202,11 @@ def _job(kw):
 
 
 def _commit():
+    """The version the run started from (PR #397 E's minor: main fixes it once, before any run)."""
     import subprocess
 
+    if os.environ.get("R0T_V1_B_COMMIT"):
+        return os.environ["R0T_V1_B_COMMIT"]
     try:
         return subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip() or None
     except OSError:
@@ -214,6 +217,7 @@ def main():
     import multiprocessing as mp
 
     which = sys.argv[1] if len(sys.argv) > 1 else "V1-1b"
+    os.environ["R0T_V1_B_COMMIT"] = _commit() or ""            # the workers (spawned after this) inherit it
     path = os.path.join("docs", "figures", "r0t_v1_b_%s.json" % which)
     done = {r["key"]: r for r in json.load(open(path)) if "key" in r} if os.path.exists(path) else {}
     todo = [kw for kw in jobs(which) if _key({k: v for k, v in kw.items() if k != "t_ends"}) not in done]
