@@ -43,7 +43,7 @@ A の読みの道具は、同じ入力で、同じ語を返すこと。
     E_X ≥ 30 床_X、かつ E_X/E_基準 ≥ 0.3              → "同じ程度以上"
     それ以外                                          → "確かめられない"
   源の読み source_reading（S-1 = 移流を切る、S-2 = 密度比 1 の、大きさの語の組。design/319 の 19.5 節の表 B）
-    (小さい, 同じ程度以上) → "輸送（密度比に依らない）"     (小さい, 小さい) → "輸送 × 密度の跳び"
+    (小さい, 同じ程度以上) → "輸送（密度の跳びを要らない）"     (小さい, 小さい) → "輸送 × 密度の跳び"
     (同じ程度以上, 小さい) → "移流なしで出る × 密度の跳び"   (同じ程度以上, 同じ程度以上) → "軸で切れない"
     それ以外（どちらかが、確かめられない・読めない・欠け） → "絞れない"
   自己試験の追加
@@ -67,7 +67,7 @@ A の読みの道具は、同じ入力で、同じ語を返すこと。
   型の比べ types_compare：比べる組の型が、全て (0)・(a)・(b)・(c) のどれかである場合だけ、「同じ」か「変わる」を返す。
     1 つでも読めない型（確かめられない・定まらない・欠け）があれば "型の比べは、しない"
   密度比の走査 scan_reading（S-2〔密度比 1〕・S-3〔密度比 10〕の大きさの語。どちらも、S-0〔密度比 1000〕を基準にした size_word）
-    (同じ程度以上, 同じ程度以上) → "密度比 1〜1000 で、大きさは同じ程度"    (小さい, 小さい) → "密度比 10 と 1000 の間で、大きくなる"
+    (同じ程度以上, 同じ程度以上) → "密度比を下げても、小さくならない（基準の 0.3 倍以上）"    (小さい, 小さい) → "密度比 10 と 1000 の間で、大きくなる"
     (小さい, 同じ程度以上) → "密度比 1 と 10 の間で、大きくなる"            それ以外（単調でない組、確かめられない、読めない、欠け）→ "絞れない"
   界面を動かす move_reading（帯の領域。S-4 と S-0 の E_t と床）
     どちらかの E_t が 床の 30 倍未満（または欠け）→ "絞れない"。比 R = E_t(S-4)/E_t(S-0)：0.5 ≤ R ≤ 2 → "大きさは変わらない"、
@@ -84,6 +84,15 @@ A の読みの道具は、同じ入力で、同じ語を返すこと。
         ["(b) Δt 型", "定まらない（粗：LINEAR、細：UNSETTLED）"]・["(b) Δt 型", "確かめられない（線の間）"]・["(b) Δt 型", None] → 型の比べは、しない
 
 結果（第 3 版。期待のコミット bc0eaf3 の後）：(D1)〜(D23) は全て当たり（(D19) time_error = 4.931236e-05〔式と一致〕、変異は 2.911e-05）。
+
+第 4 版（PR #426 の監修・品質保証の軽微、F の判断）：大きさの語「同じ程度以上」は、基準の 0.3 倍以上の全て（基準より大きい場合を含む）。
+  読みの文を、語に合わせた：source_reading の (小さい, 同じ程度以上) は "輸送（密度の跳びを要らない）"（第 3 版までは「密度比に依らない」）、
+  scan_reading の (同じ程度以上, 同じ程度以上) は "密度比を下げても、小さくならない（基準の 0.3 倍以上）"（第 3 版は「大きさは同じ程度」）。
+  size_note(E_X, E_基準)：比を書く文。比 > 1 なら「基準を超える」を付ける。
+  自己試験：(D18)・(D21) の期待の文を、上の文に替えた。(D24) size_note：(0.5, 1) → "基準の 0.5 倍"、(5, 1) → "基準の 5 倍（基準を超える）"
+  **期待は、このコミットに固定して push してから流す。**
+
+結果（第 4 版。期待のコミット {HASH4} の後）：{RESULT4}
 
 実行：python design/checks/319_dt_coefficient.py
 """
@@ -128,9 +137,14 @@ def size_word(e_set, floor_set, e_base, floor_base):
     return UNSURE
 
 
+def size_note(e_set, e_base):
+    r = e_set / e_base
+    return "基準の %.3g 倍" % r + ("（基準を超える）" if r > 1.0 else "")
+
+
 def source_reading(s1, s2):
     """s1: the size word of S-1 (advection off), s2: of S-2 (density ratio 1); None for a missing set."""
-    table = {(SMALL, SAME): "輸送（密度比に依らない）", (SMALL, SMALL): "輸送 × 密度の跳び",
+    table = {(SMALL, SAME): "輸送（密度の跳びを要らない）", (SMALL, SMALL): "輸送 × 密度の跳び",
              (SAME, SMALL): "移流なしで出る × 密度の跳び", (SAME, SAME): "軸で切れない"}
     return table.get((s1, s2), "絞れない")
 
@@ -186,7 +200,7 @@ def types_compare(words):
 
 def scan_reading(s2, s3):
     """The density-ratio scan: the size words of S-2 (ratio 1) and S-3 (ratio 10), both against S-0 (ratio 1000)."""
-    table = {(SAME, SAME): "密度比 1〜1000 で、大きさは同じ程度", (SMALL, SMALL): "密度比 10 と 1000 の間で、大きくなる",
+    table = {(SAME, SAME): "密度比を下げても、小さくならない（基準の 0.3 倍以上）", (SMALL, SMALL): "密度比 10 と 1000 の間で、大きくなる",
              (SMALL, SAME): "密度比 1 と 10 の間で、大きくなる"}
     return table.get((s2, s3), "絞れない")
 
@@ -335,7 +349,7 @@ def self_test():
     expect("(D17)", got17 == [w_ for _, w_ in cases], "size_word：" + "、".join(got17))
 
     words = [SMALL, SAME, UNSURE, NOBASE, None]
-    fixed = {(SMALL, SAME): "輸送（密度比に依らない）", (SMALL, SMALL): "輸送 × 密度の跳び",
+    fixed = {(SMALL, SAME): "輸送（密度の跳びを要らない）", (SMALL, SMALL): "輸送 × 密度の跳び",
              (SAME, SMALL): "移流なしで出る × 密度の跳び", (SAME, SAME): "軸で切れない"}
     all25 = {(p_, q_): source_reading(p_, q_) for p_ in words for q_ in words}
     good18 = all(all25[k_] == v_ for k_, v_ in fixed.items()) and \
@@ -357,7 +371,7 @@ def self_test():
         xs = _same_shape(64, 0.02 * scale, 1.0 * scale, 0.0, dt0)
         got20.append(size_word(time_error(xs), noise_floor(xs[3], xs[3]), e0_, f0_))
     expect("(D20)", got20 == [SMALL, SAME, UNSURE], "場から大きさの語：" + "、".join(got20))
-    fixed21 = {(SAME, SAME): "密度比 1〜1000 で、大きさは同じ程度", (SMALL, SMALL): "密度比 10 と 1000 の間で、大きくなる",
+    fixed21 = {(SAME, SAME): "密度比を下げても、小さくならない（基準の 0.3 倍以上）", (SMALL, SMALL): "密度比 10 と 1000 の間で、大きくなる",
                (SMALL, SAME): "密度比 1 と 10 の間で、大きくなる"}
     all21 = {(p_, q_): scan_reading(p_, q_) for p_ in words for q_ in words}
     n21 = sum(1 for k_, v_ in all21.items() if k_ not in fixed21 and v_ == "絞れない")
@@ -372,6 +386,8 @@ def self_test():
            (["(b) Δt 型", "確かめられない（線の間）"], "型の比べは、しない"), (["(b) Δt 型", None], "型の比べは、しない")]
     got23 = [types_compare(c_) for c_, _ in c23]
     expect("(D23)", got23 == [w_ for _, w_ in c23], "types_compare：" + "、".join(got23))
+    got24 = [size_note(0.5, 1.0), size_note(5.0, 1.0)]
+    expect("(D24)", got24 == ["基準の 0.5 倍", "基準の 5 倍（基準を超える）"], "size_note：" + "、".join(got24))
     print("全て当たり" if ok else "外れあり")
     return ok
 
