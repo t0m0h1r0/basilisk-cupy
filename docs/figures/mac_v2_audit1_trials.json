@@ -61,7 +61,41 @@
     9.7e-10,
     4.3e-07
    ]
+  },
+  {
+   "mode": "coupled",
+   "dtn": 0.29,
+   "visc": 55.0,
+   "anderson": 5,
+   "steps_planned": 3,
+   "steps": 3,
+   "coupled_failures": 3,
+   "blew": null,
+   "seconds": 102.9,
+   "x_uniformity": [
+    1.6e-13,
+    1.4e-12,
+    2e-11
+   ],
+   "note": "F's added trial (D's range): dt N = 0.29"
+  },
+  {
+   "mode": "coupled",
+   "dtn": 0.29,
+   "visc": 1.0,
+   "anderson": 5,
+   "steps_planned": 3,
+   "steps": 3,
+   "coupled_failures": 3,
+   "blew": null,
+   "seconds": 48.0,
+   "x_uniformity": [
+    2.9e-14,
+    1.1e-13,
+    5e-13
+   ],
+   "note": "F's added trial (D's range): dt N = 0.29"
   }
  ],
- "reading": "F's decision (a): the coupled form cannot be run in this configuration (the stage is not solved in any step) -> 16.7's last row: \u5e30\u5c5e\u306f\u672a\u78ba\u8a8d"
+ "reading": "F's decision (a), and the added trial at dt N = 0.29 (viscosity ratio 55 and 1) does not converge either (3 of 3 steps each): the coupled form cannot be run -> 16.7's last row: \u5e30\u5c5e\u306f\u672a\u78ba\u8a8d (closed)"
 }
