@@ -44,13 +44,15 @@ def main(out):
     put("Y0-10", y0.y010)                                  # c (Y5, ratio 1000 vs 1); its a / b are superseded below
     from prototypes.mac_v3.y010f import run_all
     put("Y0-10abf", run_all)                               # 17.2b (4) in the design's placements, both paths
+    from prototypes.mac_v3.y012 import y012
+    put("Y0-12", y012)                                     # #445 (A): the static balance and the force timing
     put("Y0-6", lambda: {"runs": [y0.y06(n, sh) for sh in ("drop", (1, 1), (1, 2)) for n in (32, 64)]})
     res["rows"]["Y0-6"]["pass"] = all(r["pass"] for r in res["rows"]["Y0-6"]["runs"])
     recs = v2_runs()
     put("Y0-7", lambda: {"runs": [{k: v for k, v in y0.y07_compare(recs, n).items() if k not in ("v3_errors", "v2_errors")}
                                   for n in (32, 64)]})
     res["rows"]["Y0-7"]["pass"] = all(r["pass"] for r in res["rows"]["Y0-7"]["runs"])
-    res["gate_rows"] = ["Y0-1", "Y0-2", "Y0-3", "Y0-5", "Y0-5b", "Y0-6", "Y0-7", "Y0-8"]
+    res["gate_rows"] = ["Y0-1", "Y0-2", "Y0-3", "Y0-5", "Y0-5b", "Y0-6", "Y0-7", "Y0-8", "Y0-12"]
     res["gate_pass"] = all(res["rows"][k].get("pass") for k in res["gate_rows"])
     with open(out, "w") as fh:
         json.dump(res, fh, indent=1, default=float)

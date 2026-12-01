@@ -1,10 +1,10 @@
 {
- "commit": "4fff62703f3c4f90a4119c6fe9ca669950bd5a1e",
+ "commit": "1329638ea8e27a7fa5263320e5e1051aea6660ef",
  "rows": {
   "Y0-1": {
    "worst": 0.0,
    "pass": true,
-   "seconds": 0.015878677368164062
+   "seconds": 0.014815330505371094
   },
   "Y0-2": {
    "ratios_min": 1.9999999999998275,
@@ -31,7 +31,7 @@
     }
    ],
    "pass": true,
-   "seconds": 0.01464080810546875
+   "seconds": 0.013855934143066406
   },
   "Y0-3": {
    "band(1,2)|periodic": {
@@ -138,7 +138,7 @@
     ]
    },
    "pass": true,
-   "seconds": 0.041910409927368164
+   "seconds": 0.03858757019042969
   },
   "Y0-5": {
    "self_test_ok": true,
@@ -159,7 +159,7 @@
     true
    ],
    "pass": true,
-   "seconds": 0.07725095748901367
+   "seconds": 0.07419610023498535
   },
   "Y0-5b": {
    "Y2": {
@@ -178,7 +178,7 @@
     "b_div_perturbed": 3.7161439573004154e-11,
     "b_unconverged": 0,
     "b_ok": true,
-    "c_eps1": 9.962979906532901e-11,
+    "c_eps1": 9.963007642911015e-11,
     "c_ok": true,
     "pass": true
    },
@@ -259,7 +259,7 @@
     "pass": true
    },
    "pass": true,
-   "seconds": 5.528356313705444
+   "seconds": 5.435393571853638
   },
   "Y0-8": {
    "cases": 105,
@@ -299,7 +299,7 @@
    ],
    "failed": [],
    "pass": true,
-   "seconds": 0.029908418655395508
+   "seconds": 0.02994227409362793
   },
   "Y0-9": {
    "same_fields": 0.0,
@@ -317,7 +317,7 @@
     }
    },
    "pass": true,
-   "seconds": 0.13971376419067383
+   "seconds": 0.142350435256958
   },
   "Y0-10": {
    "a": {
@@ -386,7 +386,7 @@
     "pass": true
    },
    "pass": true,
-   "seconds": 0.10439562797546387
+   "seconds": 0.10204529762268066
   },
   "Y0-10abf": {
    "a": {
@@ -1065,7 +1065,89 @@
     "pass": true
    },
    "pass": true,
-   "seconds": 0.30568671226501465
+   "seconds": 0.3020970821380615
+  },
+  "Y0-12": {
+   "a_static": {
+    "status": "DONE",
+    "parasitic_max": 8.747586615214419e-12,
+    "drift_max": 2.0633342143638333e-17,
+    "acc0": 1.1368683772161603e-13,
+    "pass": true
+   },
+   "b1_calls": {
+    "S1V3": {
+     "calls": 3,
+     "ok": true
+    },
+    "S1Box": {
+     "calls": 3,
+     "ok": true
+    },
+    "pass": true
+   },
+   "b2_phibar": {
+    "got": [
+     2.0,
+     2.0,
+     null,
+     null
+    ],
+    "pass": true
+   },
+   "b3_timing": {
+    "design": {
+     "status": "DONE",
+     "parasitic_max": 0.05241465865829653
+    },
+    "mutant_old_f": {
+     "status": "DONE",
+     "parasitic_max": 4.462935798147315
+    },
+    "pass": true
+   },
+   "b4_values": {
+    "tension_rel": 0.0,
+    "gravity_rel": 0.0,
+    "cells_changing_set": 40,
+    "pass": true
+   },
+   "b5_drivers": {
+    "corrections": {
+     "i": 4,
+     "ii": 4
+    },
+    "worst_rel": 0.0,
+    "worst_rel_by_path": {
+     "i": 0.0,
+     "ii": 0.0
+    },
+    "corrections_with_moved_f": {
+     "i": 4,
+     "ii": 4
+    },
+    "pass": true
+   },
+   "b6_mutants": {
+    "tension_force ignores f_old (b4)": {
+     "caught": true
+    },
+    "gravity_force ignores f_old (b4)": {
+     "caught": true
+    },
+    "drop_run's force without f_old (b5)": {
+     "caught": true
+    },
+    "y2_run's force without f_old (b5)": {
+     "caught": true
+    },
+    "corrections with f^n only (b5)": {
+     "caught": true
+    },
+    "pass": true
+   },
+   "pass": true,
+   "seconds": 116.31225109100342
   },
   "Y0-6": {
    "runs": [
@@ -1078,7 +1160,7 @@
      "momentum_max": 1.0968135678997595e-15,
      "div_max": 2.481348460037225e-14,
      "blew": null,
-     "seconds": 4.413885593414307,
+     "seconds": 4.459672212600708,
      "margin_min": 0.004996141336079058,
      "W_min": 0.004560930400944605,
      "f_min": -2.2204460429208331e-16,
@@ -1094,7 +1176,7 @@
      "momentum_max": 1.0967499060104726e-15,
      "div_max": 1.5265566588595902e-14,
      "blew": null,
-     "seconds": 14.509416580200195,
+     "seconds": 14.583536386489868,
      "margin_min": 0.006879132516714381,
      "W_min": 0.005938761866509723,
      "f_min": -1.8041124150158794e-16,
@@ -1113,7 +1195,7 @@
      "momentum_max": 4.436455642857769e-16,
      "div_max": 6.827871601444713e-15,
      "blew": null,
-     "seconds": 5.5861265659332275,
+     "seconds": 5.617551803588867,
      "margin_min": 0.043335607361138125,
      "W_min": 0.024067882930888216,
      "f_min": -5.204170427930421e-17,
@@ -1132,7 +1214,7 @@
      "momentum_max": 6.654683464286653e-16,
      "div_max": 7.66053886991358e-15,
      "blew": null,
-     "seconds": 19.597548961639404,
+     "seconds": 19.63349223136902,
      "margin_min": 0.04333560736113835,
      "W_min": 0.024067882930888237,
      "f_min": -6.245004513516506e-17,
@@ -1151,7 +1233,7 @@
      "momentum_max": 4.436455642857769e-16,
      "div_max": 3.608224830031759e-15,
      "blew": null,
-     "seconds": 7.9259192943573,
+     "seconds": 8.064214944839478,
      "margin_min": 0.07917641484105901,
      "W_min": 0.02951805803502895,
      "f_min": -4.6837533851373687e-17,
@@ -1170,7 +1252,7 @@
      "momentum_max": 8.872911285715538e-16,
      "div_max": 4.385380947269368e-15,
      "blew": null,
-     "seconds": 22.508118391036987,
+     "seconds": 22.891979217529297,
      "margin_min": 0.0791764148410581,
      "W_min": 0.029345709164878036,
      "f_min": -6.245004513516506e-17,
@@ -1178,7 +1260,7 @@
      "pass": true
     }
    ],
-   "seconds": 74.69008159637451,
+   "seconds": 75.38218927383423,
    "pass": true
   },
   "Y0-7": {
@@ -1202,7 +1284,7 @@
      "blew": null
     }
    ],
-   "seconds": 42.09983801841736,
+   "seconds": 42.593201875686646,
    "pass": true
   }
  },
@@ -1214,7 +1296,8 @@
   "Y0-5b",
   "Y0-6",
   "Y0-7",
-  "Y0-8"
+  "Y0-8",
+  "Y0-12"
  ],
  "gate_pass": true
 }
