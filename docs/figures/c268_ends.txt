@@ -1,0 +1,14 @@
+adjoint2nd=False free_weights=False n=40: residual 1.5e-02  weights at the end [1.0, 1.0, 1.0, 1.0]  sum(w-1) +0.0e+00  half 1st moment +0.00000 (1/24=0.04167)
+adjoint2nd=False free_weights=False n=80: residual 1.5e-02  weights at the end [1.0, 1.0, 1.0, 1.0]  sum(w-1) +0.0e+00  half 1st moment +0.00000 (1/24=0.04167)
+adjoint2nd=False free_weights=True  n=40: residual 1.1e-15  weights at the end [0.9463, 1.0362, 1.0471, 0.9704]  sum(w-1) +1.3e-15  half 1st moment +0.04167 (1/24=0.04167)
+adjoint2nd=False free_weights=True  n=80: residual 1.0e-15  weights at the end [0.9462, 1.0362, 1.0471, 0.9704]  sum(w-1) +1.1e-16  half 1st moment +0.04167 (1/24=0.04167)
+adjoint2nd=True  free_weights=False n=40: residual 3.1e-02  weights at the end [1.0, 1.0, 1.0, 1.0]  sum(w-1) +0.0e+00  half 1st moment +0.00000 (1/24=0.04167)
+adjoint2nd=True  free_weights=False n=80: residual 3.1e-02  weights at the end [1.0, 1.0, 1.0, 1.0]  sum(w-1) +0.0e+00  half 1st moment +0.00000 (1/24=0.04167)
+adjoint2nd=True  free_weights=True  n=40: residual 2.6e-02  weights at the end [0.9934, 1.0053, 1.0203, 0.9772]  sum(w-1) -7.7e-03  half 1st moment -0.02446 (1/24=0.04167)
+adjoint2nd=True  free_weights=True  n=80: residual 2.6e-02  weights at the end [0.9934, 1.0053, 1.0203, 0.9772]  sum(w-1) -7.7e-03  half 1st moment -0.02446 (1/24=0.04167)
+adjoint exact on x=False n= 24: residual 3.6e-15  largest change from identity 1.21e-02  end weights h in [0.997,1.003] k in [0.996,1.003]
+adjoint exact on x=False n= 48: residual 5.7e-14  largest change from identity 1.21e-02  end weights h in [0.997,1.003] k in [0.996,1.003]
+adjoint exact on x=False n= 96: residual 2.3e-13  largest change from identity 1.21e-02  end weights h in [0.997,1.003] k in [0.996,1.003]
+adjoint exact on x=True  n= 24: residual 3.6e-15  largest change from identity 1.56e-01  end weights h in [0.971,1.027] k in [0.990,1.005]
+adjoint exact on x=True  n= 48: residual 8.4e-14  largest change from identity 5.05e-01  end weights h in [0.917,1.069] k in [0.979,1.011]
+adjoint exact on x=True  n= 96: residual 2.8e-12  largest change from identity 1.21e+00  end weights h in [0.809,1.153] k in [0.957,1.022]

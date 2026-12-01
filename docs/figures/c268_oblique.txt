@@ -1,0 +1,28 @@
+n=16 uniform  ratio=    1 g2       |P|_M =     1.0000  |DP| 3.2e-15  |PP-P| 1.6e-15  x-momentum/p 0.0e+00
+n=16 uniform  ratio=    1 g4       |P|_M =     1.0009  |DP| 2.4e-15  |PP-P| 1.5e-15  x-momentum/p 7.6e-17
+n=16 uniform  ratio=    1 compact6 |P|_M =     1.0034  |DP| 4.3e-15  |PP-P| 1.3e-15  x-momentum/p 4.4e-16
+n=16 aligned  ratio= 1000 g2       |P|_M =     1.0000  |DP| 8.7e-13  |PP-P| 3.7e-13  x-momentum/p 0.0e+00
+n=16 aligned  ratio= 1000 g4       |P|_M =     1.0775  |DP| 1.0e-12  |PP-P| 2.4e-12  x-momentum/p 7.6e-17
+n=16 aligned  ratio= 1000 compact6 |P|_M =     1.2344  |DP| 1.3e-12  |PP-P| 2.9e-12  x-momentum/p 4.4e-16
+n=16 oblique  ratio=   10 g2       |P|_M =     1.0000  |DP| 8.5e-15  |PP-P| 6.1e-15  x-momentum/p 0.0e+00
+n=16 oblique  ratio=   10 g4       |P|_M =     1.0020  |DP| 9.4e-15  |PP-P| 6.7e-15  x-momentum/p 7.6e-17
+n=16 oblique  ratio=   10 compact6 |P|_M =     1.0071  |DP| 9.1e-15  |PP-P| 5.6e-15  x-momentum/p 4.5e-16
+n=16 oblique  ratio= 1000 g2       |P|_M =     1.0000  |DP| 9.3e-13  |PP-P| 6.8e-13  x-momentum/p 0.0e+00
+n=16 oblique  ratio= 1000 g4       |P|_M =     1.1378  |DP| 1.0e-12  |PP-P| 1.2e-12  x-momentum/p 7.6e-17
+n=16 oblique  ratio= 1000 compact6 |P|_M =     1.4304  |DP| 4.9e-13  |PP-P| 2.2e-12  x-momentum/p 4.4e-16
+n=24 uniform  ratio=    1 g2       |P|_M =     1.0000  |DP| 3.4e-15  |PP-P| 1.2e-15  x-momentum/p 0.0e+00
+n=24 uniform  ratio=    1 g4       |P|_M =     1.0010  |DP| 2.9e-15  |PP-P| 1.7e-15  x-momentum/p 7.6e-17
+n=24 uniform  ratio=    1 compact6 |P|_M =     1.0033  |DP| 4.8e-15  |PP-P| 1.8e-15  x-momentum/p 2.4e-16
+n=24 aligned  ratio= 1000 g2       |P|_M =     1.0000  |DP| 2.4e-12  |PP-P| 9.2e-13  x-momentum/p 0.0e+00
+n=24 aligned  ratio= 1000 g4       |P|_M =     1.0775  |DP| 1.2e-12  |PP-P| 3.7e-12  x-momentum/p 7.6e-17
+n=24 aligned  ratio= 1000 compact6 |P|_M =     1.2350  |DP| 1.6e-12  |PP-P| 1.1e-11  x-momentum/p 2.4e-16
+n=24 oblique  ratio=   10 g2       |P|_M =     1.0000  |DP| 1.4e-14  |PP-P| 6.7e-15  x-momentum/p 0.0e+00
+n=24 oblique  ratio=   10 g4       |P|_M =     1.0020  |DP| 1.3e-14  |PP-P| 6.5e-15  x-momentum/p 7.6e-17
+n=24 oblique  ratio=   10 compact6 |P|_M =     1.0068  |DP| 1.2e-14  |PP-P| 7.3e-15  x-momentum/p 3.1e-16
+n=24 oblique  ratio= 1000 g2       |P|_M =     1.0000  |DP| 1.0e-12  |PP-P| 6.0e-13  x-momentum/p 0.0e+00
+n=24 oblique  ratio= 1000 g4       |P|_M =     1.1354  |DP| 1.1e-12  |PP-P| 2.3e-12  x-momentum/p 7.6e-17
+n=24 oblique  ratio= 1000 compact6 |P|_M =     1.4246  |DP| 3.2e-12  |PP-P| 3.1e-12  x-momentum/p 2.4e-16
+n=16 oblique ratio=10 {'g4': 1.002, 'compact6': 1.0071}
+n=16 oblique ratio=100 {'g4': 1.0151, 'compact6': 1.0518}
+n=16 oblique ratio=1000 {'g4': 1.1378, 'compact6': 1.4304}
+n=16 oblique ratio=10000 {'g4': 1.9837, 'compact6': 3.3828}
