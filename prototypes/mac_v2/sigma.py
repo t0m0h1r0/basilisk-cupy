@@ -123,9 +123,12 @@ def one_w4(rec):
     xu = [x[1] for x in s]
     dt = a["dt"]
     out["dt"], out["blew"], out["blew_t"] = dt, a.get("blew"), _blew_time(a.get("blew"))
-    t_last = t[-1] if t else 0.0
+    # PR #381 E's important 1: an interval is complete by the run (completed: every interval to its t_end; broken:
+    # those ending before the last completed state), not by the last recorded point (a sub-sampled record)
     if a.get("blew"):                       # the step that broke is not a completed state
         t_last = t[-2] if len(t) > 1 else 0.0
+    else:
+        t_last = float(a.get("t_end", t[-1] if t else 0.0))
     df = [x[2] for x in s]
     w = [i for i, tt in enumerate(t) if tt <= READ_T * (1 + 1e-9)]        # (vii)'s absolute condition on [0, 8]
     abs_ok = bool(w) and max(xu[i] for i in w) <= 1e-6 and max(df[i] for i in w) <= 1e-6
@@ -186,7 +189,8 @@ def w4m_row(runs, n, V):
     t0 = np.array([x[0] for x in r0["series"]])
     x0 = np.array([x[1] for x in r0["series"]])
     s = r1["series"]
-    t_last = s[-1][0] if not r1.get("blew") else (s[-2][0] if len(s) > 1 else 0.0)
+    # PR #381 E's important 1: a completed run covers its t_end (its record is sub-sampled: the last point < t_end)
+    t_last = float(r1.get("t_end", s[-1][0])) if not r1.get("blew") else (s[-2][0] if len(s) > 1 else 0.0)
     out["blew"], out["sampled_every"] = r1.get("blew"), max(1, round(len(s) and r1.get("steps", len(s)) / len(s)))
     for name, win in W4M_WINDOWS.items():
         T = win[V]

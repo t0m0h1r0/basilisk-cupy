@@ -2834,7 +2834,7 @@
     "n0": 1.3322676295501878e-15,
     "status": "ok",
     "sigma_fit": -1.2475657491877916,
-    "sigma_all": -0.7625635333615743,
+    "sigma_all": -0.6124371451289942,
     "used": [
      2,
      3,
@@ -2901,18 +2901,19 @@
     "crossings": 12.8,
     "n0": 1.3322676295501878e-15,
     "status": "ok",
-    "sigma_fit": -0.046309401436493626,
-    "sigma_all": -0.046309401436493626,
+    "sigma_fit": -0.034651186550522545,
+    "sigma_all": -0.034651186550522545,
     "used": [
      2,
      3,
      4,
      5,
      6,
-     7
+     7,
+     8
     ],
     "contiguous": true,
-    "sigma_per_cell_crossing": -0.07235843974452129
+    "sigma_per_cell_crossing": -0.05414247898519148
    },
    "crossings": {
     "window": [
@@ -2922,18 +2923,19 @@
     "crossings": 12.8,
     "n0": 1.3322676295501878e-15,
     "status": "ok",
-    "sigma_fit": -0.046309401436493626,
-    "sigma_all": -0.046309401436493626,
+    "sigma_fit": -0.034651186550522545,
+    "sigma_all": -0.034651186550522545,
     "used": [
      2,
      3,
      4,
      5,
      6,
-     7
+     7,
+     8
     ],
     "contiguous": true,
-    "sigma_per_cell_crossing": -0.07235843974452129
+    "sigma_per_cell_crossing": -0.05414247898519148
    },
    "w4": {
     "window": [
@@ -2972,7 +2974,7 @@
     "n0": 3.1086244689504383e-15,
     "status": "ok",
     "sigma_fit": -0.6829167103332571,
-    "sigma_all": -0.7381806553541999,
+    "sigma_all": -0.6714980564138596,
     "used": [
      2,
      3,
@@ -3041,18 +3043,19 @@
     "crossings": 25.6,
     "n0": 3.1086244689504383e-15,
     "status": "ok",
-    "sigma_fit": -0.06978956879468377,
-    "sigma_all": -0.06978956879468377,
+    "sigma_fit": -0.05208059049122908,
+    "sigma_all": -0.05208059049122908,
     "used": [
      2,
      3,
      4,
      5,
      6,
-     7
+     7,
+     8
     ],
     "contiguous": true,
-    "sigma_per_cell_crossing": -0.0545231006208467
+    "sigma_per_cell_crossing": -0.04068796132127272
    },
    "crossings": {
     "window": [
@@ -3062,18 +3065,19 @@
     "crossings": 25.6,
     "n0": 3.1086244689504383e-15,
     "status": "ok",
-    "sigma_fit": -0.06978956879468377,
-    "sigma_all": -0.06978956879468377,
+    "sigma_fit": -0.05208059049122908,
+    "sigma_all": -0.05208059049122908,
     "used": [
      2,
      3,
      4,
      5,
      6,
-     7
+     7,
+     8
     ],
     "contiguous": true,
-    "sigma_per_cell_crossing": -0.0545231006208467
+    "sigma_per_cell_crossing": -0.04068796132127272
    },
    "w4": {
     "window": [

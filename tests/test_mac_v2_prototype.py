@@ -283,3 +283,15 @@ def test_cost_reading_leaves_out_broken_runs():
     c = dict(C.current("W3", "couette", 16, 3, 0), n=64, load_high=False)
     rd = C.read([p, dict(p, blew="stopped"), dict(p, steps=1), c])[0]
     assert rd["prototype"]["used"] == 1 and rd["prototype"]["left_out_broken_or_short"] == 2
+
+
+def test_sigma_sub_sampled_completed_run_keeps_the_last_interval():
+    """PR #381 E's important 1: a completed W4m run whose sub-sampled record ends before t_end uses every interval."""
+    from prototypes.mac_v2 import sigma as G
+
+    t = np.arange(1, 6001) * (20.0 / 6000)
+    keep = t[::3]                                                     # the last point 19.99.. < 20
+    w = G.w4m_row({"W4m|0.02|32|0.0": {"series": [(x, 1e-16) for x in keep], "t_end": 20.0},
+                   "W4m|0.02|32|1e-09": {"series": [(x, 1e-9 * np.exp(-0.05 * x)) for x in keep], "t_end": 20.0,
+                                         "steps": 6000}}, 32, 0.02)
+    assert w["time"]["used"] == [2, 3, 4, 5, 6, 7, 8] and abs(w["time"]["sigma_fit"] + 0.05) < 2e-3
