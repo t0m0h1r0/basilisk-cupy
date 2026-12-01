@@ -70,3 +70,14 @@ trig = {k: dict(runs_ok()[k], series=late, dev_max=5e-9) for k, fn, kw in M.jobs
 for only, before, label in ((None, {}, "run (all), gate will trigger"), (None, trig, "run again after the gate triggered"), ("W2", {}, "run --only W2, no W1 yet"), ("W2", trig, "run --only W2 after the gate triggered"), ("W4", trig, "run --only W4 after the gate triggered")):
     log = started(before, only)
     print("%-44s started %d jobs; rows %s" % (label, len(log), sorted({k.split("|")[0] for k in log})))
+os.environ["MAC_V2_Q6_OK"] = "1"
+print("-- verdict order")
+def gate_on(r):
+    for k, fn, kw in M.jobs(("W1",)):
+        r[k].update(dev_max=5e-9, series=late)
+    return r
+r = gate_on(runs_ok()); say("gate only (stop rows within)", r)
+r = gate_on(runs_ok()); r[first("W2")].update(dev_max=2e-8); say("gate + W2 over the requirement", r)
+r = gate_on(runs_ok()); r[first("W1")].update(blew="stopped"); say("gate + one W1 run diverged", r)
+r = gate_on(runs_ok()); r[first("W4")].update(reading="伸びる"); say("gate + W4 grows", r)
+r = gate_on(runs_ok()); r[first("W1")].update(dev_max=2e-8); say("gate + W1 over 1e-8", r)
