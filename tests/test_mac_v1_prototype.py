@@ -629,3 +629,76 @@ def test_r0t_v1_b_keeps_failed_runs(tmp_path, monkeypatch):
     calls.clear()
     B.main()                                                  # a restart runs nothing again
     assert calls == []
+
+
+def test_v1b_read_regions_and_references():
+    """V-1b's reading: the regions (components disjoint, inside the band; the 8 distance bands cover every non-wall
+    unknown), the exact face averages equal the flow's initial face values, error-free fields give 0."""
+    from prototypes.mac_v1 import v1b_read as V
+    from prototypes.mac_v1.flows import Flow
+    from prototypes.mac_v1.mac import Grid
+
+    for regs, n in ((V.face_regions(16), 16), (V.cell_regions(16), 16)):
+        for c in (0, 1):
+            par, nor, band = regs["band_parallel"][c], regs["band_normal"][c], regs["band"][c]
+            assert not (par & nor).any() and not (par & ~band).any() and not (nor & ~band).any()
+            dist = sum(regs["dist%d" % k][c].astype(int) for k in range(8))
+            assert dist.max() == 1
+    g = Grid(16, False)
+    u, v = Flow("box7", g, 0.05).velocity(0.3)
+    eu, ev = V.exact_faces(16, 0.3, "average")
+    assert np.abs(u - eu).max() < 1e-14 and np.abs(v - ev).max() < 1e-14
+
+
+def test_v1b_read_current_extrapolation(tmp_path, monkeypatch):
+    """15.4: a field u = exact + a dt gives p0 = p1 = 1, the premises met, the extrapolated field exact."""
+    from prototypes.mac_v1 import v1b_read as V
+
+    n, nu, t = 16, 0.05, 0.5
+    ex = np.stack(V.exact_cells(n, t, "average"))
+    recs = {}
+    monkeypatch.setattr(V, "CUR_FIELDS", str(tmp_path))
+    for dt in (1 / 1024, 1 / 2048, 1 / 4096, 1 / 8192):
+        k = V._cur_key("box7", nu, n, dt)
+        recs[k] = {"key": k, "usable": True}
+        np.savez(tmp_path / (k.replace("|", "_").replace("=", "-") + ".npz"), **{"t%g" % t: ex + 3.0 * dt})
+    ext, prem, st = V.cur_extrapolated(recs, "box7", nu, n, t)
+    assert st == "ok" and np.abs(ext - ex).max() < 1e-12
+    p = prem["average|interior|max"]
+    assert abs(p["p0"] - 1) < 1e-9 and p["premise0"] and p["premise1"]
+
+
+def test_v1b_read_k2_first_order_passes(tmp_path, monkeypatch):
+    """K2': fields u = exact + a dt (first order) give r = 2 in every row -> passes; P1 with u = exact + b dt^2 and
+    floor runs at the rounding level -> D1b / D2b r = 4."""
+    from prototypes.mac_v1 import controls as K
+    from prototypes.mac_v1 import v1b_read as V
+
+    monkeypatch.setattr(K, "FIELDS", str(tmp_path))
+    K.RUNS.clear()
+    R = K._reading_module()
+    nu = 0.05
+    for n in (64, 128):
+        ex = {t: V.exact_faces(n, t, "average") for t in V.TIMES}
+        for ctl, f in (("K2p", lambda dt: 3.0 * dt), ("P1", lambda dt: 50.0 * dt * dt)):
+            for dt in V.DTS:
+                k = K.key(ctl, "E7", nu, n, dt)
+                K.RUNS[k] = {"key": k}
+                arrs = {}
+                for t in V.TIMES:
+                    arrs["u_t%g" % t], arrs["v_t%g" % t] = ex[t][0] + f(dt) * (1 + 0 * ex[t][0]), ex[t][1] + f(dt)
+                np.savez(K._path(k), key=np.array(k), **arrs)
+        for ctl, eps in (("F13", 1e-15), ("Fr1", 2e-15), ("Fr2", -2e-15)):
+            k = K.key(ctl, "E7", nu, n, V.DTS[-1])
+            K.RUNS[k] = {"key": k}
+            arrs = {}
+            for t in V.TIMES:
+                arrs["u_t%g" % t] = ex[t][0] + 50.0 * V.DTS[-1] ** 2 + eps
+                arrs["v_t%g" % t] = ex[t][1] + 50.0 * V.DTS[-1] ** 2 + eps
+            np.savez(K._path(k), key=np.array(k), **arrs)
+    k2 = V.time_rows("K2p", nu, R)
+    assert k2 and all(r["verdict"] == "通る" for r in k2)
+    p1 = V.time_rows("P1", nu, R)
+    assert p1 and all(abs(x - 4) < 1e-6 for r in p1 for x in r["r"])
+    assert {r["row"] for r in p1} == {"D1b", "D2b"}
+    K.RUNS.clear()
