@@ -5,7 +5,9 @@ and difference. Each method's error field against the exact values of its own re
 values against the exact face values; the current: cell values against the exact cell averages; design/319 12.7),
 each placed at its own points (faces / cell centres). Also: the distance from the wall of the interior's
 (>= 0.125) max of each method. T1' (F's decision on #374, the reading fixed before the values): the prototype's error
-also against the exact POINT values at the face centres (``prototype_point``), its bands and grid ratios. The current
+also against the exact POINT values at the face centres (``prototype_point``), its bands and grid ratios -- compared
+only with the prototype's own error against the face averages, never with the current (whose error is against its
+cell averages: a ratio of two different representations; PR #374 C). The current
 fields' sha256 are checked against the published F reading (``mac_v1_main_read.json``).
 
     MAC_V1_FIELDS=<prototype fields> R0T_V1_B_FIELDS=<current fields> python -m prototypes.mac_v1.t1_bands
@@ -60,7 +62,6 @@ def bands_from(f, cur, nu, n, t):
     P, C, Q = _band_max(pe, pd), _band_max(ce, cd), _band_max(pe_pt, pd)
     rows = [{"band": [float(a), float(b)], "prototype": p, "current": c, "prototype_point": q,
              "ratio": p / c if (p is not None and c) else None,
-             "ratio_point": q / c if (q is not None and c) else None,
              "difference": p - c if (p is not None and c is not None) else None}
             for a, b, p, c, q in zip(BANDS[:-1], BANDS[1:], P, C, Q)]
     ip, ic = pd >= 0.125, cd >= 0.125
@@ -112,6 +113,9 @@ def main(out="docs/figures/mac_v1_t1_bands.json"):
                         res.append(r)
     files = sorted({r["current_file"] for r in res})
     ok = all(r["current_sha256_matches_record"] for r in res)
+    if not ok:                                            # PR #374 C's note 2: never a record from unchecked fields
+        raise SystemExit("the current fields do not match the published sha256: " +
+                         ", ".join(r["current_file"] for r in res if not r["current_sha256_matches_record"]))
     with open(out, "w") as fh:
         json.dump({"current_files": files, "current_sha256_all_match": ok, "rows": res}, fh, indent=1)
     return res
