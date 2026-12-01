@@ -347,3 +347,71 @@ def y7_run(ratio=1e3, ic="L", n=64, steps=1024, tol=TOL):
             "margin_min": min(x for x in (mmU, mmS) if x is not None) if (mmU is not None or mmS is not None) else None,
             "W_min": min(x for x in (wmU, wmS) if x is not None) if (wmU is not None or wmS is not None) else None,
             "seconds": time.time() - t0}
+
+
+# --- the stage-1 run list and the entry (one job = one run = one file) ------------------------------------------------
+def jobs(include_seeded=False):
+    """The runs that do not wait for D's fix of the Y2 / Y3 perturbation rule (C's important 2); include_seeded adds
+    nothing yet (the seeded runs are planned after the fix)."""
+    h32 = 1.0 / 32
+    out = []
+    for name, off in (("face", 0.0), ("centre", 0.5 * h32), ("0.3h", 0.3 * h32)):
+        out.append(("Y2", "0deg_%s_exact_U" % name, dict(theta=0.0, off=off, n=32, form="exact")))
+    out.append(("Y2", "45deg_centre_exact_U", dict(theta=45.0, off=0.0, n=32, form="exact")))
+    out.append(("Y2", "45deg_m3s0.25_hf_U", dict(theta=45.0, off=3.25 / 32, n=32, form="hf")))
+    out.append(("Y3", "drop_exact_U", dict(n=32, curvature="exact")))
+    out.append(("Y4", "drop_hf_U", dict(n=32, curvature="hf")))
+    for k in (1, 2, 3):
+        out.append(("Y4", "drop_hf_random%d" % k, dict(n=32, curvature="hf", random_seed=k)))
+    out.append(("Y4", "drop_hf_tol1e-8", dict(n=32, curvature="hf", tol=1e-8)))
+    out.append(("Y4", "drop_hf_tol1e-12", dict(n=32, curvature="hf", tol=1e-12)))
+    for n in (32, 64):
+        out.append(("Y5", "n12_still_n%d_dtn0.125" % n, dict(n=n, translate=False, dtn=0.125)))
+        out.append(("Y5", "n12_moving_n%d_dtn0.125" % n, dict(n=n, translate=True, dtn=0.125)))
+    for dtn in (0.0625, 0.03125, 0.015625):
+        out.append(("Y5", "n12_still_n32_dtn%g" % dtn, dict(n=32, translate=False, dtn=dtn)))
+    for ratio in (1e3, 1e6):
+        for ic in ("L", "S"):
+            out.append(("Y7", "ratio%g_%s" % (ratio, ic), dict(ratio=ratio, ic=ic)))
+    return out
+
+
+RUNNERS = {"Y2": "y2_run", "Y3": "drop_run", "Y4": "drop_run", "Y5": "y5_run", "Y7": "y7_run"}
+
+
+def job(args):
+    outdir, row, key, kw = args
+    path = os.path.join(outdir, "%s_%s.json" % (row, key))
+    if os.path.exists(path):
+        return path
+    try:
+        rec = globals()[RUNNERS[row]](**kw)
+    except Exception as exc:                      # noqa: BLE001 -- a run that raised is CRASHED (17.6a (3))
+        rec = {"row": row, "status": "CRASHED", "blew": repr(exc)[:300]}
+    rec.update(key=key, kwargs=kw)
+    tmp = path + ".tmp"
+    with open(tmp, "w") as fh:
+        json.dump(rec, fh, default=float)
+    os.replace(tmp, path)
+    print("run=%s %s status=%s %.0fs" % (row, key, rec.get("status"), rec.get("seconds", 0.0)), flush=True)
+    return path
+
+
+def main(argv):
+    """python -m prototypes.mac_v3.stage1 run OUTDIR [WORKERS] [ROW,ROW..]"""
+    from concurrent.futures import ProcessPoolExecutor
+    outdir = argv[1]
+    workers = int(argv[2]) if len(argv) > 2 else 8
+    rows = set(argv[3].split(",")) if len(argv) > 3 else None
+    os.makedirs(outdir, exist_ok=True)
+    todo = [(outdir,) + j for j in jobs() if rows is None or j[0] in rows]
+    print("stage=start runs=%d workers=%d" % (len(todo), workers), flush=True)
+    with ProcessPoolExecutor(workers) as ex:
+        for _ in ex.map(job, todo):
+            pass
+    print("stage=done", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))

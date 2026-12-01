@@ -14,10 +14,10 @@ from prototypes.mac_v3.y08 import y08
 
 
 def v2_runs():
-    runs = []
+    runs = {}
     for k in range(1, 5):
         with gzip.open("docs/figures/mac_v2_main.part%d.json.gz" % k) as fh:
-            runs += json.load(fh)["runs"]
+            runs.update(json.load(fh)["runs"])               # keyed by the run's key (docs/notes/151)
     return runs
 
 
