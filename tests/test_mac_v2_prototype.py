@@ -188,3 +188,21 @@ def test_cost_split_sums_to_the_step():
         for row in r["per_step"]:
             assert abs(sum(row[p] for p in parts) - row["step"]) <= 1e-9 + 1e-6 * row["step"]
             assert all(row[p] >= -1e-6 for p in parts)    # rest too (PR #369 C's note: no double count)
+
+
+def test_cost_reading_and_pressure_calls():
+    """PR #369 (D, E): the pressure calls' record (used only with an outer iteration), the reading leaves out the
+    load_high rows and reads only the parts D named."""
+    from prototypes.mac_v2 import cost as C
+
+    p = C.prototype("W1", "shear_tol1e-12", 16, 3, 0)
+    pc = p["pressure_calls"]
+    assert pc["calls"] == pc["calls_used"] + pc["calls_unused"] > 0
+    assert pc["iterations_used"] <= pc["iterations_total"]
+    c = C.current("W1", "shear_tol1e-12", 16, 3, 0)
+    rows = []
+    for r, high in ((p, False), (c, False), (dict(c, split={k: (dict(v, mean=1e9) if isinstance(v, dict) and "mean"
+                                                             in v else v) for k, v in c["split"].items()}), True)):
+        rows.append(dict(r, n=64, load_high=high))
+    rd = [e for e in C.read(rows) if e["kind"] == "shear_tol1e-12"][0]
+    assert rd["current"]["used"] == 1 and rd["current"]["step"] < 1e9 and set(rd["ratios"]) == {"pressure", "outer"}
