@@ -17,3 +17,8 @@
     python -I split.py  REPO validate | current N NU 1/DT | proto N NU 1/DT
     python -I split2.py REPO current|proto N NU 1/DT SETS        # SETS 例：viscw,visci,cons,visc+adv+force+wallf+cons
 結果は `results.jsonl`（1 行 1 件。`interior_max` は壁から 0.125 以上の最大。`share` は差し引いた分の、全体の誤差への射影）。
+
+## 作業 2（時間誤差の測り方）
+    python -I timeerr.py REPO run current|proto N 1/DT OUT.npz
+    python -I timeerr_read.py DIR_WITH_NPZ > timeerr.txt
+結論は #372 のコメントを参照。値は `timeerr.txt`（内部と全域、N = 32・64、t = 0.5・1）。

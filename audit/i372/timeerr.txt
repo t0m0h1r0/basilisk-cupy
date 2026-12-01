@@ -1,0 +1,80 @@
+current n=32 t=0.5 int | space(ref) 1.779e-02 | order 1.00 0.99 0.93
+    1/512   total 2.321e-02 true-time 6.076e-03 (34% of space) | sol-diff 3.009e-03 | norm-diff 2.742e-03
+    1/1024  total 2.046e-02 true-time 3.095e-03 (17% of space) | sol-diff 1.507e-03 | norm-diff 1.365e-03
+    1/2048  total 1.910e-02 true-time 1.599e-03 (9% of space) | sol-diff 7.580e-04 | norm-diff 6.607e-04
+    1/4096  total 1.844e-02 true-time 8.407e-04 (5% of space) | sol-diff 3.986e-04 | norm-diff 3.055e-04
+current n=32 t=0.5 all | space(ref) 1.779e-02 | order 1.00 0.99 0.93
+    1/512   total 2.321e-02 true-time 6.076e-03 (34% of space) | sol-diff 3.009e-03 | norm-diff 2.742e-03
+    1/1024  total 2.046e-02 true-time 3.095e-03 (17% of space) | sol-diff 1.507e-03 | norm-diff 1.365e-03
+    1/2048  total 1.910e-02 true-time 1.599e-03 (9% of space) | sol-diff 7.580e-04 | norm-diff 6.607e-04
+    1/4096  total 1.844e-02 true-time 8.407e-04 (5% of space) | sol-diff 3.986e-04 | norm-diff 3.055e-04
+current n=32 t=1 int | space(ref) 1.880e-02 | order 1.00 0.99 0.94
+    1/512   total 2.375e-02 true-time 5.223e-03 (28% of space) | sol-diff 2.579e-03 | norm-diff 2.512e-03
+    1/1024  total 2.124e-02 true-time 2.645e-03 (14% of space) | sol-diff 1.289e-03 | norm-diff 1.248e-03
+    1/2048  total 1.999e-02 true-time 1.356e-03 (7% of space) | sol-diff 6.497e-04 | norm-diff 6.082e-04
+    1/4096  total 1.938e-02 true-time 7.061e-04 (4% of space) | sol-diff 3.384e-04 | norm-diff 2.813e-04
+current n=32 t=1 all | space(ref) 1.880e-02 | order 1.00 0.99 0.94
+    1/512   total 2.375e-02 true-time 5.223e-03 (28% of space) | sol-diff 2.579e-03 | norm-diff 2.512e-03
+    1/1024  total 2.124e-02 true-time 2.645e-03 (14% of space) | sol-diff 1.289e-03 | norm-diff 1.248e-03
+    1/2048  total 1.999e-02 true-time 1.356e-03 (7% of space) | sol-diff 6.497e-04 | norm-diff 6.082e-04
+    1/4096  total 1.938e-02 true-time 7.061e-04 (4% of space) | sol-diff 3.384e-04 | norm-diff 2.813e-04
+current n=64 t=0.5 int | space(ref) 3.966e-03 | order 1.00 1.00 1.00
+    1/512   total 3.947e-03 true-time 1.545e-03 (39% of space) | sol-diff 7.736e-04 | norm-diff 5.529e-05
+    1/1024  total 3.891e-03 true-time 7.717e-04 (19% of space) | sol-diff 3.868e-04 | norm-diff 2.983e-05
+    1/2048  total 3.921e-03 true-time 3.849e-04 (10% of space) | sol-diff 1.931e-04 | norm-diff 1.674e-05
+    1/4096  total 3.938e-03 true-time 1.918e-04 (5% of space) | sol-diff 9.623e-05 | norm-diff 1.381e-05
+current n=64 t=0.5 all | space(ref) 4.070e-03 | order 1.00 0.76 0.35
+    1/512   total 3.947e-03 true-time 1.682e-03 (41% of space) | sol-diff 7.736e-04 | norm-diff 3.705e-05
+    1/1024  total 3.909e-03 true-time 1.123e-03 (28% of space) | sol-diff 3.868e-04 | norm-diff 1.455e-04
+    1/2048  total 4.055e-03 true-time 8.399e-04 (21% of space) | sol-diff 2.283e-04 | norm-diff 4.728e-05
+    1/4096  total 4.102e-03 true-time 6.119e-04 (15% of space) | sol-diff 1.792e-04 | norm-diff 9.540e-06
+current n=64 t=1 int | space(ref) 2.943e-03 | order 1.01 1.01 1.02
+    1/512   total 4.005e-03 true-time 1.315e-03 (45% of space) | sol-diff 6.622e-04 | norm-diff 6.249e-04
+    1/1024  total 3.380e-03 true-time 6.525e-04 (22% of space) | sol-diff 3.294e-04 | norm-diff 2.998e-04
+    1/2048  total 3.080e-03 true-time 3.233e-04 (11% of space) | sol-diff 1.634e-04 | norm-diff 1.428e-04
+    1/4096  total 2.937e-03 true-time 1.599e-04 (5% of space) | sol-diff 8.082e-05 | norm-diff 1.302e-06
+current n=64 t=1 all | space(ref) 2.953e-03 | order 1.01 1.01 0.36
+    1/512   total 4.005e-03 true-time 1.431e-03 (48% of space) | sol-diff 6.622e-04 | norm-diff 6.249e-04
+    1/1024  total 3.380e-03 true-time 7.985e-04 (27% of space) | sol-diff 3.294e-04 | norm-diff 2.998e-04
+    1/2048  total 3.080e-03 true-time 5.975e-04 (20% of space) | sol-diff 1.634e-04 | norm-diff 1.411e-04
+    1/4096  total 2.939e-03 true-time 4.353e-04 (15% of space) | sol-diff 1.275e-04 | norm-diff 4.219e-07
+proto n=32 t=0.5 int | space(ref) 6.027e-03 | order 1.99 1.99 2.00
+    1/512   total 6.029e-03 true-time 2.848e-06 (0% of space) | sol-diff 2.131e-06 | norm-diff 1.425e-06
+    1/1024  total 6.028e-03 true-time 7.171e-07 (0% of space) | sol-diff 5.372e-07 | norm-diff 3.605e-07
+    1/2048  total 6.028e-03 true-time 1.800e-07 (0% of space) | sol-diff 1.349e-07 | norm-diff 9.067e-08
+    1/4096  total 6.027e-03 true-time 4.508e-08 (0% of space) | sol-diff 3.379e-08 | norm-diff 2.273e-08
+proto n=32 t=0.5 all | space(ref) 7.259e-03 | order 1.99 2.00 2.00
+    1/512   total 7.262e-03 true-time 3.338e-06 (0% of space) | sol-diff 2.500e-06 | norm-diff 1.968e-06
+    1/1024  total 7.260e-03 true-time 8.382e-07 (0% of space) | sol-diff 6.282e-07 | norm-diff 4.998e-07
+    1/2048  total 7.259e-03 true-time 2.100e-07 (0% of space) | sol-diff 1.575e-07 | norm-diff 1.259e-07
+    1/4096  total 7.259e-03 true-time 5.258e-08 (0% of space) | sol-diff 3.942e-08 | norm-diff 3.160e-08
+proto n=32 t=1 int | space(ref) 3.755e-03 | order 2.00 2.00 2.00
+    1/512   total 3.752e-03 true-time 9.352e-06 (0% of space) | sol-diff 7.008e-06 | norm-diff 2.165e-06
+    1/1024  total 3.754e-03 true-time 2.344e-06 (0% of space) | sol-diff 1.757e-06 | norm-diff 5.573e-07
+    1/2048  total 3.755e-03 true-time 5.866e-07 (0% of space) | sol-diff 4.399e-07 | norm-diff 1.413e-07
+    1/4096  total 3.755e-03 true-time 1.467e-07 (0% of space) | sol-diff 1.100e-07 | norm-diff 3.559e-08
+proto n=32 t=1 all | space(ref) 4.525e-03 | order 1.99 2.00 2.00
+    1/512   total 4.523e-03 true-time 9.521e-06 (0% of space) | sol-diff 7.129e-06 | norm-diff 1.777e-06
+    1/1024  total 4.524e-03 true-time 2.392e-06 (0% of space) | sol-diff 1.792e-06 | norm-diff 4.672e-07
+    1/2048  total 4.525e-03 true-time 5.994e-07 (0% of space) | sol-diff 4.494e-07 | norm-diff 1.198e-07
+    1/4096  total 4.525e-03 true-time 1.501e-07 (0% of space) | sol-diff 1.125e-07 | norm-diff 3.032e-08
+proto n=64 t=0.5 int | space(ref) 2.233e-03 | order 1.98 1.99 1.99
+    1/512   total 2.236e-03 true-time 3.043e-06 (0% of space) | sol-diff 2.274e-06 | norm-diff 1.615e-06
+    1/1024  total 2.234e-03 true-time 7.692e-07 (0% of space) | sol-diff 5.756e-07 | norm-diff 4.112e-07
+    1/2048  total 2.234e-03 true-time 1.937e-07 (0% of space) | sol-diff 1.451e-07 | norm-diff 1.038e-07
+    1/4096  total 2.234e-03 true-time 4.866e-08 (0% of space) | sol-diff 3.644e-08 | norm-diff 2.610e-08
+proto n=64 t=0.5 all | space(ref) 2.233e-03 | order 1.99 1.99 1.99
+    1/512   total 2.236e-03 true-time 3.432e-06 (0% of space) | sol-diff 2.567e-06 | norm-diff 1.615e-06
+    1/1024  total 2.234e-03 true-time 8.656e-07 (0% of space) | sol-diff 6.480e-07 | norm-diff 4.112e-07
+    1/2048  total 2.234e-03 true-time 2.176e-07 (0% of space) | sol-diff 1.630e-07 | norm-diff 1.038e-07
+    1/4096  total 2.234e-03 true-time 5.459e-08 (0% of space) | sol-diff 4.089e-08 | norm-diff 2.610e-08
+proto n=64 t=1 int | space(ref) 1.987e-03 | order 2.00 2.00 2.00
+    1/512   total 1.982e-03 true-time 9.252e-06 (0% of space) | sol-diff 6.937e-06 | norm-diff 3.246e-06
+    1/1024  total 1.986e-03 true-time 2.315e-06 (0% of space) | sol-diff 1.736e-06 | norm-diff 8.252e-07
+    1/2048  total 1.987e-03 true-time 5.788e-07 (0% of space) | sol-diff 4.341e-07 | norm-diff 2.080e-07
+    1/4096  total 1.987e-03 true-time 1.447e-07 (0% of space) | sol-diff 1.085e-07 | norm-diff 5.223e-08
+proto n=64 t=1 all | space(ref) 1.987e-03 | order 1.99 1.99 2.00
+    1/512   total 1.982e-03 true-time 9.649e-06 (0% of space) | sol-diff 7.222e-06 | norm-diff 3.246e-06
+    1/1024  total 1.986e-03 true-time 2.427e-06 (0% of space) | sol-diff 1.818e-06 | norm-diff 8.252e-07
+    1/2048  total 1.987e-03 true-time 6.086e-07 (0% of space) | sol-diff 4.561e-07 | norm-diff 2.080e-07
+    1/4096  total 1.987e-03 true-time 1.524e-07 (0% of space) | sol-diff 1.143e-07 | norm-diff 5.223e-08
