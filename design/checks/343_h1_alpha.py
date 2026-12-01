@@ -37,7 +37,27 @@
 限界   1 次元、1 ステップ、滑らかな場、格子にそろう界面、受動的な量。1 ステップの局所の誤差が小さいことは、安定性も、全体の次数も、言わない
        （K-C′ は、局所の式から作って不安定だった：design/343_h1_density_jump_operators.md）。対照 S3 は、形として勧めるものではない。
 
-実行：python design/checks/343_h1_alpha.py     （numpy。1 分ほど）
+結果（予測のコミット bb8182f の後。max|e¹| ÷ (C h)、N = 512 → 1024）：当たり 2、外れ 2。固定した読みは、R-a・R-b・R-c とも「確かめられない」
+  O1・O1a：全ての組で丸め（1e-10 以下）→ (α0) 当たり
+  O2 ：(c) 72.9 → 96.1（p = −0.40：0 次）、(n)・(f) 丸め。 O2a：(c) 447 → 293（**p = 0.61：1 次**）、**(n) 4.82 → 18.5**（p = −1.94）→ **(α1) 外れ**（O2a）
+  O3 ：(c) 0.328 → 0.0307（p = 3.42）、**(n) 2.44e-3 → 4.80e-3（p = −0.97）**、(f) 6.3e-6 → 1.6e-6（2.00）。O3g：(c) 72.8 → 95.9（0 次）→ (α2) 当たり
+  S3 ：(c) 1.79e-2 → 8.98e-3（1.00）、(n) 2.15e-2 → 1.10e-2（0.97）。S3g：(c) 667 → 407（**p = 0.71：1 次**）、(n) 3.22 → 13.7 → **(α3) 外れ**（S3g の語）
+  **D の設計の穴（結果を見て分かった）**：帯の位置 0.2・0.6 は、格子と合わない（0.2 × 512 = 102.4、0.2 × 1024 = 204.8）。界面の、セルの中の位置が
+  N = 512 と 1024 で違うので、「4 つの位置の最大」が、別の幾何を比べている：p が不規則に出る（−2〜0.7）。大きさ（O2・O3g・S3g は 70〜670、
+  O3 は 0.03〜0.3、S3 は 0.01〜0.02）は、次数の語より、はっきり分かれている。
+  もう 1 つ：算術の双対では、2 つの区間が切られていなくても、**2 つの区間の密度が違えば**（界面が、2 つの区間の間にある）、重みなしの平均は
+  厳密な値と `O(h)` 違う。O2a の (n) の 0 でない値は、これである（組 (c) の定義が、算術の形では足りなかった）。
+
+追加の行（`--post`。**上の結果を見た後に足した。配置の直しだけ：対照は同じ。予測と読みは、流す前に、このコミットに固定して push する**）
+  帯を、格子に合う位置 [0.25 + s h, 0.625 + s h) にする（0.25・0.625 は、N = 512・1024 のどちらでも、セルの面の上：s が同じなら、界面のセルの中の位置は
+  同じ）。s = 0・0.25・0.5・0.75 の最大。組 (c) は、算術の形では「2 つの区間のどちらかが切られている、または、2 つの区間の質量が違う（相対 1e-9）」
+  面に接する制御体積。ほかは同じ。
+  予測：(β0) O1・O1a は丸め（強い）。(β1) O2・O2a：(c) は「0 次」、(n)・(f) は「0（丸め）」（中〜強）。
+        (β2) O3：(c) は p ≥ 1.5、(n) は p ≥ 0.8（中）。O3g：(c) は「0 次」（中）。
+        (β3) S3：(c)・(n) とも p ≥ 0.8（中：最初の実行で 1.00・0.97）。S3g：(c) は「0 次」（中）
+  読み：上の R-a・R-b・R-c と同じ表（(α0)〜(α3) を (β0)〜(β3) に読み替える。R-b は、O3 の (n) が p ≥ 0.8 であることも条件に入れる）
+
+実行：python design/checks/343_h1_alpha.py     （numpy。1 分ほど）   追加の行：--post
 """
 
 import importlib.util
@@ -58,6 +78,8 @@ def _load(name, file):
 MO = _load("mo", "180_models.py")
 XQ, WQ = np.polynomial.legendre.leggauss(6)
 RATIO, C = 1e3, 0.4
+BAND = [0.2, 0.6]
+WIDE_C = [False]                                                   # --post: the class (c) of the arithmetic form also where the two slab masses differ
 OK = [True]
 
 
@@ -120,7 +142,7 @@ def classes(mm, cut_face, h):
 
 def one_step_geo(n, sft, kind):
     h = 1.0 / n
-    a, b = 0.2 + sft * h, 0.6 + sft * h
+    a, b = BAND[0] + sft * h, BAND[1] + sft * h
     mm, w0, xstar = geo_state(n, a, b)
     sl = slabs(n, a, b, lambda d: (d + 1.5) * h)
     out = sl["M"]
@@ -151,7 +173,7 @@ def one_step_geo(n, sft, kind):
 def one_step_dual(n, sft, kind):
     """The arithmetic dual: the outflow of the dual d is the mean of the slabs of the cell faces x_{d+1}, x_{d+2}."""
     h = 1.0 / n
-    a, b = 0.2 + sft * h, 0.6 + sft * h
+    a, b = BAND[0] + sft * h, BAND[1] + sft * h
 
     def state(a_, b_, func):
         cells = [seg(i * h, (i + 1) * h, a_, b_, func) for i in range(n)]
@@ -172,6 +194,8 @@ def one_step_dual(n, sft, kind):
     w1 = (mm * w0 - out * wh + np.roll(out * wh, 1)) / mm1
     ex = state(a + C * h, b + C * h, lambda x: smooth(x - C * h))[1]
     cutf = sl["cut"] | np.roll(sl["cut"], -1)
+    if WIDE_C[0]:
+        cutf = cutf | (np.abs(sl["M"] - np.roll(sl["M"], -1)) > 1e-9 * sl["M"])
     return np.abs(w1 - ex) / (C * h), classes(mm, cutf, h)
 
 
@@ -202,14 +226,21 @@ def table(kind):
 
 
 if __name__ == "__main__":
+    import sys
+    post = "--post" in sys.argv
+    if post:
+        BAND[0], BAND[1] = 0.25, 0.625
+        WIDE_C[0] = True
+        print("追加の行：帯を、格子に合う位置 [0.25 + s h, 0.625 + s h) にした対照（予測と読みは、流す前のコミットに固定）")
     print("1 ステップの局所の誤差 max|e¹| ÷ (C h)（N = 512 → 1024）。密度比 %g、C = %.1f" % (RATIO, C))
     T = {k: table(k) for k in ("O1", "O1a", "O2", "O2a", "O3", "O3g", "S3", "S3g")}
     a0 = all(max(T[k][0][n].max() for n in (512, 1024)) <= 1e-9 for k in ("O1", "O1a"))
     expect("(α0)", a0, "O1・O1a：全ての組で 1e-9 以下")
     a1 = all(T[k][2][0] == "0 次" and T[k][2][1] == "0（丸め）" and T[k][2][2] == "0（丸め）" for k in ("O2", "O2a"))
     expect("(α1)", a1, "O2・O2a：(c) は 0 次、(n)・(f) は 0（丸め）")
-    a2 = T["O3"][1][0] >= 1.5 and T["O3g"][2][0] == "0 次"
-    expect("(α2)", a2, "O3 の (c)：p = %.2f。O3g の (c)：%s" % (T["O3"][1][0], T["O3g"][2][0]))
+    o3n = T["O3"][1][1]
+    a2 = T["O3"][1][0] >= 1.5 and T["O3g"][2][0] == "0 次" and (not post or o3n != o3n or o3n >= 0.8)
+    expect("(α2)", a2, "O3 の (c)：p = %.2f、(n)：%s。O3g の (c)：%s" % (T["O3"][1][0], "%.2f" % o3n if o3n == o3n else "—", T["O3g"][2][0]))
     s3c, s3n = T["S3"][1][0], T["S3"][1][1]
     a3 = s3c >= 0.8 and (s3n != s3n or s3n >= 0.8) and T["S3g"][2][0] == "0 次"
     expect("(α3)", a3, "S3 の (c)・(n)：p = %.2f・%s。S3g の (c)：%s" % (s3c, "%.2f" % s3n if s3n == s3n else "—", T["S3g"][2][0]))
