@@ -88,7 +88,18 @@
            (P3-4) 記録：Δt に比例する成分の係数の大きさの比 ‖a⁽¹⁾‖(swept) ÷ ‖a⁽¹⁾‖(donor)（予測しない）
            (P3-5) 対照：κ ≡ 0（連成の段が何もしない）では、swept の最も粗い差 ‖d₀‖ が、donor の ‖d₀‖ の 1/100 以下（移流だけなら、時間の誤差は小さい）
 
-実行：python design/checks/180_v5_transport.py [--workers 12]     （数分）   追加の行だけ：--post
+結果（追加の行。期待のコミット 204904b の後）：(P1)・(P2)・(P3-1)・(P3-2)・(P3-3)・(P3-5) は全て当たり。
+  (P1) 順を入れ替えない N3：比 2.00・2.00、s = 0.996。(P2) K-B は N = 1024・2048 でも K-A 以下（最大 1.12e-2・6.72e-3 と 2.39e-2・1.34e-2）
+  (P3) mid 4.00・4.00、donor 2.05・2.03、swept 1.99・2.00。(P3-4) ‖a⁽¹⁾‖(swept) ÷ ‖a⁽¹⁾‖(donor) = 0.089。(P3-5) 比 1.6e-3
+
+(P4)（`--post4`。記録の行。**(V3-2) の結果を見た後に足した。読みは、流す前に、このコミットに固定して push する**）
+     (V3-2) で見つかった K-B の擾乱（位置 0、密度比 1e3・1e6。同じ探索を、同じ乱数で流し直して得る）を、4 周期（1024 ステップ）運ぶ。
+     量：質量の内積のノルムの倍率 G_n の、周期ごとの最大 P₁〜P₄、最大の時刻、終わりの値。最大のノルム（max|w| ÷ 初めの max|w|）の全時間の最大
+     D の予測：しない（根拠が無い）。最大のノルムだけは、K-B の帯の制御体積が凸結合（1 回の掃過：design/349 の 2.3 節）で、内部は N3 の線形の形
+     なので、(V2-2) と同じ程度（1.01 倍以内）と見込む
+     読み：P₄ ≤ P₁、かつ 終わりの値 ≤ 0.9 P₁ → 「増えた後に減る（過渡）」。P₄ ≥ 1.5 P₁ → 「増え続ける」。それ以外 → 「どちらとも言えない」
+
+実行：python design/checks/180_v5_transport.py [--workers 12]     （数分）   追加の行だけ：--post、--post4
 """
 
 import importlib.util
@@ -363,12 +374,44 @@ def search(args):
     if use_sv:
         starts = list(op_norm(ratio, off, "iiiL")[2]) + starts
     vals = sorted(((growth(s, ms, scheme), i) for i, s in enumerate(starts)), reverse=True)
-    best = vals[0][0]
+    best, vec = vals[0][0], starts[vals[0][1]]
     for _, i in vals[:3]:
         r = minimize(lambda z: -np.log(max(growth(z, ms, scheme), 1e-300)), starts[i], method="L-BFGS-B", options={"maxiter": 40, "maxfun": 3000})
-        best = max(best, growth(r.x, ms, scheme))
+        g_ = growth(r.x, ms, scheme)
+        if g_ > best:
+            best, vec = g_, r.x
     _ = h
+    VEC[args] = vec
     return args, best, vals[0][0]
+
+
+VEC = {}
+
+
+def post4_job(ratio):
+    args = (ratio, 0.0, "KB", True)
+    _, best, _ = search(args)
+    w = np.asarray(VEC[args], float)
+    ms = mass_list(ratio, 0.0)
+    e0, m0 = np.sqrt((ms[0][0] * w * w).sum()), np.abs(w).max()
+    hist, peak = [], 1.0
+    for _ in range(4):
+        for mm, out in ms:
+            w, mm1 = step_k(w, mm, out, C3, "KB")
+            hist.append(float(np.sqrt((mm1 * w * w).sum()) / e0))
+            peak = max(peak, float(np.abs(w).max() / m0))
+    hist = np.array(hist)
+    return ratio, best, [float(hist[q * STEPS3:(q + 1) * STEPS3].max()) for q in range(4)], int(hist.argmax()) + 1, float(hist[-1]), peak
+
+
+def part_post4():
+    from concurrent.futures import ProcessPoolExecutor
+    print("(P4) K-B の、見つかった擾乱を 4 周期運ぶ（位置 0）")
+    with ProcessPoolExecutor(2) as ex:
+        for ratio, best, P, when, end, peak in ex.map(post4_job, (1e3, 1e6)):
+            word = "増えた後に減る（過渡）" if P[3] <= P[0] and end <= 0.9 * P[0] else "増え続ける" if P[3] >= 1.5 * P[0] else "どちらとも言えない"
+            print("   密度比 %-5g 探索の値 %.4f、周期ごとの最大 %s、最大の時刻 %d ステップ目、終わり %.4f、最大のノルムの倍率 %.4f → %s" % (
+                ratio, best, " ".join("%.4f" % x for x in P), when, end, peak, word), flush=True)
 
 
 def part_v3(workers):
@@ -572,6 +615,9 @@ def part_post():
 
 
 if __name__ == "__main__":
+    if "--post4" in sys.argv:
+        part_post4()
+        sys.exit(0)
     if "--post" in sys.argv:
         part_post()
         print("追加の行：全て当たり" if OK[0] else "追加の行：外れあり")
