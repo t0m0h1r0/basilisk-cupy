@@ -11,7 +11,7 @@ Reading (16.6 as fixed by PR #402, before the values), per group and time, on N 
   field   the field extrapolated in dt, u_ext = u_3 - d_2 (d_k = u(f_k) - u(f_{k+1}), the four levels); the finest
           field's error is recorded too.
   premise 0: |p0 - p1| <= 0.2 (p = log2 of the two ratios; 15.4's premise 0, PR #401 C);
-          A: ||d0|| / ||d1|| and ||d1|| / ||d2|| both in 1.7..2.3; B: ||d1 - 2 d2|| / 3 <= 1 % of the extrapolated
+          A-1: ||d1|| / ||d2|| in 1.7..2.3 (||d0|| / ||d1|| acts through premise 0); B: ||d1 - 2 d2|| / 3 <= 1 % of the extrapolated
           field's error (max norms). A group / time that fails is "確かめられない" (not read).
   slope   "細": log2(e(64) / e(128)) of the extrapolated field's max error against the exact cell averages.
   size    e(128) / (theta^2 / 2 x kink x h), theta = 0.5 (centre), 0.3 (0.3 h), 0 (face: no prediction -- the face
@@ -154,6 +154,15 @@ def run(np_=8):
             print("done", k, r.get("failed") or "steps %d" % r["steps"], flush=True)
 
 
+def premises(nd, rem, err):
+    """PR #402's premises from the max norms of d0, d1, d2, the remainder ||d1 - 2 d2|| / 3 and the extrapolated
+    field's error: (A-0 |p0 - p1| <= 0.2, A-1 ||d1|| / ||d2|| in 1.7..2.3, B rem <= 1 % err)."""
+    ra = [nd[0] / nd[1] if nd[1] > 0 else math.inf, nd[1] / nd[2] if nd[2] > 0 else math.inf]
+    p0 = math.log2(ra[0]) if 0 < ra[0] < math.inf else math.nan
+    p1 = math.log2(ra[1]) if 0 < ra[1] < math.inf else math.nan
+    return bool(abs(p0 - p1) <= 0.2), bool(1.7 <= ra[1] <= 2.3), bool(rem <= 0.01 * err)
+
+
 def _kink(kind, position, n, t):
     """The jump of du/dy across the interface of the exact solution at t."""
     from cases.r0_layers_exact import Layers
@@ -196,7 +205,7 @@ def read():
                     err = float(np.abs(ext - ue).max())
                     ra = [nd[0] / nd[1] if nd[1] > 0 else math.inf, nd[1] / nd[2] if nd[2] > 0 else math.inf]
                     rem = float(np.abs(d[1] - 2 * d[2]).max()) / 3
-                    okA = all(1.7 <= x <= 2.3 for x in ra)
+                    okA = 1.7 <= ra[1] <= 2.3                       # A-1 (PR #402): ||d1|| / ||d2|| only
                     okB = rem <= 0.01 * err
                     p0 = math.log2(ra[0]) if 0 < ra[0] < math.inf else math.nan   # 15.4's premise 0 (PR #401 C)
                     p1 = math.log2(ra[1]) if 0 < ra[1] < math.inf else math.nan

@@ -306,3 +306,13 @@ def test_r10_dt_list_and_kink():
     assert len(J) == 96 and len({k for k, _ in J}) == 96
     assert abs(R._kink("poiseuille", "centre", 64, 0.1)) > 0
     assert R.THETA["centre"] ** 2 / 2 == 0.125 and abs(R.THETA["0.3h"] ** 2 / 2 - 0.045) < 1e-12
+
+
+def test_r10_dt_premises_border():
+    """PR #401 C: ||d0|| / ||d1|| = 2.4 with ||d1|| / ||d2|| = 2.2 passes A-0 and A-1 (the d0 ratio acts only
+    through A-0)."""
+    from prototypes.mac_v2 import r10_dt as R
+
+    a0, a1, b = R.premises([2.4 * 2.2, 2.2, 1.0], 0.0, 1.0)
+    assert a0 and a1 and b
+    assert not R.premises([4.0, 2.0, 1.0 / 1.6], 0.0, 1.0)[1]
