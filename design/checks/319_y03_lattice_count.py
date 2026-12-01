@@ -47,3 +47,4 @@ if __name__ == "__main__":
                                                  " ".join("%.4f" % d for d in dev), "一致" if good else "不一致"))
     print("厳密な面積 %.6f、上限 2/N：%s" % (exact, " ".join("%.4f" % (2.0 / n) for n in GRIDS)))
     print("ok" if ok else "NG")
+    raise SystemExit(0 if ok else 1)             # a mismatch must fail the run (QA minor on PR #416)
