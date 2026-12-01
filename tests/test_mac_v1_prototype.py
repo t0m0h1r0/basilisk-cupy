@@ -727,3 +727,28 @@ def test_v1b_read_premise_first_and_current_failures(monkeypatch):
     assert V.conclusion(base) == "成り立つ"
     assert V.conclusion(dict(base, current_records={"count": 48, "errors": ["k"]})).startswith("成り立たない")
     assert V.conclusion(dict(base, current_records={"count": 47, "errors": []})).startswith("確かめられない")
+
+
+def test_v1b_read_nonfinite_current_and_p3_premise(tmp_path, monkeypatch):
+    """PR #400 E: a current record with non-finite errors (no exception) stops the conclusion; P3 takes the same grid's
+    P1 / P2 premise, and a missing dt = 1/8192 run leaves it unmet (no ratio)."""
+    from prototypes.mac_v1 import controls as K
+    from prototypes.mac_v1 import v1b_read as V
+
+    assert V._nonfinite({"errors": [{"max": float("nan"), "L2": 1.0}]})
+    base = {"W0": {"table_reproduced": True, "premise_line_met": True}, "errors": {},
+            "D1b": {"reading": "予測の内"}, "D2b": {"reading": "予測の内"}, "K2p": {"pass": {"band": True, "interior": True}},
+            "D4b": {"x": {"reading": "予測の内"}}, "current_records": {"count": 48, "errors": [], "non_finite": ["k"]}}
+    assert V.conclusion(base).startswith("成り立たない")
+    monkeypatch.setattr(K, "FIELDS", str(tmp_path))
+    K.RUNS.clear()
+    nu, t, n = 0.05, 0.5, 64
+    ex = V.exact_faces(n, t, "average")
+    for ctl, flow, dts in (("P1", "E7", (V.DTS[-1],)), ("P3", "E7f", (V.DTS[-1],))):     # P1's 1/8192 is missing
+        for dt in dts:
+            k = K.key(ctl, flow, nu, n, dt)
+            K.RUNS[k] = {"key": k}
+            np.savez(K._path(k), key=np.array(k), **{"u_t%g" % t: ex[0] + 1e-3, "v_t%g" % t: ex[1] + 1e-3})
+    pe = V.proto_errors(nu, t, "average")
+    assert pe[n] is not None and pe[n]["time_premise"] is None and not V._prem(pe[n], "point", "band")
+    K.RUNS.clear()

@@ -328,14 +328,24 @@ def _cur_key(case, nu, n, dt):
     return "case=%s|cfl=%s|n=%d|nu=%s" % (case, 4.0 * n * dt, n, nu)
 
 
+def _nonfinite(r):
+    """PR #400 E's important 1: the current's runner does not raise on non-finite values; a record whose errors are
+    not finite is a diverged run."""
+    return any(not (math.isfinite(e.get("max", 0.0)) and math.isfinite(e.get("L2", 0.0))) for e in r.get("errors", []))
+
+
 def cur_field(recs, case, nu, n, dt, t):
     r = recs.get(_cur_key(case, nu, n, dt))
-    if r is None or r.get("error") or not r.get("usable", False):
-        return None, ("missing" if r is None else ("error" if r.get("error") else "not usable"))
+    if r is None or r.get("error") or _nonfinite(r) or not r.get("usable", False):
+        return None, ("missing" if r is None else ("error" if r.get("error") else
+                                                   ("non-finite" if _nonfinite(r) else "not usable")))
     path = os.path.join(CUR_FIELDS, r["key"].replace("|", "_").replace("=", "-") + ".npz")
     if not os.path.exists(path):
         return None, "no field"
-    return np.load(path)["t%g" % t], "ok"
+    f = np.load(path)["t%g" % t]
+    if not np.isfinite(f).all():
+        return None, "non-finite"
+    return f, "ok"
 
 
 def cur_extrapolated(recs, case, nu, n, t):
@@ -396,10 +406,9 @@ def compare(nu, t, recs, w0_line=True):
                     res[w][k] = {"prototype": pp, "current": c, "ratio": pp / c if (ok and prem_p and c > 0) else None,
                                  "current_premises": pr, "prototype_time_premise": prem_p}
         dirs = {}
-        regions = set().union(*[set(v) for v in res.values() if isinstance(v, dict) and "status" not in v]) \
-            if any("status" not in v for v in res.values()) else set()
-        for k in sorted(regions):
-            rs = [res[w][k]["ratio"] for w in res if "status" not in res[w]]
+        regions = sorted(cell_regions(n))                     # PR #400 E's minor 1: every region gets a row
+        for k in regions:
+            rs = [res[w][k]["ratio"] for w in res if "status" not in res[w] and k in res[w]]
             if not w0_line:
                 dirs[k] = "確かめられない（W0 の前提の線）"
             elif len(rs) < 4 or any(r is None for r in rs):
@@ -442,7 +451,8 @@ def read():
     recs = json.load(open(v1b.RECORDS)) if os.path.exists(v1b.RECORDS) else {"runs": {}}
     K.RUNS.clear()
     K.RUNS.update(recs["runs"])
-    out = {"meta": recs.get("meta"), "errors": {k: r["error"] for k, r in recs["runs"].items() if r.get("error")}}
+    out = {"meta": recs.get("meta"), "errors": {k: r["error"] for k, r in recs["runs"].items() if r.get("error")},
+           "prototype_versions": sorted({str(r.get("commit")) for r in recs["runs"].values()})}   # E's minor 2
     w0 = json.load(open(W0)) if os.path.exists(W0) else {}
     out["W0"] = {"table_reproduced": w0.get("table_reproduced"), "premise_line_met": w0.get("premise_line_met")}
     k2 = []
@@ -459,13 +469,18 @@ def read():
     out["D4b"] = {"%g|%g" % (nu, t): d4b(nu, t) for nu in NU for t in TIMES}
     crecs = _cur_records()
     out["current_records"] = {"count": len(crecs), "errors": [k for k, r in crecs.items() if r.get("error")],
+                              "non_finite": [k for k, r in crecs.items() if not r.get("error") and _nonfinite(r)],
                               "not_usable": [k for k, r in crecs.items() if not r.get("error") and not r.get("usable")],
+                              "versions": sorted({str(r.get("commit")) for r in crecs.values()}),
                               "advective_cfl_max": max((r.get("advective_cfl_max", 0) for r in crecs.values()),
                                                        default=None)}
     line = bool(w0.get("premise_line_met"))
     out["F"] = {"%g|%g" % (nu, t): compare(nu, t, crecs, line) for nu in NU for t in TIMES}
     out["C_b"] = {"%g|%g" % (nu, t): current_spatial(nu, t, crecs) for nu in NU for t in TIMES}
     out["conclusion"] = conclusion(out)
+    out["conclusion_notes"] = {"current_not_usable": len(out["current_records"]["not_usable"]),
+                               "current_versions": out["current_records"]["versions"],
+                               "prototype_versions": out["prototype_versions"]}
     with open(OUT, "w") as fh:
         json.dump(out, fh, indent=1, default=float)
     return out
@@ -477,8 +492,8 @@ def conclusion(out):
     if out["errors"]:
         return "成り立たない（止める）：本が発散した・止まった"
     cr = out["current_records"]
-    if cr["errors"]:                                      # PR #400 C's important 2: 15.6's stop (1) covers the current
-        return "成り立たない（止める）：現行の本が失敗した（%d 本）" % len(cr["errors"])
+    if cr["errors"] or cr.get("non_finite"):              # PR #400 C's important 2 / E's important 1: 15.6's stop (1)
+        return "成り立たない（止める）：現行の本が失敗・発散した（%d 本）" % (len(cr["errors"]) + len(cr.get("non_finite", [])))
     d4 = [v["reading"] for v in out["D4b"].values()]
     rows = (out["D1b"]["reading"], out["D2b"]["reading"])
     if any(str(x).startswith("成り立たない") for x in rows + tuple(d4)):
