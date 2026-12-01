@@ -34,9 +34,10 @@ Rows
       samples T/4, T/2, T; tol 1e-10.
   Y7  Grid3 periodic, N = 64, nu = 0, the heavy band x in [8h, 24h), density ratio 1e3 or 1e6, U = (1, 0),
       dt = 0.25 h, 1024 steps; the unperturbed and the perturbed (L or S) runs stepped together; E' every step.
-Seeds (design/319 16.2, design/checks/319_v3_seed_rule.py): the fraction seed s (1 + cos 2 pi 8 xi) added to the
-cells mixed at t = 0 (Y2: xi = the tangential coordinate x cos theta - y sin theta; Y3: xi = the polar angle / 2 pi
-around the drop's centre); the velocity seed (step 5) only if the fraction seed is "この種では読めない".
+Seeded runs (design/319 17.9; F's record on PR #436): Y2's 45-degree centre placement (G-exact) and Y3: one compound
+job ``seeded(row, kw)`` = cases.r0_eval_seeded.seeded_loop(probe_s0=True, rule_e=True) with ``one`` = this module's
+run function through FaceProbe (17.9 (3)'s face perturbation, then the initial projection); the verdict is
+cases.r0_eval_seeded.seeded_state, mapped by reading3.seeded_word (17.9 (4)). Y2's: a record row.
 """
 
 from __future__ import annotations
@@ -53,12 +54,13 @@ TOL = 1e-10
 SEED_M = 8
 
 
-SPEED_CAP = 10.0          # STOPPED: the max speed above SPEED_CAP x max(1, the initial max speed)
+from cases.r0_eval import SPEED_CAP   # noqa: E402 -- F's record on PR #436: the evaluation entry's cap (1e6)
 
 
 def _status_of(u, v, uref=1.0, f=None, rho=None):
-    """The common words (C's minor 1): NONFINITE (a non-finite velocity or fraction), STOPPED (the speed cap, or a cell
-    mass <= 0: rho1 f + rho2 (1 - f) <= 0), else None (go on)."""
+    """The common words (C's minor 1; F's record on PR #436, condition 2): NONFINITE (a non-finite velocity or
+    fraction), STOPPED (= ``diverged``: max|u| > SPEED_CAP x max(U_ref, 1) with the evaluation entry's SPEED_CAP = 1e6,
+    or a cell mass <= 0: rho1 f + rho2 (1 - f) <= 0), else None (go on)."""
     if not (np.isfinite(u).all() and np.isfinite(v).all()) or (f is not None and not np.isfinite(f).all()):
         return "NONFINITE"
     if max(np.abs(u).max(), np.abs(v).max()) > SPEED_CAP * max(1.0, uref):
@@ -72,6 +74,84 @@ def _transport_min(I):
     recs = getattr(getattr(I, "T", None), "records", []) or []
     return (min((r["margin_min"] for r in recs), default=None),
             min((r.get("W_min", np.inf) for r in recs), default=None))
+
+
+# --- the probe and the record of one run, in the evaluation entry's form (design/319 17.9 (3)) ------------------------
+class FaceProbe:
+    """cases.r0_eval_seeded.Probe's records for the prototype's face velocities: ``start(u, v, wall)`` adds the
+    perturbation of 17.9 (3) (one default_rng(20261129); the u array, then the v array, each eps (2 U(0, 1) - 1) in
+    its own shape; the wall faces back to 0); ``step(t, u, v, masses, f)`` after every step. The quantities (the same
+    as the unperturbed reading's, 17.9 (3)): "speed" = "component" = max over the faces of |normal velocity| (Y2's
+    vmax), "parasitic" = max over the faces of |u - U_x|, |v - U_y|, "drift" = |U| with U the dual-mass-weighted mean.
+    The summary is the entry's own (Probe.summary)."""
+
+    def __init__(self, eps=0.0, ref_first=None):
+        from cases.r0_eval_seeded import Probe
+        self.p = Probe(eps, ref_first)
+        self.p.nsid = "prototype"
+
+    def start(self, u, v, wall_u=None, wall_v=None):
+        from cases.r0_eval_seeded import SEED
+        p = self.p
+        p.drawn_shape = [list(u.shape), list(v.shape)]
+        sp = float(max(np.abs(u).max(), np.abs(v).max()))
+        p.uref_placement = sp if sp > 0 else 1.0
+        if p.eps > 0:
+            rng = np.random.default_rng(SEED)
+            u = u + p.eps * (2.0 * rng.random(u.shape) - 1.0)
+            v = v + p.eps * (2.0 * rng.random(v.shape) - 1.0)
+            if wall_u is not None:
+                u[wall_u] = 0.0
+            if wall_v is not None:
+                v[wall_v] = 0.0
+        return u, v
+
+    def set_f0(self, f):
+        self.p.f0 = np.array(f, float)
+
+    def step(self, t, u, v, mu_, mv, f):
+        p = self.p
+        w = np.concatenate([u.ravel(), v.ravel()])
+        p.last_u = w
+        Um = np.array([float((mu_ * u).sum() / mu_.sum()), float((mv * v).sum() / mv.sum())])
+        first = p.first is None
+        if first:
+            p.first, p.first_um = w.copy(), Um.copy()
+            if p.ref_first is not None and p.ref_first.shape == w.shape:
+                p.eps1 = float(np.abs(w - p.ref_first).max())
+                if p.ref_um is not None:
+                    du = np.concatenate([(u - Um[0]).ravel(), (v - Um[1]).ravel()]) - np.concatenate(
+                        [(p.ref_first[:u.size] - p.ref_um[0]), (p.ref_first[u.size:] - p.ref_um[1])])
+                    p.eps1_q["parasitic"] = float(np.abs(du).max())
+                    p.eps1_q["drift"] = float(np.hypot(*(Um - p.ref_um)))
+            elif p.ref_first is None:
+                p.eps1 = float(np.abs(w).max())
+            if p.eps1 is not None:
+                p.eps1_q["speed"] = p.eps1
+        p.t.append(float(t))
+        sp = float(np.abs(w).max())
+        vals = {"speed": sp, "component": sp, "drift": float(np.hypot(*Um)),
+                "parasitic": float(max(np.abs(u - Um[0]).max(), np.abs(v - Um[1]).max()))}
+        if p.f0 is not None:
+            p.df = max(p.df, float(np.abs(f - p.f0).max()))
+        for k, x in vals.items():
+            p.q.setdefault(k, []).append(x)
+
+
+def entry_record(rec, unconverged, nonfinite, solves, reached):
+    """The fields that cases.r0_eval_judge.run_state reads, from a prototype run: completion, solves, diverged
+    (STOPPED), failed (NONFINITE / UNCONVERGED), monitor."""
+    st = rec["status"]
+    rec["completion"] = {"reached": bool(reached), "nan": st == "NONFINITE"}
+    rec["solves"] = {"pressure": {"solves": int(solves), "unconverged": int(unconverged), "nonfinite": int(nonfinite)}}
+    rec["diverged"] = st == "STOPPED"
+    rec["failed"] = st in ("NONFINITE", "UNCONVERGED", "CRASHED")
+    rec["monitor"] = {}
+    return rec
+
+
+def _count_unconverged(ws):
+    return sum(1 for w in ws if "convergence" in str(w.message) and "not reached" in str(w.message))
 
 
 # --- Y2 ------------------------------------------------------------------------------------------------------------
@@ -92,12 +172,9 @@ def exact_phi_gamma(theta, off):
     return nx * 0.5 + ny * (0.5 + off)
 
 
-def fraction_seed(f0, s, xi):
-    mixed = (f0 > 1e-12) & (f0 < 1 - 1e-12)
-    return np.where(mixed, f0 + s * (1.0 + np.cos(2 * math.pi * SEED_M * xi)), f0)
+def y2_run(theta, off, n=32, form="exact", eps=0.0, ref_first=None, t_end=20.0, dtn=0.098, tol=TOL, probe=None):
+    import warnings
 
-
-def y2_run(theta, off, n=32, form="exact", seed=0.0, t_end=20.0, dtn=0.098, tol=TOL, seed_kind="fraction"):
     from prototypes.mac_v3.gravity import gravity_force, residual_acceleration
     from prototypes.mac_v3.grid3 import Grid3, S1Box
 
@@ -106,49 +183,60 @@ def y2_run(theta, off, n=32, form="exact", seed=0.0, t_end=20.0, dtn=0.098, tol=
     th = math.radians(theta)
     G = (-math.sin(th), -math.cos(th))
     f = y2_fraction(n, theta, off)
-    h = 1.0 / n
-    Xc, Yc = np.meshgrid((np.arange(n) + 0.5) * h, (np.arange(n) + 0.5) * h, indexing="ij")
-    if seed and seed_kind == "fraction":
-        f = fraction_seed(f, seed, Xc * math.cos(th) - Yc * math.sin(th))
     pg = exact_phi_gamma(theta, off) if form == "exact" else None
 
     def force(t, ff):
         return gravity_force(g, ff, G, form, pg)
+    pr = probe or FaceProbe(eps, ref_first)
+    pr.set_f0(f)
     u, v = g.zeros()
-    if seed and seed_kind == "velocity":                    # 16.2 step 5: the interface's faces, then projected
-        mixed = (f > 1e-12) & (f < 1 - 1e-12)
-        xi = Xc * math.cos(th) - Yc * math.sin(th)
-        w = np.where(mixed, seed * np.cos(2 * math.pi * SEED_M * xi), 0.0)
-        u[1:-1, :] += 0.5 * (w[1:] + w[:-1]) * math.sin(th)
-        v[:, 1:-1] += 0.5 * (w[:, 1:] + w[:, :-1]) * math.cos(th)
-        u, v, _ = g.project(u, v, f, 1e-13)
-    Fu, Fv = force(0.0, f)
-    acc0 = residual_acceleration(g, f, Fu, Fv)
-    I = S1Box(g, force=force, tol=tol, uref=1.0)
-    dt = dtn / n
-    steps = int(math.ceil(t_end / dt - 1e-9))
-    k1 = int(math.ceil(1.0 / dt - 1e-9))
-    series, status, blew, vmax_t1, div = [], "DONE", None, None, 0.0
-    try:
-        for s_ in range(steps):
-            f, u, v = I.step(f, u, v, s_ * dt, dt)
-            sp = float(max(np.abs(u).max(), np.abs(v).max()))
-            div = max(div, h * float(np.abs(g.div(u, v)).max()))
-            series.append(((s_ + 1) * dt, sp))
-            if s_ + 1 == k1:
-                vmax_t1 = sp
-            st = _status_of(u, v, 1.0, f, (1.0, 1e-3))
-            if st:
-                status, blew = st, "at step %d" % (s_ + 1)
-                break
-    except RuntimeError as exc:
-        status, blew = "UNCONVERGED", repr(exc)[:150]
+    wu = np.zeros(u.shape, bool)
+    wu[0], wu[-1] = True, True
+    wv = np.zeros(v.shape, bool)
+    wv[:, 0], wv[:, -1] = True, True
+    h = 1.0 / n
+    with warnings.catch_warnings(record=True) as ws:
+        warnings.simplefilter("always")
+        u, v = pr.start(u, v, wu, wv)
+        if pr.p.eps > 0:
+            u, v, _ = g.project(u, v, f, 1e-13)                # the prototype's initial projection (17.9 (3))
+        Fu, Fv = force(0.0, f)
+        acc0 = residual_acceleration(g, f, Fu, Fv)
+        div0 = h * float(np.abs(g.div(u, v)).max())
+        n_init = len(ws)                                   # the initial projection's warnings: recorded, not counted
+        I = S1Box(g, force=force, tol=tol, uref=1.0)
+        dt = dtn / n
+        steps = int(math.ceil(t_end / dt - 1e-9))
+        k1 = int(math.ceil(1.0 / dt - 1e-9))
+        status, blew, vmax_t1, div, done = "DONE", None, None, div0, 0
+        try:
+            for s_ in range(steps):
+                f, u, v = I.step(f, u, v, s_ * dt, dt)
+                done = s_ + 1
+                mu_, mv = g.face_mass(f)
+                pr.step(done * dt, u, v, mu_, mv, f)
+                div = max(div, h * float(np.abs(g.div(u, v)).max()))
+                if done == k1:
+                    vmax_t1 = float(max(np.abs(u).max(), np.abs(v).max()))
+                st = _status_of(u, v, 1.0, f, (1.0, 1e-3))
+                if st:
+                    status, blew = st, "at step %d" % done
+                    break
+        except RuntimeError as exc:
+            status, blew = "UNCONVERGED", repr(exc)[:150]
     mm, wm = _transport_min(I)
-    return {"row": "Y2", "theta": theta, "off": off, "n": n, "form": form, "seed": seed, "seed_kind": seed_kind,
-            "t_end": t_end, "dt": dt, "steps_planned": steps, "steps": len(series), "status": status, "blew": blew,
-            "points_ok": len(series) == steps, "acc0": acc0, "vmax_t1": vmax_t1, "div_max": div,
-            "speed_t20": series[-1][1] if series else None, "series": series, "margin_min": mm, "W_min": wm,
-            "seconds": time.time() - t0}
+    sp = pr.p.q.get("speed", [])
+    rec = {"row": "Y2", "theta": theta, "off": off, "n": n, "form": form, "eps": pr.p.eps, "t_end": t_end, "dt": dt,
+           "tolerance": tol, "steps_planned": steps, "steps": done, "status": status, "blew": blew,
+           "points_ok": done == steps, "acc0": acc0, "vmax_t1": vmax_t1, "div_max": div, "div0": div0,
+           "speed_t1": vmax_t1, "speed_t20": sp[-1] if sp else None,
+           "growth_old": (max(sp[-1:]) / vmax_t1) if (sp and vmax_t1) else None,
+           "margin_min": mm, "W_min": wm, "seconds": time.time() - t0}
+    rec["initial_projection_unconverged"] = _count_unconverged(ws[:n_init])
+    entry_record(rec, _count_unconverged(ws[n_init:]), 0, g.stats["poisson_calls"], status == "DONE")
+    if probe is None:
+        rec["probe"] = pr.p.summary((0.0, t_end), ["speed", "component"])
+    return rec, pr
 
 
 # --- Y3 / Y4 -------------------------------------------------------------------------------------------------------
@@ -161,8 +249,12 @@ def capillary_dt(n, rho=(1.0, 1e-3), sigma=1.0):
     return 1.0 / math.ceil(1.0 / dtc)
 
 
-def drop_run(n=32, curvature="exact", seed=0.0, seed_kind="fraction", random_seed=None, eps=1e-12, t_end=1.0,
-             tol=TOL):
+def drop_run(n=32, curvature="exact", eps=0.0, ref_first=None, random_seed=None, spread=1e-12, t_end=1.0, tol=TOL,
+             probe=None):
+    """Y3 (exact curvature) / Y4 (height functions). eps: 17.9's perturbation (Y3's seeded runs); random_seed: Y4's
+    spread runs (R7: 1e-12, default_rng(k), the same face form, then projected)."""
+    import warnings
+
     from cases.r0_shear import MU, RHO
     from prototypes.mac_v3.grid3 import Grid3
     from prototypes.mac_v3.s1v3 import S1V3
@@ -174,59 +266,90 @@ def drop_run(n=32, curvature="exact", seed=0.0, seed_kind="fraction", random_see
     g = TwoPhaseGridV3(n, "periodic", rho=RHO, mu=MU, shear="area")
     gf = Grid3(n, True, True, rho=RHO)                     # the same periodic face layout, for the force only
     f = initial_fraction(n, "drop")
-    h = 1.0 / n
-    Xc, Yc = np.meshgrid((np.arange(n) + 0.5) * h, (np.arange(n) + 0.5) * h, indexing="ij")
-    if seed and seed_kind == "fraction":
-        f = fraction_seed(f, seed, np.arctan2(Yc - 0.5, Xc - 0.5) / (2 * math.pi))
     state = {"f": f}
 
     def force(t):
         return tension_force(gf, state["f"], 1.0, curvature, 1.0 / R_DROP)
+    pr = probe or FaceProbe(eps, ref_first)
+    pr.set_f0(f)
     u, v = g.zeros()
-    if random_seed is not None:                             # design/264 2.5's spread perturbation, then projected
-        d = eps * (2.0 * np.random.default_rng(random_seed).random((2, n, n)) - 1.0)
-        u, v, _ = gf.project(u + d[0], v + d[1], f, 1e-13)
-    if seed and seed_kind == "velocity":
-        mixed = (f > 1e-12) & (f < 1 - 1e-12)
-        ang = np.arctan2(Yc - 0.5, Xc - 0.5)
-        w = np.where(mixed, seed * np.cos(SEED_M * ang), 0.0)
-        u = u + 0.5 * (w + np.roll(w, 1, 0)) * np.cos(ang)
-        v = v + 0.5 * (w + np.roll(w, 1, 1)) * np.sin(ang)
-        u, v, _ = gf.project(u, v, f, 1e-13)
-    I = S1V3(g, force=force, tol=tol, uref=1.0)
-    dt = capillary_dt(n)
-    steps = int(round(t_end / dt))
-    series, status, blew, div = [], "DONE", None, 0.0
-    try:
-        for s_ in range(steps):
-            f, u, v = I.step(f, u, v, s_ * dt, dt)
-            state["f"] = f
-            mu_, mv = g.face_mass(f)
-            Ux, Uy = float((mu_ * u).sum() / mu_.sum()), float((mv * v).sum() / mv.sum())
-            par = float(max(np.abs(u - Ux).max(), np.abs(v - Uy).max()))
-            dri = math.hypot(Ux, Uy)
-            div = max(div, h * float(np.abs(gf.div(u, v)).max()))
-            series.append(((s_ + 1) * dt, par, dri, float(max(np.abs(u).max(), np.abs(v).max()))))
-            st = _status_of(u, v, 1.0, f, RHO)
-            if st:
-                status, blew = st, "at step %d" % (s_ + 1)
-                break
-    except RuntimeError as exc:
-        status, blew = "UNCONVERGED", repr(exc)[:150]
+    h = 1.0 / n
+    with warnings.catch_warnings(record=True) as ws:
+        warnings.simplefilter("always")
+        u, v = pr.start(u, v)
+        if pr.p.eps > 0:
+            u, v, _ = gf.project(u, v, f, 1e-13)
+        if random_seed is not None:
+            rng = np.random.default_rng(random_seed)
+            u = u + spread * (2.0 * rng.random(u.shape) - 1.0)
+            v = v + spread * (2.0 * rng.random(v.shape) - 1.0)
+            u, v, _ = gf.project(u, v, f, 1e-13)
+        div0 = h * float(np.abs(gf.div(u, v)).max())
+        n_init = len(ws)
+        I = S1V3(g, force=force, tol=tol, uref=1.0)
+        dt = capillary_dt(n)
+        steps = int(round(t_end / dt))
+        status, blew, div, done = "DONE", None, div0, 0
+        try:
+            for s_ in range(steps):
+                f, u, v = I.step(f, u, v, s_ * dt, dt)
+                state["f"] = f
+                done = s_ + 1
+                mu_, mv = g.face_mass(f)
+                pr.step(done * dt, u, v, mu_, mv, f)
+                div = max(div, h * float(np.abs(gf.div(u, v)).max()))
+                st = _status_of(u, v, 1.0, f, RHO)
+                if st:
+                    status, blew = st, "at step %d" % done
+                    break
+        except RuntimeError as exc:
+            status, blew = "UNCONVERGED", repr(exc)[:150]
     mm, wm = _transport_min(I)
-    t = np.array([x[0] for x in series]) if series else np.zeros(0)
+    q = pr.p.q
+    t = np.array(pr.p.t)
     win = t >= 0.5 - 1e-12
-    out = {"row": "Y3" if curvature == "exact" else "Y4", "n": n, "curvature": curvature, "seed": seed,
-           "seed_kind": seed_kind, "random_seed": random_seed, "tol": tol, "dt": dt, "steps_planned": steps,
-           "steps": len(series), "status": status, "blew": blew, "points_ok": len(series) == steps, "div_max": div,
-           "series": series, "margin_min": mm, "W_min": wm, "seconds": time.time() - t0}
-    if series:
-        par, dri, sp = (np.array([x[k] for x in series]) for k in (1, 2, 3))
-        out.update(parasitic=float(par[win].max()) if win.any() else None,
+    rec = {"row": "Y3" if curvature == "exact" else "Y4", "n": n, "curvature": curvature, "eps": pr.p.eps,
+           "random_seed": random_seed, "tolerance": tol, "dt": dt, "steps_planned": steps, "steps": done,
+           "status": status, "blew": blew, "points_ok": done == steps, "div_max": div, "div0": div0, "margin_min": mm,
+           "W_min": wm,
+           "seconds": time.time() - t0}
+    if done:
+        par, dri, sp = (np.array(q[k]) for k in ("parasitic", "drift", "speed"))
+        rec.update(parasitic=float(par[win].max()) if win.any() else None,
                    drift=float(dri[win].max()) if win.any() else None,
                    parasitic_all=float(par.max()), parasitic_t1=float(par[-1]), drift_all=float(dri.max()),
                    speed_all=float(sp.max()))
-    return out
+    rec["initial_projection_unconverged"] = _count_unconverged(ws[:n_init])
+    entry_record(rec, _count_unconverged(ws[n_init:]), 0, g.stats["poisson_calls"] if hasattr(g, "stats") else 1,
+                 status == "DONE")
+    if probe is None:
+        rec["probe"] = pr.p.summary((0.5, t_end), ["parasitic", "drift"])
+    return rec, pr
+
+
+def seeded(row, kw):
+    """One compound job of 17.9: cases.r0_eval_seeded.seeded_loop with the prototype's ``one``; returns the record
+    (read by seeded_state). Y2: window [0, 20], quantities speed, abs component; Y3: window [0.5, 1], parasitic and
+    drift for both."""
+    from cases.r0_eval_seeded import CRITERIA, seeded_loop
+
+    if row == "Y2":
+        window, qs, absq, fn = (0.0, kw.get("t_end", 20.0)), ["speed"], ["component"], y2_run
+    else:
+        window, qs, absq, fn = (0.5, kw.get("t_end", 1.0)), ["parasitic", "drift"], ["parasitic", "drift"], drop_run
+
+    def one(eps, ref, tol_scale=1.0):
+        k = dict(kw)
+        k["tol"] = tol_scale * kw.get("tol", TOL)
+        pr = FaceProbe(eps, ref)
+        out, _ = fn(eps=eps, probe=pr, **{kk: vv for kk, vv in k.items() if kk not in ("eps", "probe")})
+        out["probe"] = pr.p.summary(window, list(dict.fromkeys(qs + absq)))
+        return out, (pr.p.first, pr.p.first_um, ("Ut" if tol_scale != 1.0 else "U") if eps == 0 else None)
+
+    rec = {"seeded": True, "row": row, "case": fn.__name__, "case_args": dict(kw), "window": list(window),
+           "quantities": qs, "abs_quantities": absq, "record_only": row == "Y2", "criteria": CRITERIA,
+           "attempts": []}
+    return seeded_loop(rec, one, qs, absq, probe_s0=True, rule_e=True)
 
 
 # --- Y5 ------------------------------------------------------------------------------------------------------------
@@ -350,16 +473,16 @@ def y7_run(ratio=1e3, ic="L", n=64, steps=1024, tol=TOL):
 
 
 # --- the stage-1 run list and the entry (one job = one run = one file) ------------------------------------------------
-def jobs(include_seeded=False):
-    """The runs that do not wait for D's fix of the Y2 / Y3 perturbation rule (C's important 2); include_seeded adds
-    nothing yet (the seeded runs are planned after the fix)."""
+def jobs():
+    """Stage 1's runs (17.6a (2) without Y5's two 13.4 runs: Y0-4's exception) plus Y7's prototype runs (a record);
+    Y2s / Y3s are the seeded compound jobs (U, S0, S1, S2 and the retries / rule E runs inside)."""
     h32 = 1.0 / 32
     out = []
     for name, off in (("face", 0.0), ("centre", 0.5 * h32), ("0.3h", 0.3 * h32)):
         out.append(("Y2", "0deg_%s_exact_U" % name, dict(theta=0.0, off=off, n=32, form="exact")))
-    out.append(("Y2", "45deg_centre_exact_U", dict(theta=45.0, off=0.0, n=32, form="exact")))
+    out.append(("Y2s", "45deg_centre_exact_seeded", dict(theta=45.0, off=0.0, n=32, form="exact")))
     out.append(("Y2", "45deg_m3s0.25_hf_U", dict(theta=45.0, off=3.25 / 32, n=32, form="hf")))
-    out.append(("Y3", "drop_exact_U", dict(n=32, curvature="exact")))
+    out.append(("Y3s", "drop_exact_seeded", dict(n=32, curvature="exact")))
     out.append(("Y4", "drop_hf_U", dict(n=32, curvature="hf")))
     for k in (1, 2, 3):
         out.append(("Y4", "drop_hf_random%d" % k, dict(n=32, curvature="hf", random_seed=k)))
@@ -377,6 +500,7 @@ def jobs(include_seeded=False):
 
 
 RUNNERS = {"Y2": "y2_run", "Y3": "drop_run", "Y4": "drop_run", "Y5": "y5_run", "Y7": "y7_run"}
+SEEDED = {"Y2s": "Y2", "Y3s": "Y3"}
 
 
 def job(args):
@@ -385,7 +509,11 @@ def job(args):
     if os.path.exists(path):
         return path
     try:
-        rec = globals()[RUNNERS[row]](**kw)
+        if row in SEEDED:
+            rec = seeded(SEEDED[row], kw)
+        else:
+            rec = globals()[RUNNERS[row]](**kw)
+            rec = rec[0] if isinstance(rec, tuple) else rec
     except Exception as exc:                      # noqa: BLE001 -- a run that raised is CRASHED (17.6a (3))
         rec = {"row": row, "status": "CRASHED", "blew": repr(exc)[:300]}
     rec.update(key=key, kwargs=kw)

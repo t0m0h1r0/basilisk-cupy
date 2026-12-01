@@ -8,8 +8,10 @@ Rows (★: stop rows; ◆: the design check of the oblique angles; the others ar
   Y2_0    [{"status", "vmax_t1"}]                                ★ (G-exact, 0 degrees, U runs) vmax_t1 <= 1e-8
   Y2_obl  [{"status", "vmax_t1"}]                                ◆ (G-exact, oblique, U runs) <= 1e-8
   Y3_U    [{"status", "parasitic", "drift"}]                     ★ each <= 1e-8
-  Y3_seed [{"word"}]       the seed rule's word (design/checks/319_v3_seed_rule.py) as is: "伸びない" in; "伸びる",
-                           "絶対の条件を超える" out; "不成立（発散）" fails; anything else not confirmed
+  Y3_seed [seeded_state]   ★ design/319 17.9 (4): cases.r0_eval_seeded.seeded_state's word per placement, mapped by
+                           ``seeded_word`` (PASS in; FAIL by divergence fails; other FAIL out; INVALID / MISSING not
+                           confirmed); the row's word is the worse with Y3_U's
+  Y2_seed [seeded_state]   a record row (17.9 (4)): a FAIL by divergence raises "F に上げる"
   Y4      R7 (design/264 2.5, 7.3; 17.5): see ``y4``
   Y5_i    [{"status", "mass", "momentum", "div"}]                ★ 1e-10, 1e-9, 1e-8
   Y5_ii   {time: [L2 at N = 32, 64, 128, 256]}                   ★ strictly decreasing at every time
@@ -52,14 +54,33 @@ def star_row(name, runs, planned=None):
     return "in", crashed
 
 
-def y3_seed(words):
-    if any(w in ("伸びる", "絶対の条件を超える") for w in words):
-        return "out"
-    if any(w == "不成立（発散）" for w in words):
-        return "failed"
-    if words and all(w == "伸びない" for w in words):
+def seeded_word(state):
+    """design/319 17.9 (4): seeded_state's word (cases.r0_eval_seeded) -> V-3's: PASS -> "in"; FAIL by a run that
+    diverged -> "failed" (不成立 → 止める); any other FAIL (both g > 1.5, U above the absolute condition) -> "out"
+    (悪い側の外れ → 止める); INVALID, MISSING, anything else -> "unconfirmed"."""
+    st = (state or {}).get("status")
+    if st == "PASS":
         return "in"
+    if st == "FAIL":
+        return "failed" if "diverged" in str(state.get("why", "")) else "out"
     return "unconfirmed"
+
+
+def y3_seed(states):
+    """Y3's seeded rows (one seeded_state per placement): the worse word, 不成立 > 悪い側の外れ > 確かめられない > 要件の内
+    (17.9 (4)); none -> unconfirmed."""
+    words = [seeded_word(s) for s in states]
+    if not words:
+        return "unconfirmed"
+    for w in ("failed", "out", "unconfirmed"):
+        if w in words:
+            return w
+    return "in"
+
+
+def y2_seed_flag(states):
+    """Y2's seeded runs are a record row (17.9 (4)): a FAIL by divergence raises the flag only."""
+    return any((s or {}).get("status") == "FAIL" and "diverged" in str(s.get("why", "")) for s in states)
 
 
 def y5_ii(series):
@@ -135,7 +156,7 @@ def read(rec, planned_y1=None):
         v, c = star_row(name, rec.get(name, []), planned_y1 if name == "Y1" else None)
         out[name] = v
         crash |= c
-    out["Y3_seed"] = y3_seed([r.get("word") for r in rec.get("Y3_seed", [])])
+    out["Y3_seed"] = y3_seed(rec.get("Y3_seed", []))
     out["Y5_ii"] = y5_ii(rec.get("Y5_ii"))
     v, c = star_row("Y2_obl", rec.get("Y2_obl", []))
     out["Y2_obl"] = v
@@ -144,7 +165,7 @@ def read(rec, planned_y1=None):
     out["Y4"] = y4w
     star = [out[k] for k in ("Y1", "Y2_0", "Y3_U", "Y3_seed", "Y5_i", "Y5_ii")]
     rec_rows = rec.get("records", [])
-    if any(r is not None and r.get("status") in BAD_STATUS for r in rec_rows):
+    if any(r is not None and r.get("status") in BAD_STATUS for r in rec_rows) or y2_seed_flag(rec.get("Y2_seed", [])):
         flags.append("F に上げる（記録の行の発散・非有限）")
     if crash or c4 or crash_diamond:
         flags.append("止めて F に上げる（CRASHED）")

@@ -7,6 +7,22 @@ import copy
 
 from prototypes.mac_v3 import reading3 as R3
 
+_ST = {}
+
+
+def seeded(scen_key, row="Y3"):
+    """seeded_state of a synthetic record made by the entry's seeded_loop (prototypes.mac_v3.y05b; design/319 17.9 (4)):
+    the Y3_seed / Y2_seed rows hold these, never hand-written words."""
+    from prototypes.mac_v3.y05b import state, synth_seeded
+    scen = {"pass": {}, "g1.5": {"g": {"drift": 1.5}}, "g1.5x1.001": {"g": {"drift": 1.5 * 1.001}},
+            "g1.6": {"g": {"drift": 1.6, "parasitic": 1.25}}, "S1 stopped": {"stopped": "S1"},
+            "linearity": {"lin": 400.0}, "rule G": {"s0_rise": True}, "S2 absent": {"drop_S2": True},
+            "premise": {"m1_low": True}, "S0 stopped": {"stopped": "S0"}}[scen_key]
+    key = (row, scen_key)
+    if key not in _ST:
+        _ST[key] = state(synth_seeded(row, scen))
+    return dict(_ST[key])
+
 
 def run(st="DONE", **kw):
     return dict({"status": st}, **kw)
@@ -22,7 +38,8 @@ def base():
             "Y2_0": [run(vmax_t1=5e-9) for _ in range(3)],
             "Y2_obl": [run(vmax_t1=5e-9) for _ in range(4)],
             "Y3_U": [run(parasitic=5e-9, drift=5e-9) for _ in range(2)],
-            "Y3_seed": [{"word": "伸びない"}] * 2,
+            "Y3_seed": [seeded("pass")],
+            "Y2_seed": [seeded("pass", "Y2")],
             "Y4": {"positions": y4pos, "existing": ex, "parasitic_by_n": [3e-3, 2e-3, 1e-3]},
             "Y5_i": [run(mass=5e-11, momentum=5e-10, div=5e-9) for _ in range(4)],
             "Y5_ii": {"T/4": [4e-3, 2e-3, 1e-3, 5e-4], "T/2": [4e-3, 2e-3, 1e-3, 5e-4], "T": [4e-3, 2e-3, 1e-3, 5e-4]},
@@ -46,9 +63,35 @@ def cases():
             r = base()
             r[row][0][field] = lim * factor
             add(no, "%s %s x%g" % (row, field, factor), r, word)
+    r = base()                                                   # 17.9 (4): rows 2, 3 and 6 in seeded_state's words
+    r["Y3_seed"] = [seeded("g1.5")]
+    add(2, "Y3 seeded g = 1.5", r, "要件の内", "成立")
     r = base()
-    r["Y3_seed"] = [{"word": "伸びる"}, {"word": "伸びない"}]                    # g > 1.5 (the seed rule's word)
-    add(3, "Y3 seeded g", r, "悪い側の外れ → 止める")
+    r["Y3_seed"] = [seeded("g1.5x1.001")]
+    add(3, "Y3 seeded g = 1.5 x 1.001", r, "悪い側の外れ → 止める", "不成立")
+    r = base()
+    r["Y3_seed"] = [seeded("premise")]
+    add(6, "Y3 seeded premise not met (INVALID)", r, "確かめられない", "確かめられない")
+    r = base()
+    r["Y3_seed"] = [seeded("pass")]
+    add(27, "Y3 seeded PASS", r, "要件の内", "成立")
+    r = base()
+    r["Y3_seed"] = [seeded("g1.6")]
+    add(28, "Y3 seeded drift g 1.6 (parasitic 1.25)", r, "悪い側の外れ → 止める", "不成立")
+    r = base()
+    r["Y3_seed"] = [seeded("S1 stopped")]
+    add(29, "Y3 seeded S1 STOPPED", r, "不成立 → 止める", "不成立")
+    for k in ("linearity", "rule G", "S2 absent"):
+        r = base()
+        r["Y3_seed"] = [seeded(k)]
+        add(30, "Y3 seeded %s" % k, r, "確かめられない", "確かめられない")
+    r = base()
+    r["Y3_U"][0]["parasitic"] = 1.001e-8
+    r["Y3_seed"] = [seeded("linearity")]
+    add(31, "Y3_U 1.001e-8 + seeded INVALID", r, "悪い側の外れ → 止める", "不成立")
+    r = base()
+    r["Y2_seed"] = [seeded("S0 stopped", "Y2")]
+    add(32, "Y2 seeded S0 STOPPED (a record row)", r, "要件の内", "成立", flag="F に上げる（記録の行の発散・非有限）")
     r = base()
     r["Y5_ii"]["T/2"] = [4e-3, 2e-3, 2.1e-3, 5e-4]
     add(4, "Y5 (ii) one increase at one time", r, "悪い側の外れ → 止める")
@@ -163,4 +206,4 @@ def y08():
                      got["conclusion"], got["flags"]], "ok": bool(good)})
     return {"cases": len(rows), "rows_covered": sorted({r["row"] for r in rows}), "failed": [r for r in rows
                                                                                                if not r["ok"]],
-            "pass": bool(ok and sorted({r["row"] for r in rows}) == list(range(1, 27)))}
+            "pass": bool(ok and sorted({r["row"] for r in rows}) == list(range(1, 33)))}
