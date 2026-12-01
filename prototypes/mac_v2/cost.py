@@ -17,7 +17,20 @@ discretisation:
 
 Configurations (12.7): W2 (the band, ratio 1000, U = (1, 0), inviscid and viscous) at N = 64, 128 with dt = 0.25 h;
 W3 (1000, 55), Couette and Poiseuille, the interface on a face, N = 64, 128 with dt = 0.069 / N. Each run takes
-STEPS steps; the first WARM steps are recorded but left out of the means (the start).
+STEPS steps; the first WARM steps are recorded but left out of the means (the start). The current method's
+library ramps dt up from t = 0 (dt = (previous + 0.1 dt) / 1.1): its run is measured only from the step after dt
+reached 0.999 of the given dt (the ramp's steps not measured; the measured steps' dt min / given recorded, PR #369
+C's important 1). Each run is measured REPEATS times, one after the other; a run whose 1-minute load at its start is
+over LOAD_MAX is run again (at most RETRIES times; the load kept in the record) (PR #369 E's minor 1).
+
+What these configurations do not measure (PR #369 E's important 1, C's minor 1): in W2 (a uniform flow) and W3 (the
+layers uniform in x) the pressure problem is close to trivial -- the prototype's outer Schur iterations are 0 and
+its Poisson calls are the preconditioner's one per stage (one multigrid cycle), the current's one projection takes
+one cycle. Their pressure / outer times are the calls' and the set-up's, not the solvers' speed: not read as a
+ratio. In W2 the viscous and the inviscid runs do the same work up to the viscous solve of a zero right-hand side
+(a uniform flow). The two "pressure" parts also differ in role and tolerance (the current: the whole ``project``,
+one call, 1e-10; the prototype: the multigrid Poisson of the preconditioner, relative 1e-6, the divergence and the
+gradient in ``stage_other``): the counts are recorded beside the times.
 
     python -m prototypes.mac_v2.cost [--steps 60] [--warm 5] [--only W3] [--out docs/figures/mac_v2_cost.json]
 """
@@ -40,6 +53,8 @@ import numpy as np
 STEPS, WARM = 60, 5
 CASES = (("W2", "inviscid", 64), ("W2", "inviscid", 128), ("W2", "viscous", 64), ("W2", "viscous", 128),
          ("W3", "couette", 64), ("W3", "couette", 128), ("W3", "poiseuille", 64), ("W3", "poiseuille", 128))
+DT_FULL, RAMP_MAX = 0.999, 400
+REPEATS, LOAD_MAX, RETRIES = 3, 2.0, 2
 PARTS_PROTO = ("transport", "pressure", "inner_viscous", "stage_other", "rest")
 PARTS_CURRENT = ("transport", "pressure", "viscous", "rest")
 
@@ -210,6 +225,14 @@ def current(row, kind, n, steps=STEPS, warm=WARM):
         if ns.viscous is not None:                                     # a configuration's own viscous solver
             ns.viscous.solve = _timed(acc, "viscous")(ns.viscous.solve)
         ns.start()
+        ramp = 0                       # PR #369 C's important 1: the library's dt ramp (dt = (previous + 0.1 dt)/1.1)
+        while True:                    # measured only from the step after dt reached 0.999 of the given dt
+            ns.step()
+            ramp += 1
+            if ns.clock.dt >= DT_FULL * dt:
+                break
+            if ramp > RAMP_MAX:
+                raise RuntimeError("the current's dt did not reach %.3f of the given dt" % DT_FULL)
         dts = []
         for _ in range(steps):
             c0 = {k: (v["solves"], v["cycles_total"]) for k, v in solves.items()}
@@ -227,7 +250,8 @@ def current(row, kind, n, steps=STEPS, warm=WARM):
             per_step.append(r)
     counts = ("projections", "pressure_solves", "pressure_cycles", "viscous_solves", "viscous_cycles")
     return {"method": "current", "config": "r0", "row": row, "kind": kind, "n": n, "dt": dt,
-            "dt_taken_min": min(dts), "dt_taken_max": max(dts), "steps": len(per_step),
+            "dt_taken_min": min(dts), "dt_taken_max": max(dts), "dt_min_ratio": min(dts) / dt,
+            "dt_full": min(dts) >= DT_FULL * dt * (1 - 1e-12), "ramp_steps": ramp, "steps": len(per_step),
             "seconds": time.time() - t0, "split": _summary(per_step, warm, PARTS_CURRENT, counts),
             "solve_records": {k: {q: v[q] for q in ("solves", "unconverged", "max_cycles")} for k, v in solves.items()},
             "per_step": per_step}
@@ -241,6 +265,7 @@ def main(argv=None):
     ap.add_argument("--steps", type=int, default=STEPS)
     ap.add_argument("--warm", type=int, default=WARM)
     ap.add_argument("--only", default="")
+    ap.add_argument("--repeats", type=int, default=REPEATS)
     ap.add_argument("--n", default="")
     ap.add_argument("--out", default="docs/figures/mac_v2_cost.json")
     a = ap.parse_args(argv)
@@ -251,11 +276,17 @@ def main(argv=None):
         if (a.only and row != a.only) or (a.n and str(n) not in a.n.split(",")):
             continue
         for fn in (current, prototype):
-            load0 = os.getloadavg()[0]
-            r = fn(row, kind, n, a.steps, a.warm)
-            r["load_avg_1min_at_start"] = load0
-            rows.append(r)
-            print("done", r["method"], row, kind, n, "%.4f s/step" % r["split"]["step"]["mean"], flush=True)
+            for rep in range(a.repeats):          # PR #369 E's minor 1: repeats; a high load at the start: again
+                for attempt in range(RETRIES + 1):
+                    load0 = os.getloadavg()[0]
+                    r = fn(row, kind, n, a.steps, a.warm)
+                    r.update(load_avg_1min_at_start=load0, repeat=rep, attempt=attempt,
+                             load_high=load0 > LOAD_MAX)
+                    if load0 <= LOAD_MAX:
+                        break
+                rows.append(r)
+                print("done", r["method"], row, kind, n, rep, "%.4f s/step" % r["split"]["step"]["mean"],
+                      "load %.1f" % load0, flush=True)
     meta = dict(K._meta(), machine=platform.machine(), steps=a.steps, warm=a.warm,
                 note="one thread, sequential; the means leave out the first `warm` steps; the prototype's inner "
                      "viscous solver (diagonal-PCG) is not the current's kind (multigrid): its time is recorded, "

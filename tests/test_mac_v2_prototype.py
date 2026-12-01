@@ -183,6 +183,8 @@ def test_cost_split_sums_to_the_step():
     for fn, parts in ((C.prototype, C.PARTS_PROTO), (C.current, C.PARTS_CURRENT)):
         r = fn("W3", "couette", 8, 3, 1)
         assert r["steps"] == 3
+        if r["method"] == "current":                       # PR #369 C's important 1: the measured dt is the given dt
+            assert r["dt_full"] and r["dt_min_ratio"] >= 0.999 and r["ramp_steps"] > 0
         for row in r["per_step"]:
             assert abs(sum(row[p] for p in parts) - row["step"]) <= 1e-9 + 1e-6 * row["step"]
-            assert all(row[p] >= -1e-6 for p in parts if p != "rest")
+            assert all(row[p] >= -1e-6 for p in parts)    # rest too (PR #369 C's note: no double count)
