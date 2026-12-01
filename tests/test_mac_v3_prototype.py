@@ -89,3 +89,11 @@ def test_node_viscosity_area_fraction_is_v2_at_layers():
             a = TwoPhaseGridV3(16, walls, mu=(1, 1 / 55.0), shear="harmonic_line").viscosities(f)[1]
             b = TwoPhaseGridV3(16, walls, mu=(1, 1 / 55.0), shear="area").viscosities(f)[1]
             assert np.abs(a - b).max() == 0.0
+
+
+def test_errors3_y01_y02():
+    """Y0-1 (error-free -> 0) and Y0-2 (d, 2 d -> 2.000000; one interface cell -> the band's max, interiors 0)."""
+    from prototypes.mac_v3.y0 import y01, y02
+
+    assert y01()["pass"]
+    assert y02()["pass"]

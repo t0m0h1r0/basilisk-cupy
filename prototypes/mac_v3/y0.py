@@ -104,3 +104,96 @@ def y07_compare(records, n=32, kind="couette", position="centre"):
     rel = max(abs(a[q] - b[q]) / abs(b[q]) for a, b in zip(v3["errors"], v2["errors"]) for q in ("max", "L2"))
     return {"n": n, "kind": kind, "position": position, "v3_errors": v3["errors"], "v2_errors": v2["errors"],
             "max_relative_difference": rel, "pass": bool(rel <= 1e-6), "steps": v3["steps"], "blew": v3["blew"]}
+
+
+# --- Y0-1 .. Y0-3: the normal / tangential split (errors3) ------------------------------------------------------------
+def _ifaces():
+    from prototypes.mac_v3.errors3 import Band, Circle, Plane
+
+    return {"band(1,2)|periodic": (Band((1, 2), 0.1, 0.5), True, True),
+            "drop|periodic": (Circle((0.5, 0.5), 0.2), True, True),
+            "plane30|box": (Plane((0.5, 0.8660254037844386), 0.5 * (0.5 + 0.8660254037844386)), False, False)}
+
+
+def _vel(X, Y):
+    return np.sin(2 * math.pi * X) * np.cos(2 * math.pi * Y), -np.cos(2 * math.pi * X) * np.sin(2 * math.pi * Y)
+
+
+def y01(ns=(32, 64)):
+    """Error-free fields (the exact face averages): every e_n, e_tau, e_x, e_y <= 1e-13 in every region."""
+    from prototypes.mac_v3.errors3 import exact_face_averages, split
+
+    worst = 0.0
+    for name, (iface, px, py) in _ifaces().items():
+        for n in ns:
+            U, Vv = exact_face_averages(n, _vel, px, py)
+            s = split(n, U, Vv, U, Vv, iface, px, py, ns[0])
+            for part in s.values():
+                for reg in part.values():
+                    for comp in reg.values():
+                        worst = max(worst, comp["max"], comp["L2"])
+    return {"worst": worst, "pass": bool(worst <= 1e-13)}
+
+
+def y02(n=64):
+    """Known errors d and 2 d (a smooth field, and one interface cell's faces only): every norm's ratio 2.000000 (6
+    digits); the one-cell field: the band's max is its value, the interiors 0."""
+    from prototypes.mac_v3.errors3 import exact_face_averages, positions, split
+
+    ratios, onecell = [], []
+    for name, (iface, px, py) in _ifaces().items():
+        U, Vv = exact_face_averages(n, _vel, px, py)
+        _, (Xu, Yu), (Xv, Yv) = positions(n, px, py)
+        du, dv = 1e-3 * np.cos(3 * Xu + Yu), 1e-3 * np.sin(Xv - 2 * Yv)
+        a = split(n, U + du, Vv + dv, U, Vv, iface, px, py, n)
+        b = split(n, U + 2 * du, Vv + 2 * dv, U, Vv, iface, px, py, n)
+        for part in a:
+            for reg in a[part]:
+                for comp in a[part][reg]:
+                    for q in ("max", "L2"):
+                        x, y = a[part][reg][comp][q], b[part][reg][comp][q]
+                        if x > 0:
+                            ratios.append(y / x)
+        # one cell on the interface: its four faces carry the error 1e-3 in u (x faces) only
+        sd = iface.sd((Xu[:-1] if not px else Xu) + 0.5 / n, Yu[:Xu.shape[0] - (0 if px else 1)], px, py) \
+            if False else None
+        from prototypes.mac_v3.errors3 import positions as _p
+        (Xc, Yc), _, _ = _p(n, px, py)
+        i, j = np.unravel_index(np.argmin(np.abs(iface.sd(Xc, Yc, px, py))), Xc.shape)
+        du1 = np.zeros_like(U)
+        du1[i, j] = 1e-3
+        du1[(i + 1) % du1.shape[0] if px else i + 1, j] = 1e-3
+        s = split(n, U + du1, Vv, U, Vv, iface, px, py, n)
+        mx = max(s["mapped"]["band_cells"]["e_n"]["max"], s["mapped"]["band_cells"]["e_tau"]["max"])
+        cell_val = 1e-3                                       # the mapped x error of that cell
+        nxc, nyc = iface.normal(Xc[i, j], Yc[i, j], px, py)
+        expect = max(abs(cell_val * nxc), abs(cell_val * nyc))
+        inter = max(s["mapped"][k][c]["max"] for k in ("interior_heavy", "interior_light") for c in ("e_n", "e_tau"))
+        onecell.append({"case": name, "band_max": mx, "expected": float(expect), "interior_max": inter})
+        _ = sd
+    ok_r = all(abs(r - 2.0) < 5e-7 for r in ratios)
+    ok_1 = all(abs(o["band_max"] - o["expected"]) <= 1e-15 and o["interior_max"] == 0.0 for o in onecell)
+    return {"ratios_min": min(ratios), "ratios_max": max(ratios), "count": len(ratios), "one_cell": onecell,
+            "pass": bool(ok_r and ok_1)}
+
+
+def y03(ns=(32, 64, 128, 256)):
+    """The regions' areas: the physical-width band's area the same within 2 % on every N; the cell-count band
+    shrinks as h."""
+    from prototypes.mac_v3.errors3 import regions
+
+    out = {}
+    ok = True
+    for name, (iface, px, py) in _ifaces().items():
+        phys, cells = [], []
+        for n in ns:
+            c, _ = regions(n, iface, px, py, ns[0])
+            phys.append(c["band_phys"].sum() / n ** 2)
+            cells.append(c["band_cells"].sum() / n ** 2)
+        spread = (max(phys) - min(phys)) / np.mean(phys)
+        shrink = [cells[k] / cells[k + 1] for k in range(len(ns) - 1)]
+        ok = ok and spread <= 0.02 and all(1.8 <= s <= 2.2 for s in shrink)
+        out[name] = {"band_phys_area": phys, "band_phys_spread": float(spread), "band_cells_area": cells,
+                     "band_cells_ratio": shrink}
+    out["pass"] = bool(ok)
+    return out
