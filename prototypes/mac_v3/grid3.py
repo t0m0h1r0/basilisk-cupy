@@ -289,12 +289,39 @@ class Transport3Box:
         return f, u, v
 
 
-def advect_rate3(g, f, u, v):
-    """The predictor's advection A_c(u^n) (as prototypes.mac_v2.transport.advect_rate) on Grid3."""
+def face_fraction3(g, f, vel, axis, rec=None):
+    """c_f (prototypes.mac_v3.advect3): the upwind cell's PLIC phase fraction on the face, on Grid3."""
+    from prototypes.mac_v3.advect3 import _edge_fraction
+
+    nx, ny, al = rec if rec is not None else plic(g, f)
+    fc = np.clip(f, 0.0, 1.0)
+    if axis == 0:
+        per, nn, nt, al_, fo, ve = g.px, nx, ny, al, fc, vel
+    else:
+        per, nn, nt, al_, fo, ve = g.py, ny.T, nx.T, al.T, fc.T, vel.T
+    s = np.where(ve > 0.0, 1.0, -1.0)
+
+    def upwind(a):
+        left, right = _left_right(a, per)
+        return np.where(s > 0.0, left, right)
+    cu = upwind(fo)
+    cf = np.where((cu <= 0.0) | (cu >= 1.0), cu, _edge_fraction(-s * upwind(nn), upwind(nt), upwind(al_)))
+    return cf if axis == 0 else cf.T
+
+
+def advect_rate3(g, f, u, v, consistent=True):
+    """The predictor's advection on Grid3: A_T (PR #417, F's decision 1: the face density from the upwind cell's PLIC
+    fraction on the face, consistent with T) or, consistent=False, V-2's A_c (the arithmetic face density)."""
     mu_, mv = g.face_mass(f)
-    rc = g.rho1 * f + g.rho2 * (1 - f)
-    Mx = c2f(rc, g.px) * u * g.h
-    My = (c2f(rc.T, g.py).T) * v * g.h
+    if consistent:
+        rec = plic(g, f)
+        cfx, cfy = face_fraction3(g, f, u, 0, rec), face_fraction3(g, f, v, 1, rec)
+        Mx = (g.rho1 * cfx + g.rho2 * (1 - cfx)) * u * g.h
+        My = (g.rho1 * cfy + g.rho2 * (1 - cfy)) * v * g.h
+    else:
+        rc = g.rho1 * f + g.rho2 * (1 - f)
+        Mx = c2f(rc, g.px) * u * g.h
+        My = (c2f(rc.T, g.py).T) * v * g.h
     if not g.px:
         Mx[0] = Mx[-1] = 0.0
     if not g.py:

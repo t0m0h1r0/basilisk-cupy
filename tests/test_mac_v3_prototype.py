@@ -36,8 +36,9 @@ def test_grid3_equals_v2_and_is_transpose_symmetric():
     g2, g3 = TwoPhaseGrid(n, "walls", rho=(1, 1e-3), mu=(0, 0)), Grid3(n, True, False, rho=(1, 1e-3))
     u, v = g2.zeros()
     u, v, _ = g2.project(u + rng.random(u.shape), v + rng.random(v.shape), f, 1e-12)
-    I2 = S1TwoPhase(g2, tol=1e-10)
-    I2.T = Transport3(g2)
+    from prototypes.mac_v3.s1v3 import S1V3
+
+    I2 = S1V3(g2, tol=1e-10)                                  # both with A_T (PR #417)
     a, b = I2.step(f, u, v, 0, 0.004), S1Box(g3, tol=1e-10).step(f, u, v, 0, 0.004)
     assert max(np.abs(x - y).max() for x, y in zip(a, b)) < 1e-13
     g = Grid3(n, False, False, rho=(1, 1e-3))

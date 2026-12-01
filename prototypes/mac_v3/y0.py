@@ -43,8 +43,9 @@ def y06(n=32, shape="drop", t_end=1.0, tol=1e-10):
     u, v = g.zeros()
     u += U[0]
     v += U[1]
-    I = S1TwoPhase(g, tol=tol, uref=1.0)
-    I.T = Transport3(g)
+    from prototypes.mac_v3.s1v3 import S1V3
+
+    I = S1V3(g, tol=tol, uref=1.0)                            # PR #417: the predictor with A_T
     dt = 0.25 * h
     steps = _nsteps(t_end, dt)
     m0 = f.sum()
@@ -80,13 +81,8 @@ def y07(n=32, kind="couette", position="centre"):
     """Y0-7 (PR #409): V-2's W3 group (viscosity ratio 55, density ratio 1) run with V-3's pieces (the PLIC
     transport, the node viscosity from the control-volume area fraction); compared with V-2's record (relative 1e-6)."""
     from prototypes.mac_v2 import runs2
-    from prototypes.mac_v2.s1 import S1TwoPhase as _S1
+    from prototypes.mac_v3.s1v3 import S1V3                   # PR #417: the predictor with A_T
     from prototypes.mac_v3.viscosity3 import TwoPhaseGridV3
-
-    class S1V3(_S1):
-        def __init__(self, g, **kw):
-            super().__init__(g, **kw)
-            self.T = Transport3(g)
 
     saved = runs2.TwoPhaseGrid, runs2.S1TwoPhase
     runs2.TwoPhaseGrid, runs2.S1TwoPhase = TwoPhaseGridV3, S1V3
