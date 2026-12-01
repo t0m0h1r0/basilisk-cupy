@@ -1,0 +1,16 @@
+mix nu 0.01 dt 1/512 t=0.125 proto 3.44 current 3.56 | t=0.25 proto 3.44 current 3.52 | t=0.5 proto 3.46 current 3.50
+mix nu 0.01 dt 1/1024 t=0.125 proto 3.80 current 3.89 | t=0.25 proto 3.81 current 3.88 | t=0.5 proto 3.83 current 3.87
+mix nu 0.01 dt 1/2048 t=0.125 proto 3.91 current - | t=0.25 proto 3.91 current - | t=0.5 proto 3.94 current -
+mix nu 0.01 dt 1/8192 t=0.125 proto 3.95 current - | t=0.25 proto 3.95 current - | t=0.5 proto 3.98 current -
+mix nu 0.05 dt 1/512 t=0.125 proto 3.32 current 3.55 | t=0.25 proto 3.32 current 3.51 | t=0.5 proto 3.31 current 3.54
+mix nu 0.05 dt 1/1024 t=0.125 proto 3.59 current 3.85 | t=0.25 proto 3.59 current 3.84 | t=0.5 proto 3.64 current 3.93
+mix nu 0.05 dt 1/2048 t=0.125 proto 3.66 current - | t=0.25 proto 3.67 current - | t=0.5 proto 3.73 current -
+mix nu 0.05 dt 1/8192 t=0.125 proto 3.69 current - | t=0.25 proto 3.70 current - | t=0.5 proto 3.76 current -
+box nu 0.05 dt 1/1024 t=0.5 proto 3.16 current 3.98 | t=1 proto 2.80 current 4.70
+box nu 0.05 dt 1/2048 t=0.5 proto 3.16 current 3.98 | t=1 proto 2.80 current 4.27
+box nu 0.05 dt 1/4096 t=0.5 proto 3.16 current 3.98 | t=1 proto 2.80 current 4.07
+box nu 0.05 dt 1/16384 t=0.5 proto 3.16 current - | t=1 proto 2.80 current -
+box nu 0.18 dt 1/1024 t=0.5 proto 3.71 current 3.99 | t=1 proto 3.76 current 4.00
+box nu 0.18 dt 1/2048 t=0.5 proto 3.71 current 3.99 | t=1 proto 3.75 current 3.99
+box nu 0.18 dt 1/4096 t=0.5 proto 3.71 current 3.98 | t=1 proto 3.75 current 3.99
+box nu 0.18 dt 1/16384 t=0.5 proto 3.71 current - | t=1 proto 3.75 current -
