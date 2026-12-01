@@ -195,15 +195,16 @@ def y2_run(theta, off, n=32, form="exact", eps=0.0, ref_first=None, t_end=20.0, 
     wv = np.zeros(v.shape, bool)
     wv[:, 0], wv[:, -1] = True, True
     h = 1.0 / n
-    with warnings.catch_warnings(record=True) as ws:
+    with warnings.catch_warnings(record=True) as wd:          # the t = 0 diagnostic: a projection OUTSIDE the run
+        warnings.simplefilter("always")
+        Fu, Fv = force(0.0, f)
+        acc0 = residual_acceleration(g, f, Fu, Fv)
+    with warnings.catch_warnings(record=True) as ws:          # every solve of the run (the initial projection too)
         warnings.simplefilter("always")
         u, v = pr.start(u, v, wu, wv)
         if pr.p.eps > 0:
             u, v, _ = g.project(u, v, f, 1e-13)                # the prototype's initial projection (17.9 (3))
-        Fu, Fv = force(0.0, f)
-        acc0 = residual_acceleration(g, f, Fu, Fv)
         div0 = h * float(np.abs(g.div(u, v)).max())
-        n_init = len(ws)                                   # the initial projection's warnings: recorded, not counted
         I = S1Box(g, force=force, tol=tol, uref=1.0)
         dt = dtn / n
         steps = int(math.ceil(t_end / dt - 1e-9))
@@ -232,8 +233,8 @@ def y2_run(theta, off, n=32, form="exact", eps=0.0, ref_first=None, t_end=20.0, 
            "speed_t1": vmax_t1, "speed_t20": sp[-1] if sp else None,
            "growth_old": (max(sp[-1:]) / vmax_t1) if (sp and vmax_t1) else None,
            "margin_min": mm, "W_min": wm, "seconds": time.time() - t0}
-    rec["initial_projection_unconverged"] = _count_unconverged(ws[:n_init])
-    entry_record(rec, _count_unconverged(ws[n_init:]), 0, g.stats["poisson_calls"], status == "DONE")
+    rec["diagnostic_unconverged"] = _count_unconverged(wd)     # the t = 0 residual acceleration only (not a solve of
+    entry_record(rec, _count_unconverged(ws), 0, g.stats["poisson_calls"], status == "DONE")   # the run)
     if probe is None:
         rec["probe"] = pr.p.summary((0.0, t_end), ["speed", "component"])
     return rec, pr
@@ -285,7 +286,6 @@ def drop_run(n=32, curvature="exact", eps=0.0, ref_first=None, random_seed=None,
             v = v + spread * (2.0 * rng.random(v.shape) - 1.0)
             u, v, _ = gf.project(u, v, f, 1e-13)
         div0 = h * float(np.abs(gf.div(u, v)).max())
-        n_init = len(ws)
         I = S1V3(g, force=force, tol=tol, uref=1.0)
         dt = capillary_dt(n)
         steps = int(round(t_end / dt))
@@ -319,8 +319,7 @@ def drop_run(n=32, curvature="exact", eps=0.0, ref_first=None, random_seed=None,
                    drift=float(dri[win].max()) if win.any() else None,
                    parasitic_all=float(par.max()), parasitic_t1=float(par[-1]), drift_all=float(dri.max()),
                    speed_all=float(sp.max()))
-    rec["initial_projection_unconverged"] = _count_unconverged(ws[:n_init])
-    entry_record(rec, _count_unconverged(ws[n_init:]), 0, g.stats["poisson_calls"] if hasattr(g, "stats") else 1,
+    entry_record(rec, _count_unconverged(ws), 0, g.stats["poisson_calls"] if hasattr(g, "stats") else 1,
                  status == "DONE")
     if probe is None:
         rec["probe"] = pr.p.summary((0.5, t_end), ["parasitic", "drift"])
