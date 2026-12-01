@@ -29,7 +29,7 @@ Rows
       rhobar = (rho1 + rho2) / 2; t_end 1. Stars: max of parasitic and of drift over t in [0.5, 1].
       Seed rule on the window [0.5, 1] (times shifted by 0.5, t_end = 0.5), for each of the two quantities.
   Y4  as Y3 with the height-function curvature; U (tol 1e-10), 3 random (1e-12, default_rng(1 / 2 / 3), face
-      velocities eps U(-1, 1) in the shape (2, n, n), then one projection at tol 1e-13), tol 1e-8, tol 1e-12.
+      velocities eps U(-1, 1) in the shape (2, n, n), then one projection at the run's tolerance, counted: PR #439), tol 1e-8, tol 1e-12.
   Y5  TwoPhaseGridV3 + S1V3 (A_T), cases.r0_shear.Shear(n = (1, 2), U = 0 or (1, 0.37)); T = Shear.period();
       samples T/4, T/2, T; tol 1e-10.
   Y7  Grid3 periodic, N = 64, nu = 0, the heavy band x in [8h, 24h), density ratio 1e3 or 1e6, U = (1, 0),
@@ -203,7 +203,7 @@ def y2_run(theta, off, n=32, form="exact", eps=0.0, ref_first=None, t_end=20.0, 
         warnings.simplefilter("always")
         u, v = pr.start(u, v, wu, wv)
         if pr.p.eps > 0:
-            u, v, _ = g.project(u, v, f, 1e-13)                # the prototype's initial projection (17.9 (3))
+            u, v, _ = g.project(u, v, f, tol)                  # the initial projection at the run's tolerance (PR #439)
         div0 = h * float(np.abs(g.div(u, v)).max())
         I = S1Box(g, force=force, tol=tol, uref=1.0)
         dt = dtn / n
@@ -279,12 +279,12 @@ def drop_run(n=32, curvature="exact", eps=0.0, ref_first=None, random_seed=None,
         warnings.simplefilter("always")
         u, v = pr.start(u, v)
         if pr.p.eps > 0:
-            u, v, _ = gf.project(u, v, f, 1e-13)
+            u, v, _ = gf.project(u, v, f, tol)   # the run's tolerance, counted (PR #439)
         if random_seed is not None:
             rng = np.random.default_rng(random_seed)
             u = u + spread * (2.0 * rng.random(u.shape) - 1.0)
             v = v + spread * (2.0 * rng.random(v.shape) - 1.0)
-            u, v, _ = gf.project(u, v, f, 1e-13)
+            u, v, _ = gf.project(u, v, f, tol)   # the run's tolerance, counted (PR #439)
         div0 = h * float(np.abs(gf.div(u, v)).max())
         I = S1V3(g, force=force, tol=tol, uref=1.0)
         dt = capillary_dt(n)

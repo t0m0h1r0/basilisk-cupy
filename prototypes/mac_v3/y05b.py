@@ -7,8 +7,9 @@ Probe.summary); nothing of the record's shape is written by hand.
 
 Y0-5b (each on Y2 (45 degrees, the box centre, G-exact, N = 32) and Y3 (the drop, exact curvature, N = 32))
   (a) the seed-0 path (eps = 0 through FaceProbe) gives exactly the unperturbed run's fields (one step)
-  (b) the perturbed run's divergence after the initial projection, h max|div|, <= 1e-12 (the unperturbed: the same
-      bound), eps = 1e-10
+  (b) (PR #439) the initial projection converges at the run's tolerance (no unconverged solve in the run's count) and
+      the divergence after it, h max|div| / U_ref (U_ref = 1), is within the run's divergence line 1e-8 (the line of the
+      steps: design/168 1), eps = 1e-10
   (c) eps1 (the first step's max |u_S - u_U|) >= 0.1 eps, eps = 1e-10
   (d) the reading: reading3.seeded_word on seeded_state of synthetic records (rows 27-32 of Y0-8, here as the
       seeded_state status and why), and the record's procedure is design/264 section 9's (PROCEDURE_S0) with the rule
@@ -146,9 +147,11 @@ def y05b():
         pert, ps = fn(probe=S.FaceProbe(eps, (pp.p.first, pp.p.first_um, "U")), **kw)
         div_u, div_s = plain["div0"], pert["div0"]            # after the initial projection (before the steps)
         e1 = ps.p.eps1
-        out[row] = {"a_same": same, "b_div_unperturbed": div_u, "b_div_perturbed": div_s,
-                    "b_ok": bool(div_u <= 1e-12 and div_s <= 1e-12), "c_eps1": e1, "c_ok": bool(e1 >= 0.1 * eps),
-                    "pass": bool(same and div_u <= 1e-12 and div_s <= 1e-12 and e1 >= 0.1 * eps)}
+        unconv = pert["solves"]["pressure"]["unconverged"]
+        b_ok = bool(unconv == 0 and div_u <= 1e-8 and div_s <= 1e-8)
+        out[row] = {"a_same": same, "b_div_unperturbed": div_u, "b_div_perturbed": div_s, "b_unconverged": unconv,
+                    "b_ok": b_ok, "c_eps1": e1, "c_ok": bool(e1 >= 0.1 * eps),
+                    "pass": bool(same and b_ok and e1 >= 0.1 * eps)}
     # (d) synthetic records through seeded_state and reading3's mapping (17.9 (4))
     want = [("PASS", {}, "PASS", "in"), ("g drift 1.6", {"g": {"drift": 1.6, "parasitic": 1.25}}, "FAIL", "out"),
             ("S1 stopped", {"stopped": "S1"}, "FAIL", "failed"), ("linearity 400 / 8", {"lin": 400.0}, "INVALID",
