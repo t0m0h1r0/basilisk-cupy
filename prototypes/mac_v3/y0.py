@@ -173,7 +173,7 @@ def y02(n=64):
             "pass": bool(ok_r and ok_1)}
 
 
-def band_count_formula(n, nvec, d, w, d0):
+def band_count_formula(n, nvec, d, w, d0, offset=(0.5, 0.5)):
     """PR #416's line 1: the number of cells of the physical-width band of a periodic integer-normal band, counted
     from the lattice of the centres' normal coordinate (independent of errors3): the centre values of
     s = (n1 (i + 1/2) + n2 (j + 1/2)) / N - d (mod 1) are the levels (k + (n1 + n2) / 2) / N - d, each taken by N
@@ -182,7 +182,7 @@ def band_count_formula(n, nvec, d, w, d0):
     norm = math.hypot(n1, n2)
     cnt = 0
     for k in range(n):
-        sk = ((k + 0.5 * (n1 + n2)) / n - d) % 1.0
+        sk = ((k + offset[0] * n1 + offset[1] * n2) / n - d) % 1.0
         dist = min(abs(sk), abs(1 - sk), abs(sk - w))
         if dist <= d0 * norm + 1e-12:
             cnt += n
@@ -212,9 +212,17 @@ def y03(ns=(32, 64, 128, 256)):
             exact = 4 * d0 * iface.norm
             counts = [int(regions(n, iface, px, py, ns[0])[0]["band_phys"].sum()) for n in ns]
             formula = [band_count_formula(n, tuple(int(x) for x in iface.nv), iface.d, iface.w, d0) for n in ns]
+            # C's minor 1 (stage-0 table): the u faces (i h, (j + 1/2) h) and the v faces ((i + 1/2) h, j h) too
+            nv_ = tuple(int(x) for x in iface.nv)
+            counts_u = [int(regions(n, iface, px, py, ns[0])[1]["band_phys"][0].sum()) for n in ns]
+            counts_v = [int(regions(n, iface, px, py, ns[0])[1]["band_phys"][1].sum()) for n in ns]
+            formula_u = [band_count_formula(n, nv_, iface.d, iface.w, d0, (0.0, 0.5)) for n in ns]
+            formula_v = [band_count_formula(n, nv_, iface.d, iface.w, d0, (0.5, 0.0)) for n in ns]
             diffs = [abs(phys[k] - exact) for k in range(len(ns))]
-            rec.update(counts=counts, formula=formula, exact_area=exact, area_diff=diffs)
-            ok = ok and counts == formula and all(dd <= 2.0 / n for dd, n in zip(diffs, ns)) and ok_shrink
+            rec.update(counts=counts, formula=formula, exact_area=exact, area_diff=diffs, counts_u=counts_u,
+                       formula_u=formula_u, counts_v=counts_v, formula_v=formula_v)
+            ok = (ok and counts == formula and counts_u == formula_u and counts_v == formula_v
+                  and all(dd <= 2.0 / n for dd, n in zip(diffs, ns)) and ok_shrink)
         else:
             ok = ok and spread <= 0.02 and ok_shrink
         out[name] = rec
