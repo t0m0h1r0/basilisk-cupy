@@ -109,7 +109,7 @@ def direct_step(row, kw):
         G = (-math.sin(th), -math.cos(th))
         f = S.y2_fraction(n, kw["theta"], kw["off"])
         pg = S.exact_phi_gamma(kw["theta"], kw["off"])
-        I = S1Box(g, force=lambda t, ff, fo=None: gravity_force(g, ff, G, "exact", pg, f_old=fo), tol=S.TOL, uref=1.0)
+        I = S1Box(g, force=lambda t, ff, f_old=None: gravity_force(g, ff, G, "exact", pg, f_old=f_old), tol=S.TOL, uref=1.0)
         u, v = g.zeros()
         f, u, v = I.step(f, u, v, 0.0, 0.098 / n)
     else:

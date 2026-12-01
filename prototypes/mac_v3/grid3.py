@@ -358,13 +358,13 @@ class S1Box:
         self.step_seconds = []
 
     def _F(self, t, f, f_old=None):
-        """#445: a force taking (t, f, f_old) gets the predictor's (f^n, None) and the corrections' (f^{n+1}, f^n)
-        (design/240 3.2); a force taking (t, f) keeps the old call."""
+        """#445: a force with a parameter named ``f_old`` gets the predictor's (f^n, None) and the corrections'
+        (f^{n+1}, f^n) (design/240 3.2); a force taking (t, f) keeps the old call."""
         if self.force is None:
             return (None, None)
         import inspect
-        if len(inspect.signature(self.force).parameters) >= 3:
-            return self.force(t, f, f_old)
+        if "f_old" in inspect.signature(self.force).parameters:      # by name (C's / E's minor)
+            return self.force(t, f, f_old=f_old)
         return self.force(t, f)
 
     def step(self, f, u, v, t, dt):
