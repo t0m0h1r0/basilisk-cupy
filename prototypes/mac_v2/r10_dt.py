@@ -205,11 +205,9 @@ def read():
                     err = float(np.abs(ext - ue).max())
                     ra = [nd[0] / nd[1] if nd[1] > 0 else math.inf, nd[1] / nd[2] if nd[2] > 0 else math.inf]
                     rem = float(np.abs(d[1] - 2 * d[2]).max()) / 3
-                    okA = 1.7 <= ra[1] <= 2.3                       # A-1 (PR #402): ||d1|| / ||d2|| only
-                    okB = rem <= 0.01 * err
-                    p0 = math.log2(ra[0]) if 0 < ra[0] < math.inf else math.nan   # 15.4's premise 0 (PR #401 C)
+                    ok0, okA, okB = premises(nd, rem, err)          # PR #402's A-0, A-1, B (one code path)
+                    p0 = math.log2(ra[0]) if 0 < ra[0] < math.inf else math.nan
                     p1 = math.log2(ra[1]) if 0 < ra[1] < math.inf else math.nan
-                    ok0 = bool(abs(p0 - p1) <= 0.2)
                     prem = prem and ok0 and okA and okB
                     e[n] = {"error_max": err, "error_max_finest": float(np.abs(fs[3] - ue).max()), "ratios": ra,
                             "p0": p0, "p1": p1, "premise_0": ok0, "premise_A": okA, "remainder": rem,
