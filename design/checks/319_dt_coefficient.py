@@ -3,7 +3,8 @@
 A の読みの道具は、同じ入力で、同じ語を返すこと。
 
 入力（格子ごと）：同じ時刻 T の場 u_k（Δt_k = Δt₀/2^k、k = 0..3。場は、読む領域・成分に切った 1 次元の配列でよい）、重み（L2 用。省けば一様）、
-       雑音の床（解法の許容誤差を 1/10 にした本との差のノルム。省けば 0）
+       雑音の床（noise_floor。省けば 0）
+ノルム：max は絶対値の最大。L2 は、重みつきの二乗平均の平方根 sqrt(Σ w x² / Σ w)（第 2 版）
 量    d_k = u_k − u_{k+1}（k = 0, 1, 2）。模型 u(Δt) = u_∞ + a Δt + b Δt²。
       a⁽⁰⁾ = 2 (4 d₁ − d₀)/Δt₀、 a⁽¹⁾ = 4 (4 d₂ − d₁)/Δt₀、 b⁽⁰⁾ = (8/3)(d₀ − 2 d₁)/Δt₀²、 b⁽¹⁾ = (32/3)(d₁ − 2 d₂)/Δt₀²
       φ = ‖a⁽¹⁾‖ (Δt₀/8) / ‖d₂‖（最も細かい差のうち、Δt に比例する成分の割合）
@@ -31,6 +32,36 @@ A の読みの道具は、同じ入力で、同じ語を返すこと。
 
 結果（期待のコミット 97b1bb9 の後）：(D1)〜(D9) は全て当たり（(D1) s = 2.00、(D2) s = 1.00、(D5) s = 1.52、(D9) の変異は (b) を返す）。
 
+第 2 版（PR #426 の監修・品質保証の判定：要修正）。**期待は、このコミットに固定して push してから流す。**
+  L2 の定義を、重みつきの二乗平均の平方根 sqrt(Σ w x² / Σ w) に替えた（第 1 版の sqrt(Σ w x²) は、重みを省くと、点の数が 4 倍になる
+  細かい格子で値が 2 倍になり、(a) を (b) に、(b) を (c) に取り違えた：品質保証の重大 1）。重みを省けば一様（一様な格子では、面積の重みと同じ）。
+  雑音の床：noise_floor = max(許容誤差を 1/10 にした本との差のノルム, 1e-14 × ‖u₃‖)（差が厳密に 0 になることがある：品質保証の軽微 2）
+  時間の誤差の大きさ：time_error = ‖u₀ − u₃‖（Δt₀ の本と、最も細かい本の差。型が読めなくても定義できる）
+  大きさの語 size_word（組 X を、基準の組 S-0 と比べる。E は time_error、床は noise_floor。細かい格子 N₂ で）
+    基準の E < 30 × 基準の床                         → "読めない（基準が雑音）"
+    max(E_X, 30 床_X)/E_基準 ≤ 0.1                    → "小さい"
+    E_X ≥ 30 床_X、かつ E_X/E_基準 ≥ 0.3              → "同じ程度以上"
+    それ以外                                          → "確かめられない"
+  源の読み source_reading（S-1 = 移流を切る、S-2 = 密度比 1 の、大きさの語の組。design/319 の 19.5 節の表 B）
+    (小さい, 同じ程度以上) → "輸送（密度比に依らない）"     (小さい, 小さい) → "輸送 × 密度の跳び"
+    (同じ程度以上, 小さい) → "移流なしで出る × 密度の跳び"   (同じ程度以上, 同じ程度以上) → "軸で切れない"
+    それ以外（どちらかが、確かめられない・読めない・欠け） → "絞れない"
+  自己試験の追加
+  (D10) L2、点の数が格子の 2 乗（2 次元の数）：(D1) の場 → (a)、s = 2.00。(D2) の場 → (b)、s = 1.00
+  (D11) (D10) に、一様な面積の重み h² を渡しても、同じ語・同じ s（相対 1e-12）
+  (D12) 変異：L2 を sqrt(Σ x²)（平均しない）にすると、(D10) の 2 つの入力に、(b)・(c) を返す（参照の実装は (a)・(b)）
+  (D13) 変異：b の一致の線を外す。入力：a = 0 で、Δt₀ の本だけに大きさ ‖d₀‖ の乱れ。参照の実装は「定まらない（UNSETTLED を含む）」、変異は (0)
+  (D14) 変異：φ の線を 0.1 → 0.5。入力：φ = 0.30（Δt に比例する成分が、最も細かい差の 3 割）。参照の実装は (b)、変異は (0)
+  (D15) 変異：係数に a⁽⁰⁾ を使う。入力：粗い格子だけ Δt³ の項で ‖a⁽⁰⁾‖ = 1.15 ‖a⁽¹⁾‖、a⁽¹⁾ の比 1.30。参照の実装は (b)（s = 1.30）、変異は「線の間」（s = 1.495）
+  (D16) 床：許容誤差を替えた本との差が厳密に 0、‖d₂‖ が 1e-15 ‖u₃‖ → NOISE（床の下限が効く）。床の下限が無ければ NOISE にならないことも確かめる
+  (D17) size_word：(E_X, 床_X, E_基準, 床_基準) = (0.05, 0, 1, 0) → 小さい、(0.5, 0, 1, 0) → 同じ程度以上、(5, 0, 1, 0) → 同じ程度以上、
+        (0.2, 0, 1, 0) → 確かめられない、(0.05, 0.01, 1, 0)〔30 × 床 = 0.3〕→ 確かめられない、(0.5, 0.1, 1, 0)〔E_X < 30 床〕→ 確かめられない、
+        (0.5, 0, 1, 0.1) → 読めない（基準が雑音）
+  (D18) source_reading：大きさの語 4 つ + 欠け（None）の、5 × 5 = 25 通りの全てに、5 つの読みのどれかを返す。4 つの決まった組は、上の表のとおり。
+        ほかの 21 通りは「絞れない」
+
+結果（第 2 版。期待のコミット {HASH2} の後）：{RESULT2}
+
 実行：python design/checks/319_dt_coefficient.py
 """
 
@@ -41,8 +72,44 @@ def norm(x, w=None, kind="max"):
     x = np.abs(np.asarray(x, float))
     if kind == "max":
         return float(x.max())
+    if kind != "L2":
+        raise ValueError("kind must be 'max' or 'L2'")
     w = np.ones_like(x) if w is None else np.asarray(w, float)
-    return float(np.sqrt((w * x * x).sum()))
+    return float(np.sqrt((w * x * x).sum() / w.sum()))
+
+
+ROUND = 1.0e-14
+
+
+def noise_floor(u3, u3_tight, w=None, kind="max"):
+    """The floor of the finest run: the difference to the run with the solver tolerance / 10, not below ROUND x |u3|."""
+    u3, u3_tight = np.asarray(u3, float), np.asarray(u3_tight, float)
+    return max(norm(u3 - u3_tight, w, kind), ROUND * norm(u3, w, kind))
+
+
+def time_error(fields, w=None, kind="max"):
+    """|u_0 - u_3|: the estimate of the time error of the run at dt0 (defined whatever the word is)."""
+    return norm(np.asarray(fields[0], float) - np.asarray(fields[3], float), w, kind)
+
+
+SMALL, SAME, UNSURE, NOBASE = "小さい", "同じ程度以上", "確かめられない", "読めない（基準が雑音）"
+
+
+def size_word(e_set, floor_set, e_base, floor_base):
+    if e_base < 30.0 * floor_base or e_base == 0.0:
+        return NOBASE
+    if max(e_set, 30.0 * floor_set) / e_base <= 0.1:
+        return SMALL
+    if e_set >= 30.0 * floor_set and e_set / e_base >= 0.3:
+        return SAME
+    return UNSURE
+
+
+def source_reading(s1, s2):
+    """s1: the size word of S-1 (advection off), s2: of S-2 (density ratio 1); None for a missing set."""
+    table = {(SMALL, SAME): "輸送（密度比に依らない）", (SMALL, SMALL): "輸送 × 密度の跳び",
+             (SAME, SMALL): "移流なしで出る × 密度の跳び", (SAME, SAME): "軸で切れない"}
+    return table.get((s1, s2), "絞れない")
 
 
 def grid_word(fields, dt0, floor=0.0, w=None, kind="max"):
@@ -83,8 +150,16 @@ def classify(coarse, fine, dt0, floors=(0.0, 0.0), weights=(None, None), kind="m
     return out
 
 
-def _synthetic(n, a_scale, b_scale, dt0, rng=None, jitter=0.0):
+def _same_shape(n, a, b, c, dt0):
+    """u_k = base + (a dt + b dt^2 + c dt^3) g with ONE shape g: the norms of the parts are scalar multiples."""
     x = (np.arange(4 * n) + 0.5) / (4 * n)
+    g, base = np.sin(2 * np.pi * x) + 0.3, np.sin(6 * np.pi * x)
+    return [base + (a * dt + b * dt * dt + c * dt**3) * g for dt in (dt0 / 2**k for k in range(4))]
+
+
+def _synthetic(n, a_scale, b_scale, dt0, rng=None, jitter=0.0, points=None):
+    points = 4 * n if points is None else points
+    x = (np.arange(points) + 0.5) / points
     g, q, base = np.sin(2 * np.pi * x) + 0.3, np.cos(4 * np.pi * x) + 0.5, np.sin(6 * np.pi * x)
     out = []
     for k in range(4):
@@ -131,6 +206,93 @@ def self_test():
     good = mutant in ("(a)", "(b)")
     ok = ok and good
     print("(D9) %s  変異（φ を見ない）は (D4) の入力に %s を返す（s = %.3g）。参照の実装は (0)" % ("当たり" if good else "外れ", mutant, s))
+    # ---- 第 2 版の追加
+    def expect(name, good, text):
+        nonlocal ok
+        ok = ok and bool(good)
+        print("%s %s  %s" % (name, "当たり" if good else "外れ", text))
+
+    pc, pf = 32 * 32, 64 * 64
+    in_a = (_synthetic(32, h1, 1.0, dt0, points=pc), _synthetic(64, h2, 1.0, dt0, points=pf))
+    in_b = (_synthetic(32, 0.02, 1.0, dt0, points=pc), _synthetic(64, 0.02, 1.0, dt0, points=pf))
+    ra, rb = classify(*in_a, dt0, kind="L2"), classify(*in_b, dt0, kind="L2")
+    expect("(D10)", ra["word"].startswith("(a)") and abs(ra["s"] - 2.0) < 0.005 and rb["word"].startswith("(b)")
+           and abs(rb["s"] - 1.0) < 0.005, "L2：%s s = %.2f、%s s = %.2f" % (ra["word"], ra["s"], rb["word"], rb["s"]))
+    wts = (np.full(pc, h1 * h1), np.full(pf, h2 * h2))
+    rwa, rwb = classify(*in_a, dt0, weights=wts, kind="L2"), classify(*in_b, dt0, weights=wts, kind="L2")
+    expect("(D11)", rwa["word"] == ra["word"] and rwb["word"] == rb["word"] and abs(rwa["s"] / ra["s"] - 1) < 1e-12
+           and abs(rwb["s"] / rb["s"] - 1) < 1e-12, "面積の重み h² でも同じ（s の相対の差 %.1e、%.1e）"
+           % (abs(rwa["s"] / ra["s"] - 1), abs(rwb["s"] / rb["s"] - 1)))
+
+    def word_from_s(s_):
+        return "(a)" if s_ >= 1.6 else "(b)" if 0.7 <= s_ <= 1.4 else "(c)" if s_ < 0.7 else "線の間"
+
+    def sum_l2(x):
+        return float(np.sqrt((np.asarray(x, float) ** 2).sum()))
+    m_a = sum_l2(grid_word(in_a[0], dt0)[1]) / sum_l2(grid_word(in_a[1], dt0)[1])
+    m_b = sum_l2(grid_word(in_b[0], dt0)[1]) / sum_l2(grid_word(in_b[1], dt0)[1])
+    expect("(D12)", word_from_s(m_a) == "(b)" and word_from_s(m_b) == "(c)",
+           "変異（平均しない L2）は %s（s = %.2f）・%s（s = %.2f）" % (word_from_s(m_a), m_a, word_from_s(m_b), m_b))
+
+    # (D13) the mutant without the b line
+    def with_bump(n):
+        f = _same_shape(n, 0.0, 1.0, 0.0, dt0)
+        d0 = np.abs(f[0] - f[1]).max()
+        x = (np.arange(4 * n) + 0.5) / (4 * n)
+        f[0] = f[0] + d0 * np.cos(10 * np.pi * x)
+        return f
+    c13, f13 = with_bump(32), with_bump(64)
+    r13 = classify(c13, f13, dt0)
+    i13 = [grid_word(q, dt0)[2] for q in (c13, f13)]
+    mut13 = all(i["phi"] <= 0.1 for i in i13)                    # the mutant: QUADRATIC whenever phi <= 0.1
+    expect("(D13)", r13["word"].startswith("定まらない") and "UNSETTLED" in r13["word"] and mut13,
+           "%s。変異（b の線なし）は %s" % (r13["word"], "(0)" if mut13 else "(0) でない"))
+
+    # (D14) the mutant with the phi line at 0.5
+    a14 = 0.3 * (3.0 / 64.0) * dt0 * 8.0 / 0.7
+    c14, f14 = _same_shape(32, a14, 1.0, 0.0, dt0), _same_shape(64, a14, 1.0, 0.0, dt0)
+    r14 = classify(c14, f14, dt0)
+    i14 = [grid_word(q, dt0)[2] for q in (c14, f14)]
+    mut14 = all(i["phi"] <= 0.5 and i["b_mismatch"] <= 0.2 for i in i14)
+    expect("(D14)", r14["word"].startswith("(b)") and abs(i14[0]["phi"] - 0.30) < 0.005 and mut14,
+           "%s（φ = %.2f）。変異（φ の線 0.5）は %s" % (r14["word"], i14[0]["phi"], "(0)" if mut14 else "(0) でない"))
+
+    # (D15) the mutant that reads a(0)
+    af15 = 0.02
+    ac15 = 1.30 * af15 / 1.0526315789473684                       # a1 of the coarse grid = 1.30 af
+    x15 = 0.24060150375939848 * ac15                               # -c dt0^2: a0 = a + 0.875 x, a1 = a + 0.21875 x
+    c15 = _same_shape(32, ac15, 1.0, -x15 / dt0**2, dt0)
+    f15 = _same_shape(64, af15, 1.0, 0.0, dt0)
+    r15 = classify(c15, f15, dt0)
+    d15 = [c15[k] - c15[k + 1] for k in range(3)]
+    a0c = norm(2.0 * (4.0 * d15[1] - d15[0]) / dt0)
+    s_mut = a0c / r15["info"][1]["a"]
+    expect("(D15)", r15["word"].startswith("(b)") and abs(r15["s"] - 1.30) < 0.005 and word_from_s(s_mut) == "線の間"
+           and abs(s_mut - 1.495) < 0.005,
+           "%s（s = %.3f）。変異（a⁽⁰⁾ を使う）は %s（s = %.3f）" % (r15["word"], r15["s"], word_from_s(s_mut), s_mut))
+
+    # (D16) the floor when the tolerance pair coincides
+    tiny = _same_shape(64, 1.0e-12, 0.0, 0.0, dt0)                 # d2 = 1e-12 dt0/8 g: far below ROUND x |u3|
+    fl = noise_floor(tiny[3], tiny[3])
+    w16 = grid_word(tiny, dt0, floor=fl)[0]
+    w16_nofloor = grid_word(tiny, dt0, floor=0.0)[0]
+    expect("(D16)", w16 == "NOISE" and w16_nofloor != "NOISE" and fl > 0.0,
+           "床 = %.1e、語 = %s（床の下限なしでは %s）" % (fl, w16, w16_nofloor))
+
+    cases = [((0.05, 0.0, 1.0, 0.0), SMALL), ((0.5, 0.0, 1.0, 0.0), SAME), ((5.0, 0.0, 1.0, 0.0), SAME),
+             ((0.2, 0.0, 1.0, 0.0), UNSURE), ((0.05, 0.01, 1.0, 0.0), UNSURE), ((0.5, 0.1, 1.0, 0.0), UNSURE),
+             ((0.5, 0.0, 1.0, 0.1), NOBASE)]
+    got17 = [size_word(*c_) for c_, _ in cases]
+    expect("(D17)", got17 == [w_ for _, w_ in cases], "size_word：" + "、".join(got17))
+
+    words = [SMALL, SAME, UNSURE, NOBASE, None]
+    fixed = {(SMALL, SAME): "輸送（密度比に依らない）", (SMALL, SMALL): "輸送 × 密度の跳び",
+             (SAME, SMALL): "移流なしで出る × 密度の跳び", (SAME, SAME): "軸で切れない"}
+    all25 = {(p_, q_): source_reading(p_, q_) for p_ in words for q_ in words}
+    good18 = all(all25[k_] == v_ for k_, v_ in fixed.items()) and \
+        sum(1 for k_, v_ in all25.items() if k_ not in fixed and v_ == "絞れない") == 21
+    expect("(D18)", good18, "source_reading：25 通りのうち、決まった組 4、絞れない %d"
+           % sum(1 for v_ in all25.values() if v_ == "絞れない"))
     print("全て当たり" if ok else "外れあり")
     return ok
 
