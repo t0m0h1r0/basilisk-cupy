@@ -144,6 +144,15 @@ def test_q6_injections(tmp_path, monkeypatch):
         r[kk] = dict(runs[kk], series=late, dev_max=5e-9)
     out = _read(r, tmp_path, monkeypatch)
     assert out["W1_gate"]["triggered"] and out["V-2"]["verdict"].startswith("確かめられない（W1 の関門")
+    # PR #364 C's important 1: a requirement failure is not overridden by the gate
+    r5 = dict(r)
+    for tol in (1e-10, 1e-12):
+        kk = M._k("W1", 32, tol)
+        r5[kk] = dict(r[kk], series=[(t, 5e-5 if x > 1e-10 else x) for t, x in late], dev_max=5e-5)
+    assert _read(r5, tmp_path, monkeypatch)["V-2"]["verdict"].startswith("不成立（W1 の関門も出た")
+    k2b = M.jobs(("W2",))[0][0]
+    r6 = dict(r, **{k2b: dict(runs[k2b], dev_max=2e-8)})
+    assert _read(r6, tmp_path, monkeypatch)["V-2"]["verdict"].startswith("不成立（W1 の関門も出た")
     # E's minor 1 / 3: a record without the planned steps, and a tool error, are not confirmed (not "fails")
     r = dict(runs, **{k2: {kk: vv for kk, vv in runs[k2].items() if kk != "steps_planned"}})
     assert _read(r, tmp_path, monkeypatch)["V-2"]["verdict"] == "確かめられない"

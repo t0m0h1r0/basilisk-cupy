@@ -154,7 +154,7 @@ def run(np_=16, only=None):
             print("W1 gate triggered or incomplete: the remaining runs are NOT started (back to D)", flush=True)
             return
         todo = rest
-    elif not only.startswith("Q"):                            # PR #364 E's minor 1: --only (not a control) needs the gate
+    elif not only.startswith(("Q", "W1")):                    # W1 alone may run without the gate (C's note)                            # PR #364 E's minor 1: --only (not a control) needs the gate
         gate = w1_gate(done["runs"])
         if gate["triggered"] or not gate["complete"]:
             print("W1 gate triggered or W1 incomplete: --only %s is NOT started" % only, flush=True)
@@ -503,10 +503,11 @@ def read():
     stops = {k: out[k]["reading"] for k in ("W1", "W2", "W2a", "W3", "W4", "A")}
     out["Q"] = q_rows(runs)
     approved = approval(out["Q"])                             # 12.5: "成立" needs the method's approval (PR #364 C's 3)
-    if out["W1_gate"]["triggered"]:                           # 12.4: stopped before W2, back to D
+    gate = out["W1_gate"]["triggered"]
+    if any(v.startswith((FAIL, STOP)) for v in stops.values()):  # 12.5 first (PR #364 C): the gate never overrides
+        verdict = "不成立" + ("（W1 の関門も出た：D に戻す）" if gate else "")
+    elif gate:                                                # 12.4: stopped before W2, back to D
         verdict = "確かめられない（W1 の関門：#247 と同じ振る舞い。W2 以降の前に止めて D に戻す）"
-    elif any(v.startswith((FAIL, STOP)) for v in stops.values()):
-        verdict = "不成立"
     elif all(v == WITHIN for v in stops.values()) and approved["met"]:
         verdict = "成立"
     else:
