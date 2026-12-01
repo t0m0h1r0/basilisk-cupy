@@ -328,10 +328,23 @@ def _cur_key(case, nu, n, dt):
     return "case=%s|cfl=%s|n=%d|nu=%s" % (case, 4.0 * n * dt, n, nu)
 
 
+UREF = 2.0 * math.pi / math.sqrt(3.0)      # E-7's largest speed at t = 0 (A(0) = 1; the prototype's speed_ref)
+
+
 def _nonfinite(r):
-    """PR #400 E's important 1: the current's runner does not raise on non-finite values; a record whose errors are
-    not finite is a diverged run."""
-    return any(not (math.isfinite(e.get("max", 0.0)) and math.isfinite(e.get("L2", 0.0))) for e in r.get("errors", []))
+    """A diverged current run (PR #400 E's important 1, C / E's minor 1): its errors are not finite (the runner does
+    not raise), or, as the prototype's controls.run_job, the error max or the largest speed (advective_cfl_max h / dt)
+    exceeds 1e3 x U_ref."""
+    errs = r.get("errors", [])
+    if any(not (math.isfinite(e.get("max", 0.0)) and math.isfinite(e.get("L2", 0.0))) for e in errs):
+        return True
+    if any(e.get("max", 0.0) > 1e3 * UREF for e in errs):
+        return True
+    if r.get("advective_cfl_max") is not None and r.get("dt") and r.get("n"):
+        umax = float(r["advective_cfl_max"]) * (1.0 / r["n"]) / r["dt"]
+        if not math.isfinite(umax) or umax > 1e3 * UREF:
+            return True
+    return False
 
 
 def cur_field(recs, case, nu, n, dt, t):

@@ -752,3 +752,13 @@ def test_v1b_read_nonfinite_current_and_p3_premise(tmp_path, monkeypatch):
     pe = V.proto_errors(nu, t, "average")
     assert pe[n] is not None and pe[n]["time_premise"] is None and not V._prem(pe[n], "point", "band")
     K.RUNS.clear()
+
+
+def test_v1b_read_runaway_current_is_diverged():
+    """PR #400 C / E's minor 1: a finite runaway current run (error or speed above 1e3 x U_ref) counts as diverged."""
+    from prototypes.mac_v1 import v1b_read as V
+
+    ok = {"errors": [{"max": 1e-2, "L2": 1e-3}], "advective_cfl_max": 0.5, "dt": 1 / 1024, "n": 64}
+    assert not V._nonfinite(ok)
+    assert V._nonfinite(dict(ok, errors=[{"max": 1e4, "L2": 1.0}]))
+    assert V._nonfinite(dict(ok, advective_cfl_max=1e5))
