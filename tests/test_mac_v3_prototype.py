@@ -124,3 +124,10 @@ def test_y03_regions():
     from prototypes.mac_v3.y0 import y03
 
     assert y03()["pass"]
+
+
+def test_y09_eprime():
+    """Y0-9: the E' tool (0 for the same fields, 1/2 eps^2 sum m for a uniform du, the model's E'(0) for L and S)."""
+    from prototypes.mac_v3.y0 import y09
+
+    assert y09()["pass"]
