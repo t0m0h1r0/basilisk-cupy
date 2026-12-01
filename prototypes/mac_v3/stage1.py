@@ -382,8 +382,12 @@ def seeded(row, kw):
 
 
 # --- Y5 ------------------------------------------------------------------------------------------------------------
-def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2)):
+def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t_end_periods=1.0):
+    """ratio (V-5's E4 (ii)): the density ratio (None: RHO's 1000, the exact solution of that ratio); t_end_periods:
+    the run's end in periods T (the samples stay at T/4, T/2, T, those before the end)."""
     from cases.r0_shear import MU, RHO, Shear
+    if ratio is not None:
+        RHO = (1.0, 1.0 / ratio)
     from prototypes.mac_v2.runs2 import _nsteps
     from prototypes.mac_v3.errors3 import Band, split
     from prototypes.mac_v3.s1v3 import S1V3
@@ -392,7 +396,7 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2)):
 
     t0 = time.time()
     U = (1.0, 0.37) if translate else (0.0, 0.0)
-    ex = Shear(n=nvec, U=U)
+    ex = Shear(n=nvec, U=U, rho=RHO, mu=MU)
     g = TwoPhaseGridV3(n, "periodic", rho=RHO, mu=MU, shear="area")
     f = np.asarray(ex.fraction_cells(n, 0.0), float)
     u, v = exact(ex, n, 0.0)
@@ -407,8 +411,8 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2)):
     P0 = np.array([(mu_ * u).sum(), (mv * v).sum()])
     ke_init = ke_min = 0.5 * float((mu_ * u * u).sum() + (mv * v * v).sum())
     div0 = h * float(np.abs(g.div(u, v)).max()) / uref          # t = 0 included
-    targets = {fr: _nsteps(fr * T, dt) for fr in (0.25, 0.5, 1.0)}
-    steps = targets[1.0]
+    targets = {fr: _nsteps(fr * T, dt) for fr in (0.25, 0.5, 1.0) if fr <= t_end_periods + 1e-12}
+    steps = _nsteps(t_end_periods * T, dt)
     mass = mom = cfl = 0.0
     div = div0
     ke_inc = -np.inf
