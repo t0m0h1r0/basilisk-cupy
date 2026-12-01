@@ -74,3 +74,33 @@ def y06(n=32, shape="drop", t_end=1.0, tol=1e-10):
            "f_min": float(f.min()), "f_max": float(f.max())}
     rec["pass"] = bool(not blew and dev <= 1e-8 and mass <= 1e-10 and mom <= 1e-9)
     return rec
+
+
+def y07(n=32, kind="couette", position="centre"):
+    """Y0-7 (PR #409): V-2's W3 group (viscosity ratio 55, density ratio 1) run with V-3's pieces (the PLIC
+    transport, the node viscosity from the control-volume area fraction); compared with V-2's record (relative 1e-6)."""
+    from prototypes.mac_v2 import runs2
+    from prototypes.mac_v2.s1 import S1TwoPhase as _S1
+    from prototypes.mac_v3.viscosity3 import TwoPhaseGridV3
+
+    class S1V3(_S1):
+        def __init__(self, g, **kw):
+            super().__init__(g, **kw)
+            self.T = Transport3(g)
+
+    saved = runs2.TwoPhaseGrid, runs2.S1TwoPhase
+    runs2.TwoPhaseGrid, runs2.S1TwoPhase = TwoPhaseGridV3, S1V3
+    try:
+        return runs2.w3(kind=kind, n=n, ratio=(1.0, 55.0), position=position, shear="area")
+    finally:
+        runs2.TwoPhaseGrid, runs2.S1TwoPhase = saved
+
+
+def y07_compare(records, n=32, kind="couette", position="centre"):
+    """The V-3 run against V-2's record W3|kind|(1.0, 55.0)|position|n|harmonic_line: the max relative difference of
+    the errors (max, L2 at the three fractions)."""
+    v3 = y07(n, kind, position)
+    v2 = records["W3|%s|(1.0, 55.0)|%s|%d|harmonic_line" % (kind, position, n)]
+    rel = max(abs(a[q] - b[q]) / abs(b[q]) for a, b in zip(v3["errors"], v2["errors"]) for q in ("max", "L2"))
+    return {"n": n, "kind": kind, "position": position, "v3_errors": v3["errors"], "v2_errors": v2["errors"],
+            "max_relative_difference": rel, "pass": bool(rel <= 1e-6), "steps": v3["steps"], "blew": v3["blew"]}

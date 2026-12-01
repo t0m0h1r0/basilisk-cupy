@@ -76,3 +76,16 @@ def test_gravity_jump_form_balances_every_angle():
         rho = g.rho1 * f + g.rho2 * (1 - f)
         r = Gv.residual_acceleration(g, f, c2f(rho, False) * G[0], c2f(rho.T, False).T * G[1])
         assert abs(r - plain) < 0.03 if plain else r < 1e-11       # N = 16: 0.473, 0.229, 0.115
+
+
+def test_node_viscosity_area_fraction_is_v2_at_layers():
+    """PR #409: the control-volume area fraction equals V-2's harmonic_line at a layer (face, centre, 0.3 h)."""
+    from prototypes.mac_v2.runs import layer_fraction
+    from prototypes.mac_v3.viscosity3 import TwoPhaseGridV3
+
+    for walls in ("walls", "periodic"):
+        for yi in (0.5, 0.5 + 0.5 / 16, 0.5 + 0.3 / 16):
+            f = layer_fraction(16, yi)
+            a = TwoPhaseGridV3(16, walls, mu=(1, 1 / 55.0), shear="harmonic_line").viscosities(f)[1]
+            b = TwoPhaseGridV3(16, walls, mu=(1, 1 / 55.0), shear="area").viscosities(f)[1]
+            assert np.abs(a - b).max() == 0.0
