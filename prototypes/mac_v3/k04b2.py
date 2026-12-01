@@ -38,13 +38,14 @@ def _job(a):
     from prototypes.mac_v3.y0 import y011_run
     path, n, k, outdir = a
     p = os.path.join(outdir, "%s_n%d_k%d.npz" % (path, n, k))
-    if not os.path.exists(p):
+    reused = os.path.exists(p)                           # C's minor: counted and recorded (expected 0: a new directory)
+    if not reused:
         with default_ka():
             u, v = y011_run(T / 2 ** k, n=n, nu=0.01 if path == "i" else 0.0, T=T, U=U, path=path)
         np.savez(p + ".tmp.npz", u=u, v=v)
         os.replace(p + ".tmp.npz", p)
-    print("run=%s n=%d k=%d" % (path, n, k), flush=True)
-    return p
+    print("run=%s n=%d k=%d reused=%s" % (path, n, k, reused), flush=True)
+    return reused
 
 
 def _load(outdir, path, n, k):
@@ -82,13 +83,16 @@ def read(outdir):
 def main(argv):
     from concurrent.futures import ProcessPoolExecutor
     outdir = argv[1]
+    if argv[0] == "run" and os.path.exists(outdir) and os.listdir(outdir):
+        raise SystemExit("the output directory must be new and empty (C's minor on d7d6f06)")
     os.makedirs(outdir, exist_ok=True)
     if argv[0] == "run":
         jobs = [(p, n, k, outdir) for p in ("i", "ii") for n in NS for k in KS]
         jobs.sort(key=lambda a: -(a[1] ** 2) * 2 ** a[2])
         with ProcessPoolExecutor(int(os.environ.get("WORKERS", "10"))) as ex:
-            list(ex.map(_job, jobs))
+            reused = sum(1 for r in ex.map(_job, jobs) if r)
         res = read(outdir)
+        res["fields_reused"] = reused
         with open(argv[2], "w") as fh:
             json.dump(res, fh, ensure_ascii=False)
         print("stage=done", json.dumps({p: res[p]["word"] for p in ("i", "ii")}, ensure_ascii=False), flush=True)
