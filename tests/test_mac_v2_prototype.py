@@ -316,3 +316,48 @@ def test_r10_dt_premises_border():
     a0, a1, b = R.premises([2.4 * 2.2, 2.2, 1.0], 0.0, 1.0)
     assert a0 and a1 and b
     assert not R.premises([4.0, 2.0, 1.0 / 1.6], 0.0, 1.0)[1]
+
+
+def test_r10_dt_read_runs(tmp_path, monkeypatch):
+    """PR #401 E's minor 1 / 3: read on synthetic records and fields (time first order) runs to the end, the centre
+    group reads "予測の内"-or-other without errors, and a factor-1 mismatch with R10 makes it not confirmed."""
+    import json as _json
+
+    from cases.r0_layers_exact import Layers
+    from prototypes.mac_v2 import r10_dt as R
+
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "docs" / "figures").mkdir(parents=True)
+    monkeypatch.setattr(R, "FIELDS", str(tmp_path / "f"))
+    import os as _os
+    _os.makedirs(R.FIELDS)
+    runs = {}
+    for kind, drive in R.KINDS:
+        for pos in R.POS:
+            for n in R.GRIDS:
+                yi = 0.5 + {"face": 0.0, "centre": 0.5, "0.3h": 0.3}[pos] / n
+                ex = Layers(kind, yi, rho=(1.0, 1.0), mu=(1.0, 1.0 / 55.0), drive=drive)
+                for f in R.FACTORS:
+                    k = R.key(kind, pos, n, f)
+                    rows, fl = [], {}
+                    for fr in R.FRACTIONS:
+                        t = fr * ex.slowest_time()
+                        ue = np.tile(ex.cell_averages(n, t), (n, 1))
+                        u = ue + 1e-3 / n + 0.5 * f / n
+                        fl["t%g" % fr] = u
+                        rows.append({"fraction": fr, "t": t, "max": float(np.abs(u - ue).max())})
+                    np.savez(_os.path.join(R.FIELDS, k.replace("|", "_") + ".npz"), **fl)
+                    runs[k] = {"key": k, "rows": rows, "steps": 10}
+    _json.dump({"runs": runs}, open(R.OUT, "w"))
+    out = R.read()                                            # must not raise
+    assert all("reading" in v for k, v in out.items() if not k.startswith("_"))
+    assert out["_factor1_vs_R10"] == {"status": "no R10 records"}
+    assert all(v["reading"].startswith("確かめられない（R10 の記録が無く") for k, v in out.items()
+               if not k.startswith("_"))                       # PR #405 C / E: no check -> not confirmed
+    f1 = {"%s|%s|%d" % (k, p, n): "same" for k, _ in R.KINDS for p in R.POS for n in R.GRIDS}
+    f1["couette|centre|64"] = "differs"
+    monkeypatch.setattr(R, "factor1_check", lambda runs: dict(f1))
+    out = R.read()
+    assert out["couette|centre"]["reading"].startswith("確かめられない（倍率 1 の本が R10")
+    assert "reading_before_R10_check" in out["couette|centre"]
+    assert not out["poiseuille|centre"]["reading"].startswith("確かめられない（倍率 1")
