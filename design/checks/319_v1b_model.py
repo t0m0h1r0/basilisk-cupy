@@ -21,6 +21,15 @@
   前提：空間の誤差を読む本は、Δt を半分にした本との差が、誤差の 1 % 以下（満たさない組は、読まない）。
 
 実行：python design/checks/319_v1b_model.py        （numpy・scipy・sympy。数分）
+
+(m6)（(m1)〜(m5) の結果を見た後に足した。理由：(m5) で、E-7 の壁の帯の r が、粗い Δt〔T/16〜T/64。壁の行の硬さ 3νΔt/h² が 5〜70〕で
+     4 から外れた〔ν = 0.18：N = 16・32・64 で 4.2・5.4・10.0。ν = 0.05：3.9・3.8・3.8〕。(m5) の見込み「3.9〜4.4」は外れ。
+     本番の Δt の一覧〔1/1024〜1/16384。N = 64・128。壁の行の硬さ 0.03〜8.6〕での値を、読みを固定する前に知る必要がある）
+  計算：E-6・E-7、ν = 0.05・0.18、N = 32・64・128、T = 0.5、Δt = 1/1024・1/2048・1/4096・1/8192・1/16384（N = 32・64 は、粗い側
+        1/32〜1/512 も）。場の差の比 r（帯・内部。最大と二乗平均）。陽性の対照（後退 Euler）は E-7・N = 64。
+  見込み（実行の前）：内部の r は全て 3.9〜4.1。E-7 の帯の r は、壁の行の硬さ 3νΔt/h² が 1 以下の組で 3.7〜4.3、1 を超える組では
+        4 から外れうる（(m5) からは、向きも大きさも決められない：**見込みを置けない**）。E-6 の帯は全て 3.9〜4.1。後退 Euler は 1.9〜2.1。
+  実行：python design/checks/319_v1b_model.py --planned   （並列 8。N = 128 を含み、数十分）
 """
 
 import importlib.util
@@ -51,9 +60,37 @@ def shape(p):
     return [sy.lambdify(s, sy.diff(S, s, k), "numpy") for k in range(4)]
 
 
+def sparse_ops(g):
+    """The same 5-point Laplacian and divergence as Grid.laplacian / Grid.div, assembled sparse (for N = 128)."""
+    n, h = g.n, g.h
+    r, c, v = [], [], []
+    for comp, table, look in ((0, g.iu, g.u), (1, g.iv, g.v)):
+        for (i, j), k in table.items():
+            diag = 0.0
+            for di, dj in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                diag -= 1 / h**2
+                tang = (j + dj) if comp == 0 else (i + di)
+                if not 0 <= tang < n:
+                    diag -= 1 / h**2                             # ghost = -u
+                    continue
+                idx = look(i + di, j + dj)
+                if idx is not None:
+                    r.append(k), c.append(idx), v.append(1 / h**2)
+            r.append(k), c.append(k), v.append(diag)
+    L = sp.csr_matrix((v, (r, c)), shape=(g.nf, g.nf))
+    r, c, v = [], [], []
+    for i in range(n):
+        for j in range(n):
+            for idx, co in ((g.u(i + 1, j), 1 / h), (g.u(i, j), -1 / h), (g.v(i, j + 1), 1 / h), (g.v(i, j), -1 / h)):
+                if idx is not None:
+                    r.append(i * n + j), c.append(idx), v.append(co)
+    return L, sp.csr_matrix((v, (r, c)), shape=(n * n, g.nf))
+
+
 class Flow:
     def __init__(self, n, p):
         self.g = g = _vs.Grid(n, False)
+        self.L, self.D = sparse_ops(g)
         self.n, self.h, self.S = n, g.h, shape(p)
         h = g.h
         self.nu_ = len(g.iu)
@@ -112,8 +149,8 @@ class Stepper:
         nf, nc = g.nf, flow.n ** 2
         self.flow, self.nu, self.dt, self.euler = flow, nu, dt, euler
         self.tau = tau = dt if euler else GAMMA * dt
-        K = sp.csr_matrix(-g.laplacian() * nu)
-        D = sp.csr_matrix(g.div())
+        K = -flow.L * nu
+        D = flow.D
         pin = sp.csr_matrix(([1.0], ([0], [0])), shape=(nc, 1))
         big = sp.bmat([[sp.identity(nf) / tau + K, D.T, None], [D, None, pin], [None, pin.T, None]], format="csc")
         self.lu = spl.splu(big)
@@ -140,8 +177,7 @@ class Stepper:
 def truncation(n, p, t=0.5):
     """The exact point values in the discrete Laplacian, minus the exact Laplacian: the rows touching a wall, and the rest."""
     f = Flow(n, p)
-    L = sp.csr_matrix(f.g.laplacian())
-    e = L @ f.vel(t, "pt") - f.lap_exact(t)
+    e = f.L @ f.vel(t, "pt") - f.lap_exact(t)
     wall = f.dist < 0.75 * f.h
     return np.abs(e[wall]).max(), np.abs(e[~wall]).max()
 
@@ -177,7 +213,42 @@ def temporal(p, nu, T=0.5, euler=False):
         print("   p = %d ν = %-5g %-3s r（N = 16・32・64。二乗平均 / 最大）%s   q（16→32・32→64）%s" % (p, nu, name, "  ".join(r), "  ".join(q)), flush=True)
 
 
+def planned_one(args):
+    p, nu, n, euler = args
+    T = 0.5
+    f = Flow(n, p)
+    band, inner = f.dist <= 2.0 * f.h + 1e-12, f.dist >= 0.125 - 1e-12
+    steps = ([16, 32, 64, 128, 256] if n <= 64 else []) + [512, 1024, 2048, 4096, 8192]
+    qs = [Stepper(f, nu, T / s, euler).run(T, "pt") for s in steps]
+    d = [qs[k] - qs[k + 1] for k in range(len(steps) - 1)]
+    out = []
+    for mask in (band, inner):
+        mx = [np.abs(x[mask]).max() for x in d]
+        rms = [np.sqrt((x[mask] ** 2).mean()) for x in d]
+        out.append((mx, rms))
+    return args, steps, out
+
+
+def planned():
+    import multiprocessing as mp
+    jobs = [(p, nu, n, False) for n in (128, 64, 32) for p in (3, 2) for nu in (0.05, 0.18)] + [(3, nu, 64, True) for nu in (0.05, 0.18)]
+    print("(m6) 場の差の比 r（T = 0.5。Δt = T/steps。差 d_k = q(steps_k) − q(steps_{k+1})、r_k = |d_k|/|d_{k+1}|）。壁の行の硬さ = 3νΔt/h²")
+    with mp.Pool(8) as pool:
+        for (p, nu, n, euler), steps, out in pool.imap(planned_one, jobs):
+            for (mx, rms), name in zip(out, ("帯", "内部")):
+                print("   p = %d ν = %-5g N = %-3d %s %-3s 最大の差 %s ｜ r（最大）%s ｜ r（二乗平均）%s"
+                      % (p, nu, n, "後退Euler" if euler else "SDIRK2", name, " ".join("%.2e" % x for x in mx),
+                         " ".join("%.2f" % (mx[k] / mx[k + 1]) for k in range(len(mx) - 1)),
+                         " ".join("%.2f" % (rms[k] / rms[k + 1]) for k in range(len(rms) - 1))), flush=True)
+            print("      steps %s、硬さ（最初と最後の Δt）%.2f〜%.2f" % (steps, 3 * nu * 0.5 / steps[0] * n * n, 3 * nu * 0.5 / steps[-1] * n * n), flush=True)
+    print("ok")
+
+
 if __name__ == "__main__":
+    import sys
+    if "--planned" in sys.argv:
+        planned()
+        sys.exit(0)
     A05 = amp(0.5)[0]
     print("(m1) 厳密解（点の値）を離散のラプラシアンに代入した打ち切り誤差の最大（t = 0.5、A = %.4f）：壁に接する行 / ほか" % A05)
     for p in (2, 3):
