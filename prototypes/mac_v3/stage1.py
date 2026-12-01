@@ -278,6 +278,13 @@ def drop_run(n=32, curvature="exact", eps=0.0, ref_first=None, random_seed=None,
 
         def force(t):
             out = []
+            ff_ = state["f"]
+            nocurv = 0                                     # #444 C's important 1: jump > 1e-3, no curvature either side
+            for ax in (0, 1):
+                a_, k_ = (ff_, sk0) if ax == 0 else (ff_.T, sk0.T)
+                jump = np.abs(a_ - np.roll(a_, 1, 0)) > 1e-3
+                nocurv += int((jump & np.isnan(k_) & np.isnan(np.roll(k_, 1, 0))).sum())
+            state["nocurv"] = max(state.get("nocurv", 0), nocurv)
             for ax in (0, 1):
                 ff, kk = (state["f"], sk0) if ax == 0 else (state["f"].T, sk0.T)
                 fl, kl = np.roll(ff, 1, 0), np.roll(kk, 1, 0)
@@ -306,14 +313,15 @@ def drop_run(n=32, curvature="exact", eps=0.0, ref_first=None, random_seed=None,
         dt = capillary_dt(n) * dt_scale
         steps = int(round(t_end / dt))
         status, blew, div, done = "DONE", None, div0, 0
-        tr = []                                            # #444: margin_min, W_min of every step
+        tr = []                                            # #444: margin_min, W_min, f_min, f_max (, faces w/o kappa)
         try:
             for s_ in range(steps):
                 f, u, v = I.step(f, u, v, s_ * dt, dt)
                 state["f"] = f
                 done = s_ + 1
                 last = (I.T.records or [{}])[-1]
-                tr.append((done * dt, float(last.get("margin_min", np.nan)), float(last.get("W_min", np.nan))))
+                tr.append((done * dt, float(last.get("margin_min", np.nan)), float(last.get("W_min", np.nan)),
+                           float(np.min(f)), float(np.max(f)), int(state.pop("nocurv", 0))))
                 mu_, mv = g.face_mass(f)
                 pr.step(done * dt, u, v, mu_, mv, f)
                 div = max(div, h * float(np.abs(gf.div(u, v)).max()))
