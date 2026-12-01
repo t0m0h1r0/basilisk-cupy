@@ -180,9 +180,10 @@ def read(outdir):
         for n in (32, 64):
             r = _load(outdir, "E5", "moving_n%d" % n, c)
             T["E2"]["%s|n%d" % (c, n)] = None if r is None else {k: r.get(k) for k in ("status", "mass", "momentum", "div")}
-        for r in (_load(outdir, "E3", k, c) for _, k, cc, _ in jobs() if _ == "E3" and cc == c):
-            if r:
-                T["E3"]["%s|%s" % (c, r["key"])] = {k: r.get(k) for k in ("status", "dev_max")}
+        for item, k, cc, _kw in jobs():                         # E's major 1 on #453: no reuse of a name
+            if item == "E3" and cc == c:
+                r = _load(outdir, "E3", k, c)
+                T["E3"]["%s|%s" % (c, k)] = None if r is None else {x: r.get(x) for x in ("status", "dev_max")}
         for _, k, cc, _ in [j for j in jobs() if j[0] == "E4i" and j[2] == c]:
             r = _load(outdir, "E4i", k, c)
             T["E4i"]["%s|%s" % (c, k)] = None if r is None else {x: r.get(x) for x in
@@ -201,8 +202,9 @@ def read(outdir):
         for p in ("i", "ii"):
             for n in E1_NS:
                 F = {k: _load(outdir, "E1", "%s_n%d_k%d" % (p, n, k), c) for k in E1_KS}
-                if any(v is None for v in F.values()):
-                    T["E1"]["%s|%s|n%d" % (c, p, n)] = None
+                if any(v is None or "u" not in v for v in F.values()):   # absent or CRASHED: its statuses only
+                    T["E1"]["%s|%s|n%d" % (c, p, n)] = {"missing_or_crashed": {
+                        kk: (None if v is None else v.get("status")) for kk, v in F.items() if v is None or "u" not in v}}
                     continue
                 F = {k: (np.array(v["u"]), np.array(v["v"])) for k, v in F.items()}
                 ue, ve = _tg(n, 0.25, 0.01 if p == "i" else 0.0, (0.5, 0.3))
@@ -220,19 +222,19 @@ def read(outdir):
     for c in FORMS:
         for n in (32, 64, 128):
             a, b = T["E5"].get("%s|moving|n%d" % (c, n)), T["E5"].get("%s|still|n%d" % (c, n))
-            if a and b:
+            if a and b and a["tangential_L2_all"] and b["tangential_L2_all"]:
                 T["E6"]["%s|n%d" % (c, n)] = {s: a["tangential_L2_all"][s] / b["tangential_L2_all"][s]
                                               for s in a["tangential_L2_all"] if s in b["tangential_L2_all"]}
     for key, v in T["E5"].items():
-        if key.startswith("KA|") and v:
+        if key.startswith("KA|") and v and v["tangential_L2_all"]:
             d = T["E5"].get("donor|" + key[3:])
-            if d:
+            if d and d["tangential_L2_all"]:
                 T["E7"]["E5|" + key[3:]] = {s: v["tangential_L2_all"][s] / d["tangential_L2_all"][s]
                                              for s in v["tangential_L2_all"] if s in d["tangential_L2_all"]}
     for key, v in T["E1"].items():
-        if key.startswith("KA|") and v:
+        if key.startswith("KA|") and v and "R1" in v:
             d = T["E1"].get("donor|" + key[3:])
-            if d:
+            if d and "R1" in d:
                 T["E7"]["E1|" + key[3:]] = {q: v[q] / d[q] for q in ("R1", "R2")}
     return T
 
