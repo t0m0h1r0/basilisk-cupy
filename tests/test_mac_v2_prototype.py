@@ -206,3 +206,28 @@ def test_cost_reading_and_pressure_calls():
         rows.append(dict(r, n=64, load_high=high))
     rd = [e for e in C.read(rows) if e["kind"] == "shear_tol1e-12"][0]
     assert rd["current"]["used"] == 1 and rd["current"]["step"] < 1e9 and set(rd["ratios"]) == {"pressure", "outer"}
+
+
+def test_cost_reading_no_ratio_without_work():
+    """PR #369 E's re-check: no pressure ratio without a used pressure solve, no ratio of different solvers'
+    iterations."""
+    from prototypes.mac_v2 import cost as C
+
+    rows = []
+    for fn in (C.prototype, C.current):
+        rows.append(dict(fn("W1", "shear", 16, 3, 0), n=32, load_high=False))
+        rows.append(dict(fn("W3", "couette", 16, 3, 0), n=64, load_high=False))
+    rd = {(e["row"], e["kind"]): e for e in C.read(rows)}
+    assert rd[("W1", "shear")]["ratios"]["pressure"]["ratio"] is None
+    v = rd[("W3", "couette")]["ratios"]["viscous_iterations"]
+    assert v["ratio"] is None and v["prototype"] is not None and v["current"] is not None
+
+
+def test_cost_reading_leaves_out_broken_runs():
+    """PR #369 C's minor 1: a broken or short run is left out of the reading (and counted)."""
+    from prototypes.mac_v2 import cost as C
+
+    p = dict(C.prototype("W3", "couette", 16, 3, 0), n=64, load_high=False)
+    c = dict(C.current("W3", "couette", 16, 3, 0), n=64, load_high=False)
+    rd = C.read([p, dict(p, blew="stopped"), dict(p, steps=1), c])[0]
+    assert rd["prototype"]["used"] == 1 and rd["prototype"]["left_out_broken_or_short"] == 2

@@ -17,9 +17,12 @@ discretisation:
 
 Configurations (12.7; PR #369 D's decision): W2 (the band, ratio 1000, U = (1, 0), inviscid and viscous) at N = 64,
 128 with dt = 0.25 h; W3 (1000, 55), Couette and Poiseuille, the interface on a face, N = 64, 128 with dt = 0.069 / N
-(read: the transport time and the viscous iteration count); W1 (design/168 3, n = (0, 1), the translation, dt =
+(read: the transport time; W3's viscous iteration counts side by side, not as a ratio; W2's viscous solve has a zero
+right-hand side); W1 (design/168 3, n = (0, 1), the translation, dt =
 0.25 h) at N = 32, 64 with the tolerance 1e-10 and N = 64 with 1e-12 -- of the production's runs only W1 N = 64 at
-1e-12 has outer Schur iterations (read: the pressure and the outer iteration); W2 with U = (1, 0.37), viscous, N = 64,
+1e-12 has outer Schur iterations (read: the pressure time as a ratio only where the prototype's pressure solves were
+used, i.e. in practice that one run; the outer iteration count recorded; the viscous iteration counts side by side,
+never as a ratio); W2 with U = (1, 0.37), viscous, N = 64,
 128 (a record: every pressure call's right-hand side over the stage tolerance, its iterations and whether it was used,
 i.e. whether the stage made an outer iteration -- a solve not used is the cost of the stage's construction, the
 preconditioner called once before the loop, not of the solver's speed). Each run takes
@@ -63,7 +66,7 @@ CASES = (("W2", "inviscid", 64), ("W2", "inviscid", 128), ("W2", "viscous", 64),
          ("W1", "shear_tol1e-12", 64),        # the production's W1 run with outer iterations (tolerance 1e-12)
          ("W2", "oblique", 64), ("W2", "oblique", 128))               # D's decision 3: U = (1, 0.37), a record
 # PR #369 D's decision 1-3: the parts read (as a ratio) per configuration; the others are recorded only
-READ = {("W2", "inviscid"): ("transport", "viscous_iterations"), ("W2", "viscous"): ("transport", "viscous_iterations"),
+READ = {("W2", "inviscid"): ("transport",), ("W2", "viscous"): ("transport",),     # PR #371: W2's viscous solve: 0
         ("W3", "couette"): ("transport", "viscous_iterations"), ("W3", "poiseuille"): ("transport", "viscous_iterations"),
         ("W1", "shear"): ("pressure", "outer"), ("W1", "shear_tol1e-12"): ("pressure", "outer"),
         ("W2", "oblique"): ()}
@@ -206,7 +209,7 @@ def prototype(row, kind, n, steps=STEPS, warm=WARM, skip=0):
     meas = per_step[skip:]
     t_window = [(skip + warm) * dt, (skip + len(meas)) * dt]     # the measured steps' [start, end] times
     return {"method": "prototype", "row": row, "kind": kind, "n": n, "dt": dt, "steps": len(meas),
-            "skip_steps": skip, "t_window": t_window, "blew": rec.get("blew"), "seconds": time.time() - t0,
+            "skip_steps": skip, "steps_planned": steps, "t_window": t_window, "blew": rec.get("blew"), "seconds": time.time() - t0,
             "split": _summary(meas, warm, PARTS_PROTO, ("pressure_iterations", "pressure_calls",
                                                            "outer_iterations", "inner_iterations", "stages")),
             "pressure_calls": _calls_summary([c for c in calls if c["step"] > skip + warm]), "per_step": meas}
@@ -353,7 +356,7 @@ def current(row, kind, n, steps=STEPS, warm=WARM):
     counts = ("projections", "pressure_solves", "pressure_cycles", "viscous_solves", "viscous_cycles")
     return {"method": "current", "config": "r0", "row": row, "kind": kind, "n": n, "dt": dt,
             "dt_taken_min": min(dts), "dt_taken_max": max(dts), "dt_min_ratio": min(dts) / dt,
-            "dt_full": min(dts) >= DT_FULL * dt * (1 - 1e-12), "ramp_steps": ramp, "steps": len(per_step),
+            "dt_full": min(dts) >= DT_FULL * dt * (1 - 1e-12), "ramp_steps": ramp, "steps": len(per_step), "steps_planned": steps,
             "t_start": ts[0] - dts[0], "t_window": [ts[warm] - dts[warm] if warm < len(ts) else None, ts[-1]],
             "seconds": time.time() - t0, "split": _summary(per_step, warm, PARTS_CURRENT, counts),
             "solve_records": {k: {q: v[q] for q in ("solves", "unconverged", "max_cycles")} for k, v in solves.items()},
@@ -406,8 +409,11 @@ def main(argv=None):
 
 
 NOTE = ("one thread, sequential; the means leave out the first `warm` steps. Read as a ratio (prototype / current) "
-        "only: W2 U = (1, 0) and W3 -- the transport time and the viscous solve's iteration count; W1 -- the "
-        "pressure and the outer iteration (PR #369 D's decision). NOT read: the pressure and the outer iteration in "
+        "only: W2 U = (1, 0) and W3 -- the transport time; W1 -- the pressure time, only in a run whose stages made "
+        "outer iterations (the prototype's pressure solves used; in practice N = 64 at 1e-12), with the outer "
+        "iteration count recorded (the current has none) (PR #369 D's decision, E's re-check). The viscous "
+        "iteration counts of W3 are put side by side, not as a ratio (diagonal-PCG iterations vs multigrid cycles). "
+        "W2's viscous solve has a zero right-hand side (PR #371). NOT read: the pressure and the outer iteration in "
         "W2 U = (1, 0) / W3 (close to trivial there: outer 0, one cycle), anything in W2 U = (1, 0.37) (a record; "
         "the pressure calls' right-hand side / tolerance, iterations and use recorded), the whole step's time, and "
         "the viscous time (the prototype's diagonal-PCG is not the current's multigrid kind; design/319 12.7, "
@@ -432,14 +438,19 @@ def read(rows):
             continue
         ent = {"row": row, "kind": kind, "n": n, "read": list(READ[(row, kind)])}
         for m, rs in sel.items():
-            ok = [r for r in rs if not r.get("load_high") and (m == "prototype" or r.get("dt_full"))]
-            ent[m] = {"repeats": len(rs), "used": len(ok)}
+            ok = [r for r in rs if not r.get("load_high") and (m == "prototype" or r.get("dt_full"))
+                  and not r.get("blew") and r.get("steps") == r.get("steps_planned", r.get("steps"))]
+            ent[m] = {"repeats": len(rs), "used": len(ok),       # PR #369 C's minor 1: broken / short runs left out
+                      "left_out_broken_or_short": sum(1 for r in rs if r.get("blew")
+                                                      or r.get("steps") != r.get("steps_planned", r.get("steps")))}
             if not ok:
                 continue
             for key in ok[0]["split"]:
                 v = ok[0]["split"][key]
                 if isinstance(v, dict) and v.get("mean") is not None:
                     ent[m][key] = float(np.median([r["split"][key]["mean"] for r in ok]))
+            if m == "prototype":
+                ent[m]["pressure_calls_used"] = int(np.median([r["pressure_calls"].get("calls_used", 0) for r in ok]))
         P, C = ent["prototype"], ent["current"]
         ratios = {}
         for part in READ[(row, kind)]:
@@ -449,8 +460,16 @@ def read(rows):
                 a_, b_ = P.get("outer_iterations"), None                  # the current has no outer iteration
             else:
                 a_, b_ = P.get(part), C.get(part)
-            ratios[part] = {"prototype": a_, "current": b_,
-                            "ratio": (a_ / b_ if (a_ is not None and b_) else None)}
+            ent_r = {"prototype": a_, "current": b_, "ratio": (a_ / b_ if (a_ is not None and b_) else None)}
+            if part == "viscous_iterations":     # PR #369 E's re-check important 2: different solvers' iterations
+                ent_r.update(ratio=None, note="side by side only: diagonal-PCG iterations vs multigrid cycles")
+            if part == "pressure":                # C's minor 3: the two parts differ in role and tolerance
+                ent_r["note"] = ("the current: the whole project (one call, its tolerance); the prototype: the "
+                                 "preconditioner's multigrid Poisson (relative 1e-6), divergence / gradient in "
+                                 "stage_other")
+                if not P.get("pressure_calls_used"):     # E's re-check important 1, C's important 1 (b)
+                    ent_r.update(ratio=None, note="not measurable here: no outer iteration, no pressure solve used")
+            ratios[part] = ent_r
         ent["ratios"] = ratios
         out.append(ent)
     return out
