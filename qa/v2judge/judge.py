@@ -283,7 +283,7 @@ def intervals(t, x, t_end):
     out = []
     for k in range(8):
         a, b = t_end * k / 8, t_end * (k + 1) / 8
-        m = (t > a) & ((t <= b + 1e-9) if k < 7 else (t <= b * (1 + 1e-12) + 1e-9))
+        m = (t >= a) & (t <= b * (1 + 1e-12))   # both edges closed, as design/checks/319_v2_reading.py
         out.append(float(x[m].max()) if m.any() else math.nan)
     return np.array(out), np.array([t_end * (k + 0.5) / 8 for k in range(8)])
 

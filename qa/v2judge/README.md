@@ -21,3 +21,8 @@ W3・W4 の発散の最大、W3 の誤差と最も遅い時間、W2 の最大値
 
 ## 設計の読みの解釈（D に確認したい点）
 12.14 節の「`30 n₀` を下回った後に再び超える本」は、分類 D とした（減衰の行の文言）。`σ_当` の行は「連続しないことを記録する」だけとも読める。分類 B の「σ が下がる」は、最も小さい 2 つの Δt が 0.05 以下で、最も大きい Δt が超える形で読む。
+
+## PR #381 (V-2 main results, c3fd42c)
+Interval edges changed to closed on both sides (the reference reading's rule); the earlier half-open rule changed some
+sigma values at dt N = 1 but not the verdict. facts_381.py: W4 N = 32 / 64 numbers quoted in note 151 (run it in a
+directory holding the merged records as merged.json).
