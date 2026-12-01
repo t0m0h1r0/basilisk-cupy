@@ -17,9 +17,10 @@ class S1V3(S1TwoPhase):
     C2 with (f^{n+1}, f^n): design/240 3.2 (F-bar from the potentials' old / new mean and grad f^{n+1}). The plain
     ``force(t)`` (no f) stays for the forces that do not depend on f (Y5's residual)."""
 
-    def __init__(self, g, force_ff=None, **kw):
+    def __init__(self, g, force_ff=None, carry="donor", **kw):
         super().__init__(g, **kw)
-        self.T = Transport3(g)
+        self.carry = carry                       # #449: "donor" (the default) or "KA", the transport and the rate
+        self.T = Transport3(g, carry=carry)
         self.force_ff = force_ff
 
     def _Fs(self, t, f, f_old):
@@ -32,7 +33,7 @@ class S1V3(S1TwoPhase):
         g, S = self.g, self.S
         kw = dict(uref=self.uref, explicit_force=self.explicit_force)
         if self.advect:                          # S1TwoPhase's flag: advect=False drops the advection (P and T)
-            acu, acv = advect_rate_T(g, f, u, v)
+            acu, acv = advect_rate_T(g, f, u, v, carry=self.carry)
             fu, fv = self._Fs(t + 0.5 * dt, f, None)
             Uh, Vh, _ = S.solve(u + 0.5 * dt * acu, v + 0.5 * dt * acv, f, 0.5 * dt, fu, fv, **kw)
             f1, us, vs = self.T.step(f, u, v, Uh, Vh, dt)
