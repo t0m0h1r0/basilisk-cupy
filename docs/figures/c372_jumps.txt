@@ -1,0 +1,12 @@
+diag  n=32 axis=0: candidates=5 true jumps (interval 1e-15) among top 5: 0 max jump=0.00; of them at an upwind cell empty/full: 0
+diag  n=32 axis=1: candidates=5 true jumps (interval 1e-15) among top 5: 0 max jump=0.00; of them at an upwind cell empty/full: 0
+morph n=32 axis=0: candidates=31 true jumps (interval 1e-15) among top 31: 8 max jump=0.06; of them at an upwind cell empty/full: 0
+morph n=32 axis=1: candidates=11 true jumps (interval 1e-15) among top 11: 6 max jump=1.00; of them at an upwind cell empty/full: 4
+slab  n=32 axis=0: candidates=64 true jumps (interval 1e-15) among top 64: 64 max jump=1.00; of them at an upwind cell empty/full: 64
+slab  n=32 axis=1: candidates=0 true jumps (interval 1e-15) among top 0: 0 max jump=0.00; of them at an upwind cell empty/full: 0
+diag  n=64 axis=0: candidates=11 true jumps (interval 1e-15) among top 11: 0 max jump=0.00; of them at an upwind cell empty/full: 0
+diag  n=64 axis=1: candidates=11 true jumps (interval 1e-15) among top 11: 0 max jump=0.00; of them at an upwind cell empty/full: 0
+morph n=64 axis=0: candidates=34 true jumps (interval 1e-15) among top 34: 11 max jump=1.00; of them at an upwind cell empty/full: 1
+morph n=64 axis=1: candidates=33 true jumps (interval 1e-15) among top 33: 8 max jump=1.00; of them at an upwind cell empty/full: 8
+slab  n=64 axis=0: candidates=128 true jumps (interval 1e-15) among top 128: 128 max jump=1.00; of them at an upwind cell empty/full: 128
+slab  n=64 axis=1: candidates=0 true jumps (interval 1e-15) among top 0: 0 max jump=0.00; of them at an upwind cell empty/full: 0
