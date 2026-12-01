@@ -546,3 +546,25 @@ def test_same_point_comparison_on_exact_fields(tmp_path, monkeypatch):
     assert r is not None and r["current_file"] == name
     for where in ("cell", "face"):                     # PR #359 C's important 1: two error-free methods give 0 at both
         assert r[where]["prototype"]["max"] < 1e-14 and r[where]["current"]["max"] < 1e-14
+
+
+def test_t1_bands_distance():
+    """design/319 10.15 T1: the distance from the nearest wall, and the bands cover [0, 0.5]."""
+    from prototypes.mac_v1 import t1_bands as T
+
+    assert T._dist(np.array(0.0), np.array(0.3)) == 0.0 and abs(T._dist(np.array(0.5), np.array(0.5)) - 0.5) < 1e-15
+    assert T.BANDS[0] == 0.0 and T.BANDS[-1] == 0.5 and len(T.BANDS) == 9
+
+
+def test_t1_bands_error_free_fields_give_zero():
+    """PR #374 C's minor 4 (design/319 12.7): error-free fields give 0 in every band (both methods); T1' against the
+    exact point values gives the face-average / point-value difference only."""
+    from prototypes.mac_v1 import t1_bands as T
+    from prototypes.mac_v1 import v1
+
+    n, nu, t = 16, 0.05, 0.5
+    f = v1._exact("box", n, nu, t)
+    cur = v1._exact_cells("box", nu, n, t)
+    r = T.bands_from(f, cur, nu, n, t)
+    assert all(b["prototype"] == 0.0 and b["current"] == 0.0 for b in r["bands"])
+    assert all(0.0 < b["prototype_point"] < 0.05 for b in r["bands"])     # (h^2/24) d2u/dtau2, N = 16
