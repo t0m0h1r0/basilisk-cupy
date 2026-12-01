@@ -269,3 +269,38 @@ def y09(model_path=None):
         res[ic] = {"prototype": mine, "model_x_h": e0 * h, "relative": abs(mine - e0 * h) / (e0 * h)}
     ok = r1 == 0.0 and abs(r2 - 1) <= 1e-12 and all(x["relative"] <= 1e-10 for x in res.values())
     return {"same_fields": r1, "uniform_ratio": r2, "initial": res, "pass": bool(ok)}
+
+
+def y05():
+    """Y0-5: the reference implementation's self-tests pass (run as is), and the reading tool returns the same values
+    and words as the reference on the same inputs (the reference's own synthetic runs: T3, T4, T7, T8, T9, T13, T14),
+    plus the checks it leaves to the tool (status, points)."""
+    import subprocess
+    import sys
+
+    from prototypes.mac_v3 import reading3 as R3
+
+    root = __import__("pathlib").Path(__file__).resolve().parents[2]
+    self_test = subprocess.run([sys.executable, str(root / "design" / "checks" / "319_v3_seed_rule.py")],
+                               capture_output=True, text=True)
+    S = R3._seed_module()
+    c, n0 = 4.5e-4, 2.22e-16
+    t, xu, _ = S._decay(c, S.S_PROBE, 8, n0)
+    same = []
+    for probe in ((t, xu), (t, np.where(t > 0.3, np.nan, xu)), (t[t <= 0.5], xu[t <= 0.5]),
+                  S._decay(1.0e-4, S.S_PROBE, 21, n0)[:2]):
+        a, b = R3.seed_plan(n0, probe), S.plan(n0, probe)
+        same.append(str(a) == str(b))
+    same.append(str(R3.seed_plan(2e-9, (t, xu))) == str(S.plan(2e-9, (t, xu))))
+    s1, s2, _ = S.seeds(n0, c)
+    for r1, r2, nn in ((S._decay(c, s1, 3, n0), S._decay(c, s2, 4, n0), n0),
+                       (S._decay(c, s1, 5, n0, rate=0.3), S._decay(c, s2, 6, n0, rate=0.3), n0),
+                       (S._decay(c, s1, 3, n0), S._decay(c, s2, 4, n0), float("nan"))):
+        a, b = R3.seed_verdict(r1, r2, nn), S.verdict(r1, r2, nn)
+        same.append(a[0] == b[0])
+    extra = [R3.seed_verdict(None, None, n0, runs=[{"status": "STOPPED"}])[0] == S.DIVERGED,
+             R3.seed_verdict(None, None, n0, runs=[{"status": "UNCONVERGED"}])[0].startswith("確かめられない"),
+             R3.seed_verdict(None, None, n0, runs=[{"status": "DONE", "points_ok": False}])[0].startswith("確かめられない"),
+             R3.seed_plan(n0, (t, xu), probe_run={"status": "NONFINITE"})[0] == S.DIVERGED]
+    return {"self_test_ok": self_test.returncode == 0 and self_test.stdout.strip().endswith("ok"), "same": same,
+            "tool_checks": extra, "pass": bool(self_test.returncode == 0 and all(same) and all(extra))}

@@ -165,3 +165,50 @@ def read(rec, planned_y1=None):
     else:
         word, concl = "要件の内", "成立"
     return {"rows": out, "word": word, "conclusion": concl, "flags": flags, "prediction_miss": preds}
+
+
+# --- the seeded runs (design/319 16.2; Y0-5): the reference implementation, called as is --------------------------------
+def _seed_module():
+    import importlib.util
+    import pathlib
+
+    p = pathlib.Path(__file__).resolve().parents[2] / "design" / "checks" / "319_v3_seed_rule.py"
+    spec = importlib.util.spec_from_file_location("seed_rule", p)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m
+
+
+_SEED = None
+
+
+def seed_plan(n0, probe, uref=1.0, t_end=8.0, probe_run=None):
+    """(state, s1, s2, c): the reference's plan; what it does not look at (17.3 Y0-5) is checked first: a probe run's
+    status (STOPPED / NONFINITE -> 不成立（発散）, other not DONE -> 確かめられない) and its points."""
+    global _SEED
+    _SEED = _SEED or _seed_module()
+    if probe_run is not None:
+        st = probe_run.get("status")
+        if st in BAD_STATUS:
+            return _SEED.DIVERGED, None, None, float("nan")
+        if st != "DONE" or not probe_run.get("points_ok", True):
+            return "確かめられない", None, None, float("nan")
+    return _SEED.plan(n0, probe, uref=uref, t_end=t_end)
+
+
+def seed_verdict(run1, run2, n0, t_end=8.0, uref=1.0, runs=None):
+    """(word, details): the reference's verdict (n0' as the noise line) after the checks it does not make: the runs'
+    status (STOPPED / NONFINITE -> 不成立（発散）; UNCONVERGED / INTERRUPTED / CRASHED / missing -> 確かめられない) and
+    the recorded points (``points_ok``)."""
+    global _SEED
+    _SEED = _SEED or _seed_module()
+    for r in runs or []:
+        if r is None:
+            return "確かめられない（本の欠け）", {}
+        if r.get("status") in BAD_STATUS:
+            return _SEED.DIVERGED, {}
+        if r.get("status") != "DONE":
+            return "確かめられない（求解・中断）", {}
+        if not r.get("points_ok", True):
+            return "確かめられない（記録の点の不足）", {}
+    return _SEED.verdict(run1, run2, n0, t_end=t_end, uref=uref)

@@ -139,3 +139,10 @@ def test_y08_reading_tool():
 
     r = y08()
     assert r["pass"], r["failed"][:3]
+
+
+def test_y05_seed_reading():
+    """Y0-5: the seed rule's reference self-tests pass; the tool returns the reference's values and words."""
+    from prototypes.mac_v3.y0 import y05
+
+    assert y05()["pass"]
