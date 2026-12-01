@@ -109,7 +109,7 @@ def direct_step(row, kw):
         G = (-math.sin(th), -math.cos(th))
         f = S.y2_fraction(n, kw["theta"], kw["off"])
         pg = S.exact_phi_gamma(kw["theta"], kw["off"])
-        I = S1Box(g, force=lambda t, ff, fo=None: gravity_force(g, ff, G, "exact", pg, f_old=fo), tol=S.TOL, uref=1.0)
+        I = S1Box(g, force=lambda t, ff: gravity_force(g, ff, G, "exact", pg), tol=S.TOL, uref=1.0)
         u, v = g.zeros()
         f, u, v = I.step(f, u, v, 0.0, 0.098 / n)
     else:
@@ -121,9 +121,8 @@ def direct_step(row, kw):
         g = TwoPhaseGridV3(n, "periodic", rho=RHO, mu=MU, shear="area")
         gf = Grid3(n, True, True, rho=RHO)
         f = initial_fraction(n, "drop")
-        # #445: the design's force timing (P: f^n; C1, C2: f^{n+1} with phi_bar), as the run function
-        I = S1V3(g, force_ff=lambda t, ff, fo: tension_force(gf, ff, 1.0, "exact", 1.0 / S.R_DROP, f_old=fo),
-                 tol=S.TOL, uref=1.0)
+        f0 = f.copy()
+        I = S1V3(g, force=lambda t: tension_force(gf, f0, 1.0, "exact", 1.0 / S.R_DROP), tol=S.TOL, uref=1.0)
         u, v = g.zeros()
         f, u, v = I.step(f, u, v, 0.0, S.capillary_dt(n))
     return np.concatenate([u.ravel(), v.ravel()])

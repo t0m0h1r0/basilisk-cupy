@@ -179,10 +179,3 @@ def test_dt19_reading_calls_the_reference_and_regions_partition():
         total = r["band"].astype(int) + r["interior_heavy"] + r["interior_light"]
         assert (total == 1).all()
         assert ((r["mixed_t0"].astype(int) + r["not_mixed_t0"]) == 1).all()
-
-
-def test_force_timing_calls_and_phibar():
-    """#445: the predictor gets (f^n, None), the corrections (f^{n+1}, f^n); phi_bar's rule (design/240 3.2)."""
-    from prototypes.mac_v3.y012 import calls, phibar_rule
-    assert calls()["pass"]
-    assert phibar_rule()["pass"]

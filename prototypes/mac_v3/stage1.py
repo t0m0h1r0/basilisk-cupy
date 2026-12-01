@@ -187,8 +187,8 @@ def y2_run(theta, off, n=32, form="exact", eps=0.0, ref_first=None, t_end=20.0, 
     f = y2_fraction(n, theta, off)
     pg = exact_phi_gamma(theta, off) if form == "exact" else None
 
-    def force(t, ff, f_old=None):                          # #445: the corrections get (f^{n+1}, f^n)
-        return gravity_force(g, ff, G, form, pg, f_old=f_old)
+    def force(t, ff):
+        return gravity_force(g, ff, G, form, pg)
     pr = probe or FaceProbe(eps, ref_first)
     pr.set_f0(f)
     u, v = g.zeros()
@@ -199,7 +199,7 @@ def y2_run(theta, off, n=32, form="exact", eps=0.0, ref_first=None, t_end=20.0, 
     h = 1.0 / n
     with warnings.catch_warnings(record=True) as wd:          # the t = 0 diagnostic: a projection OUTSIDE the run
         warnings.simplefilter("always")
-        Fu, Fv = force(0.0, f, None)
+        Fu, Fv = force(0.0, f)
         acc0 = residual_acceleration(g, f, Fu, Fv)
     with warnings.catch_warnings(record=True) as ws:          # every solve of the run (the initial projection too)
         warnings.simplefilter("always")
@@ -292,10 +292,8 @@ def drop_run(n=32, curvature="exact", eps=0.0, ref_first=None, random_seed=None,
                 out.append(F if ax == 0 else F.T)
             return out[0], out[1]
     else:
-        force = None
-
-    def force_ff(t, ff, f_old):                            # #445: P with (f^n, None), C1 / C2 with (f^{n+1}, f^n)
-        return tension_force(gf, ff, 1.0, curvature, 1.0 / R_DROP, f_old=f_old)
+        def force(t):
+            return tension_force(gf, state["f"], 1.0, curvature, 1.0 / R_DROP)
     pr = probe or FaceProbe(eps, ref_first)
     pr.set_f0(f)
     u, v = g.zeros()
@@ -311,8 +309,7 @@ def drop_run(n=32, curvature="exact", eps=0.0, ref_first=None, random_seed=None,
             v = v + spread * (2.0 * rng.random(v.shape) - 1.0)
             u, v, _ = gf.project(u, v, f, tol * 1.0 / h)   # PR #439: tol x U_ref / h (U_ref 1), counted
         div0 = h * float(np.abs(gf.div(u, v)).max())
-        I = (S1V3(g, force=force, tol=tol, uref=1.0) if curvature == "frozen"      # #444's diagnostic form only
-             else S1V3(g, force_ff=force_ff, tol=tol, uref=1.0))
+        I = S1V3(g, force=force, tol=tol, uref=1.0)
         dt = capillary_dt(n) * dt_scale
         steps = int(round(t_end / dt))
         status, blew, div, done = "DONE", None, div0, 0
