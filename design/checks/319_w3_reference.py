@@ -15,17 +15,35 @@
   限界：定常・1 次元。本番は非定常（3 つの時刻）で、密度比 1000 の組を含む。**本番の誤差の場では、確かめていない**（16 節の確かめ (ii)）。
 
 実行：python design/checks/319_w3_reference.py        （numpy。1 秒）
+
+足したもの（`--cells`。16.6 節の結果〔PR #407：監修・品質保証の判定の前〕の要約で、現行の 0.3 h の大きさが、D の予測 θ²/2 の 2.35〜2.63 倍、と
+           知らされた後に書いた。**値を見た後の導出である**。期待は、このコミットに固定し、push してから流す）
+  仮定   現行の方式の節点（面）の粘度は、**調和平均で、割合は両側のセルの体積率の平均**（`319_mac_viscous.layered` の fraction = "cells"）。
+         **ライブラリの作りがこのとおりかは、このコミットの時点では、D は読んでいなかった**。後で `cases/r0_shear.py` の
+         `harmonic_viscosity`（両側のセルの体積率の平均）と構成 r0（`filtered` は偽）を読んだ：仮定のとおり（design/319 の 16.6a 節。
+         ライブラリの中の経路は、監修に確かめてもらう）。結果：(C-1)・(C-2)・(C-4) は当たり、(C-3) は 8 つのうち 1 つ外れ
+         （Poiseuille・θ = 0.3 の 4 点の当てはめ 1.12）。
+  導出   界面が、行の下の端から θ h にあるとき（θ ≤ 1/2。切られた行の体積率は θ）、行の中心までの離散の抵抗と厳密な抵抗の差から、
+         離散の値 − 行の中心の点の値 = (θ/2) × 折れ × h。行の平均 − 点の値 = (θ²/2) × 折れ × h なので、
+         **離散の値 − 行の平均 = θ (1 − θ)/2 × 折れ × h**（折れ = 界面での du/dy の跳び）。
+         θ = 1/2 では 1/8 で、試作（線分の上の真の割合：θ²/2）と、たまたま同じ値。θ = 0.3 では 0.105 で、θ²/2 = 0.045 の 2.33 倍。
+  期待   (C-1) Couette・粘度比 55、fraction = "cells"：切られた行の |離散 − 行の平均| ÷（折れ × h）が、N = 16〜128 の全てで、
+               θ = 0.5 のとき 0.125 の 0.99〜1.01 倍、θ = 0.3 のとき 0.105 の 0.99〜1.01 倍（Couette の定常では、式が厳密）。
+         (C-2) Poiseuille：同じ比が、N = 128 で 0.9〜1.1 倍（放物線の分の補正が `h` で小さくなる）。
+         (C-3) 行の平均との比べの、最大の傾き（4 点の当てはめと、N = 64 → 128）が 0.9〜1.1。
+         (C-4) 切られた行の値を、試作の形（真の割合）と比べる：θ = 0.3 で、試作 ÷ 現行の形 = 0.045/0.105 = 0.43 の 0.95〜1.05 倍（Couette）。
 """
 
 import numpy as np
 
 
-def solve(n, y_int, mu1, mu2, force):
+def solve(n, y_int, mu1, mu2, force, fraction="line"):
     h = 1.0 / n
     y = (np.arange(n) + 0.5) * h
+    f = np.clip((y_int - np.arange(n) * h) / h, 0.0, 1.0)
     mu = np.zeros(n + 1)
     for j in range(1, n):
-        th = float(np.clip((y_int - y[j - 1]) / h, 0.0, 1.0))
+        th = float(np.clip((y_int - y[j - 1]) / h, 0.0, 1.0)) if fraction == "line" else 0.5 * (f[j - 1] + f[j])
         mu[j] = 1.0 / (th / mu1 + (1 - th) / mu2)
     mu[0], mu[n] = mu1, mu2
     top = 0.0 if force else 1.0
@@ -60,6 +78,8 @@ def solve(n, y_int, mu1, mu2, force):
     edges = np.arange(n + 1) * h
     avg = (prim(tau0, edges[1:]) - prim(tau0, edges[:-1])) / h
     cut = int(min(y_int / h, n - 1)) if abs(y_int / h - round(y_int / h)) > 1e-9 else -1
+    if fraction != "line":                        # also return the jump of du/dy at the interface (for --cells)
+        solve.kink = (tau0 - force * y_int) * (1.0 / mu2 - 1.0 / mu1)
     return u, exact(tau0, y), avg, cut, float(np.abs(exact(tau0, y)).max())
 
 
@@ -70,7 +90,33 @@ def slope(e, ns):
     return float(-np.polyfit(np.log(ns), np.log(np.maximum(e, 1e-300)), 1)[0])
 
 
+def cells():
+    ns = (16, 32, 64, 128)
+    print("現行の形（調和 + セルの体積率の平均）：切られた行の |離散 − 行の平均| ÷（折れ × h）と、導出の値 θ(1 − θ)/2")
+    for flow, force in (("Couette", 0.0), ("Poiseuille", 1.0)):
+        for th in (0.5, 0.3):
+            pred = th * (1.0 - th) / 2.0
+            vals, em, proto = [], [], []
+            for n in ns:
+                yi = (n // 2 + th) / n
+                u, up, ua, cut, sc = solve(n, yi, 1.0, 1.0 / 55.0, force, "cells")
+                kink = abs(solve.kink)
+                vals.append(abs(u[cut] - ua[cut]) / (kink / n))
+                em.append(np.abs(u - ua).max())
+                ul = solve(n, yi, 1.0, 1.0 / 55.0, force, "line")[0]
+                proto.append(abs(ul[cut] - ua[cut]) / (kink / n))
+            fit = float(-np.polyfit(np.log(ns), np.log(em), 1)[0])
+            print("  %-10s θ = %.1f  導出 %.4f  模型（N = 16・32・64・128）%s  ÷ 導出 %s ｜ 最大の傾き（全 / 細）%.2f / %.2f ｜ 試作の形 ÷ 現行の形（N = 128）%.3f（θ/(1 − θ) = %.3f）"
+                  % (flow, th, pred, " ".join("%.4f" % v for v in vals), " ".join("%.3f" % (v / pred) for v in vals), fit, np.log2(em[2] / em[3]),
+                     proto[-1] / vals[-1], th / (1.0 - th)))
+    print("ok")
+
+
 if __name__ == "__main__":
+    import sys
+    if "--cells" in sys.argv:
+        cells()
+        sys.exit(0)
     ns = (16, 32, 64, 128)
     print("定常・1 次元。誤差（最大の速さで割る）と、N = 16〜128 の傾き。点：行の中心の点の値との差。平均：行の平均（界面で分割）との差")
     for flow, force in (("Couette", 0.0), ("Poiseuille", 1.0)):
