@@ -63,6 +63,28 @@ A の読みの道具は、同じ入力で、同じ語を返すこと。
 結果（第 2 版。期待のコミット 94c1958 の後）：(D1)〜(D18) は全て当たり（(D10) s = 2.00・1.00、(D12) の変異は (b)・(c)、(D13)・(D14) の変異は (0)、
   (D15) s = 1.300 と変異 1.495、(D16) 床 1.0e-14 で NOISE〔下限なしでは UNSETTLED〕、(D18) 決まった組 4・絞れない 21）。
 
+第 3 版（PR #426 の品質保証の再判定：要修正。表 C・D が、読めない型から機構を言う）。**期待は、このコミットに固定して push してから流す。**
+  型の比べ types_compare：比べる組の型が、全て (0)・(a)・(b)・(c) のどれかである場合だけ、「同じ」か「変わる」を返す。
+    1 つでも読めない型（確かめられない・定まらない・欠け）があれば "型の比べは、しない"
+  密度比の走査 scan_reading（S-2〔密度比 1〕・S-3〔密度比 10〕の大きさの語。どちらも、S-0〔密度比 1000〕を基準にした size_word）
+    (同じ程度以上, 同じ程度以上) → "密度比 1〜1000 で、大きさは同じ程度"    (小さい, 小さい) → "密度比 10 と 1000 の間で、大きくなる"
+    (小さい, 同じ程度以上) → "密度比 1 と 10 の間で、大きくなる"            それ以外（単調でない組、確かめられない、読めない、欠け）→ "絞れない"
+  界面を動かす move_reading（帯の領域。S-4 と S-0 の E_t と床）
+    どちらかの E_t が 床の 30 倍未満（または欠け）→ "絞れない"。比 R = E_t(S-4)/E_t(S-0)：0.5 ≤ R ≤ 2 → "大きさは変わらない"、
+    R > 2 → "大きくなる"、R < 0.5 → "小さくなる"
+  自己試験の追加
+  (D19) time_error：合成の場（1 つの形 g、a = 0.02、b = 1）で、‖u₀ − u₃‖ が、式 |a (7/8) Δt₀ + b (63/64) Δt₀²| max|g| と相対 1e-10 で一致。
+        変異（u₀ − u₁ を使う）の値は、これと 3 割以上違う
+  (D20) 場から大きさの語まで：基準は (D19) の場。X の a・b を 0.05 倍 → 小さい、0.5 倍 → 同じ程度以上、0.2 倍 → 確かめられない
+        （床は noise_floor(u₃, u₃) = 1e-14 ‖u₃‖）
+  (D21) scan_reading：5 × 5 = 25 通り（語 4 つ + 欠け）。決まった組 3 つは上の表のとおり、ほかの 22 通りは「絞れない」
+  (D22) move_reading：(E₄, 床₄, E₀, 床₀) = (1, 0, 1, 0) → 変わらない、(3, 0, 1, 0) → 大きくなる、(0.3, 0, 1, 0) → 小さくなる、
+        (2, 0, 1, 0)・(0.5, 0, 1, 0) → 変わらない（境を含む）、(1, 0.1, 1, 0)・(1, 0, 1, 0.1)・(None, 0, 1, 0) → 絞れない
+  (D23) types_compare：["(b) Δt 型", "(b) Δt 型", "(b) Δt 型"] → 同じ、["(b) Δt 型", "(a) hΔt 型"] → 変わる、
+        ["(b) Δt 型", "定まらない（粗：LINEAR、細：UNSETTLED）"]・["(b) Δt 型", "確かめられない（線の間）"]・["(b) Δt 型", None] → 型の比べは、しない
+
+結果（第 3 版。期待のコミット {HASH3} の後）：{RESULT3}
+
 実行：python design/checks/319_dt_coefficient.py
 """
 
@@ -149,6 +171,32 @@ def classify(coarse, fine, dt0, floors=(0.0, 0.0), weights=(None, None), kind="m
     else:
         out["word"] = "定まらない（粗：%s、細：%s）" % (wc, wf)
     return out
+
+
+READABLE = ("(0)", "(a)", "(b)", "(c)")
+
+
+def types_compare(words):
+    """Compare the types only when every one is (0), (a), (b) or (c)."""
+    keys = [w[:3] if isinstance(w, str) else None for w in words]
+    if any(k not in READABLE for k in keys):
+        return "型の比べは、しない"
+    return "同じ" if len(set(keys)) == 1 else "変わる"
+
+
+def scan_reading(s2, s3):
+    """The density-ratio scan: the size words of S-2 (ratio 1) and S-3 (ratio 10), both against S-0 (ratio 1000)."""
+    table = {(SAME, SAME): "密度比 1〜1000 で、大きさは同じ程度", (SMALL, SMALL): "密度比 10 と 1000 の間で、大きくなる",
+             (SMALL, SAME): "密度比 1 と 10 の間で、大きくなる"}
+    return table.get((s2, s3), "絞れない")
+
+
+def move_reading(e4, floor4, e0, floor0):
+    """The moving interface (S-4 against S-0) in the band region."""
+    if e4 is None or e0 is None or e0 < 30.0 * floor0 or e4 < 30.0 * floor4 or e0 == 0.0:
+        return "絞れない"
+    r = e4 / e0
+    return "大きさは変わらない" if 0.5 <= r <= 2.0 else "大きくなる" if r > 2.0 else "小さくなる"
 
 
 def _same_shape(n, a, b, c, dt0):
@@ -294,6 +342,36 @@ def self_test():
         sum(1 for k_, v_ in all25.items() if k_ not in fixed and v_ == "絞れない") == 21
     expect("(D18)", good18, "source_reading：25 通りのうち、決まった組 4、絞れない %d"
            % sum(1 for v_ in all25.values() if v_ == "絞れない"))
+    # ---- 第 3 版の追加
+    base = _same_shape(64, 0.02, 1.0, 0.0, dt0)
+    x19 = (np.arange(256) + 0.5) / 256
+    gmax = np.abs(np.sin(2 * np.pi * x19) + 0.3).max()
+    want19 = abs(0.02 * 7.0 / 8.0 * dt0 + 63.0 / 64.0 * dt0**2) * gmax
+    got19 = time_error(base)
+    mut19 = norm(base[0] - base[1])
+    expect("(D19)", abs(got19 / want19 - 1.0) < 1e-10 and abs(mut19 / want19 - 1.0) > 0.3,
+           "time_error = %.6e（式 %.6e）。変異（u₀ − u₁）は %.3e" % (got19, want19, mut19))
+    e0_, f0_ = time_error(base), noise_floor(base[3], base[3])
+    got20 = []
+    for scale in (0.05, 0.5, 0.2):
+        xs = _same_shape(64, 0.02 * scale, 1.0 * scale, 0.0, dt0)
+        got20.append(size_word(time_error(xs), noise_floor(xs[3], xs[3]), e0_, f0_))
+    expect("(D20)", got20 == [SMALL, SAME, UNSURE], "場から大きさの語：" + "、".join(got20))
+    fixed21 = {(SAME, SAME): "密度比 1〜1000 で、大きさは同じ程度", (SMALL, SMALL): "密度比 10 と 1000 の間で、大きくなる",
+               (SMALL, SAME): "密度比 1 と 10 の間で、大きくなる"}
+    all21 = {(p_, q_): scan_reading(p_, q_) for p_ in words for q_ in words}
+    n21 = sum(1 for k_, v_ in all21.items() if k_ not in fixed21 and v_ == "絞れない")
+    expect("(D21)", all(all21[k_] == v_ for k_, v_ in fixed21.items()) and n21 == 22, "scan_reading：決まった組 3、絞れない %d" % n21)
+    c22 = [((1.0, 0.0, 1.0, 0.0), "大きさは変わらない"), ((3.0, 0.0, 1.0, 0.0), "大きくなる"), ((0.3, 0.0, 1.0, 0.0), "小さくなる"),
+           ((2.0, 0.0, 1.0, 0.0), "大きさは変わらない"), ((0.5, 0.0, 1.0, 0.0), "大きさは変わらない"),
+           ((1.0, 0.1, 1.0, 0.0), "絞れない"), ((1.0, 0.0, 1.0, 0.1), "絞れない"), ((None, 0.0, 1.0, 0.0), "絞れない")]
+    got22 = [move_reading(*c_) for c_, _ in c22]
+    expect("(D22)", got22 == [w_ for _, w_ in c22], "move_reading：" + "、".join(got22))
+    c23 = [(["(b) Δt 型", "(b) Δt 型", "(b) Δt 型"], "同じ"), (["(b) Δt 型", "(a) hΔt 型"], "変わる"),
+           (["(b) Δt 型", "定まらない（粗：LINEAR、細：UNSETTLED）"], "型の比べは、しない"),
+           (["(b) Δt 型", "確かめられない（線の間）"], "型の比べは、しない"), (["(b) Δt 型", None], "型の比べは、しない")]
+    got23 = [types_compare(c_) for c_, _ in c23]
+    expect("(D23)", got23 == [w_ for _, w_ in c23], "types_compare：" + "、".join(got23))
     print("全て当たり" if ok else "外れあり")
     return ok
 
