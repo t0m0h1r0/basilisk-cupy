@@ -88,6 +88,11 @@ class Transport:
         self.records.append(rec)
         return f, u, v
 
+    def _phase_flux(self, d, f, vel, dt):
+        """The heavy phase's volume through the faces of direction d in dt (V-2: the plane layer; V-3 overrides it
+        with the PLIC reconstruction)."""
+        return heavy_flux_x(self.g, f, vel, dt) if d == "x" else heavy_flux_y(self.g, f, vel, dt)
+
     def _sweep(self, d, f, pu, pv, u, v, u0, v0, cu, cv, dt, c):
         g = self.g
         h, V = g.h, g.V
@@ -96,12 +101,12 @@ class Transport:
         m0 = (mu_.copy(), mv.copy())
         if d == "x":
             Phi = cu * dt * h                                               # volume through the x faces (n, n)
-            phi = heavy_flux_x(g, f, cu, dt)
+            phi = self._phase_flux("x", f, cu, dt)
             dPhi = np.roll(Phi, -1, 0) - Phi                                 # out - in per cell
             dphi = np.roll(phi, -1, 0) - phi
         else:
             Phi = cv * dt * h
-            phi = heavy_flux_y(g, f, cv, dt)
+            phi = self._phase_flux("y", f, cv, dt)
             if g.walls:
                 dPhi = Phi[:, 1:] - Phi[:, :-1]
                 dphi = phi[:, 1:] - phi[:, :-1]
