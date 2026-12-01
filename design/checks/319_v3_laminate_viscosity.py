@@ -31,7 +31,24 @@ V-2 の主の形の比べ。定常の Stokes、周期、小さい疎行列だけ
   外れの読み：(F3) が外れれば、「界面にそろえた形でも、この置き方では内部が 2 次にならない」（置き方か、導出の当て方の誤り）。
               (F1) が外れれば、退化の条件を満たさない（採れない）。(F2) の "E" が外れれば、「V-2 の形は、伸長では斜めでも 2 次」（D の読みの誤り）。
 
-実行：python design/checks/319_v3_laminate_viscosity.py        （numpy + scipy。20〜30 分。--workers N）
+結果（期待のコミット ca44097・道具の直し bb4b318 の後）：(F0)・(F2)・(F5) は当たり。**(F1)・(F3)・(F6) は外れ**：
+  (F1) 退化の差が 1.2e-6（線 1e-6）。(F3) "LAM" の内部の傾きは、(1, 1) で 1.87〜2.01、(1, 2)・(2, 1)・(1, 3) で 0.82〜1.30。
+  (F6) 粘度比 1000・1e4 で 0.94・0.97。読みは design/319 の 18 節。
+
+結果の後に足した切り分け（`--post`。**期待は、流す前に、このコミットに固定して push する**。(F3) の外れの原因の候補：
+  「界面の座標の 2 つの成分（伸長 e_nn・ずり e_nt）を分けるのに、別の場所にある格子の成分（セルの e_xx − e_yy と節点の γ）を平均で
+    寄せて混ぜる。ずりの成分は界面で跳ぶので、寄せた値が、その場所の値と O(1) 違い、補正の項に、偽の剛性が入る」を確かめる）
+  形 "HARM"：セルも節点も調和（補正なし）。 "ARITH"：セルも節点も算術
+  (G1) "HARM"、ずりの解 "S"、4 つの斜めの向き：内部の L2（点の値）の傾き（64 → 128）が 1.5 以上
+       （ずりだけなら、成分ごとに、その場所の割合での調和で足りる、という読み。寄せて混ぜる所が無い）
+  (G2) "ARITH"、伸長の解 "E"、4 つの向き：同じ傾きが 1.5 以上
+  (G3) 逆の組（"HARM" に "E"、"ARITH" に "S"）：4 つの向きの全てで 0.8〜1.3
+  (G4) 退化の差（(F1) の外れ）が丸めであること：n = (0, 1)・(1, 0)、"S"・"E"、N = 128 で、"LAM" と "V2" の離散の解そのものの差の最大
+       （max|u| で割る）が 1e-9 以下（誤差のノルムの相対の差 1.2e-6 は、誤差が解の 1e-4 の大きさなので、解の差 1e-10 の程度に当たる、という読み）
+  外れの読み：(G1) か (G2) が外れれば、上の候補は誤り（成分ごとの作り方そのものが、斜めでは足りない）。
+
+実行：python design/checks/319_v3_laminate_viscosity.py        （numpy + scipy。約 2 分。--workers N）
+      python design/checks/319_v3_laminate_viscosity.py --post （結果の後の切り分け）
 """
 
 from __future__ import annotations
@@ -86,6 +103,10 @@ def stiffness(L, form, O):
     harm = lambda t: 1.0 / (t / L.mu1 + (1 - t) / L.mu2)
     Exx, Eyy, Gam = O["Exx"], O["Eyy"], O["Gam"]
     w2 = h * h
+    if form in ("HARM", "ARITH"):
+        m_ = harm if form == "HARM" else arith
+        mc = m_(fc).ravel()
+        return Exx.T @ sp.diags(2 * mc * w2) @ Exx + Eyy.T @ sp.diags(2 * mc * w2) @ Eyy + Gam.T @ sp.diags(m_(tn).ravel() * w2) @ Gam
     if form == "V2":
         mc = arith(fc).ravel()
         return Exx.T @ sp.diags(2 * mc * w2) @ Exx + Eyy.T @ sp.diags(2 * mc * w2) @ Eyy + Gam.T @ sp.diags(harm(tn).ravel() * w2) @ Gam
@@ -161,7 +182,7 @@ def exact(L, flow, O):
     return ua, va, up, vp, fu, fv, scale
 
 
-def solve(nvec, N, delta, mu2, form, flow):
+def solve(nvec, N, delta, mu2, form, flow, field=False):
     L = OB.Layer(nvec, N, delta, mu2)
     O = operators(N)
     h, n2 = O["h"], O["n2"]
@@ -184,6 +205,8 @@ def solve(nvec, N, delta, mu2, form, flow):
     x = C @ psi
     x[:n2] += ua.mean()
     x[n2:] += va.mean()
+    if field:
+        return x / scale
     u, v = x[:n2].reshape(N, N), x[n2:2 * n2].reshape(N, N)
     I, J = O["I"], O["J"]
     dist = []
@@ -302,7 +325,30 @@ def main(workers):
     print("全て当たり" if ok else "外れあり（上の行）")
 
 
+def post(workers):
+    r55 = 1.0 / 55.0
+    obl = ((1, 1), (1, 2), (2, 1), (1, 3))
+    cases = [(nv, r55, form, flow) for nv in obl for form in ("HARM", "ARITH") for flow in ("S", "E")]
+    tab = run(cases, workers)
+    kI = "point|interior|L2"
+    sl = {c: slopes(tab[c][kI])[-1] for c in tab}
+    for c, row in tab.items():
+        print("n = %s  μ₂ = %.4g  %-5s %-2s  %s   傾き %s" % (c + (" ".join("%.3e" % x for x in row[kI]), " ".join("%.2f" % s for s in slopes(row[kI])))))
+    g1 = [sl[(nv, r55, "HARM", "S")] for nv in obl]
+    g2 = [sl[(nv, r55, "ARITH", "E")] for nv in obl]
+    g3 = [sl[(nv, r55, "HARM", "E")] for nv in obl] + [sl[(nv, r55, "ARITH", "S")] for nv in obl]
+    print("(G1) %s  HARM・S：%s" % ("当たり" if all(s >= 1.5 for s in g1) else "外れ", " ".join("%.2f" % s for s in g1)))
+    print("(G2) %s  ARITH・E：%s" % ("当たり" if all(s >= 1.5 for s in g2) else "外れ", " ".join("%.2f" % s for s in g2)))
+    print("(G3) %s  HARM・E と ARITH・S：%s" % ("当たり" if all(0.8 <= s <= 1.3 for s in g3) else "外れ", " ".join("%.2f" % s for s in g3)))
+    d = max(np.abs(solve(nv, 128, dl, r55, "LAM", fl, field=True) - solve(nv, 128, dl, r55, "V2", fl, field=True)).max()
+            for nv in ((0, 1), (1, 0)) for fl in "SE" for dl in DELTAS)
+    print("(G4) %s  LAM と V2 の解の差の最大（そろう界面、N = 128）：%.1e" % ("当たり" if d <= 1e-9 else "外れ", d))
+
+
 if __name__ == "__main__":
+    if "--post" in sys.argv:
+        post(int(sys.argv[sys.argv.index("--workers") + 1]) if "--workers" in sys.argv else 12)
+        sys.exit(0)
     if "--one" in sys.argv:
         print(solve((1, 2), 16, 0.3, 1.0 / 55.0, "LAM", "SE"))
         print(spectrum(mu2=1.0))                     # the code path only (uniform viscosity: says nothing about (F5))
