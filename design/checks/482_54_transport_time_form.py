@@ -1,0 +1,285 @@
+"""#482 順 54：輸送の時間の形（G2）。順 53 の模型（T2 の配置の、1 次元の格子への厳密な帰着：`482_53_oblique_lattice.py` の `Lattice`）の上で、
+#514 の 5 節の候補から 2 つを比べる。門つき（`_template.entry2`：見込みと線〔見積もりつき〕を、道具の行の結果より前に push）。**D の小さい模型で、試作ではない。**
+
+模型の足し（順 53 との違い）
+  - 向きごとの掃引の順を、毎ステップ入れ替える（試作：`prototypes/mac_v2/transport.py` の 82〜83 行：`sweeps = ("x", "y") if self.order % 2 == 0 else ("y", "x")`）。
+  - 輸送の形を 2 つ足す（どちらも、質量の流束は KA1 と同じ厳密な値。運動量の流束 = 質量の流束 × 運ぶ値、の形は変えない）：
+    **MID（候補 A：#514 の 5 節の (T-A) と (T-B1) を 1 つにした形）**：掃引ごとに、まず半分の掃引（半分の質量の流束、C = 0 の運ぶ値〔内部は K-A の C = 0 の形 (2a + b)/6、帯は提供側〕、
+        保存の形）で q̃ を作り、本の掃引の運ぶ値を「q̃ の C = 0 の面の値」にする（中点の形。空間の式がクーラン数に依らない：#514 の定理 2 の型）。
+    **BH（候補 B：(T-B1) だけ）**：帯の面の運ぶ値だけを「q̃ の提供側の値」（半ステップ進めた提供側）にし、内部の面は K-A のまま。
+  - 試作に入れる場所：`prototypes/mac_v3/p1b.py` の `transport_step` が呼ぶ輸送の、運ぶ値（`ka.py` の `carry`）。P1c の段・連成の解きは変えない。費用：掃引が 2 倍（半分の掃引の分）、解きの数は同じ。
+
+読む量（順 53 と同じ）：同じ格子で刻み τ_k = T/(148·2^k) を半分にした時の、逐次の差（領域ごとの 2 乗平均）と、その比（1 次なら 2、2 次なら 4）。
+
+1 段目 `--tools`（答えの分かっている行・感度の行・通し）
+  (T1) 試作の記録との突き合わせ：密度比 1000・N = 64・P1c・KA1（掃引の順を入れ替える形）で、重い相の内部と帯の比が [1.6, 2.5]（記録 1.93・2.09、1.97・2.07）。
+  (T2) 密度比 1・P1c・KAf の比（N = 32、t = T/4、k = 0〜3）が [3.6, 4.4]。
+  (T3) 輸送だけ（段なし）・密度比 1・滑らかな場・固定の時刻 T/4・N = 32：逐次の差の比が、MID で [3.6, 4.4]、KA1 で 3 以下（#514 の定理 1・2：K-A は E′(0) ≠ 0、中点 + C に依らない空間の式は E′(0) = 0）。
+  (T4) 新しい形の輸送：一様な場を変えない、運動量 Σ m′q′ = Σ m q（1e-12。密度比 1000、3 つの配置）。
+  (S1 感度) 密度比 1・P1c で、輸送を KAf → KA1 に替えると、比が 3 以下に下がる。
+  (T5) 通し（値は出さない）。
+読む行は `--part A|B|C|D`。見込みは下の PRED（線と見積もり）。
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import math
+import os
+import sys
+
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
+
+import numpy as np  # noqa: E402
+
+_spec = importlib.util.spec_from_file_location("m53", os.path.join(os.path.dirname(os.path.abspath(__file__)), "482_53_oblique_lattice.py"))
+M = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(M)
+UX, UY, T_PER, M0, VN = M.UX, M.UY, M.T_PER, M.M0, M.VN
+
+PRED = {
+    "A1": {"線": "MID・密度比 1・N = 32・64（t = T、k = 0〜3）：比（全て）が [3.6, 4.4]",
+           "見積もり": "#514 の定理 2（中点 + クーラン数に依らない空間の式：E′(0) = 0）と、単相の P1c は 2 次（482_46a の記録 (G) の P1c・EXP：2.04〜2.00）。"
+                    "順 53 の記録 (B)：密度比 1・KAf は 4.00・4.00"},
+    "A2": {"線": "MID・密度比 10・100・1000・N = 32・64：重い相の内部と帯の比が全て [2.8, 4.6]。かつ、密度比 1000・N = 64 で d_k(MID) ÷ d_k(KA1) ≤ 0.5（k = 0・1・2、領域 2 つ）",
+           "見積もり": "順 53 の記録 (B)：KAf（輸送の時間の誤差を除いた上限）の比は 3.02〜3.97、d(KAf) ÷ d(KA1) = 0.05〜0.15。MID は自前の τ² の輸送の誤差を足すので、KAf より少し大きい側"},
+    "A3": {"線": "BH・密度比 1000：d_k(BH) ÷ d_k(KA1) ≤ 0.4（重い相の内部、k = 0・1・2、N = 32・64）",
+           "見積もり": "帯の提供側の項が消えると、残りは「単相の KA1 の水準 + KAf の水準」：順 53 の記録 (B) から N = 32：(6.7e-5 + 1.9e-5)/5.7e-4 = 0.15、N = 64：(2.2e-5 + 2.9e-5)/2.3e-4 = 0.23"},
+    "B1": {"線": "帯の有界性：値が [0, 1] の乱数の場を 1 ステップ運んだ後、全ての面が帯の面である制御体積の値が、KA1 では [−1e-12, 1 + 1e-12]（密度比 10・1000、148 ステップ）",
+           "見積もり": "提供側の輸送の補題（#518 の 8.1 節の補題 1：凸結合。流出 ≤ 質量は順 53 の道具の行 T1）"},
+    "B2": {"線": "同、MID・BH：密度比 10 では [−1e-12, 1 + 1e-12]。密度比 1000 は記録だけ（破れうる）",
+           "見積もり": "半分の掃引と本の掃引の合成で、上流の値の係数は Φ_in[(m_up − ½Φ_in)/m̃_up − ½Φ_out/m̃]。負になるのは、上流の体積が重い相で満たされる途中（r C² ≳ 4）だけ："
+                    "密度比 10 では r C² = 0.1〜0.4、密度比 1000 では 10〜40"},
+    "C1": {"線": "残る分（P1c・KAf・密度比 1000・t = T/4）：N = 64 の比 R_4（k = 4・5・6 の差から）が [3.4, 4.6]、N = 128 の R_4 が [3.0, 4.6]",
+           "見積もり": "順 53 の記録 (A)：N = 32 では 3.67・4.06・2.97・4.04・4.09（k ≥ 3、C ≤ 0.012 で 4）。同じ C になるのは、N = 64 で k = 4、N = 128 で k = 5"},
+    "C2": {"線": "N = 128・密度比 1000・t = T・k = 0：重い相の内部で d(KAf) ÷ d(KA1) が [0.25, 0.8]（残る分が、輸送の分と同じ程度になる）",
+           "見積もり": "順 53 の記録 (B)：N = 32 で 0.033、N = 64 で 0.127（格子を倍にすると約 4 倍：KAf の差は 1.5 倍、KA1 の差は 0.4 倍）→ N = 128 で 0.4〜0.5"},
+}
+
+
+class L54(M.Lattice):
+    def __init__(self, N, ratio, alternate=True):
+        super().__init__(N, ratio)
+        self.alternate = alternate
+        self.count = 0
+
+    def _fluxes(self, d, tau, axis):
+        h = self.h
+        if axis == 0:
+            C, dz, sig = UX * tau / h, UX * tau, 1
+            F = C * self.flux_x(d, dz)
+        else:
+            C, dz, sig = UY * tau / h, 2.0 * UY * tau, 2
+            F = C * self.flux_y(d, dz)
+        return C, dz, sig, 0.5 * (np.roll(F, 1) + F), 0.5 * (np.roll(F, 2) + F)
+
+    def _sweep54(self, u, v, d, tau, axis, Iu, Iv, mode):
+        C, dz, sig, Pu, Pv = self._fluxes(d, tau, axis)
+        mu0, mv0 = self.face_rho(self.cell_rho(d))
+        if mode in ("MID", "BH"):
+            _, _, _, Puh, Pvh = self._fluxes(d, 0.5 * tau, axis)
+        out = []
+        for q, Pq, m0, Iq, Ph in ((u, Pu, mu0, Iu, Puh if mode in ("MID", "BH") else None), (v, Pv, mv0, Iv, Pvh if mode in ("MID", "BH") else None)):
+            if mode == "D":
+                c_in = np.roll(q, sig)
+            elif mode == "KA":
+                c_in = self._carry(q, sig, C, Iq, "KA")
+            else:
+                c0 = self._carry(q, sig, 0.0, Iq, "KA", rate=True)            # C = 0 の運ぶ値（内部 (2a + b)/6、帯は提供側）
+                Poh = np.roll(Ph, -sig)
+                qt = (m0 * q - Poh * np.roll(c0, -sig) + Ph * c0) / (m0 - Poh + Ph)   # 半分の掃引（保存の形）
+                if mode == "MID":
+                    c_in = self._carry(qt, sig, 0.0, Iq, "KA", rate=True)
+                else:                                                         # BH：帯だけ、半ステップ進めた提供側。内部は K-A
+                    inter = Iq & np.roll(Iq, sig) & np.roll(Iq, 2 * sig)
+                    c_in = np.where(inter, self._carry(q, sig, C, Iq, "KA"), np.roll(qt, sig))
+            Po, c_out = np.roll(Pq, -sig), np.roll(c_in, -sig)
+            out.append((m0 * q - Po * c_out + Pq * c_in) / (m0 - Po + Pq))
+        return out[0], out[1], d + dz
+
+    def transport(self, u, v, d, tau, mode):
+        md = {"KA1": "KA", "KAf": "KA", "D1": "D", "MID": "MID", "BH": "BH"}[mode]
+        if mode == "KAf":
+            nsub = int(round(tau / M.DELTA_F))
+            assert nsub >= 1 and abs(nsub * M.DELTA_F - tau) <= 1e-12 * tau, (tau, M.DELTA_F)
+        else:
+            nsub = 1
+        Iu, Iv, _ = self.masks(d)
+        for _ in range(nsub):
+            if mode == "KAf":
+                Iu, Iv, _ = self.masks(d)
+            order = (0, 1) if (not self.alternate or self.count % 2 == 0) else (1, 0)
+            self.count += 1
+            for axis in order:
+                u, v, d = self._sweep54(u, v, d, tau / nsub, axis, Iu, Iv, md)
+        return u, v, d
+
+    def run(self, form, k, tmode, x0, frac=1.0):
+        self.count = 0
+        return super().run(form, k, tmode, x0, frac)
+
+
+def diffs(N, ratio, form, tmode, ks, frac=1.0, alternate=True):
+    L = L54(N, ratio, alternate)
+    x0 = L.initial(ratio)
+    xs = [L.run(form, k, tmode, x0, frac) for k in ks]
+    reg = L.regions(xs[0][1])
+    return {name: [float(np.sqrt(np.mean((xs[i][0] - xs[i + 1][0])[mk] ** 2))) for i in range(len(ks) - 1)] for name, mk in reg.items()}
+
+
+def ratios(d):
+    return [d[i] / d[i + 1] for i in range(len(d) - 1)]
+
+
+def transport_only(N, mode, ks, frac=0.25):
+    """輸送だけ（段なし）・密度比 1：滑らかな場を固定の時刻まで運んだ時の、逐次の差の比。"""
+    L = L54(N, 1.0)
+    z = (L.m + 1.0) * L.h
+    q0 = np.sin(2 * np.pi * z) + 0.3 * np.cos(4 * np.pi * z + 0.5)
+    out = []
+    for k in ks:
+        ns = int(round(M0 * 2**k * frac))
+        tau = T_PER * frac / ns
+        u, v, d = q0.copy(), q0.copy(), 0.0
+        L.count = 0
+        for _ in range(ns):
+            u, v, d = L.transport(u, v, d, tau, mode)
+        out.append(np.concatenate([u, v]))
+    dd = [float(np.sqrt(np.mean((out[i] - out[i + 1]) ** 2))) for i in range(len(ks) - 1)]
+    return ratios(dd)
+
+
+def band_bounds(N, ratio, mode, nsteps=148):
+    """値が [0, 1] の乱数の場を 1 ステップ運んだ後の、全ての面が帯の面である制御体積の値の、[0, 1] からのはみ出しの最大。"""
+    L = L54(N, ratio)
+    rng = np.random.default_rng(7)
+    tau = T_PER / M0
+    d, worst = 0.0, 0.0
+    for _ in range(nsteps):
+        Iu, Iv, _ = L.masks(d)
+        u, v = rng.uniform(0, 1, N), rng.uniform(0, 1, N)
+        u1, v1, d1 = L.transport(u, v, d, tau, mode)
+        for q1, Iq in ((u1, Iu), (v1, Iv)):
+            pure = np.ones(N, bool)
+            for sig in (1, 2):
+                inter = Iq & np.roll(Iq, sig) & np.roll(Iq, 2 * sig)
+                pure &= ~inter & ~np.roll(inter, -sig)
+            if pure.any():
+                worst = max(worst, float(max(q1[pure].max() - 1.0, -q1[pure].min())))
+        d = d1
+    return worst
+
+
+def tools():
+    ok = {}
+    d1 = diffs(64, 1000.0, "P1c", "KA1", (0, 1, 2, 3))
+    r1 = {k: ratios(v) for k, v in d1.items()}
+    ok["T1"] = all(1.6 <= x <= 2.5 for k in ("重い相の内部", "帯") for x in r1[k])
+    print("(T1) 密度比 1000・N = 64・P1c・KA1（順を入れ替える）：%s  %s" % (" ｜ ".join("%s 差 %s（比 %s）" % (k, "・".join("%.2e" % x for x in d1[k]), "・".join("%.2f" % x for x in r1[k])) for k in d1), "当たり" if ok["T1"] else "外れ"))
+    r2 = ratios(diffs(32, 1.0, "P1c", "KAf", (0, 1, 2, 3), frac=0.25)["全て"])
+    ok["T2"] = all(3.6 <= x <= 4.4 for x in r2)
+    print("(T2) 密度比 1・KAf・P1c の比 %s  %s" % ("・".join("%.2f" % x for x in r2), "当たり" if ok["T2"] else "外れ"))
+    t3m, t3k = transport_only(32, "MID", (0, 1, 2, 3)), transport_only(32, "KA1", (0, 1, 2, 3))
+    ok["T3"] = all(3.6 <= x <= 4.4 for x in t3m) and all(x <= 3.0 for x in t3k)
+    print("(T3) 輸送だけ・密度比 1：MID の比 %s、KA1 の比 %s  %s" % ("・".join("%.2f" % x for x in t3m), "・".join("%.2f" % x for x in t3k), "当たり" if ok["T3"] else "外れ"))
+    w4 = 0.0
+    L = L54(32, 1000.0)
+    rng = np.random.default_rng(3)
+    for d, tau in ((0.0, T_PER / M0), (0.1234, T_PER / M0), (0.37, T_PER / (4 * M0))):
+        u, v = rng.standard_normal(32), rng.standard_normal(32)
+        mu0, mv0 = L.face_rho(L.cell_rho(d))
+        for mode in ("MID", "BH"):
+            for cnt in (0, 1):
+                L.count = cnt
+                one = L.transport(np.ones(32), np.ones(32), d, tau, mode)
+                L.count = cnt
+                u1, v1, d1_ = L.transport(u, v, d, tau, mode)
+                mu1, mv1 = L.face_rho(L.cell_rho(d1_))
+                w4 = max(w4, float(np.abs(one[0] - 1).max()), float(np.abs(one[1] - 1).max()), abs(float((mu1 * u1).sum() - (mu0 * u).sum())), abs(float((mv1 * v1).sum() - (mv0 * v).sum())))
+    ok["T4"] = w4 <= 1e-12
+    print("(T4) MID・BH の輸送：一様・運動量の食い違いの最大 %.1e  %s" % (w4, "当たり" if ok["T4"] else "外れ"))
+    r5 = ratios(diffs(32, 1.0, "P1c", "KA1", (0, 1, 2, 3), frac=0.25)["全て"])
+    ok["S1 感度"] = all(x <= 3.0 for x in r5)
+    print("(S1 感度) 密度比 1・P1c：輸送を KA1 に替えた時の比 %s（KAf では上の T2）  %s" % ("・".join("%.2f" % x for x in r5), "当たり" if ok["S1 感度"] else "外れ"))
+    fin = True
+    for tm in ("KA1", "KAf", "MID", "BH"):
+        Ls = L54(16, 100.0)
+        x, _ = Ls.run("P1c", 0, tm, Ls.initial(100.0), frac=0.25 / 37 * 4)
+        fin = fin and bool(np.isfinite(x).all())
+    fin = fin and math.isfinite(band_bounds(16, 100.0, "MID", nsteps=4))
+    ok["T5"] = bool(fin)
+    print("(T5) 通し（値は出さない）：有限 %s  %s" % (fin, "当たり" if ok["T5"] else "外れ"))
+    print("道具の行：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in ok.items()))
+    return ok
+
+
+def _fmt(d):
+    return " ｜ ".join("%s 差 %s（比 %s）" % (k, "・".join("%.2e" % x for x in v), "・".join("%.2f" % x for x in ratios(v))) for k, v in d.items())
+
+
+def part_a():
+    res = {}
+    D = {}
+    for ratio in (1.0, 10.0, 100.0, 1000.0):
+        for N in (32, 64):
+            for tm in ("KA1", "MID", "BH"):
+                D[(ratio, N, tm)] = diffs(N, ratio, "P1c", tm, (0, 1, 2, 3))
+                print("(A) 密度比 %g、N = %d、P1c、%s：%s" % (ratio, N, tm, _fmt(D[(ratio, N, tm)])))
+    a1 = [x for N in (32, 64) for x in ratios(D[(1.0, N, "MID")]["全て"])]
+    res["A1"] = all(3.6 <= x <= 4.4 for x in a1)
+    a2 = [x for r in (10.0, 100.0, 1000.0) for N in (32, 64) for reg in ("重い相の内部", "帯") for x in ratios(D[(r, N, "MID")][reg])]
+    a2b = [D[(1000.0, 64, "MID")][reg][k] / D[(1000.0, 64, "KA1")][reg][k] for reg in ("重い相の内部", "帯") for k in range(3)]
+    res["A2"] = all(2.8 <= x <= 4.6 for x in a2) and all(x <= 0.5 for x in a2b)
+    a3 = [D[(1000.0, N, "BH")]["重い相の内部"][k] / D[(1000.0, N, "KA1")]["重い相の内部"][k] for N in (32, 64) for k in range(3)]
+    res["A3"] = all(x <= 0.4 for x in a3)
+    print("    (A1) MID・密度比 1 の比 %s" % "・".join("%.2f" % x for x in a1))
+    print("    (A2) MID・密度比 10〜1000 の比：最小 %.2f・最大 %.2f（%d 個）。d(MID) ÷ d(KA1)（密度比 1000・N = 64）%s" % (min(a2), max(a2), len(a2), "・".join("%.3f" % x for x in a2b)))
+    print("    (A3) d(BH) ÷ d(KA1)（密度比 1000、重い相の内部、N = 32・64）%s" % "・".join("%.3f" % x for x in a3))
+    return res
+
+
+def part_b():
+    res = {}
+    B = {(r, m): band_bounds(32, r, m) for r in (10.0, 1000.0) for m in ("KA1", "MID", "BH")}
+    for r in (10.0, 1000.0):
+        print("(B) 密度比 %g：帯の制御体積の、[0, 1] からのはみ出しの最大（148 ステップ）：%s" % (r, "、".join("%s %.2e" % (m, B[(r, m)]) for m in ("KA1", "MID", "BH"))))
+    res["B1"] = all(B[(r, "KA1")] <= 1e-12 for r in (10.0, 1000.0))
+    res["B2"] = all(B[(10.0, m)] <= 1e-12 for m in ("MID", "BH"))
+    return res
+
+
+def part_c():
+    res = {}
+    R = {}
+    for N in (64, 128):
+        d = diffs(N, 1000.0, "P1c", "KAf", tuple(range(7)), frac=0.25)
+        R[N] = ratios(d["重い相の内部"])
+        print("(C) 密度比 1000、N = %d、P1c、KAf、t = T/4：%s" % (N, _fmt(d)))
+    res["C1"] = (3.4 <= R[64][4] <= 4.6) and (3.0 <= R[128][4] <= 4.6)
+    return res
+
+
+def part_d():
+    res = {}
+    D = {tm: diffs(128, 1000.0, "P1c", tm, (0, 1, 2, 3)) for tm in ("KA1", "KAf", "MID", "BH")}
+    for tm, d in D.items():
+        print("(D) 密度比 1000、N = 128、P1c、%s：%s" % (tm, _fmt(d)))
+    c2 = D["KAf"]["重い相の内部"][0] / D["KA1"]["重い相の内部"][0]
+    res["C2"] = 0.25 <= c2 <= 0.8
+    print("    (C2) d(KAf) ÷ d(KA1)（N = 128、重い相の内部、k = 0〜2）%s" % "・".join("%.3f" % (D["KAf"]["重い相の内部"][k] / D["KA1"]["重い相の内部"][k]) for k in range(3)))
+    return res
+
+
+def main():
+    parts = {"A": part_a, "B": part_b, "C": part_c, "D": part_d}
+    sel = [a for a in sys.argv[1:] if a in parts] or list(parts)
+    res = {}
+    for name in sel:
+        res.update(parts[name]())
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v else "外れ") for k_, v in res.items()))
+
+
+if __name__ == "__main__":
+    from _template import entry2
+    entry2(tools, main, PRED, __file__)
