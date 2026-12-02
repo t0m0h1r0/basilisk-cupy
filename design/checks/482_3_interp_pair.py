@@ -1,0 +1,136 @@
+"""#482 順 3（単相の Navier–Stokes：G1 の対と両立する高次の移流）の自己点検：壁つきの「随伴の補間の対」が、G1 のコンパクトな閉じ方の
+重み（H_v・H_c）のままで作れるか。小さい線形の式だけ。**問い・語は、流す前に、このコミットに固定して push する。**
+
+要るもの（design/482_3_ns_advection.md の 2 節）  補間 I_c（頂点 → 中心）と I_v = H_v^{-1} I_c^T H_c（中心 → 頂点）。移流の歪対称の形の
+    エネルギーの恒等式は、この随伴の関係と、G1 の対の SBP の関係だけで成り立つ。精度のために、I_c と I_v の両方が、端で s 次・内部で高次。
+ここで確かめる形（陽的な補間。内部の行は 6 点 (3, −25, 150, 150, −25, 3)/256）
+    未知数：壁の側の Rc 個のセルの行（頂点 0..Rc+2 の成分）。H_c は端の 5 点（一意）、H_v は G1 の選び方の物（S-acc と S-min）で固定。
+    条件：行（I_c x^k = x_c^k、k = 0..3）、列（内部の頂点 v = 1..Rc+2 で Σ_c I_c[c][v] H_c,c x_c^k = H_v,v x_v^k、k = 0..3）。
+    壁の頂点の列には条件を置かない（壁の頂点への補間は使わない：そこでは運ぶ速度が 0）。
+語（固定）
+    「作れる（H を固定したまま）」：Rc = 6・7・8 のどれかで、残差 1e-10 以下の解があり、その解で I_c・I_v が端で 3 次式まで正確（1e-9、N = 64）、
+        内部で 5 次式まで正確（1e-7）。
+    「H を固定したままでは作れない」：Rc = 6・7・8 の全てで残差が 1e-10 を超える。その時は、残差の大きさと、H_v も未知数にした場合
+        （Rc = 8。H_v の 6 点と H_v,0 を自由にする：補間の条件は H_v について線形）に解があるかを、記録として書く。
+    予測（弱い）：作れる。
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+
+import numpy as np
+
+_here = os.path.dirname(os.path.abspath(__file__))
+
+
+def _load(name, file):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(_here, file))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+CS = _load("cs", "268_g1_compact_selection.py")
+INNER = np.array([3.0, -25.0, 150.0, 150.0, -25.0, 3.0]) / 256.0     # cell c from vertices c-2 .. c+3
+
+
+def system(hc, hv, Rc, free_hv=False):
+    """Unknowns: I_c rows of the cells 0..Rc-1 (columns 0..Rc+2); optionally H_v(1..6)."""
+    ncol = Rc + 3
+    nb = Rc * ncol
+    nu = nb + (6 if free_hv else 0)
+    idx = lambda c, v: c * ncol + v                           # noqa: E731
+    hcx = np.concatenate([hc, np.ones(Rc + 8)])
+    hvx = np.concatenate([[0.0], hv, np.ones(Rc + 8)])        # index = vertex; the wall vertex is not used
+    A, b = [], []
+    for c in range(Rc):
+        for k in range(4):
+            row = np.zeros(nu)
+            for v in range(ncol):
+                row[idx(c, v)] = float(v) ** k
+            A.append(row)
+            b.append((c + 0.5) ** k)
+    for v in range(1, ncol):
+        for k in range(4):
+            row = np.zeros(nu)
+            for c in range(Rc):
+                row[idx(c, v)] = hcx[c] * (c + 0.5) ** k
+            fix = sum(INNER[v - c + 2] * hcx[c] * (c + 0.5) ** k for c in range(Rc, Rc + 8) if 0 <= v - c + 2 <= 5)
+            rhs = hvx[v] * float(v) ** k - fix
+            if free_hv and 1 <= v <= 6:
+                row[nb + v - 1] = -float(v) ** k
+                rhs = -fix
+            A.append(row)
+            b.append(rhs)
+    x0 = np.zeros(nu)
+    for c in range(Rc):
+        for o in range(6):
+            if 0 <= c - 2 + o < ncol:
+                x0[idx(c, c - 2 + o)] = INNER[o]
+    if free_hv:
+        x0[nb:] = hv
+    return np.array(A), np.array(b), x0, nb, ncol
+
+
+def solve(hc, hv, Rc, free_hv=False):
+    A, b, x0, nb, ncol = system(hc, hv, Rc, free_hv)
+    dx, *_ = np.linalg.lstsq(A, b - A @ x0, rcond=None)
+    x = x0 + dx
+    return {"rows": x[:nb].reshape(Rc, ncol), "hv": x[nb:] if free_hv else hv, "residual": float(np.abs(A @ x - b).max()),
+            "rank": int(np.linalg.matrix_rank(A)), "n_eq": len(b), "n_unknown": len(x), "deviation": float(np.linalg.norm(dx))}
+
+
+def build(n, hc, hv, sol):
+    Rc, ncol = sol["rows"].shape
+    I = np.zeros((n, n + 1))
+    for c in range(Rc, n - Rc):
+        I[c, c - 2:c + 4] = INNER
+    for c in range(Rc):
+        I[c, :ncol] = sol["rows"][c]
+        I[n - 1 - c, n - np.arange(ncol)] = sol["rows"][c]
+    hcf, hvf = np.ones(n), np.ones(n + 1)
+    hcf[:5], hcf[-5:] = hc, hc[::-1]
+    hvf[1:7], hvf[-7:-1] = sol["hv"], sol["hv"][::-1]
+    Iv = (I.T * hcf) / hvf[:, None]                            # (n+1) x n; the wall rows are not used
+    return I, Iv
+
+
+def accuracy(n, hc, hv, sol):
+    h = 1.0 / n
+    I, Iv = build(n, hc, hv, sol)
+    xv, xc = np.arange(n + 1) * h, (np.arange(n) + 0.5) * h
+    out = {}
+    for k in range(6):
+        ec, ev = np.abs(I @ xv ** k - xc ** k), np.abs(Iv @ xc ** k - xv ** k)[1:n]
+        out[k] = (float(ec[:10].max()), float(ev[:10].max()), float(ec[n // 2 - 2:n // 2 + 2].max()), float(ev[n // 2 - 2:n // 2 + 2].max()))
+    return out
+
+
+def main():
+    hc = CS.C6.hc_block(5)
+    found = False
+    for name in ("acc", "min"):
+        hv = CS.select(hc, name)["hv"]
+        for Rc in (6, 7, 8):
+            s = solve(hc, hv, Rc)
+            line = "H_v = S-%s、Rc = %d：式 %d・未知数 %d・階数 %d、残差 %.2e" % (name, Rc, s["n_eq"], s["n_unknown"], s["rank"], s["residual"])
+            if s["residual"] <= 1e-10:
+                acc = accuracy(64, hc, hv, s)
+                good = all(max(acc[k][:2]) <= 1e-9 for k in range(4)) and all(max(acc[k][2:]) <= 1e-7 for k in range(6))
+                line += "、端 3 次式まで %s（最大 %.1e）、4 次式の端の誤差 %.2e・%.2e、内部 5 次式まで %.1e" % (
+                    "正確" if good else "不正確", max(max(acc[k][:2]) for k in range(4)), acc[4][0], acc[4][1], max(max(acc[k][2:]) for k in range(6)))
+                found = found or (good and name == "acc")
+            print(line, flush=True)
+    if found:
+        print("語：作れる（H を固定したまま）")
+    else:
+        print("語：H を固定したままでは作れない（S-acc の重みで）")
+        hv = CS.select(hc, "acc")["hv"]
+        s = solve(hc, hv, 8, free_hv=True)
+        print("記録：H_v も未知数にした場合（Rc = 8）：残差 %.2e、H_v = %s（S-acc：%s）" % (s["residual"], np.round(s["hv"], 4).tolist(), np.round(hv, 4).tolist()))
+
+
+if __name__ == "__main__":
+    main()
