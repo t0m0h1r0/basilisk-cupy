@@ -112,8 +112,23 @@ def carried(w, G, C, n, band, kind_band, cut_n4c=True):
     return wh
 
 
-def step(w, G, C, n, a, b, k, kind_band, force=True, cut_n4c=True):
-    band = band_mask(G, n, a, b, k, force)
+def band_ivL(G, n, ratio):
+    """T3's band (the fix after the first run, F 12-02 on #343): the 4th model's variant (iv-L) face set
+    (design/checks/180_models.step, lim "ivL"): the faces out of a control volume whose mass decreases (beta < 1 - 1e-12)
+    or whose donor and its two neighbours are not all of one pure phase; the first run used k = 4 cells + cut instead."""
+    h = 1.0 / n
+    mm, out = G["mm"], G["out"]
+    beta = np.maximum(mm - out, 0.0) / out
+    small = beta < 1.0 - 1e-12
+    if ratio == 1.0:
+        return small
+    ph, pl = np.abs(mm - h) <= 1e-12 * h, np.abs(mm - h / ratio) <= 1e-12 * h
+    same = (ph & np.roll(ph, 1) & np.roll(ph, -1)) | (pl & np.roll(pl, 1) & np.roll(pl, -1))
+    return small | ~same
+
+
+def step(w, G, C, n, a, b, k, kind_band, force=True, cut_n4c=True, ratio=None):
+    band = band_ivL(G, n, ratio) if not cut_n4c else band_mask(G, n, a, b, k, force)
     wh = carried(w, G, C, n, band, kind_band, cut_n4c)
     mm, out = G["mm"], G["out"]
     m1 = mm - out + np.roll(out, 1)
@@ -134,7 +149,7 @@ def op_norm(ratio, off, kind_band, k, steps=256, force=True, cut=True):
     best, marks = 0.0, {}
     for s_ in range(1, steps + 1):
         G = M.geom2("dual", n, ratio, C, a, b)
-        A = np.stack([step(col, G, C, n, a, b, k, kind_band, force, cut)[0] for col in np.eye(n)], axis=1)
+        A = np.stack([step(col, G, C, n, a, b, k, kind_band, force, cut, ratio)[0] for col in np.eye(n)], axis=1)
         P = A @ P
         m1 = G["mm"] - G["out"] + np.roll(G["out"], 1)
         with np.errstate(over="ignore", invalid="ignore"):
@@ -161,7 +176,7 @@ def run_err(n, ratio, kind_band, k, C=0.4, travel=0.37, force=True, cut=True, fu
     steps = int(travel * n / C)
     for _ in range(steps):
         G = M.geom2("dual", n, ratio, C, a, b)
-        w, _ = step(w, G, C, n, a, b, k, kind_band, force, cut)
+        w, _ = step(w, G, C, n, a, b, k, kind_band, force, cut, ratio)
         a, b = a + C * h, b + C * h
         if a >= 1.0:
             a, b = a - 1.0, b - 1.0
@@ -192,7 +207,7 @@ def growth(kind_band, k, ratio, force=True, cut=True, steps=None):
     g = 1.0
     for _ in range(steps or int(30 / C)):
         G = M.geom2("dual", n, ratio, C, a, b)
-        w, _ = step(w, G, C, n, a, b, k, kind_band, force, cut)
+        w, _ = step(w, G, C, n, a, b, k, kind_band, force, cut, ratio)
         g = max(g, float(np.abs(w).max()) / w0)
         a, b = a + C * h, b + C * h
         if a >= 1.0:
@@ -246,7 +261,7 @@ def main(argv):
                 rows = {}
                 for n in NS:
                     err, dist = run_err(n, r, kb, k)
-                    rows[n] = {"max": float(err.max()), "L1": float(err.mean()),
+                    rows[n] = {"max": float(err.max()), "L1": float(err.mean()), "L2": float(np.sqrt((err ** 2).mean())),
                                **{"d%d" % d: float(err[dist >= d].max()) if (dist >= d).any() else None for d in DS}}
                 R["err"]["%s|%d|%g" % (kb, k, r)] = rows
                 dump("Gb_%s_%d_%g" % (kb, k, r))
