@@ -429,9 +429,11 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t
     wctx = warnings.catch_warnings(record=True)
     ws = wctx.__enter__()
     warnings.simplefilter("always")
+    taken = 0                                    # #496 C's important 1: the steps actually taken (recorded)
     try:
         for s_ in range(steps):
             f, u, v = I.step(f, u, v, s_ * dt, dt)
+            taken = s_ + 1
             mu_, mv = g.face_mass(f)
             mass = max(mass, abs(float(f.sum()) - sf0) / sf0)
             P = np.array([(mu_ * u).sum(), (mv * v).sum()])
@@ -472,6 +474,10 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t
             "mass": mass, "momentum": mom, "div": div, "cfl_max": cfl, "ke_increase_max": ke_inc,
             "samples": samples, "margin_min": mm, "W_min": wm, "seconds": time.time() - t0,
             "t_end_error": abs(steps * dt - t_end_periods * T),
+            # #496 (C's important 1, E's minor 2): the time record for prototypes.time_alignment (the actual values)
+            "time_record": {"steps": taken, "dt": dt, "t0": 0.0, "t_end_target": t_end_periods * T,
+                            "measure_steps": [targets[fr] for fr in sorted(targets) if fr < t_end_periods - 1e-12],
+                            "t_measure_target": [fr * T for fr in sorted(targets) if fr < t_end_periods - 1e-12]},
             **({"fields": (f, u, v)} if keep_fields else {})}
 
 

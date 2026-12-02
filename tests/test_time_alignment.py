@@ -116,3 +116,141 @@ def test_bypass_mutant_is_caught(monkeypatch):
     q = [np.full(4, 1.0 + 0.01 * 2.0 ** -k) for k in range(4)]
     c = TA.classify_checked(q, q, 0.125 / 32, _t2_group()[:4], _t2_group()[:4], {"t_end": T2})
     assert not c["word"].startswith("INVALID")          # the bypass reads a word: the reading test above catches it
+
+
+# --- #496: E's six uncovered points and their mutants; C's correspondence; the roster of direct calls ----------------
+
+def battery2(check):
+    fails = []
+    # (i) t0 != 0: the end t0 + sum dts
+    g = [{"steps": 10, "dt": 0.07, "t0": 0.3}, {"steps": 20, "dt": 0.035, "t0": 0.3}]
+    if check(g, {"t_end": 1.0})["status"] != "OK":
+        fails.append("(i) t0 = 0.3 aligned")
+    if check(g, {"t_end": 0.7})["status"] != "INVALID":
+        fails.append("(i) t0 ignored")
+    # (ii) all runs at the same WRONG intermediate time -> INVALID
+    g = [{"steps": 100, "dt": 0.01, "t0": 0.0, "measure_steps": [30]}, {"steps": 200, "dt": 0.005, "t0": 0.0, "measure_steps": [60]}]
+    if check(g, {"t_end": 1.0, "t_measure": [0.25]})["status"] != "INVALID":
+        fails.append("(ii) same wrong measurement")
+    # (iii) the number of measurements differs from the targets -> 確かめられない
+    g = [{"steps": 100, "dt": 0.01, "t0": 0.0, "measure_steps": [25, 50]}, {"steps": 200, "dt": 0.005, "t0": 0.0, "measure_steps": [50, 100]}]
+    if check(g, {"t_end": 1.0, "t_measure": [0.25]})["status"] != "確かめられない":
+        fails.append("(iii) measurement count")
+    # (iv) only the intermediate times differ between the runs (both within the target bound of their own) -> INVALID
+    g = [{"steps": 2, "dts": [0.25 + 0.6e-9, 0.75 - 0.6e-9], "t0": 0.0, "measure_steps": [1]},
+         {"steps": 2, "dts": [0.25 - 0.6e-9, 0.75 + 0.6e-9], "t0": 0.0, "measure_steps": [1]}]
+    if check(g, {"t_end": 1.0, "t_measure": [0.25]})["status"] != "INVALID":
+        fails.append("(iv) measurement spread")
+    # (v) the floor max(|t|, 1): t_end = 100 (5e-8 OK, 2e-7 INVALID); t_end = 0.01 (5e-10 OK)
+    for T_, off, want in ((100.0, 5e-8, "OK"), (100.0, 2e-7, "INVALID"), (0.01, 5e-10, "OK")):
+        g = [{"steps": 1, "dt": T_ + off, "t0": 0.0}, {"steps": 2, "dt": (T_ + off) / 2, "t0": 0.0}]
+        if check(g, {"t_end": T_})["status"] != want:
+            fails.append("(v) %g %g" % (T_, off))
+    # (vi) non-integer steps -> 確かめられない
+    if check([{"steps": 2.5, "dt": 0.4, "t0": 0.0}], {"t_end": 1.0})["status"] != "確かめられない":
+        fails.append("(vi) non-integer steps")
+    return fails
+
+
+def test_check_battery2():
+    assert battery2(TA.check_time_alignment) == []
+
+
+def _strip_measure(g, t):
+    return [dict(r, measure_steps=[]) for r in g], dict(t, t_measure=[])
+
+
+@pytest.mark.parametrize("mutant", ["ignore_t0", "ignore_measure_target", "ignore_measure_count", "spread_end_only",
+                                    "no_floor", "allow_nonint_steps"])
+def test_mutants2_fail(mutant):
+    real = TA.check_time_alignment
+    if mutant == "ignore_t0":
+        def m(g, t, rtol=TA.RTOL):
+            return real([dict(r, t0=0.0) for r in g], t, rtol)
+    elif mutant == "ignore_measure_target":
+        def m(g, t, rtol=TA.RTOL):
+            r = real(g, t, rtol)
+            if r["status"] == "INVALID" and all("途中の測定" in x for x in r["reasons"]):
+                return dict(r, status="OK", valid=True, reasons=[])
+            return r
+    elif mutant == "ignore_measure_count":
+        def m(g, t, rtol=TA.RTOL):
+            n = len(t.get("t_measure") or [])
+            return real([dict(r, measure_steps=(r.get("measure_steps") or [])[:n]) for r in g], t, rtol)
+    elif mutant == "spread_end_only":
+        def m(g, t, rtol=TA.RTOL):
+            r = real(g, t, rtol)
+            if r["status"] == "INVALID" and all(x.startswith("時刻") and not x.startswith("時刻 0") for x in r["reasons"]):
+                return dict(r, status="OK", valid=True, reasons=[])
+            return r
+    elif mutant == "no_floor":
+        def m(g, t, rtol=TA.RTOL):
+            te = abs(float(t["t_end"]))
+            return real(g, t, rtol * te if te < 1.0 else rtol)
+    else:
+        def m(g, t, rtol=TA.RTOL):
+            return real([dict(r, steps=int(r["steps"]) if isinstance(r.get("steps"), float) else r.get("steps")) for r in g],
+                        t, rtol)
+    assert battery(m) + battery2(m) != []
+
+
+def test_correspondence():
+    q = [np.full(4, 1.0 + 0.01 * 2.0 ** -k) for k in range(4)]
+    good = [{"steps": 148 * 2 ** k, "dt": T2 / (148 * 2 ** k), "t0": 0.0} for k in range(4)]
+    tg = {"t_end": T2}
+    assert TA.classify_checked(q, q, T2 / 148, good, good, tg)["time_check"]["status"] == "OK"
+    assert TA.classify_checked(q, q, 0.125 / 32, good, good, tg)["word"].startswith("確かめられない")   # dt0 differs
+    assert TA.classify_checked(q, q, T2 / 148, good[:3], good, tg)["word"].startswith("確かめられない")  # 3 runs, 4 fields
+    assert TA.grid_word_checked(q, 0.125 / 32, 0.0, good, tg)[0].startswith("確かめられない")
+
+
+def test_group_from_records_uses_the_actual_record():
+    recs = [{"time_record": {"steps": 148, "dt": 0.125 / 32, "t0": 0.0}}]      # an old ceil-like record: dt not T/148
+    g = TA.group_from_records(recs)
+    assert TA.check_time_alignment(g, {"t_end": T2})["status"] == "INVALID"
+    assert TA.check_time_alignment(TA.group_from_records([{}]), {"t_end": T2})["status"] == "確かめられない"
+
+
+# The roster (C's important 2, E's minor on #496): the files that call D's dt_coefficient classify / grid_word DIRECTLY,
+# i.e. without prototypes.time_alignment. Only the fixed PAST scripts below are allowed (their results are listed in
+# docs/notes/166 / docs/figures/t_end_survey.json); a NEW direct call anywhere fails this test -- new readings go
+# through grid_word_checked / classify_checked.
+ROSTER = {
+    "prototypes/mac_v3/dt19.py": "固定済みの過去の台本（#420）。新しい読みは通す",
+    "prototypes/mac_v3/v5b_run.py": "固定済み（V-5b #472）",
+    "prototypes/mac_v3/v5b_t3.py": "固定済み（V-5b T3）",
+    "prototypes/mac_v3/v5b_t3b.py": "固定済み（T3 の直し）",
+    "prototypes/mac_v3/v5c_run_b.py": "固定済み（P1c #495）",
+    "prototypes/v5b/exact_swap.py": "固定済みの診断（#180、結果なし）",
+    "prototypes/v5b/sweep_order.py": "固定済みの診断（#488）",
+    "design/checks/180_p1c_base.py": "D の模型（固定済み）",
+    "design/checks/180_v5b_corrector_form.py": "D の模型",
+    "design/checks/180_v5b_light_phase.py": "D の模型",
+    "design/checks/180_v5b_lte_attribution.py": "D の模型",
+    "design/checks/180_v5b_position_sampling.py": "D の模型",
+    "design/checks/180_v5b_stage_mass.py": "D の模型",
+    "design/checks/180_v5b_stage_time.py": "D の模型",
+    "design/checks/180_v5b_time_form.py": "D の模型",
+    "design/checks/180_v5b_viscosity_jump.py": "D の模型",
+    "design/checks/180_v5b_viscous_resistance.py": "D の模型",
+}
+
+
+def test_no_new_direct_calls():
+    import os
+    import re
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    pat = re.compile(r"\b(?:DC|dc|ref|V\.DC)\.(?:classify|grid_word)\(")
+    found = set()
+    for top in ("prototypes", "design/checks", "cases"):
+        for dp, _, fs in os.walk(os.path.join(root, top)):
+            for fn in fs:
+                if not fn.endswith(".py"):
+                    continue
+                path = os.path.relpath(os.path.join(dp, fn), root).replace(os.sep, "/")
+                if path == "prototypes/time_alignment.py":
+                    continue
+                if pat.search(open(os.path.join(dp, fn), encoding="utf-8").read()):
+                    found.add(path)
+    new = sorted(found - set(ROSTER))
+    assert not new, "direct classify / grid_word calls outside the roster (use prototypes.time_alignment): %s" % new

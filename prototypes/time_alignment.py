@@ -128,6 +128,9 @@ def _gate(groups, targets, rtol):
 
 def grid_word_checked(fields, dt0, floor, group, targets, w=None, kind="max", rtol=RTOL):
     """D's grid_word after the time check of the group (the runs of these fields). Returns (word, a, info, check)."""
+    why = _correspondence(fields, group, dt0)
+    if why is not None:
+        return "確かめられない（時刻の情報が無い）", None, {}, {"status": "確かめられない", "reasons": [why]}
     bad = _gate([group], targets, rtol)
     if bad is not None:
         word = "INVALID（終わりの時刻の不一致）" if bad["status"] == "INVALID" else "確かめられない（時刻の情報が無い）"
@@ -136,14 +139,43 @@ def grid_word_checked(fields, dt0, floor, group, targets, w=None, kind="max", rt
     return w_, a, info, {"status": "OK"}
 
 
+def _correspondence(fields, group, dt0):
+    """C's minor on #496: the group and the fields correspond (the same count) and dt0 is the group's first run's dt."""
+    if group is None or len(group) != len(fields):
+        return "群の本の数 %s が場の数 %d と違う" % (None if group is None else len(group), len(fields))
+    d = group[0].get("dt")
+    if d is None and group[0].get("dts"):
+        d = group[0]["dts"][0]
+    if not _finite(d) or abs(float(d) - dt0) > RTOL * max(abs(dt0), 1e-300):
+        return "dt0 %.17g が群の最初の本の dt %s と違う" % (dt0, d)
+    return None
+
+
 def classify_checked(coarse, fine, dt0, group_coarse, group_fine, targets, floors=(0.0, 0.0), weights=(None, None),
                      kind="max", rtol=RTOL):
     """D's classify after the time check of both groups. Returns the classify dict with "time_check"; on a failed check
     the word is "INVALID（終わりの時刻の不一致）" / "確かめられない（時刻の情報が無い）" and no type word."""
+    for flds, grp in ((coarse, group_coarse), (fine, group_fine)):
+        why = _correspondence(flds, grp, dt0)
+        if why is not None:
+            bad = {"valid": False, "status": "確かめられない", "reasons": [why], "max_mismatch": None, "per_run": []}
+            return {"word": "確かめられない（時刻の情報が無い）", "time_check": bad, "info": ({}, {})}
     bad = _gate([group_coarse, group_fine], targets, rtol)
     if bad is not None:
         word = "INVALID（終わりの時刻の不一致）" if bad["status"] == "INVALID" else "確かめられない（時刻の情報が無い）"
         return {"word": word, "time_check": bad, "info": ({}, {})}
     out = _dc().classify(coarse, fine, dt0, floors=floors, weights=weights, kind=kind)
     out["time_check"] = {"status": "OK"}
+    return out
+
+
+def group_from_records(records):
+    """The group from the runs' own time records (stage1.y5_run's "time_record": the actual steps, dt, t0 and
+    measure_steps) -- never rebuilt from the target (C's important 1 on #496). A run without the record gives an entry
+    that check_time_alignment reports as "確かめられない"."""
+    out = []
+    for r in records:
+        tr = (r or {}).get("time_record") if isinstance(r, dict) else None
+        out.append({} if tr is None else {"steps": tr.get("steps"), "dt": tr.get("dt"), "t0": tr.get("t0"),
+                                          "measure_steps": tr.get("measure_steps", [])})
     return out
