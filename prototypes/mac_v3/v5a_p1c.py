@@ -200,6 +200,16 @@ def _load(outdir, item, key):
 
 
 # ---- the reading (note 167 6) ------------------------------------------------------------------------------------------
+def stage0_z2_rows(path=os.path.join("docs", "figures", "mac_v3_stage0.json")):
+    """The row count of stage 0's Y0-10f record (the same function y010f): 52."""
+    return len(json.load(open(path))["rows"]["Y0-10abf"]["f"]["rows"])
+
+
+def e5_shift_key(n):
+    """The key of E5's phase-shifted sample (note 167 5): step m/4 + 2 with m = 148 N / 32 -> step39, step76, step150."""
+    return "step%d" % (148 * n // 32 // 4 + 2)
+
+
 def gate_one(r):
     from prototypes import dossier as DS
     d = r.get("dossier")
@@ -227,6 +237,8 @@ def read(outdir):
     z2 = R[("Z2", "y010f")]
     if z2 is None or "rows" not in z2:
         W["Z2"] = "確かめられない（行の欠け）"
+    elif len(z2["rows"]) != stage0_z2_rows():                   # note 167 6 (E's minor 1 on #527)
+        W["Z2"] = "確かめられない（行数 %d、段 0 の記録 %d）" % (len(z2["rows"]), stage0_z2_rows())
     else:
         bad = [i for i, row in enumerate(z2["rows"]) if not row.get("ok")]
         W["Z2"] = "予測の段の率は、輸送の作用素と同じ" if not bad else "同じでない（行 %s）" % bad
@@ -308,8 +320,7 @@ def read(outdir):
         vals = {}
         for tk in times:
             vals[tk] = [r["samples"][tk]["tangential_L2_all"] for r in rs]
-        shifted = [r["samples"].get("step%d" % (148 * n // 32 // 4 + 2), {}).get("tangential_L2_all")
-                   for r, n in zip(rs, (32, 64, 128))]
+        shifted = [r["samples"].get(e5_shift_key(n), {}).get("tangential_L2_all") for r, n in zip(rs, (32, 64, 128))]
         vals["shifted"] = shifted
         bad = [tk for tk, v in vals.items() if None in v or not (v[0] > v[1] > v[2])]
         E5[name] = {"word": "格子で減る" if not bad else "減らない（%s）" % "・".join(bad), "values": vals}
