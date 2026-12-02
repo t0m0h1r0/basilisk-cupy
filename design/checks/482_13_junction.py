@@ -132,12 +132,13 @@ def project(n, kind):
     U2, V2 = P(U, V)
     nrm = lambda a, b: math.sqrt(float(h * (a ** 2).sum() + Hv @ b ** 2))      # noqa: E731
     eu, ev = np.abs(U - Ue), np.abs(V - Ve)
-    far_c, far_v = np.abs(yc - 0.5) >= 22 * h, np.abs(yv - 0.5) >= 22 * h
+    far_c, far_v = np.abs(yc - 0.5) >= 16 * h, np.abs(yv - 0.5) >= 16 * h     # 直し：最初の版は 22 h（文と違う）で、N = 32 で空になり、値を出す前に落ちた
     # consistency on linear functions near the junctions (local coordinate, no periodic wrap issue: use a window)
     win = np.arange(n // 2 - 14, n // 2 + 15)
     lin_g = float(np.abs((Gy @ (yc - 0.5))[win] - 1.0).max()) if kind != "none" else 0.0
     lin_d = float(np.abs((Dy @ (yv - 0.5))[win[:-1]] - 1.0).max()) if kind != "none" else 0.0
-    return {"max": float(max(eu.max(), ev.max())), "far": float(max(eu[far_c].max(), ev[far_v].max())),
+    far = float(max(eu[far_c].max(), ev[far_v].max())) if far_c.any() and far_v.any() else float("nan")
+    return {"max": float(max(eu.max(), ev.max())), "far": far,
             "div": float(np.abs(K * U + Dy @ V).max() / np.abs(K * Wu).max()), "idem": nrm(U2 - U, V2 - V) / nrm(U, V),
             "nr": nrm(U, V) / nrm(Wu, Wv), "lin_g": lin_g, "lin_d": lin_d, "res": res, "hv_min": float(Hv.min() / h),
             "cond": float(np.linalg.cond(A))}
