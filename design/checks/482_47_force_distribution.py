@@ -42,7 +42,19 @@
     (S1 感度) 読みを b = 0.1 ずらす：次数 1.10（ずらさない時 2.00）、誤差 ÷ θ = -0.0539（式 −b/2 = -0.0500）  当たり
     (T5) 通し（値は出さない）：有限 True  当たり
     道具の行：(T1) 当たり  (T2) 当たり  (T3) 当たり  (T4) 当たり  (S1 感度) 当たり  (T5) 当たり
-    （ここで、B の順 53〔順 47〜50 より先〕に移る。読む行の見込みは、まだ固定していない。）
+    （ここで、B の順 53〔順 47〜50 より先〕に移った。順 53 の後に戻り、下の見込みを固定した。）
+
+  2 段目（引数なし。門を通る）の見込み（道具の記録のコミット 789b496 より後、実行より前に固定。線は動かさない）
+    読む量：次数 = log2(|e(64 点)| / |e(128 点)|)、e ÷ θ・e ÷ θ²（128 点）。位置 a = 0・0.2・0.45・0.7・0.9。
+    (Q1) 問い (b)：V0（変分の形、力 = 読み = hat）、毛管波、密度比 1、a = 0.2・0.45・0.7・0.9：次数が [0.9, 1.1]、e ÷ θ が −a(1 − a) の 10 % 以内（(D1)・(D2)）。
+    (Q2) V1（変分の形のまま、sharp3）、毛管波、密度比 1、5 つの位置の全て：次数が [1.8, 2.2]、|e| ÷ θ² ≤ 0.5。
+    (Q3) 問い (a)：V2（跳びの条件を課す形）、毛管波（密度比 1・10・1e3）と重力（密度比 10・1e3）× 5 つの位置の 25 行の全て：次数が [1.8, 2.2]。
+    記録だけ（線を置かない）：V1 の密度比 10・1e3、V3・V4 の全て、V0 の密度比 10・1e3 と重力。
+    読み方（先に決める）
+      Q1 が当たり → 「変分の形（力 = −輸送の転置 × エネルギーの微分）は、自動的には 2 次にならない。重みが 2 つ以上の面に正で広がる限り、1 次の項 −a(1 − a)θ を持つ」。
+      Q2 が当たり → 「変分の形のまま 2 次にする重みが在る（密度比 1。重みは符号つき）」。
+      Q3 が当たり → 「跳びの条件を課す形（面の質量は双対のセル、切れた行は相ごと、力は界面の位置の跳び、読みは重い相の速度）は、位置・密度比に依らず 2 次」。
+                    外れ → 外れた行を事実として書く（式・形は直さない）。
 """
 
 from __future__ import annotations
@@ -234,7 +246,36 @@ def tools():
 
 
 def main():
-    raise SystemExit("読む行は、見込みを固定してから足す")
+    res = {}
+    rows = {}
+    for v in VARIANTS:
+        for kind in ("sigma", "grav"):
+            for ratio in RATIOS:
+                if kind == "grav" and ratio == 1.0:
+                    continue
+                for a in POS:
+                    e = [freq_error(p_, ratio, a, kind, v) for p_ in PPW]
+                    th = 2.0 * math.pi / PPW[-1]
+                    od = order(e) if all(math.isfinite(x) and x != 0.0 for x in e[-2:]) else float("nan")
+                    rows[(v, kind, ratio, a)] = (od, e[-1] / th, e[-1] / th**2, e)
+        for kind in ("sigma", "grav"):
+            for ratio in RATIOS:
+                if kind == "grav" and ratio == 1.0:
+                    continue
+                print("(%s) %s、密度比 %g：a = %s ｜ 次数 %s ｜ e ÷ θ %s ｜ e ÷ θ² %s" % (
+                    v, "毛管" if kind == "sigma" else "重力", ratio, "・".join("%g" % a for a in POS),
+                    "・".join("%.2f" % rows[(v, kind, ratio, a)][0] for a in POS),
+                    "・".join("%+.4f" % rows[(v, kind, ratio, a)][1] for a in POS),
+                    "・".join("%+.3f" % rows[(v, kind, ratio, a)][2] for a in POS)))
+    q1 = [rows[("V0", "sigma", 1.0, a)] for a in POS[1:]]
+    res["Q1"] = all(0.9 <= r_[0] <= 1.1 for r_ in q1) and all(abs(r_[1] / (-a * (1.0 - a)) - 1.0) <= 0.10 for r_, a in zip(q1, POS[1:]))
+    q2 = [rows[("V1", "sigma", 1.0, a)] for a in POS]
+    res["Q2"] = all(1.8 <= r_[0] <= 2.2 and abs(r_[2]) <= 0.5 for r_ in q2)
+    q3 = [rows[("V2", kind, ratio, a)][0] for kind, rs in (("sigma", RATIOS), ("grav", RATIOS[1:])) for ratio in rs for a in POS]
+    res["Q3"] = all(1.8 <= x <= 2.2 for x in q3)
+    print("    (Q1) e ÷ θ ÷ (−a(1 − a))：%s" % "・".join("%.3f" % (r_[1] / (-a * (1.0 - a))) for r_, a in zip(q1, POS[1:])))
+    print("    (Q3) V2 の次数：最小 %.3f・最大 %.3f（%d 行）" % (min(q3), max(q3), len(q3)))
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in res.items()))
 
 
 if __name__ == "__main__":
