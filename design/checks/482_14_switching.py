@@ -32,6 +32,27 @@
   (B2) 外れ → 遅れへの応答が線形でない（印の離散の跳びが支配）。「中央に合わせれば 1 次の項が消える」は言えない。
   記録：S・M・E の本の誤差の最大（厳密解との差）。
 実行：python design/checks/482_14_switching.py          （(A) は 1 秒未満。(B) は並列で数分：`--jobs 12`）
+
+1 回目の結果（固定 `af187db`）：(A2)〜(A6) 当たり。**(A1) 外れ**（r = 1e3 で P の差が相対 1.2e-5・3.7e-6・9.9e-7。r = 1 は 1.3e-16）。
+  **(B) は値を出す前に落ちた**（B1・N = 256・C = 0.5 で d_SM がちょうど 0 になり、0 で割った）。(B1)〜(B4) は読めていない。
+  原因の候補（2 回目で確かめる）：
+   (A1) 台本の作りの誤り：密度を「頂点 n/2 より左が 1、右が 1/r」と置いたので、周期の継ぎ目（頂点 n−1 と 0 の間）で、コンパクトな区間の中に
+        密度の跳びが入っていた（定理の前提「区間は単相」を満たさない配置）。
+   (B)  C = 0.5^j と界面の始めの位置 0.2 では、界面の格子に対する位相が 2^j 通りしか無く、印 S と M が全てのステップで一致する C がある
+        （印が変わるのは、位相が 0.5 をまたぐ時だけ）。見込み (B1) は、位相が一様にばらつく場合の平均の話だった。
+  この版で、0 で割らないように直した（比は inf・nan のまま出す）。**1 回目の語は「(A1) 外れ、(B1)〜(B4) 読めない」のまま。**
+
+2 回目（`--second`。見込みは実行の前に固定）
+  (A1') 密度を「軽い相は頂点 n/2 − 2 .. n/2 + 2（帯の中）、ほかは重い相」に置く（区間は単相）。U の持ち越しで P⁻ = h Σ ρ_v U_v = P⁺ が丸め
+        （相対 1e-12。r = 1e3・1e6、N = 64・128・256）（強）。外れ → 定理の導出の誤り。
+  (B')  界面の始めの位置を 8 通り（a0 = 0.2 + (j + 0.37)/(8N)、j = 0..7。b0 = a0 + 0.4）にして、d_SM・d_EM・d_sym・誤差を 8 通りの平均で読む（D_SM など）。
+   (B1') D_SM(C)/D_SM(C/2) が、C = 0.25 → 0.125 → 0.0625 の 2 つの比とも [1.6, 2.6]（N = 256、B1・B2）（中）。0.5 → 0.25 の比は記録だけ
+         （C = 0.5 は、提供側の拡散 C(1 − C)/2 の因子で、比例からずれる見込み）。
+   (B2') D_sym ≤ 0.5 D_SM（N = 256、4 つの C、B1・B2）（弱）。
+   (B3') D_SM の次数（C = 0.25、N = 128 → 256 → 512 の 2 つ）：B1 で [0.6, 1.4]、B2 で [1.2, 2.4]（中）。
+   (B4') N = 256・C = 0.5 で、D_SM は、M の本の誤差の最大（8 通りの平均）の [0.01, 1.0] 倍（弱）。
+  外れが教えること：1 回目の (B1)・(B2) の所と同じ。
+実行：python design/checks/482_14_switching.py --second --jobs 12
 """
 
 from __future__ import annotations
@@ -110,6 +131,30 @@ def build(n, lo, hi):
     return A, np.linalg.inv(A), hv * h
 
 
+def part_a2():
+    """2 回目：軽い相は帯の中（頂点 n/2 − 2 .. n/2 + 2）だけ。区間は単相。"""
+    worst = 0.0
+    print("(A1') 軽い相を帯の中に置いた配置（区間は単相）")
+    for r in (1e3, 1e6):
+        for n in (64, 128, 256):
+            h = 1.0 / n
+            y = np.arange(n) * h
+            u = np.sin(2 * np.pi * (y - 0.1)) * np.exp(np.cos(2 * np.pi * (y - 0.3)))
+            j = np.arange(n)
+            rho = np.where((j >= n // 2 - 2) & (j <= n // 2 + 2), 1.0 / r, 1.0)
+            Am, Tm, Hm = build(n, n // 2 - 6, n // 2 + 6)
+            Ap, Tp, Hp = build(n, n // 2 - 5, n // 2 + 7)
+            U = Tm @ u
+            up = Ap @ U
+            Pm, PU, Pp = float((rho * Hm * u).sum()), float(h * (rho * U).sum()), float((rho * Hp * up).sum())
+            scale = float(h * np.abs(rho * U).sum())
+            worst = max(worst, abs(Pm - PU) / scale, abs(Pp - PU) / scale)
+            print("    r = %-7g N = %3d：P⁻ − hΣρU = %.1e  P⁺ − hΣρU = %.1e（相対）" % (r, n, abs(Pm - PU) / scale, abs(Pp - PU) / scale))
+    ok = worst <= 1e-12
+    print("  (A1') %s" % ("当たり" if ok else "外れ"))
+    return {"A1'": ok}
+
+
 def part_a():
     hit = {}
     rows = {}
@@ -118,7 +163,7 @@ def part_a():
             h = 1.0 / n
             y = np.arange(n) * h
             u = np.sin(2 * np.pi * (y - 0.1)) * np.exp(np.cos(2 * np.pi * (y - 0.3)))
-            rho = np.where(np.arange(n) < n // 2, 1.0, 1.0 / r)
+            rho = np.where(np.arange(n) < n // 2, 1.0, 1.0 / r)   # 1 回目の配置（作りの誤り：周期の継ぎ目で区間の中に密度の跳び。記録のため残す）
             Am, Tm, Hm = build(n, n // 2 - 6, n // 2 + 6)
             Ap, Tp, Hp = build(n, n // 2 - 5, n // 2 + 7)
             U = Tm @ u
@@ -175,12 +220,13 @@ def _load():
 
 
 def run_b(args):
-    n, C, kind_band, mask = args
+    n, C, kind_band, mask, off = args
     gc = _load()
     M = gc.M
     k, ratio, travel = 4, 1e3, 0.375
     h = 1.0 / n
-    a0, b0 = 0.2, 0.6
+    a0 = 0.2 + off * h
+    b0 = a0 + 0.4
     steps = int(round(travel * n / C))
     assert abs(steps * C - travel * n) < 1e-9, "終わりの時刻が一致しない"
     w = M.A2.exact("dual", lambda x: M.smooth(x, a0), n, ratio, a0, b0)
@@ -200,47 +246,61 @@ def run_b(args):
     return args, w, float(np.abs(w - ex).max()), tr
 
 
-def part_b(jobs):
+def part_b(jobs, offsets=(0.0,), tag=""):
     from concurrent.futures import ProcessPoolExecutor
-    todo = [(256, C, kb, m) for C in (0.5, 0.25, 0.125, 0.0625) for kb in ("B1", "B2") for m in "SME"]
-    todo += [(n, 0.25, kb, m) for n in (128, 512) for kb in ("B1", "B2") for m in "SME"]
+    cases = [(256, C, kb) for C in (0.5, 0.25, 0.125, 0.0625) for kb in ("B1", "B2")] + [(n, 0.25, kb) for n in (128, 512) for kb in ("B1", "B2")]
+    todo = [(n, C, kb, m, off) for (n, C, kb) in cases for m in "SME" for off in offsets]
     with ProcessPoolExecutor(jobs) as ex:
-        res = {a: (w, e, tr) for a, w, e, tr in ex.map(run_b, todo)}
+        res = {a: (w, e, tr) for a, w, e, tr in ex.map(run_b, todo, chunksize=2)}
     ends = {round(v[2], 12) for v in res.values()}
-    print("(B) 帯の印の位置（S：始め、M：中央、E：終わり）。終わりの時刻（並進の距離）は全ての本で %s" % sorted(ends))
+    print("(B%s) 帯の印の位置（S：始め、M：中央、E：終わり）。界面の始めの位置 %d 通りの平均。終わりの時刻（並進の距離）は全ての本で %s" % (tag, len(offsets), sorted(ends)))
     assert len(ends) == 1
     d = {}
-    for (n, C, kb, m), (w, e, _) in res.items():
-        if m != "M":
-            continue
-        wS, wE = res[(n, C, kb, "S")][0], res[(n, C, kb, "E")][0]
-        d[(n, C, kb)] = dict(SM=float(np.abs(wS - w).max()), EM=float(np.abs(wE - w).max()), sym=float(np.abs(0.5 * (wS + wE) - w).max()),
-                             eS=res[(n, C, kb, "S")][1], eM=e, eE=res[(n, C, kb, "E")][1])
-    hit = {"B1": True, "B2": True, "B3": True, "B4": True}
+    for (n, C, kb) in cases:
+        acc = dict(SM=[], EM=[], sym=[], eS=[], eM=[], eE=[])
+        for off in offsets:
+            w = res[(n, C, kb, "M", off)][0]
+            wS, wE = res[(n, C, kb, "S", off)][0], res[(n, C, kb, "E", off)][0]
+            acc["SM"].append(float(np.abs(wS - w).max()))
+            acc["EM"].append(float(np.abs(wE - w).max()))
+            acc["sym"].append(float(np.abs(0.5 * (wS + wE) - w).max()))
+            for m in "SME":
+                acc["e" + m].append(res[(n, C, kb, m, off)][1])
+        d[(n, C, kb)] = {k_: float(np.mean(v)) for k_, v in acc.items()}
+        d[(n, C, kb)]["zero"] = int(sum(1 for v in acc["SM"] if v == 0.0))
+    div = lambda a, b: a / b if b != 0.0 else (float("nan") if a == 0.0 else float("inf"))   # noqa: E731
+    hit = {"B1" + tag: True, "B2" + tag: True, "B3" + tag: True, "B4" + tag: True}
     for kb in ("B1", "B2"):
         print("  %s、N = 256" % kb)
         for C in (0.5, 0.25, 0.125, 0.0625):
             q = d[(256, C, kb)]
-            print("    C = %-6g d_SM = %.3e  d_EM = %.3e  d_sym = %.3e（÷ d_SM = %.2f） ｜ 誤差の最大 S %.3e  M %.3e  E %.3e"
-                  % (C, q["SM"], q["EM"], q["sym"], q["sym"] / q["SM"], q["eS"], q["eM"], q["eE"]))
-            hit["B2"] &= q["sym"] <= 0.5 * q["SM"]
-        rat = [d[(256, C, kb)]["SM"] / d[(256, C / 2, kb)]["SM"] for C in (0.5, 0.25, 0.125)]
-        hit["B1"] &= all(1.5 <= x <= 2.6 for x in rat)
-        o = [float(np.log2(d[(n, 0.25, kb)]["SM"] / d[(2 * n, 0.25, kb)]["SM"])) for n in (128, 256)]
+            print("    C = %-6g d_SM = %.3e（0 の本 %d）  d_EM = %.3e  d_sym = %.3e（÷ d_SM = %.2f） ｜ 誤差の最大 S %.3e  M %.3e  E %.3e"
+                  % (C, q["SM"], q["zero"], q["EM"], q["sym"], div(q["sym"], q["SM"]), q["eS"], q["eM"], q["eE"]))
+            hit["B2" + tag] &= bool(q["sym"] <= 0.5 * q["SM"] and q["SM"] > 0.0)
+        rat = [div(d[(256, C, kb)]["SM"], d[(256, C / 2, kb)]["SM"]) for C in (0.5, 0.25, 0.125)]
+        if tag:
+            hit["B1" + tag] &= all(1.6 <= x <= 2.6 for x in rat[1:])
+        else:
+            hit["B1" + tag] &= all(1.5 <= x <= 2.6 for x in rat)
+        o = [float(np.log2(div(d[(n, 0.25, kb)]["SM"], d[(2 * n, 0.25, kb)]["SM"]))) if d[(n, 0.25, kb)]["SM"] > 0 and d[(2 * n, 0.25, kb)]["SM"] > 0 else float("nan") for n in (128, 256)]
         lo, hi = (0.6, 1.4) if kb == "B1" else (1.2, 2.4)
-        hit["B3"] &= all(lo <= x <= hi for x in o)
+        hit["B3" + tag] &= all(lo <= x <= hi for x in o)
         q = d[(256, 0.5, kb)]
-        hit["B4"] &= 0.01 <= q["SM"] / q["eM"] <= 1.0
+        hit["B4" + tag] &= bool(0.01 <= div(q["SM"], q["eM"]) <= 1.0)
         print("    d_SM(C)/d_SM(C/2)：%s ｜ d_SM の次数（C = 0.25、N = 128 → 256 → 512）：%s（値 %s） ｜ d_SM ÷ M の誤差（C = 0.5）= %.3f"
               % ("・".join("%.2f" % x for x in rat), "・".join("%.2f" % x for x in o),
-                 "・".join("%.3e" % d[(n, 0.25, kb)]["SM"] for n in (128, 256, 512)), q["SM"] / q["eM"]))
+                 "・".join("%.3e" % d[(n, 0.25, kb)]["SM"] for n in (128, 256, 512)), div(q["SM"], q["eM"])))
     print("  " + "  ".join("(%s) %s" % (k, "当たり" if v else "外れ") for k, v in hit.items()))
     return hit
 
 
 if __name__ == "__main__":
-    hit = part_a()
-    if "--a-only" not in sys.argv:
-        jobs = int(sys.argv[sys.argv.index("--jobs") + 1]) if "--jobs" in sys.argv else 12
-        hit.update(part_b(jobs))
+    jobs = int(sys.argv[sys.argv.index("--jobs") + 1]) if "--jobs" in sys.argv else 12
+    if "--second" in sys.argv:
+        hit = part_a2()
+        hit.update(part_b(jobs, offsets=tuple((j + 0.37) / 8.0 for j in range(8)), tag="'"))
+    else:
+        hit = part_a()
+        if "--a-only" not in sys.argv:
+            hit.update(part_b(jobs))
     print("まとめ：" + "  ".join("(%s) %s" % (k, "当たり" if v else "外れ") for k, v in hit.items()))
