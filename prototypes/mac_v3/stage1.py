@@ -253,7 +253,7 @@ def capillary_dt(n, rho=(1.0, 1e-3), sigma=1.0):
 
 
 def drop_run(n=32, curvature="exact", eps=0.0, ref_first=None, random_seed=None, spread=1e-12, t_end=1.0, tol=TOL,
-             probe=None, rho=None, dt_scale=1.0):
+             probe=None, rho=None, dt_scale=1.0, advect=True):
     """Y3 (exact curvature) / Y4 (height functions). eps: 17.9's perturbation (Y3's seeded runs); random_seed: Y4's
     spread runs (R7: 1e-12, default_rng(k), the same face form, then projected)."""
     import warnings
@@ -311,8 +311,8 @@ def drop_run(n=32, curvature="exact", eps=0.0, ref_first=None, random_seed=None,
             v = v + spread * (2.0 * rng.random(v.shape) - 1.0)
             u, v, _ = gf.project(u, v, f, tol * 1.0 / h)   # PR #439: tol x U_ref / h (U_ref 1), counted
         div0 = h * float(np.abs(gf.div(u, v)).max())
-        I = (S1V3(g, force=force, tol=tol, uref=1.0) if curvature == "frozen"      # #444's diagnostic form only
-             else S1V3(g, force_ff=force_ff, tol=tol, uref=1.0))
+        I = (S1V3(g, force=force, tol=tol, uref=1.0, advect=advect) if curvature == "frozen"   # #444's diagnostic
+             else S1V3(g, force_ff=force_ff, tol=tol, uref=1.0, advect=advect))      # advect=False: f fixed (#319)
         dt = capillary_dt(n) * dt_scale
         steps = int(round(t_end / dt))
         status, blew, div, done = "DONE", None, div0, 0
