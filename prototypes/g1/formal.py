@@ -129,12 +129,12 @@ def run_W(n, steps, sol="M1", ops=sbp63.ops, border_all=False):
             "div_max": div, "seconds": time.time() - t0, "field": (uu, vv)}
 
 
-def border_check(n, group):
+def border_check(n, group, border_all=False):
     """E's important 1 on #469 (c): the border's type checked directly -- per x mode, one solve of the built stage
     system with a random right side: the multiplier lambda and |C x| (line 1e-12 each). P has no border (FFT, phi's
     mean mode skipped): only W."""
     WS.ops = sbp63.ops
-    inv, C = WS.build(n, 0.01)
+    inv, C = WS.build(n, 0.01, border_all)
     m = 2 * n - 1
     rng = np.random.default_rng(0)
     lam, res = 0.0, 0.0
