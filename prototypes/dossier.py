@@ -1,18 +1,30 @@
-"""#180 (the user's instruction 29 stage 2; E's method, #180 comment 7347515792; A implements): the run's DOSSIER and the
-gate that reads a time order only when "everything but the declared one point is the same".
+"""#180 (the user's instructions 29-30 stage 2; E's method in its PLAN form, #180 E 7348362466 replacing 7347515792;
+A implements): the run's DOSSIER and the gate that reads a time / space order only for the differences the reading's
+PLAN allows ("the experiment's plan and its constraints, and no other change", #502 7.).
 
 Dossier (written by the running code, never rebuilt from targets or declarations):
   "time"        the actual steps, dt, t0, measure_steps (#498's time_record)
   "settings"    the effective settings: N, rho, mu, uniform_mu, translate, U, tol, nvec, the initial condition id, ...
-  "scheme"      the scheme actually run, read from the INSTANCE: the integrator class, its form, carry, advect, the
-                transport class and carry, the stage solver class, and the sha256 of the modules' source files
-  "convergence" unconverged solves, the status, the fields finite, the warning count
-check_dossier(group, targets, expected_scheme, varying=("dt", "steps")) -> {"status": OK | INVALID | 確かめられない, ...}
-  1 identity: within the group, settings and scheme equal except the declared varying items (floats rtol 1e-9, others
-    exact); 2 time: prototypes.time_alignment.check_time_alignment (unchanged); 3 scheme: every key of expected_scheme
-    equal to the dossier's; 4 convergence: all good (else 確かめられない); a missing dossier -> 確かめられない.
-classify_gated / grid_word_gated: the readings through check_dossier, then time_alignment.classify_checked /
-  grid_word_checked (the time gate and the correspondence again). Not OK -> no type word.
+  "scheme"      the scheme actually run, read from the INSTANCE (scheme_of): the integrator class, its form, carry,
+                advect, the transport class and carry, the stage solver class, the sha256 of the modules' sources
+  "convergence" unconverged solves (counted from the warnings), the status, the fields finite, the warning count
+A run's VIEW (the names a plan uses): the settings' keys, "scheme.<key>" for the scheme, "dt" and "steps" from the time.
+PLAN (declared by each reading): {"free": [names], "relations": [relation], "required": {name: value}}
+  free       the names that may differ between the runs (e.g. ["dt", "steps"], ["N", "dt", "steps"])
+  relations  product(a, b[, value]) -- a*b equal in all runs (and = value if given): dt*N const (CFL), dt*steps = T;
+             table(keys, rows) -- each run's (view[k] for k in keys) is one of the rows
+  required   values every run must have, e.g. {"scheme.form": "P1c", "scheme.integrator": "S1V3"}
+check_dossier(group, targets, plan) -> {"status": OK | INVALID | 確かめられない, "reasons": [...]}
+  0 no plan -> 確かめられない; a missing dossier or part, a key absent in a run, or a name the plan uses being None
+    -> 確かめられない (a None of another setting, e.g. ratio when uniform_mu, is a value: compared exactly)
+  1 every name NOT in free equal in all runs (floats rtol 1e-9, others exact), else INVALID (the name and values)
+  2 every relation holds, else INVALID;  3 every required value equal, else INVALID
+  4 time: prototypes.time_alignment.check_time_alignment (unchanged): its INVALID -> INVALID, its 確かめられない -> same
+  5 convergence: every run unconverged 0, status DONE, finite -> else 確かめられない (the runs listed)
+classify_gated (plan within each group and plan_between for both) / grid_word_gated: check_dossier first; not OK -> no type word. OK -> time_alignment.classify_checked /
+  grid_word_checked (the time gate and the correspondence again).
+Limits: the warning count is recorded but not a condition (only the convergence warnings count, as unconverged);
+  scheme_of trusts the names the running code carries (the code's correctness is C's).
 """
 
 from __future__ import annotations
@@ -67,35 +79,69 @@ def _same(a, b):
     return a == b
 
 
-def check_dossier(group, targets, expected_scheme, varying=("dt", "steps")):
-    reasons = []
+def product(a, b, value=None):
+    return {"kind": "product", "keys": [a, b], "value": value, "name": "%s*%s 一定" % (a, b)}
+
+
+def table(keys, rows):
+    return {"kind": "table", "keys": list(keys), "rows": [list(r) for r in rows], "name": "(%s) が表の組" % ", ".join(keys)}
+
+
+def view(d):
+    v = dict(d["settings"])
+    v.update({"scheme." + k: x for k, x in d["scheme"].items()})
+    v["dt"], v["steps"] = d["time"].get("dt"), d["time"].get("steps")
+    return v
+
+
+def _rel_ok(rel, views):
+    vals = [[v[k] for k in rel["keys"]] for v in views]
+    if rel["kind"] == "product":
+        p = [float(x[0]) * float(x[1]) for x in vals]
+        ok = all(_same(p[0], q) for q in p[1:]) and (rel["value"] is None or _same(p[0], float(rel["value"])))
+        return ok, "%s：%s" % (rel["name"], ", ".join("%.12g" % q for q in p))
+    if rel["kind"] == "table":
+        bad = [x for x in vals if not any(_same(x, r) for r in rel["rows"])]
+        return not bad, "%s：表に無い組 %s" % (rel["name"], bad)
+    return False, "関係の種類が不明：%r" % rel.get("kind")
+
+
+def check_dossier(group, targets, plan):
+    if not isinstance(plan, dict) or "free" not in plan:
+        return {"status": "確かめられない", "reasons": ["計画（free・relations・required）が宣言されていない"]}
     if not group or any((d is None) or not all(k in d for k in ("time", "settings", "scheme", "convergence")) for d in group):
         return {"status": "確かめられない", "reasons": ["身上書が無いか、項目が欠ける"]}
-    for part in ("settings", "scheme"):
-        keys = set().union(*[set(d[part]) for d in group]) - set(varying)
-        for k in sorted(keys):
-            vals = [d[part].get(k, "<欠け>") for d in group]
-            if any(v == "<欠け>" for v in vals):
-                return {"status": "確かめられない", "reasons": ["%s.%s が欠ける本がある" % (part, k)]}
-            if not all(_same(vals[0], v) for v in vals[1:]):
-                reasons.append("同一でない：%s.%s" % (part, k))
-    for k, v in (expected_scheme or {}).items():
-        for i, d in enumerate(group):
-            if k not in d["scheme"]:
-                return {"status": "確かめられない", "reasons": ["本 %d：scheme.%s が欠ける" % (i, k)]}
-            if not _same(d["scheme"][k], v):
-                reasons.append("方式の印が仕様と違う：本 %d の scheme.%s = %r（期待 %r）" % (i, k, d["scheme"][k], v))
+    views = [view(d) for d in group]
+    free, rels, req = set(plan["free"]), plan.get("relations", []), plan.get("required", {})
+    named = free | set(req) | {k for r in rels for k in r["keys"]}
+    keys = set().union(*[set(v) for v in views]) | named
+    for k in sorted(keys):
+        miss = [i for i, v in enumerate(views) if k not in v or (k in named and v[k] is None)]
+        if miss:
+            return {"status": "確かめられない", "reasons": ["%s が欠ける本：%s" % (k, miss)]}
+    reasons = []
+    for k in sorted(keys - free):
+        vals = [v[k] for v in views]
+        if not all(_same(vals[0], x) for x in vals[1:]):
+            reasons.append("計画の外の差：%s = %s" % (k, vals))
+    for r in rels:
+        ok, why = _rel_ok(r, views)
+        if not ok:
+            reasons.append("関係が成り立たない：" + why)
+    for k, want in req.items():
+        bad = [(i, v[k]) for i, v in enumerate(views) if not _same(v[k], want)]
+        if bad:
+            reasons.append("期待と違う：%s（期待 %r、本と値 %s）" % (k, want, bad))
     t = TA.check_time_alignment([d["time"] for d in group], targets)
     if t["status"] == "確かめられない":
         return {"status": "確かめられない", "reasons": ["時刻：" + "；".join(t["reasons"])]}
-    if t["status"] == "INVALID":
-        reasons += ["時刻：" + x for x in t["reasons"]]
+    reasons += ["時刻：" + x for x in t["reasons"]]          # its OK has no reasons; its INVALID lists them
     if reasons:
         return {"status": "INVALID", "reasons": reasons}
     bad = []
     for i, d in enumerate(group):
         c = d["convergence"]
-        if c.get("unconverged", 1) != 0 or c.get("status") != "DONE" or not c.get("finite", False):
+        if c.get("unconverged", 1) != 0 or c.get("status") != "DONE" or c.get("finite") is not True:
             bad.append("本 %d：未収束 %s・状態 %s・有限 %s" % (i, c.get("unconverged"), c.get("status"), c.get("finite")))
     if bad:
         return {"status": "確かめられない", "reasons": bad}
@@ -106,10 +152,12 @@ def _word(st):
     return "INVALID（身上書の不一致）" if st == "INVALID" else "確かめられない（身上書）"
 
 
-def classify_gated(coarse, fine, dt0, dossiers_coarse, dossiers_fine, targets, expected_scheme, floors=(0.0, 0.0),
-                   weights=(None, None), kind="max", varying=("dt", "steps")):
-    for grp in (dossiers_coarse, dossiers_fine):
-        c = check_dossier(grp, targets, expected_scheme, varying)
+def classify_gated(coarse, fine, dt0, dossiers_coarse, dossiers_fine, targets, plan, plan_between, floors=(0.0, 0.0),
+                   weights=(None, None), kind="max"):
+    """plan: within each group (one N, the dt column); plan_between: the two groups together (e.g. free N, dt, steps
+    with the relation table of the (N, dt) pairs). Both declared by the reading."""
+    for grp, pl in ((dossiers_coarse, plan), (dossiers_fine, plan), (list(dossiers_coarse) + list(dossiers_fine), plan_between)):
+        c = check_dossier(grp, targets, pl)
         if c["status"] != "OK":
             return {"word": _word(c["status"]), "gate": c, "info": ({}, {})}
     out = TA.classify_checked(coarse, fine, dt0, [d["time"] for d in dossiers_coarse], [d["time"] for d in dossiers_fine],
@@ -118,8 +166,8 @@ def classify_gated(coarse, fine, dt0, dossiers_coarse, dossiers_fine, targets, e
     return out
 
 
-def grid_word_gated(fields, dt0, floor, dossiers, targets, expected_scheme, w=None, kind="max", varying=("dt", "steps")):
-    c = check_dossier(dossiers, targets, expected_scheme, varying)
+def grid_word_gated(fields, dt0, floor, dossiers, targets, plan, w=None, kind="max"):
+    c = check_dossier(dossiers, targets, plan)
     if c["status"] != "OK":
         return _word(c["status"]), None, {}, c
     return TA.grid_word_checked(fields, dt0, floor, [d["time"] for d in dossiers], targets, w=w, kind=kind)
