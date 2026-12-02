@@ -17,8 +17,9 @@ class S1V3(S1TwoPhase):
     C2 with (f^{n+1}, f^n): design/240 3.2 (F-bar from the potentials' old / new mean and grad f^{n+1}). The plain
     ``force(t)`` (no f) stays for the forces that do not depend on f (Y5's residual)."""
 
-    def __init__(self, g, force_ff=None, carry="donor", **kw):
+    def __init__(self, g, force_ff=None, carry="donor", form="plain", **kw):
         super().__init__(g, **kw)
+        self.form = form                         # #180 V-5b: "plain" (unchanged), "P1b" or "V1" (prototypes/mac_v3/p1b.py)
         self.carry = carry                       # #449: "donor" (the default) or "KA", the transport and the rate
         self.T = Transport3(g, carry=carry)
         self.force_ff = force_ff
@@ -35,8 +36,12 @@ class S1V3(S1TwoPhase):
         if self.advect:                          # S1TwoPhase's flag: advect=False drops the advection (P and T)
             acu, acv = advect_rate_T(g, f, u, v, carry=self.carry)
             fu, fv = self._Fs(t + 0.5 * dt, f, None)
-            Uh, Vh, _ = S.solve(u + 0.5 * dt * acu, v + 0.5 * dt * acv, f, 0.5 * dt, fu, fv, **kw)
-            f1, us, vs = self.T.step(f, u, v, Uh, Vh, dt)
+            Uh, Vh, pP = S.solve(u + 0.5 * dt * acu, v + 0.5 * dt * acv, f, 0.5 * dt, fu, fv, **kw)
+            if self.form == "plain":
+                f1, us, vs = self.T.step(f, u, v, Uh, Vh, dt)
+            else:
+                from prototypes.mac_v3.p1b import transport_step
+                f1, us, vs = transport_step(g, S, self.T, f, u, v, Uh, Vh, dt, fu, fv, kw, self.form, pP, (acu, acv))
             au, av = (us - u) / dt, (vs - v) / dt
         else:
             f1, au, av = f, 0.0 * u, 0.0 * v
