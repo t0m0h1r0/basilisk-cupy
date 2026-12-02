@@ -69,11 +69,11 @@ def build(n, b, wall, mutant=None, border_all=False):
     return out, divop
 
 
-def fields(n, t, wall, part):
-    return F._fields(n, t, F.SOLUTIONS["M1"], True, part) if wall == "slip" else FW.fields(n, t, part)
+def fields(n, t, wall, part, sol="M1"):
+    return F._fields(n, t, F.SOLUTIONS[sol], True, part) if wall == "slip" else FW.fields(n, t, part)
 
 
-def run(n, steps, wall, xp_name="cupy", mutant=None, border_all=False):
+def run(n, steps, wall, xp_name="cupy", mutant=None, border_all=False, sol="M1"):
     xp = __import__(xp_name)
     dt = T_END / steps
     gd = GAM * dt
@@ -83,11 +83,11 @@ def run(n, steps, wall, xp_name="cupy", mutant=None, border_all=False):
     Ai = xp.asarray(np.stack([a[:m, :m] for a in inv]))
     Cg = xp.asarray(np.stack(C))
     del inv
-    qu, qv = fields(n, 0.0, wall, "q")
+    qu, qv = fields(n, 0.0, wall, "q", sol)
     Q = xp.asarray(np.concatenate([np.fft.fft(qu, axis=0), np.fft.fft(qv, axis=0)], axis=1))
 
     def Fq(t):
-        fu, fv = fields(n, t, wall, "f")
+        fu, fv = fields(n, t, wall, "f", sol)
         return xp.asarray(np.concatenate([np.fft.fft(fu, axis=0), np.fft.fft(fv, axis=0)], axis=1))
     solve = lambda R: xp.matmul(Ai, R[:, :, None])[:, :, 0]      # noqa: E731
     div = 0.0
@@ -100,7 +100,7 @@ def run(n, steps, wall, xp_name="cupy", mutant=None, border_all=False):
         div = max(div, float(xp.abs(d).max()))
     Qh = Q.get() if hasattr(Q, "get") else Q
     uu, vv = np.fft.ifft(Qh[:, :n], axis=0).real, np.fft.ifft(Qh[:, n:], axis=0).real
-    ex = fields(n, T_END, wall, "q")
+    ex = fields(n, T_END, wall, "q", sol)
     eu, ev = np.abs(uu - ex[0]), np.abs(vv - ex[1])
     return {"wall": wall, "n": n, "steps": steps, "error": float(max(eu.max(), ev.max())),
             "error_near_walls": float(max(np.concatenate([eu[:, :2], eu[:, -2:]], 1).max(),
