@@ -82,7 +82,8 @@ def battery(decide):
         f.append("7 characters from the middle of the head do not name it")   # E: prefix match, not substring
     for t, body in (("2026-12-02T14:10:00Z", "【C 監修】#498 head `2a0d7a1`：**判定：OK**、ただし要修正 1 件"),
                     ("2026-12-02T14:11:00Z", "【C 監修】#498 head `2a0d7a1`：判定：**OK**ではありません"),
-                    ("2026-12-02T14:12:00Z", "【C 監修】#498 head `2a0d7a1`：判定：OK ではない")):
+                    ("2026-12-02T14:12:00Z", "【C 監修】#498 head `2a0d7a1`：判定：OK ではない"),
+                    ("2026-12-02T14:12:30Z", "【C 監修】#498 head `2a0d7a1`：判定：OK`ではない`")):
         if decide(H, base + [com(body, t)])[0]:
             f.append("OK followed by a word: " + body[-12:])                 # C (#501 / harness #137)
     for t, body in (("2026-12-02T14:13:00Z", "【C 監修】#498 head `2a0d7a1`：**判定：OK**（軽微 1）"),
@@ -109,6 +110,8 @@ def _mutant(name):
         M.names_head = lambda b, h: h[:7] in b
     elif name == "OK followed by 、":
         M.OK_RE = __import__("re").compile(r"^OK(?:\*\*)?\s*(?:$|[（(。、])")
+    elif name == "OK followed by a backtick":
+        M.OK_RE = __import__("re").compile(r"^OK(?:\*\*)?\s*(?:$|[（(。`])")
     elif name == "OK followed by *":
         M.OK_RE = __import__("re").compile(r"^OK(?:$|[（(。*])")
     elif name == "hash minimum 4":
@@ -128,7 +131,7 @@ def _mutant(name):
 
 @pytest.mark.parametrize("name", ["no author check", "skip unreadable verdicts", "head named anywhere in the body",
                                   "first word in the first 600 characters", "head not checked",
-                                  "OK followed by anything", "OK followed by 、", "OK followed by *", "hash minimum 4", "verdict comments only with 判定 on the first line"])
+                                  "OK followed by anything", "OK followed by 、", "OK followed by *", "OK followed by a backtick", "hash minimum 4", "verdict comments only with 判定 on the first line"])
 def test_mutants_fail(name):
     assert battery(_mutant(name)) != []
 
