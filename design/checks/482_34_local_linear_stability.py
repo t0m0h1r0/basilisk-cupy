@@ -39,6 +39,33 @@
     (L5) 同、発散の形・歪対称の形（cc6）：実部の最大が N_y = 64 で 0.05 以上、かつ、32 の 0.8 倍以上（格子で消えない偽の成長が在る：Burgers と同じ型。基の流れの勾配の項の、積の微分の食い違い [D_y, f] − f′ から）。確からしさは中の下。
          外れた時の読み：非圧縮のずり流れでは、発散・歪対称の形にも、格子で消えない偽の成長は出ない（この模型の範囲で）。
     スタガードの記号を混ぜた組（mac2・mac6）は記録（線なし）。
+
+  2 段目の実行の記録（10527b5 の後。約 1 秒）
+    (B) Burgers、α = 2/3、2 次の中心：実部の最大 0.0000・0.0000・0.0000・0.0000（N = 20・40・80・160）
+    (B) Burgers、α = 2/3、6 次のコンパクト：実部の最大 0.0000・0.0000・0.0000・0.0000（N = 20・40・80・160）
+    (K) cc2、移流の形：実部の最大 7.1054e-15・4.2867e-14・1.4064e-13（N_y = 16・32・64）。最大になる x のモード θ/π = 0.25・0.38・0.31
+    (K) cc2、発散の形：実部の最大 5.7378e+00・7.0846e+00・7.8641e+00（N_y = 16・32・64）。最大になる x のモード θ/π = 0.50・0.25・0.12
+    (K) cc2、歪対称の形：実部の最大 1.9388e+00・2.4659e+00・2.7314e+00（N_y = 16・32・64）。最大になる x のモード θ/π = 0.75・0.88・0.06
+    (K) cc6、移流の形：実部の最大 1.6962e-14・8.5192e-14・2.1664e-13（N_y = 16・32・64）。最大になる x のモード θ/π = 0.50・0.88・0.81
+    (K) cc6、発散の形：実部の最大 5.5276e+00・6.7364e+00・7.6213e+00（N_y = 16・32・64）。最大になる x のモード θ/π = 0.25・0.12・0.12
+    (K) cc6、歪対称の形：実部の最大 1.8428e+00・2.4555e+00・2.7309e+00（N_y = 16・32・64）。最大になる x のモード θ/π = 0.25・0.12・0.06
+    (K) mac2、移流の形：実部の最大 2.7217e+00・2.9848e+00・3.0821e+00（N_y = 16・32・64）。最大になる x のモード θ/π = 1.00・1.00・1.00
+    (K) mac2、発散の形：実部の最大 6.5199e+00・7.1320e+00・7.8940e+00（N_y = 16・32・64）。最大になる x のモード θ/π = 0.75・0.25・0.12
+    (K) mac2、歪対称の形：実部の最大 1.9462e+00・2.4912e+00・2.7400e+00（N_y = 16・32・64）。最大になる x のモード θ/π = 0.25・0.12・0.06
+    (K) mac6、移流の形：実部の最大 2.7217e+00・2.9848e+00・3.0821e+00（N_y = 16・32・64）。最大になる x のモード θ/π = 1.00・1.00・1.00
+    (K) mac6、発散の形：実部の最大 5.4353e+00・6.6999e+00・7.6156e+00（N_y = 16・32・64）。最大になる x のモード θ/π = 0.25・0.12・0.12
+    (K) mac6、歪対称の形：実部の最大 1.8523e+00・2.4478e+00・2.7281e+00（N_y = 16・32・64）。最大になる x のモード θ/π = 0.25・0.12・0.06
+    まとめ：(L1) 外れ  (L2) 外れ  (L3) 当たり  (L5) 当たり
+    外れの中身（L1・L2）：Burgers の分けた形は、この模型（周期・一様の格子の差分）では、α = 2/3 でも固有値の実部が丸め（桁を増やして見た値：最大 4e-11 以下。α = 1/2・0 でも同じ）。
+      D の見込みの根拠（格子の尺度の揺らぎに、係数を凍結した局所の成長率を当てる）は、固有値の読みとしては誤り。数値域の上端（(J + Jᵀ)/2 の最大の固有値）は正で、
+      α = 2/3 で 1.42〜1.57、α = 0 で 4.3〜10.5（6 次のコンパクトでは格子とともに増える）：過渡の増幅の余地は在るが、固有値は中立。
+      G の調査が伝える Gassner らの値（DG-SBP で実部 約 1.03）は、要素に分けた作用素での結果で、この周期の差分には出ない。
+
+  3 段目（`--follow`。(K) の結果の突き合わせと、原因の切り分け。見込みは、この記録より後・実行より前に固定）
+    (X1) 突き合わせ：x の向きを Fourier に分けない、2 次元の全体の作用素（N_y = 16、N_x = 8、cc6、歪対称の形と移流の形）の固有値の実部の最大が、分けた形の値（1.8428e+00、中立）と相対 1e-6 で一致（移流の形は 1e-8 以下）。
+    (X2) 原因：y の微分を厳密な記号（スペクトル）に替えると、[D_y, f] − f′ は、積の折り返しの分だけになる。見込み：歪対称の形・発散の形の実部の最大（N_y = 64、cc6 の x の記号）が、6 次のコンパクトの時の 0.5 倍以下。
+         外れた時の読み：原因は、y の微分の記号の形（ナイキストで 0 に戻る）ではない。
+    (X3) 記録（線なし）：歪対称の形で最大になる固有ベクトルの、y の波数の重心（ナイキストに対する割合）。
 """
 
 from __future__ import annotations
@@ -181,8 +208,80 @@ def main():
     print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
 
 
+def full2d_maxre(ny, form, kind="c6", drift=0.3):
+    """x を Fourier に分けない、2 次元（N_x = N_y / 2、x の長さ 1/2）の全体の作用素。配置は同じ点（コロケート）。"""
+    nx = ny // 2
+    h = 1.0 / ny
+    Dx1, Dy1 = circulant(kind, nx, 0.5), circulant("c6", ny, 1.0)
+    Ix, Iy = np.eye(nx), np.eye(ny)
+    Dx, Dy = np.kron(Dx1, Iy), np.kron(Ix, Dy1)                  # 添字 = i * ny + j
+    y = (np.arange(ny) + 0.5) * h
+    f = np.tile(np.sin(2.0 * np.pi * y) + drift, nx)
+    fp = np.tile(2.0 * np.pi * np.cos(2.0 * np.pi * y), nx)
+    Fm, Fp = np.diag(f), np.diag(fp)
+    Z = np.zeros_like(Dx)
+    adv = np.block([[Fm @ Dx, Fp], [Z, Fm @ Dx]])
+    div = np.block([[2.0 * Dx @ Fm, Dy @ Fm], [Z, Dx @ Fm]])
+    A = adv if form == "adv" else (div if form == "div" else 0.5 * (adv + div))
+    c = np.hstack([Dx, Dy])
+    g = np.vstack([Dx, Dy])
+    P = np.eye(2 * nx * ny) - g @ np.linalg.pinv(c @ g) @ c
+    return float(np.linalg.eigvals(-P @ A @ P).real.max())
+
+
+def shear_spectral_y(ny, pair, form, drift=0.3):
+    h = 1.0 / ny
+    y = (np.arange(ny) + 0.5) * h
+    f = np.sin(2.0 * np.pi * y) + drift
+    fp = 2.0 * np.pi * np.cos(2.0 * np.pi * y)
+    Dy = circulant("exact", ny, 1.0)
+    nx = ny // 2
+    best, vec = -1e300, None
+    for k in range(1, nx // 2 + 1):
+        th = 2.0 * np.pi * k / nx
+        a, d = sym(PAIRS[pair][0], th) / h, sym(PAIRS[pair][1], th) / h
+        J, _ = shear_problem(ny, a, d, form, f, fp, Dy)
+        best = max(best, float(np.linalg.eigvals(J).real.max()))
+    return best
+
+
+def follow():
+    hit = {}
+    red = {f_: shear_maxre(16, "cc6", f_)[0] for f_ in ("skew", "adv")}
+    ful = {f_: full2d_maxre(16, f_) for f_ in ("skew", "adv")}
+    print("(X1) 2 次元の全体の作用素（N_y = 16、N_x = 8、cc6）：歪対称の形 %.6e（分けた形 %.6e）、移流の形 %.2e（分けた形 %.2e）" % (ful["skew"], red["skew"], ful["adv"], red["adv"]))
+    hit["X1"] = abs(ful["skew"] / red["skew"] - 1.0) <= 1e-6 and abs(ful["adv"]) <= 1e-8
+    sp = {f_: shear_spectral_y(64, "cc6", f_) for f_ in ("adv", "div", "skew")}
+    c6 = {f_: shear_maxre(64, "cc6", f_)[0] for f_ in ("adv", "div", "skew")}
+    print("(X2) y の微分を厳密な記号に（N_y = 64、cc6）：移流 %.2e、発散 %.4e、歪対称 %.4e ｜ 6 次のコンパクトの時：%.2e、%.4e、%.4e" % (sp["adv"], sp["div"], sp["skew"], c6["adv"], c6["div"], c6["skew"]))
+    hit["X2"] = sp["div"] <= 0.5 * c6["div"] and sp["skew"] <= 0.5 * c6["skew"]
+    ny = 64
+    h = 1.0 / ny
+    y = (np.arange(ny) + 0.5) * h
+    f, fp = np.sin(2.0 * np.pi * y) + 0.3, 2.0 * np.pi * np.cos(2.0 * np.pi * y)
+    Dy = circulant("c6", ny, 1.0)
+    best = (-1e300, None, 0.0)
+    nx = ny // 2
+    for k in range(1, nx // 2 + 1):
+        th = 2.0 * np.pi * k / nx
+        a = sym("c6", th) / h
+        J, _ = shear_problem(ny, a, a, "skew", f, fp, Dy)
+        w, V = np.linalg.eig(J)
+        i = int(np.argmax(w.real))
+        if w[i].real > best[0]:
+            best = (float(w[i].real), V[:, i], th)
+    v2 = best[1][ny:]
+    spec = np.abs(np.fft.fft(v2)) ** 2
+    kk = np.abs(np.fft.fftfreq(ny, d=1.0 / ny))
+    cen = float((spec * kk).sum() / spec.sum() / (ny / 2))
+    print("(X3) 歪対称の形（N_y = 64、cc6）で最大の固有値 %.4f + %.2f i のモード：x のモード θ/π = %.3f、v2 の y の波数の重心 ÷ ナイキスト = %.2f" % (best[0], 0.0, best[2] / math.pi, cen))
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
+
+
 if __name__ == "__main__":
     if "--tools" in sys.argv:
         tools()
+    elif "--follow" in sys.argv:
+        follow()
     else:
         main()
