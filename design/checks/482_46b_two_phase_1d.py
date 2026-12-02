@@ -50,6 +50,26 @@
     (S3 感度) 人工の折れ（1 回、β = 2）：誤差 ÷ τ² の最大 ÷ 最小（j = 2〜16）：折れ無し 1.017、境に合う 1.025、合わない 5.640・5.786・1.598  当たり
     (U5) 通し（値は出さない）：有限 True  当たり
     道具の行：(U1) 当たり  (U2) 当たり  (U3) 当たり  (U4) 当たり  (S1 感度) 当たり  (S2 感度) 当たり  (S3 感度) 当たり  (U5) 当たり
+
+  2 段目（引数なし。門を通る）の見込み（道具の記録のコミット 56bb37d より後、実行より前に固定。線は動かさない）
+    共通：粘度 μ_h = 0.02。配置は 密度比 10・1e3 × 粘度比 1・55 の 4 通り（(KK) だけは、順 35 と同じ 密度比 10・粘度比 55）。
+    (LL1) 局所の欠け（n = 32、a = 33/256、折れの無い時刻、輸送 ex、τ = 2.5e-7 と半分）：4 配置 × 形 5 の 20 行の全てで、‖D（数値）− D（頭の注の式）‖_F ÷ 物差し ≤ 0.03。
+          物差し = ‖D（式）‖_F（0 でない時）、式が 0 の行（R2、粘度比 1 の P1b）は ‖R1p の D（式）‖_F。
+    (NN1) ノルム（n = 32、a = 33/256、輸送 d1、クーラン数 0.37、始め 30 通り × 長さ 60 まで）：R1p・R2 は、4 配置の全てで、1 ステップの最大と窓の積の上限が 1 + 1e-9 以下。
+    (NN2) plain は、密度比 1e3・粘度比 1 で、1 ステップの最大が 1.2 以上（順 35 の読みの、書き直した模型での再現）。P1b・R1 は記録だけ（線は置かない）。
+    (GG1) 固定の格子での時間の次数（n = 32、輸送 dm、a = 0・33/256・181/256、4 配置：12 行。参照は R2・dm・j = 128。j = 1〜16）：R2 は、最後の 1 組（j = 8 → 16）の次数が全て 1.5 以上。
+    (GG2) 同：plain と R1 は、最後の 1 組の次数が全て 1.5 以下。P1b・R1p と、輸送 d1 の全ての形は、記録だけ。
+    (CC1) 運動量：(GG) の全ての本で、|Σ m(T)u(T) − Σ m(0)u(0)| ÷ Σ m(0)|u(0)| ≤ 1e-11。
+    (KK) 不規則の出所（形は R2。輸送 s1 = 順 35 の「√質量の輸送の対称な鎖」。格子 n = 16・24・32・48 × a = 0〔全ての折れ・跳びがステップの境に合う〕・33/256・95/256・181/256。
+         比べる時刻は全て T = 0.25、終わりの界面の位置は同じ〔道具の行 U4〕。読む量：R = j = 2〜16 の（誤差 ÷ τ²）の最大 ÷ 最小、次数は j = 2 → 4 → 8 → 16 の 3 組、傾き = log 誤差 対 log τ の最小 2 乗）
+      (K1) 合う（a = 0）、s1：4 格子の全てで R ≤ 1.3、3 組の次数が全て [1.8, 2.2]。
+      (K2) 合わない（12 行）、s1：R ≥ 1.3 が 9 行以上。
+      (K4) 合わない（12 行）、s1：傾きが全て 1.5 以上（1 次ではなく、係数が不規則な 2 次）。
+      (K3) 切り分け（線は置かない。読み方だけ先に決める）：輸送を sm（折れ・跳びに合う小さいステップの積）に替えた時の、合わない 12 行の R。
+           9 行以上が 1.3 以下 → 「出所は、1 ステップの輸送が、質量の流束の跳びをまたぐこと」。9 行以上が 1.3 以上 → 「粘性の段の係数（質量・粘度）の折れも出所」。それ以外 → 「両方か、定まらない」。
+    読み方（先に決める）
+      LL1 が当たり → 頭の注の式を、この模型の事実として表に書く（P1b の欠けが、粘度の時間の変化だけである事を含む）。外れ → 外れた行を事実として書き、式は使わない。
+      K1・K2 が当たり → 「不規則は、折れ・跳びがステップの中に入る事による（読み方の不備ではない）」。K1 が外れ → 「合わせても不規則：出所は別」。K2 が外れ → 「この読みでは不規則が見えない」。
 """
 
 from __future__ import annotations
@@ -357,8 +377,96 @@ def tools():
     return ok
 
 
+CONFIGS = ((10.0, 1.0), (10.0, 55.0), (1e3, 1.0), (1e3, 55.0))
+
+
 def main():
-    raise SystemExit("読む行は、見込みを固定してから足す")
+    res = {}
+    # ---- (LL) 局所の欠け ----
+    worst = 0.0
+    for ratio, mur in CONFIGS:
+        md = M1D(32, ratio, mur, PHASES[1])
+        t0 = smooth_t0(md)
+        fm = defect_formulas(md, t0)
+        s0 = float(np.linalg.norm(fm["R1p"]))
+        row = []
+        for f in FORMS:
+            Dn = local_defect(md, f, t0, 2.5e-7)
+            nf = float(np.linalg.norm(fm[f]))
+            sc = nf if nf > 1e-9 * s0 else s0
+            rel = float(np.linalg.norm(Dn - fm[f])) / sc
+            worst = max(worst, rel)
+            row.append("%s ‖D‖ 数値 %.3e・式 %.3e（差 ÷ 物差し %.1e）" % (f, float(np.linalg.norm(Dn)), nf, rel))
+        print("(LL) 密度比 %g、粘度比 %g：%s" % (ratio, mur, " ｜ ".join(row)))
+    res["LL1"] = worst <= 0.03
+    print("    (LL1) 差 ÷ 物差し の最大 %.2e" % worst)
+    # ---- (NN) ノルム ----
+    nn1, nn2 = 0.0, None
+    for ratio, mur in CONFIGS:
+        md = M1D(32, ratio, mur, PHASES[1])
+        row = []
+        for f in FORMS:
+            one, sup = window_sup(md, f, "d1")
+            row.append("%s %.6f・%.6f" % (f, one, sup))
+            if f in ("R1p", "R2"):
+                nn1 = max(nn1, one - 1.0, sup - 1.0)
+            if f == "plain" and ratio == 1e3 and mur == 1.0:
+                nn2 = one
+        print("(NN) 密度比 %g、粘度比 %g：1 ステップの最大・窓の積の上限：%s" % (ratio, mur, "、".join(row)))
+    res["NN1"] = nn1 <= 1e-9
+    res["NN2"] = nn2 >= 1.2
+    # ---- (GG) 固定の格子での時間の次数 ----
+    g1, g2, cm = True, True, 0.0
+    for ratio, mur in CONFIGS:
+        for a in (PHASES[0], PHASES[1], PHASES[3]):
+            md = M1D(32, ratio, mur, a)
+            ref = md.run("R2", JREF, "dm")
+            p0 = float((md.mass(0.0) * md.u0()).sum())
+            pa = float((md.mass(0.0) * np.abs(md.u0())).sum())
+            for kind in ("dm", "d1"):
+                row = []
+                for f in FORMS:
+                    us = [md.run(f, j, kind) for j in JS]
+                    e = [md.err(u, ref) for u in us]
+                    o = orders(e)
+                    cm = max(cm, max(abs(float((md.mass(T_END) * u).sum()) - p0) / pa for u in us))
+                    row.append("%s %.2e（%s）" % (f, e[-1], "・".join("%.2f" % x for x in o)))
+                    if kind == "dm" and f == "R2":
+                        g1 = g1 and o[-1] >= 1.5
+                    if kind == "dm" and f in ("plain", "R1"):
+                        g2 = g2 and o[-1] <= 1.5
+                print("(GG) 密度比 %g、粘度比 %g、a = %.4f、輸送 %s：j = 16 の誤差（次数 j = 1 → 16）：%s" % (ratio, mur, a, kind, " ｜ ".join(row)))
+    res["GG1"], res["GG2"], res["CC1"] = bool(g1), bool(g2), cm <= 1e-11
+    print("    (CC1) 運動量の変化（相対）の最大 %.1e" % cm)
+    # ---- (KK) 不規則の出所 ----
+    k1, cnt2, k4, cnt3 = True, 0, True, 0
+    for n in GRIDS:
+        for a in PHASES:
+            md = M1D(n, 10.0, 55.0, a)
+            ref = md.run("R2", JREF, "sm")
+            out = {}
+            for kind in ("s1", "sm"):
+                e = [md.err(md.run("R2", j, kind), ref) for j in JS]
+                tj = [md.h / (2.0 * j) for j in JS]
+                et = [e[k] / tj[k] ** 2 for k in range(1, len(JS))]
+                R = max(et) / min(et)
+                o = orders(e[1:])
+                slope = float(np.polyfit(np.log(tj[1:]), np.log(e[1:]), 1)[0])
+                out[kind] = (R, o, slope, e)
+            R, o, slope, e = out["s1"]
+            if a == 0.0:
+                k1 = k1 and R <= 1.3 and all(1.8 <= x <= 2.2 for x in o)
+            else:
+                cnt2 += R >= 1.3
+                k4 = k4 and slope >= 1.5
+                cnt3 += out["sm"][0] <= 1.3
+            print("(KK) n = %d、a = %.4f：s1：誤差 %s、次数（j = 2 → 16）%s、R = %.3f、傾き %.2f ｜ sm：次数 %s、R = %.3f、傾き %.2f" % (
+                n, a, "・".join("%.2e" % x for x in e), "・".join("%.2f" % x for x in o), R, slope,
+                "・".join("%.2f" % x for x in out["sm"][1]), out["sm"][0], out["sm"][2]))
+    res["K1"], res["K2"], res["K4"] = bool(k1), cnt2 >= 9, bool(k4)
+    print("    (K2) 合わない 12 行のうち、s1 で R ≥ 1.3 の行 %d。(K3) sm で R ≤ 1.3 の行 %d" % (cnt2, cnt3))
+    print("    (K3) 読み：%s" % ("出所は、1 ステップの輸送が、質量の流束の跳びをまたぐこと" if cnt3 >= 9 else ("粘性の段の係数（質量・粘度）の折れも出所" if cnt3 <= 3 else "両方か、定まらない")))
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v else "外れ") for k_, v in res.items()))
 
 
 if __name__ == "__main__":
