@@ -383,7 +383,7 @@ def seeded(row, kw):
 
 # --- Y5 ------------------------------------------------------------------------------------------------------------
 def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t_end_periods=1.0,
-           uniform_mu=False, keep_fields=False):
+           uniform_mu=False, keep_fields=False, solver_mu=None):
     """ratio (V-5's E4 (ii)): the density ratio (None: RHO's 1000, the exact solution of that ratio); t_end_periods:
     the run's end in periods T (the samples stay at T/4, T/2, T, those before the end). #180 V-5b (note 164's T2):
     uniform_mu -- both phases with the heavy phase's viscosity (the exact solution of that pair); keep_fields -- the
@@ -402,7 +402,7 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t
     t0 = time.time()
     U = (1.0, 0.37) if translate else (0.0, 0.0)
     ex = Shear(n=nvec, U=U, rho=RHO, mu=MU)
-    g = TwoPhaseGridV3(n, "periodic", rho=RHO, mu=MU, shear="area")
+    g = TwoPhaseGridV3(n, "periodic", rho=RHO, mu=MU if solver_mu is None else solver_mu, shear="area")  # #180 D2
     f = np.asarray(ex.fraction_cells(n, 0.0), float)
     u, v = exact(ex, n, 0.0)
     T = ex.period()
