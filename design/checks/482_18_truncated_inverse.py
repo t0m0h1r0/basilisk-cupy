@@ -22,6 +22,16 @@
   (K1) e(w) ≤ max(10 ρ^w, 1e-13)（ρ = 0.0947）。w = 4・6・8・12・16、N = 96・200・333 の全て（中：打ち切った成分の和は ρ^w の程度。端の表は、参照の N = 128 の物を別の N に使える）。
   (K2) w = 16 で e ≤ 1e-13（中）。
   外れが教えること：小さい w で外れ → 定数が 10 より大きい（値を記録して費用の式を直す）。N によって外れ → 端の表を別の N に使えない（端の行の範囲 E = 6 + w が足りない）。
+
+2 段目の結果（固定 `0a7bc09`）：**(K1)・(K2) 外れ**。e(w) = 3.0e-02・1.8e-03・1.9e-05・1.2e-09・2.1e-13（N = 96。w = 4・6・8・12・16）で、線 10ρ^w の 40〜500 倍。
+  w を 4 増やすごとの減り方は ρ⁴ の程度（見込みどおり）だが、定数が大きい。
+切り分け（見込み無し）：誤差の最大は、壁の側の閉じ方の行（行 0〜6）。これらの行の T の成分は、閉じ方の塊の幅（列 0〜8）の中では減らず（1e-2 の程度）、
+  列 9 から先で ρ ずつ減る。表を「列 0 .. r + w」で切ったので、塊の中の成分を落としていた（算法の作りの誤り：D の見込みは、対角からの一様な減りを仮定していた）。
+  行 7 以降と内部の行の誤差は、w = 4・8・12 で 8.5e-06・7.5e-10・6.3e-14（線の内）。
+
+3 段目（`--second`。見込みは実行の前に固定）：端の表の行を「列 0 .. max(r, 8) + w」に直す（壁の側の行は、塊の幅 + w まで持つ）。ほかは同じ。
+  (K1') e(w) ≤ max(10 ρ^w, 1e-13)。w = 4・6・8・12・16、N = 96・200・333 の全て（中）。 (K2') w = 16 で e ≤ 1e-13（中）。
+  外れが教えること：(K1') 外れ → 塊の幅のほかにも、減らない成分がある（どの行かを記録）。
 """
 
 from __future__ import annotations
@@ -47,12 +57,16 @@ def exact_T(n):
     return np.linalg.inv(CS.build(n, SOL)["A"])
 
 
-def tables(w, nref=NREF):
+BLOCK = 8                                                      # 閉じ方の塊の最後の列（NCOL − 1）
+
+
+def tables(w, nref=NREF, block=0):
+    """block = 0：最初の版（列 0 .. r + w）。block = 8：直した版（列 0 .. max(r, 8) + w）。"""
     T = exact_T(nref)
     mid = nref // 2
     stencil = T[mid, mid - w:mid + w + 1].copy()               # 内部の行（対称）
     E = REND + w
-    end = [T[r, :r + w + 1].copy() for r in range(E + 1)]      # 壁の側の行 r = 0 .. E（列 0 .. r + w）
+    end = [T[r, :max(r, block) + w + 1].copy() for r in range(E + 1)]
     return stencil, end
 
 
@@ -63,10 +77,10 @@ def apply_trunc(u, w, tab):
     out = np.zeros_like(u)
     for r in range(n + 1):
         if r <= E:
-            out[r] = end[r] @ u[:r + w + 1]
+            out[r] = end[r] @ u[:end[r].size]
         elif n - r <= E:
             q = n - r
-            out[r] = end[q] @ u[n - np.arange(q + w + 1)]
+            out[r] = end[q] @ u[n - np.arange(end[q].size)]
         else:
             out[r] = stencil @ u[r - w:r + w + 1]
     return out
@@ -113,12 +127,12 @@ def tools():
     print("道具の行：" + "  ".join("(%s) %s" % (k, "当たり" if v else "外れ") for k, v in ok.items()))
 
 
-def main():
+def main(block=0):
     rho, rho_root, _ = decay()
     hit = {"K1": True, "K2": True}
-    print("減り方 ρ = %.5f（1 セルあたり）" % rho_root)
+    print("減り方 ρ = %.5f（1 セルあたり）。端の表の列：0 .. max(r, %d) + w" % (rho_root, block))
     for w in (4, 6, 8, 12, 16):
-        tab = tables(w)
+        tab = tables(w, block=block)
         es = []
         for n in (96, 200, 333):
             u = np.random.default_rng(n).standard_normal(n + 1)
@@ -133,4 +147,9 @@ def main():
 
 
 if __name__ == "__main__":
-    tools() if "--tools" in sys.argv else main()
+    if "--tools" in sys.argv:
+        tools()
+    elif "--second" in sys.argv:
+        main(block=BLOCK)
+    else:
+        main()
