@@ -53,6 +53,23 @@
    (B4') N = 256・C = 0.5 で、D_SM は、M の本の誤差の最大（8 通りの平均）の [0.01, 1.0] 倍（弱）。
   外れが教えること：1 回目の (B1)・(B2) の所と同じ。
 実行：python design/checks/482_14_switching.py --second --jobs 12
+
+2 回目の結果（固定 `4cc8d82`）：(A1') 当たり（1 回目の (A1) の外れは、密度の配置の作りの誤り）。(B1')・(B4') 当たり。**(B2')・(B3') 外れ**。
+  1 回目の (B)（1 通りの位置。落ちないように直した版で流した）：(B1)〜(B4) の全てが外れ（d_SM が 0 の本がある。比 0.00・0.63・2.05 など）。
+  (B2')：D_sym ÷ D_SM は 1.00〜1.17（線は 0.5 以下）。D_SM ≈ D_EM で、S と E の本は、M から同じ向きにずれている。固定の読みのとおり
+         「遅れへの応答が線形でない。『中央に合わせれば 1 次の項が消える』は言えない」。
+  (B3')：D_SM の次数（C = 0.25）は、B1 で 1.37・1.07（線の内）、B2 で 1.28・1.03（線 [1.2, 2.4] の外）。B2 でも、印の決め方への感度は h の 1 次。
+  原因の候補（3 回目で確かめる）：印 `|x_f − a| ≤ k h` は、界面の格子に対する位相で、帯の面の数が 2k と 2k + 1 の間で変わる。S と E は同じ位相の並び
+  （1 ステップずれるだけ）、M は別の位相の並びになる。見えていたのは「遅れ」ではなく「帯の幅の揺れ」の差、という読み。
+
+3 回目（`--third`。見込みは実行の前に固定）：印を 2 通りで比べる。N = 256、C = 0.5・0.25・0.125・0.0625、8 通りの位置の平均（2 回目と同じ）。
+   距離の印（2 回目と同じ）：`cut` ∪ {|x_f − (a + s)| ≤ k h}。
+   添字の印（幅が一定）：`cut` ∪ {|i − i_I| ≤ k}、i_I = 界面の位置 a + s に最も近い面の添字（面の位置 (i + 1.5) h）。帯の面の数は、位相に依らず 2k + 1。
+  (C1) 添字の印の D_SM は、距離の印の D_SM の 0.5 倍以下（C = 0.25・0.125・0.0625、B1・B2）（中）。外れ → 幅の揺れは、感度の主な原因ではない。
+  (C2) 添字の印では、遅れに対して奇：D_sym ≤ 0.5 D_SM（4 つの C、B1・B2）（中〜弱）。外れ → 幅を一定にしても、中央に合わせて 1 次の項は消えない。
+  (C3) 距離の印では、S と E の本はほぼ同じ：D_SE ≤ 0.5 D_SM（4 つの C、B1・B2）（中）。外れ → 「S と E は同じ位相の並び」の読みの誤り。
+  記録：添字の印の D_SE、D_SM の C への比。
+実行：python design/checks/482_14_switching.py --third --jobs 14
 """
 
 from __future__ import annotations
@@ -220,7 +237,8 @@ def _load():
 
 
 def run_b(args):
-    n, C, kind_band, mask, off = args
+    n, C, kind_band, mask, off = args[:5]
+    mkind = args[5] if len(args) > 5 else "metric"
     gc = _load()
     M = gc.M
     k, ratio, travel = 4, 1e3, 0.375
@@ -234,7 +252,15 @@ def run_b(args):
     s = {"S": 0.0, "M": 0.5 * C * h, "E": C * h}[mask]
     for _ in range(steps):
         G = M.geom2("dual", n, ratio, C, a, b)
-        band = gc.band_mask(G, n, a + s, b + s, k)
+        if mkind == "metric":
+            band = gc.band_mask(G, n, a + s, b + s, k)
+        else:                                                   # 添字の印：幅が一定（2k + 1 面）
+            idx = np.arange(n)
+            band = G["cut"].copy()
+            for pos in (a + s, b + s):
+                iI = int(np.round(pos / h - 1.5))
+                dd = np.abs(idx - iI) % n
+                band |= np.minimum(dd, n - dd) <= k
         wh = gc.carried(w, G, C, n, band, kind_band)
         mm, out = G["mm"], G["out"]
         w = (mm * w - out * wh + np.roll(out * wh, 1)) / (mm - out + np.roll(out, 1))
@@ -294,9 +320,53 @@ def part_b(jobs, offsets=(0.0,), tag=""):
     return hit
 
 
+def part_c(jobs):
+    from concurrent.futures import ProcessPoolExecutor
+    offsets = tuple((j + 0.37) / 8.0 for j in range(8))
+    Cs = (0.5, 0.25, 0.125, 0.0625)
+    todo = [(256, C, kb, m, off, mk) for C in Cs for kb in ("B1", "B2") for m in "SME" for off in offsets for mk in ("metric", "index")]
+    with ProcessPoolExecutor(jobs) as ex:
+        res = {a: (w, e, tr) for a, w, e, tr in ex.map(run_b, todo, chunksize=2)}
+    ends = {round(v[2], 12) for v in res.values()}
+    assert len(ends) == 1
+    print("(C) 印の作り 2 通り（距離の印・添字の印）。N = 256、8 通りの位置の平均。終わりの時刻は全ての本で %s" % sorted(ends))
+    d = {}
+    for C in Cs:
+        for kb in ("B1", "B2"):
+            for mk in ("metric", "index"):
+                acc = dict(SM=[], EM=[], SE=[], sym=[], eM=[])
+                for off in offsets:
+                    wS, wM, wE = (res[(256, C, kb, m, off, mk)][0] for m in "SME")
+                    acc["SM"].append(float(np.abs(wS - wM).max()))
+                    acc["EM"].append(float(np.abs(wE - wM).max()))
+                    acc["SE"].append(float(np.abs(wS - wE).max()))
+                    acc["sym"].append(float(np.abs(0.5 * (wS + wE) - wM).max()))
+                    acc["eM"].append(res[(256, C, kb, "M", off, mk)][1])
+                d[(C, kb, mk)] = {k_: float(np.mean(v)) for k_, v in acc.items()}
+    div = lambda a, b: a / b if b != 0.0 else (float("nan") if a == 0.0 else float("inf"))   # noqa: E731
+    hit = {"C1": True, "C2": True, "C3": True}
+    for kb in ("B1", "B2"):
+        print("  %s" % kb)
+        for C in Cs:
+            qm, qi = d[(C, kb, "metric")], d[(C, kb, "index")]
+            print("    C = %-6g 距離：D_SM %.3e  D_SE %.3e  D_sym %.3e  誤差 %.3e ｜ 添字：D_SM %.3e  D_SE %.3e  D_sym %.3e  誤差 %.3e ｜ 添字 ÷ 距離 = %.2f"
+                  % (C, qm["SM"], qm["SE"], qm["sym"], qm["eM"], qi["SM"], qi["SE"], qi["sym"], qi["eM"], div(qi["SM"], qm["SM"])))
+            if C <= 0.25:
+                hit["C1"] &= bool(qi["SM"] <= 0.5 * qm["SM"])
+            hit["C2"] &= bool(qi["sym"] <= 0.5 * qi["SM"] and qi["SM"] > 0.0)
+            hit["C3"] &= bool(qm["SE"] <= 0.5 * qm["SM"])
+        print("    添字の印の D_SM(C)/D_SM(C/2)：%s ｜ D_sym(C)/D_sym(C/2)：%s"
+              % ("・".join("%.2f" % div(d[(C, kb, "index")]["SM"], d[(C / 2, kb, "index")]["SM"]) for C in Cs[:3]),
+                 "・".join("%.2f" % div(d[(C, kb, "index")]["sym"], d[(C / 2, kb, "index")]["sym"]) for C in Cs[:3])))
+    print("  " + "  ".join("(%s) %s" % (k, "当たり" if v else "外れ") for k, v in hit.items()))
+    return hit
+
+
 if __name__ == "__main__":
     jobs = int(sys.argv[sys.argv.index("--jobs") + 1]) if "--jobs" in sys.argv else 12
-    if "--second" in sys.argv:
+    if "--third" in sys.argv:
+        hit = part_c(jobs)
+    elif "--second" in sys.argv:
         hit = part_a2()
         hit.update(part_b(jobs, offsets=tuple((j + 0.37) / 8.0 for j in range(8)), tag="'"))
     else:
