@@ -50,6 +50,10 @@
 2 回目の結果（固定 `aaa8960`）：(G1)・(G2)・(G3) 当たり。**(G4)・(G5) は外れ（台本の作りの誤り）**：`mu_table` が、切った外の |m| でも
   e^{βm} を作り、あふれた値に 0 を掛けて NaN になった。上限 B が NaN で、比べが全て偽になった。固定の読み「外れ → 導出か台本の誤り」のとおり。
   直し（この版）：切った外では指数を作らない。**(G4)・(G5) の見込みと線は変えない**で、同じ `--second` を流し直す（(G1)〜(G3) の値は変わらない）。
+
+流し直しの結果（固定 `8b22aae`）：(G5) 当たり。**(G4) 外れ**：60 通りのうち 2 通り（N = 256、d = 64、下流、源 H・M）で E > B（比 4.31・3.18）。
+  その 2 通りの E は 6.0e-15・8.5e-14（E/S = 4e-16・4e-16）で、倍精度の丸めの水準の値（FFT で作った核の、丸めの床）。上限 B は 1.4e-15・2.7e-14。
+  固定の読みのとおり「台本の誤り」（丸めの床より下の値を、線に入れた）。語は変えない。記録の行（丸めの床より上の通りだけの最大の比）を足した。
 """
 
 import importlib.util
@@ -281,16 +285,22 @@ def second():
         rr.append(e_at(4096, "H", d) / f)
     hit["G3"] = all(0.2 <= a <= 5.0 for a in rr)
     print("  N = 4096、d = 8・16・24・32 の E(d)/E(0) ÷ 式：" + "  ".join("%.2f" % a for a in rr) + "   (G3) %s" % ("当たり" if hit["G3"] else "外れ"))
-    g4, worst = True, 0.0
+    g4, worst, worst_r, cnt, cnt_r, bad = True, 0.0, 0.0, 0, 0, 0
     for N in (256, 1024, 4096):
         for kind in ("H", "M"):
             n, S, up, dn, _ = res[(N, kind)]
             for d in (4, 8, 16, 32, 64):
-                bu, bd = bound(d, n, S, mu_up), bound(d, n, S, mu_dn)
-                g4 &= up[d] <= bu and dn[d] <= bd
-                worst = max(worst, up[d] / bu, dn[d] / bd)
+                for E, B in ((up[d], bound(d, n, S, mu_up)), (dn[d], bound(d, n, S, mu_dn))):
+                    cnt += 1
+                    g4 &= E <= B
+                    bad += E > B
+                    worst = max(worst, E / B)
+                    if E > 1e-12 * S:                     # 記録：倍精度の丸めの水準（E/S ≈ 1e-16〜1e-13）より上の値だけ
+                        cnt_r += 1
+                        worst_r = max(worst_r, E / B)
     hit["G4"] = g4
-    print("  上限：E_± ÷ B_± の最大 = %.3e   (G4) %s" % (worst, "当たり" if g4 else "外れ"))
+    print("  上限：E_± ÷ B_± の最大 = %.3e（%d 通りのうち %d 通りが上限を超える）   (G4) %s" % (worst, cnt, bad, "当たり" if g4 else "外れ"))
+    print("  記録（語にしない）：E > 1e-12 S の %d 通りでは、E_± ÷ B_± の最大 = %.3f" % (cnt_r, worst_r))
     b5 = []
     for N in (256, 512, 1024, 2048, 4096):
         n = int(0.37 * N / C)
@@ -301,6 +311,58 @@ def second():
     print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
 
 
+def record():
+    """記録だけ（見込み無し。結果を見た後に足した照らし合わせ。語にしない）：波数ごとの減衰と群速度、G6 の模型の記録との照らし合わせ。"""
+    th, gt = symbol()
+    idx = np.arange(1, M // 2)
+    t, gg = th[idx], gt[idx]
+    cr = -np.gradient(np.unwrap(np.angle(gg)), t)                 # 帯と一緒に動く座標での群速度（セル/ステップ）
+    damp = np.abs(gg)
+    rho = damp ** (1.0 / np.abs(cr))
+    print("(W) 波数 θ ごと：1 ステップの減衰 |g~|、帯に対する群速度 c_r（セル/ステップ。負 = 上流へ遅れる）、1 セルあたりの減り |g~|^{1/|c_r|}")
+    for q in (0.5, 1.0, 1.5, 2.0, 2.5, 2.8, 3.0):
+        k = int(np.argmin(np.abs(t - q)))
+        print("    θ = %.1f：|g~| = %.4f  c_r = %+.4f  1 セルあたり %.3f" % (q, damp[k], cr[k], rho[k]))
+    print("    θ = π：|g~| = %.4f  c_r = %+.3f  1 セルあたり %.3f   全ての θ で c_r < 0：%s   1 セルあたりの減りの範囲（θ ≥ 0.3）：%.3f〜%.3f"
+          % (damp[-1], cr[-1], rho[-1], bool((cr[t >= 0.3] < 0).all()), rho[t >= 0.3].min(), rho[t >= 0.3].max()))
+    rec = json.load(open(HERE.parent.parent / "docs" / "figures" / "g6_coupling_rerun.json"))["err"]
+    worst = 0.0
+    for kb in ("B1", "B2"):
+        for k in (2, 4, 8):
+            a, b = rec["%s|%d|1000" % (kb, k)], rec["%s|%d|1e+06" % (kb, k)]
+            for N in a:
+                for col in a[N]:
+                    if a[N][col] is not None and b[N][col] is not None:
+                        worst = max(worst, abs(a[N][col] - b[N][col]) / a[N][col])
+    print("(R1) 記録：密度比 1e3 と 1e6 の差（全ての形・k・N・列）の最大 = %.2f %%" % (100 * worst))
+    print("(R2) 記録：固定の物理の距離 δ = 1/16（d = N/16）の、帯から d セル以上の最大の誤差と、次数（密度比 1e3）")
+    for kb in ("B1", "B2"):
+        for k in (2, 4, 8):
+            r = rec["%s|%d|1000" % (kb, k)]
+            v = [r[str(N)]["d%d" % (N // 16)] for N in (128, 256, 512, 1024)]
+            print("    %s・k = %d：" % (kb, k) + "  ".join("%.2e" % a for a in v) + "   次数 " + "・".join("%.2f" % np.log2(v[i] / v[i + 1]) for i in range(3)))
+    print("(R3) 記録：全領域の誤差の次数（512 → 1024、密度比 1e3）。前線の幅 ∝ h^{3/4} なら、L1 は最大より 3/4、L2 は 3/8 だけ高い")
+    for kb in ("B1", "B2"):
+        for k in (2, 4, 8):
+            r = rec["%s|%d|1000" % (kb, k)]
+            o = {c: float(np.log2(r["512"][c] / r["1024"][c])) for c in ("max", "L1", "L2")}
+            print("    %s・k = %d：最大 %.2f  L1 %.2f（差 %.2f）  L2 %.2f（差 %.2f）" % (kb, k, o["max"], o["L1"], o["L1"] - o["max"], o["L2"], o["L2"] - o["max"]))
+    g = np.fft.fft(np.fft.ifft(gt * np.exp(-1j * C * th)))
+    print("(R4) 模型（主 H、実験室の座標）と記録（B1・k = 2・1e3）の、δ = 1/32 での E(d)/E(0)・d(N/32)/d0")
+    r = rec["B1|2|1000"]
+    for N in (256, 512, 1024):
+        x, _ = lab_kernel(g, th, int(0.37 * N / C), "H")
+        up, dn = sides(x, (0, N // 32))
+        print("    N = %4d：模型 %.2e  記録 %.2e" % (N, max(up[1], dn[1]) / max(up[0], dn[0]), r[str(N)]["d%d" % (N // 32)] / r[str(N)]["d0"]))
+    print("(R5) 作り直した核（主 H、実験室の座標）の ρ8・ρ16 と、記録（1 回目の (F2)・(F3) と同じ量。語は 1 回目のまま）")
+    for N in (256, 512, 1024):
+        x, _ = lab_kernel(g, th, int(0.37 * N / C), "H")
+        up, dn = sides(x, (4, 8, 16))
+        E = [max(a, b) for a, b in zip(up, dn)]
+        print("    N = %4d：模型 ρ8 = %.3f ρ16 = %.4f   記録 ρ8 = %.3f ρ16 = %.4f"
+              % (N, E[1] / E[0], E[2] / E[1], r[str(N)]["d8"] / r[str(N)]["d4"], r[str(N)]["d16"] / r[str(N)]["d8"]))
+
+
 if __name__ == "__main__":
     import sys
-    second() if "--second" in sys.argv else main()
+    record() if "--record" in sys.argv else second() if "--second" in sys.argv else main()
