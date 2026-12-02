@@ -23,7 +23,15 @@
   (D4) d ：比が 2 つとも [3.5, 4.5]（時間 2 次）（中）
   (D5) 記録：c と d の解の差の最大（ステップ数 64・128）と、その比（O(τ²) なら約 4）。厳密解との差（4 通り、ステップ数 256）。
   読み（固定）：(D2) が当たり、(D4) が当たり →「ũ_b の 1 次は、輸送が要求する圧力の半ステップが抜けていたため。ũ_d で 2 次に戻る（単相・この模型）」。
-      (D2) が外れ（b が 2 次）→「この模型では ũ_b の落としが出ない：C の診断と合わない」。(D4) が外れ →「ũ_d では戻らない」。
+      (D2) が外れ（b が 2 次）→「この模型では ũ_b の落としが出ない：C の診断と合わない」。(D4) が外れ →「ũ_d では戻らない」。最初の実行の記録（消さない）  (D0)・(D1)・(D2) 当たり（un：比 2.00・2.00、b：1.99・2.00。Δt の差は 8.5e-4・4.3e-4・2.1e-4 で、un と b はほぼ同じ）。
+    **(D3)・(D4) は外れ**：c・d の Δt の差は 2.78e-6・1.15e-6・5.2e-7（un・b の約 1/300）だが、比は 2.42・2.20 で、線 [3.5, 4.5] の外。
+    固定した読みの語は「ũ_d では戻らない」。(D5)：c と d の解の差 2.2e-11・1.4e-12。
+    D の反省：読みを「比が 4 の近く」だけで置き、Δt に比例する成分が格子とともに減る型（hΔt 型）の場合を、語に入れていなかった。
+2 つ目の確かめ（流す前に固定。最初の実行の語は変えない）  同じ 4 通りを N = 64・128 で流し、Δt に比例する成分の型を、`319_dt_coefficient.classify`
+    （design/319 の 19.1 節：V-5b の本と同じ読み）で読む（全ての制御体積、u 成分、最大のノルムと L2。Δt₀ = T/32 から 4 本）。
+    予測：(E1) un・b は (b) Δt 型（中〜強）。(E2) c・d は (0) か (a) hΔt 型（中：最初の実行で、Δt の差が 1/300 になり、残りが小さい）。
+    読み（固定）：(E1)・(E2) とも当たり →「ũ_b の Δt 型は、輸送が要求する圧力の半ステップが抜けていたため。ũ_c・ũ_d では、Δt に比例する成分は
+        格子とともに減る型になる（単相・この模型）」。c・d が (b) →「ũ_c・ũ_d でも Δt 型が残る」。それ以外（定まらない・確かめられない）→ 書かない。
 """
 
 from __future__ import annotations
@@ -104,6 +112,49 @@ def step(u, v, tau, kind):
     return proj(*helm(u + (1 - GAM) * tau * k1u + GAM * tau * accu, v + (1 - GAM) * tau * k1v + GAM * tau * accv, GAM * tau))
 
 
+def setgrid(n):
+    global N, H, KX, SX, SX0, I, J
+    N = n
+    H = 2 * np.pi / N
+    KX = np.fft.fftfreq(N, 1.0 / N)
+    SX = (4.0 / H ** 2) * (np.sin(KX[:, None] * H / 2) ** 2 + np.sin(KX[None, :] * H / 2) ** 2)
+    SX0 = SX.copy()
+    SX0[0, 0] = 1.0
+    I, J = np.meshgrid(np.arange(N), np.arange(N), indexing="ij")
+
+
+def second():
+    import importlib.util
+    import os
+    spec = importlib.util.spec_from_file_location("dc", os.path.join(os.path.dirname(os.path.abspath(__file__)), "319_dt_coefficient.py"))
+    DC = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(DC)
+    out = {}
+    for kind in ("un", "b", "c", "d"):
+        fields = {}
+        for n in (64, 128):
+            setgrid(n)
+            fields[n] = [run(s, kind)[0].ravel() for s in (32, 64, 128, 256)]
+        fl = [DC.noise_floor(fields[n][3], fields[n][3]) for n in (64, 128)]
+        w = []
+        for norm in ("max", "L2"):
+            c = DC.classify(fields[64], fields[128], T / 32, floors=fl, kind=norm)
+            w.append(c["word"] + ("（s = %.2f）" % c["s"] if "s" in c else "") + " a = %.3e・%.3e" % (c["info"][0]["a"], c["info"][1]["a"]))
+        out[kind] = w
+        print("   %-2s 最大：%s ｜ L2：%s" % (kind, w[0], w[1]), flush=True)
+    setgrid(64)
+    good = lambda x: x.startswith("(0)") or x.startswith("(a)")      # noqa: E731
+    e1 = all(out[k][q].startswith("(b)") for k in ("un", "b") for q in (0, 1))
+    e2 = all(good(out[k][q]) for k in ("c", "d") for q in (0, 1))
+    print("(E1) %s  (E2) %s" % ("当たり" if e1 else "外れ", "当たり" if e2 else "外れ"))
+    if e1 and e2:
+        print("読み：ũ_b の Δt 型は、輸送が要求する圧力の半ステップが抜けていたため。ũ_c・ũ_d では、Δt に比例する成分は格子とともに減る型になる（単相・この模型）")
+    elif any(out[k][q].startswith("(b)") for k in ("c", "d") for q in (0, 1)):
+        print("読み：ũ_c・ũ_d でも Δt 型が残る")
+    else:
+        print("読み：書かない")
+
+
 def run(steps, kind):
     x, y = I * H, J * H
     u, v = np.sin(x) * np.cos(y + H / 2), -np.cos(x + H / 2) * np.sin(y)
@@ -146,4 +197,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    if "--second" in sys.argv:
+        second()
+    else:
+        main()
