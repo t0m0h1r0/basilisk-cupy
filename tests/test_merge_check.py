@@ -143,7 +143,7 @@ case "$*" in
   "pr view 498 --json baseRefName --jq .baseRefName") echo main ;;
   *"pulls/498 --jq "*) n=$(cat "$d/n" 2>/dev/null || echo 0); echo $((n+1)) > "$d/n"
      if [ "$n" = 0 ]; then h=2a0d7a160836f9eaa3c7f46a5f9896702473087a; else h=1111111111111111111111111111111111111111; fi
-     case "$*" in *"{sha"*) echo "{\"sha\": \"$h\", \"body\": \"本文\"}" ;; *) echo $h ;; esac ;;
+     case "$*" in *"{sha"*) echo "{\"sha\": \"$h\", \"body\": \"本文\", \"labels\": []}" ;; *) echo $h ;; esac ;;
   *"pulls/498/files"*) echo '[{"filename": "a.py", "status": "added", "additions": 3, "deletions": 0}]' ;;
   *"issues/498/comments"*) cat "$d/comments.json" ;;
   "pr merge 498"*) echo "$*" >> "$d/merge.log"; echo merged ;;
@@ -237,7 +237,7 @@ def test_main_refuses_unlisted_deletions(tmp_path):
     (b / "gh").write_text("""#!/usr/bin/env bash
 d="$(dirname "$0")"
 case "$*" in
-  *"pulls/498 --jq "*) echo '{"sha": "%s", "body": '"$(cat "$d/body")"'}' ;;
+  *"pulls/498 --jq "*) echo '{"sha": "%s", "labels": [], "body": '"$(cat "$d/body")"'}' ;;
   *"issues/498/comments"*) cat "$d/comments.json" ;;
   *"pulls/498/files"*) cat "$d/files.json" ;;
   *) exit 9 ;;
@@ -253,3 +253,70 @@ esac
     (b / "body").write_text(json.dumps("本文\n\n" + MC.section(FILES)))
     r = run()
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+# ---- harness #144's place rules (F) and F's line on #520 (external surveys: C alone) --------------------------------
+def test_rule_for_places():
+    assert MC.rule_for("docs/notes/170_external_survey.md") == "C"            # F on #520: the first line
+    assert MC.rule_for("docs/notes/170_external_survey_mac.md") == "C"
+    assert MC.rule_for("docs/notes/170_survey.md") == "C,E"                    # not an external survey
+    assert MC.rule_for("basilisk_cupy/core.py") == "C" and MC.rule_for("design/x.md") == "C"
+    assert MC.rule_for("tools/ops/merge_pr.sh") == "E" and MC.rule_for("tests/test_x.py") == "E"
+    assert MC.rule_for("docs/figures/x.json") == "C,E" and MC.rule_for("prototypes/x.py") == "C,E"
+    assert MC.rule_for("README.md") == "C|E" and MC.rule_for("docs/operations.md") == "C|E"
+
+
+def _c(who, body_word, t, head=H):
+    return com("【%s】#1 head `%s`：**判定：%s**" % ({"C": "C 監修", "E": "E 品質保証"}[who], head[:7], body_word), t)
+
+
+def test_decide_by_place():
+    c_ok, e_ok = _c("C", "OK", "2026-12-02T14:00:00Z"), _c("E", "OK", "2026-12-02T14:01:00Z")
+    e_ng = _c("E", "要修正", "2026-12-02T14:02:00Z")
+    surv = ["docs/notes/170_external_survey.md"]
+    assert MC.decide(H, [c_ok], surv)[0]                                        # C alone suffices
+    assert not MC.decide(H, [e_ok], surv)[0]
+    assert MC.decide(H, [e_ok], ["tools/ops/x.py"])[0] and not MC.decide(H, [c_ok], ["tools/ops/x.py"])[0]
+    assert not MC.decide(H, [c_ok], ["prototypes/x.py"])[0] and MC.decide(H, [c_ok, e_ok], ["prototypes/x.py"])[0]
+    assert MC.decide(H, [e_ok], ["README.md"])[0] and MC.decide(H, [c_ok], ["README.md"])[0]
+    assert not MC.decide(H, [c_ok, e_ok, e_ng], ["README.md"])[0]              # C|E: the other's latest is not OK
+    assert not MC.decide(H, [c_ok], surv, extra=("E",))[0]                      # a needs:e label adds E
+    assert not MC.decide(H, [c_ok], surv + ["tests/t.py"])[0]                    # E's place in the same PR
+    assert MC.decide(H, [c_ok, e_ok])[0] and not MC.decide(H, [c_ok])[0]        # files unknown: both
+
+
+def test_changed_paths_and_extra():
+    assert MC.changed_paths([{"filename": "docs/notes/1_external_survey.md", "previous_filename": "tools/ops/x.py"}]) == [
+        "docs/notes/1_external_survey.md", "tools/ops/x.py"]                    # a move out of tools/ops keeps E
+    assert MC.extra_from(["needs:e", "owner:a"], "") == ("E",)
+    assert MC.extra_from([], "本文\n要る監修：C・E\n") == ("C", "E")
+
+
+@pytest.mark.parametrize("name", ["no survey line", "labels ignored", "C|E any", "rename ignored"])
+def test_place_mutants_fail(name):
+    import importlib.util as iu
+    M = iu.module_from_spec(spec)
+    spec.loader.exec_module(M)
+    if name == "no survey line":
+        M.PATH_RULES = M.PATH_RULES[1:]
+    elif name == "labels ignored":
+        M.extra_from = lambda labels, body: ()
+    elif name == "C|E any":
+        real = M.decide
+
+        def d(head, comments, files=None, extra=()):
+            if files and all(M.rule_for(f) == "C|E" for f in files):
+                return any(M.one(head, comments, w)[0] for w in ("C", "E")), []
+            return real(head, comments, files, extra)
+        M.decide = d
+    elif name == "rename ignored":
+        M.changed_paths = lambda entries: [e["filename"] for e in entries]
+    failed = False
+    try:
+        globals_ = dict(MC=M)
+        exec(test_rule_for_places.__code__, {**globals(), **globals_})
+        exec(test_decide_by_place.__code__, {**globals(), **globals_})
+        exec(test_changed_paths_and_extra.__code__, {**globals(), **globals_})
+    except AssertionError:
+        failed = True
+    assert failed
