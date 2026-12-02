@@ -115,6 +115,15 @@ PRED = {
            "見積もり": "順 53 の記録 (A)：N = 32 では 3.67・4.06・2.97・4.04・4.09（k ≥ 3、C ≤ 0.012 で 4）。同じ C になるのは、N = 64 で k = 4、N = 128 で k = 5"},
     "C2": {"線": "N = 128・密度比 1000・t = T・k = 0：重い相の内部で d(KAf) ÷ d(KA1) が [0.25, 0.8]（残る分が、輸送の分と同じ程度になる）",
            "見積もり": "順 53 の記録 (B)：N = 32 で 0.033、N = 64 で 0.127（格子を倍にすると約 4 倍：KAf の差は 1.5 倍、KA1 の差は 0.4 倍）→ N = 128 で 0.4〜0.5"},
+    # ---- 外れ（A2・A3）の後の、原因の切り分け（部分 E）。上の記録のコミット 3a94e9a より後、実行より前に固定 ----
+    "E1": {"線": "切り分け：KAfs（輸送は KAf と同じ固定の小さいステップの積。**帯の集合だけ、ステップの始めの配置で固定**）・密度比 1000・N = 32・64：重い相の内部と帯の比が [1.6, 2.6]、"
+                 "かつ d_k(KAfs) ÷ d_k(KAf) ≥ 2（k = 0・1・2）",
+           "見積もり": "仮説：MID に残った Δt の 1 次は、帯の集合（内部の K-A と帯の提供側の切り替え）をステップの始めの配置で取る事による（#514 の 2 節の表の (S4)）。"
+                    "正しければ、KAfs は MID の水準に戻る：上の記録で d(MID) ÷ d(KAf) = 2.19e-4/1.87e-5 = 12（N = 32）、9.7e-5/2.9e-5 = 3.4（N = 64）"},
+    "E2": {"線": "MIDm（MID で、帯の集合をステップの中央の配置で取る）・密度比 1000・N = 32・64：d_k(MIDm) ÷ d_k(MID) ≤ 0.6（重い相の内部と帯、k = 0・1・2）",
+           "見積もり": "集合を始めの配置で取ると、切り替えの時刻が平均 τ/2 遅れる（系統的）。中央の配置で取ると、遅れは (½ − θ)τ で平均 0：1 次の項は、少なくとも半分以下になるはず（式の見積もりは無い）"},
+    "E3": {"線": "MIDu（MID で、帯の集合を始めと終わりの配置の和集合にする：#518 の 1 節の X11）・同：d_k(MIDu) ÷ d_k(MID) ≤ 0.6",
+           "見積もり": "和集合は、ステップの中央について対称（E2 と同じ理由）。帯が C だけ広がる分の空間の誤差は、単相の KA1 と MID の差の水準（上の記録の密度比 1 の行：6.7e-5 対 9.0e-5）"},
 }
 
 
@@ -159,13 +168,18 @@ class L54(M.Lattice):
         return out[0], out[1], d + dz
 
     def transport(self, u, v, d, tau, mode):
-        md = {"KA1": "KA", "KAf": "KA", "D1": "D", "MID": "MID", "BH": "BH"}[mode]
-        if mode == "KAf":
+        md = {"KA1": "KA", "KAf": "KA", "KAfs": "KA", "D1": "D", "MID": "MID", "BH": "BH", "MIDm": "MID", "MIDu": "MID"}[mode]
+        if mode in ("KAf", "KAfs"):
             nsub = int(round(tau / M.DELTA_F))
             assert nsub >= 1 and abs(nsub * M.DELTA_F - tau) <= 1e-12 * tau, (tau, M.DELTA_F)
         else:
             nsub = 1
-        Iu, Iv, _ = self.masks(d)
+        Iu, Iv, _ = self.masks(d)                                        # 帯の集合：ステップの始めの配置（試作：`ka.py` の頭の注「from f^n only」）
+        if mode == "MIDm":
+            Iu, Iv, _ = self.masks(d + 0.5 * M.W * tau)                  # ステップの中央の配置
+        elif mode == "MIDu":
+            Iu2, Iv2, _ = self.masks(d + M.W * tau)                      # 始めと終わりの和集合（内部 = 両方で内部）
+            Iu, Iv = Iu & Iu2, Iv & Iv2
         for _ in range(nsub):
             if mode == "KAf":
                 Iu, Iv, _ = self.masks(d)
@@ -331,8 +345,28 @@ def part_d():
     return res
 
 
+def part_e():
+    res = {}
+    D = {}
+    for N in (32, 64):
+        for tm in ("KA1", "KAf", "KAfs", "MID", "MIDm", "MIDu"):
+            D[(N, tm)] = diffs(N, 1000.0, "P1c", tm, (0, 1, 2, 3))
+            print("(E) 密度比 1000、N = %d、P1c、%s：%s" % (N, tm, _fmt(D[(N, tm)])))
+    regs = ("重い相の内部", "帯")
+    e1r = [x for N in (32, 64) for reg in regs for x in ratios(D[(N, "KAfs")][reg])]
+    e1d = [D[(N, "KAfs")][reg][k] / D[(N, "KAf")][reg][k] for N in (32, 64) for reg in regs for k in range(3)]
+    res["E1"] = all(1.6 <= x <= 2.6 for x in e1r) and all(x >= 2.0 for x in e1d)
+    e2 = [D[(N, "MIDm")][reg][k] / D[(N, "MID")][reg][k] for N in (32, 64) for reg in regs for k in range(3)]
+    e3 = [D[(N, "MIDu")][reg][k] / D[(N, "MID")][reg][k] for N in (32, 64) for reg in regs for k in range(3)]
+    res["E2"], res["E3"] = all(x <= 0.6 for x in e2), all(x <= 0.6 for x in e3)
+    print("    (E1) KAfs の比：最小 %.2f・最大 %.2f。d(KAfs) ÷ d(KAf)：最小 %.2f・最大 %.2f" % (min(e1r), max(e1r), min(e1d), max(e1d)))
+    print("    (E2) d(MIDm) ÷ d(MID)：%s" % "・".join("%.2f" % x for x in e2))
+    print("    (E3) d(MIDu) ÷ d(MID)：%s" % "・".join("%.2f" % x for x in e3))
+    return res
+
+
 def main():
-    parts = {"A": part_a, "B": part_b, "C": part_c, "D": part_d}
+    parts = {"A": part_a, "B": part_b, "C": part_c, "D": part_d, "E": part_e}
     sel = [a for a in sys.argv[1:] if a in parts] or list(parts)
     res = {}
     for name in sel:
