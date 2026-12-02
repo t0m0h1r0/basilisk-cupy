@@ -220,3 +220,6 @@ def test_time_tap_tt1_tt2():
     for carry, v in r["TT-2"].items():
         assert v["design"]["pass"], (carry, v["design"]["diff"])
         assert not v["mutant c1_old_f"]["pass"] and not v["mutant force_fn_only"]["pass"], carry
+    for carry, v in r["TT-3"].items():
+        assert v["design"]["pass"], (carry, v["design"]["checks"])
+        assert not v["mutant c1_no_fold"]["pass"] and not v["mutant c2_no_fold"]["pass"], carry

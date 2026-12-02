@@ -9,6 +9,9 @@ TT-2 (L2, taps at the creation points): one S1V3 step (N = 16, the drop, the hei
       and the stage inputs (P, T, C1, C2) are compared bitwise with the unshifted step. The response matrix must equal
       EXPECTED (built from the design's direct reads in E's page section 3 by following the step's data flow).
       Mutants "c1_old_f" (C1 / C2 solved with f^n) and "force_fn_only" (#445's type) must fail.
+TT-3 (L1 at the call points; E's important 1 on #465): a spy on force_ff inside the step: P gets (f^n, None), C1 and
+      C2 get (f^{n+1} from T, f^n bitwise). Mutants "c1_no_fold" / "c2_no_fold" (a correction's call drops f_old: TT-2
+      cannot see it, the f0 tap reaches the inputs through f1 too) must fail.
 Both for carry = "donor" and "KA". Deterministic (fixed seeds; run with one thread for the bitwise comparison).
 Not covered (E's page section 5): the values' correctness, hidden state, levels inside the library.
 """
@@ -132,6 +135,46 @@ def tt1(mutant=None, ctx=None):
     return {"responds": out, "pass": bool(out["f"] and out["f_old"])}
 
 
+def tt3(carry, mutant=None, ctx=None):
+    """TT-3 (L1 at the call points, E's important 1 on #465): a spy on force_ff inside S1V3.step records each call's
+    (f, f_old). The design (design/240 3.2): P with (f^n, None); C1 and C2 with (f^{n+1}, f^n), f^{n+1} the object T
+    returned and f^n bitwise the step's input. Mutants "c1_no_fold" / "c2_no_fold": that correction's call drops
+    f_old (emulated at the call point by a wrapper of S1V3._Fs on that call)."""
+    from prototypes.mac_v3.s1v3 import S1V3
+    g, gf, f0, u0, v0, sig = ctx or _setup()
+    calls, made = [], {}
+    base_ff = _force(gf, None)
+
+    def spy(t, f, f_old):
+        calls.append((f, f_old))
+        return base_ff(t, f, f_old)
+    I = S1V3(g, force_ff=spy, carry=carry, tol=1e-10, uref=1.0)
+    o_T, o_Fs = I.T.step, I._Fs
+
+    def Tstep(*a):
+        r = o_T(*a)
+        made["f1"] = r[0]
+        return r
+    k = {"n": 0}
+
+    def Fs(t, f, f_old):
+        i = k["n"]
+        k["n"] += 1
+        if (mutant == "c1_no_fold" and i == 1) or (mutant == "c2_no_fold" and i == 2):
+            f_old = None
+        return o_Fs(t, f, f_old)
+    I.T.step, I._Fs = Tstep, Fs
+    f_in = f0.copy()
+    I.step(f_in, u0.copy(), v0.copy(), 0.0, 0.01)
+    ok = {"three_calls": len(calls) == 3}
+    if len(calls) == 3:
+        ok["P"] = calls[0][0] is f_in and calls[0][1] is None
+        for j, name in ((1, "C1"), (2, "C2")):
+            f, fo = calls[j]
+            ok[name] = bool(f is made.get("f1") and fo is not None and np.array_equal(fo, f0))
+    return {"checks": ok, "pass": all(ok.values())}
+
+
 def run_all():
     from prototypes.mac_v3.ka import default_ka
     ctx = _setup()
@@ -141,9 +184,14 @@ def run_all():
             res["TT-2"][carry] = {"design": tt2(carry, None, ctx)}
             for m in ("c1_old_f", "force_fn_only"):
                 res["TT-2"][carry]["mutant " + m] = tt2(carry, m, ctx)
+            res.setdefault("TT-3", {})[carry] = {"design": tt3(carry, None, ctx)}
+            for m in ("c1_no_fold", "c2_no_fold"):
+                res["TT-3"][carry]["mutant " + m] = tt3(carry, m, ctx)
     ok = (res["TT-1"]["design"]["pass"] and not res["TT-1"]["mutant no_fold"]["pass"]
           and all(v["design"]["pass"] and not v["mutant c1_old_f"]["pass"] and not v["mutant force_fn_only"]["pass"]
-                  for v in res["TT-2"].values()))
+                  for v in res["TT-2"].values())
+          and all(v["design"]["pass"] and not v["mutant c1_no_fold"]["pass"] and not v["mutant c2_no_fold"]["pass"]
+                  for v in res["TT-3"].values()))
     res["pass"] = bool(ok)
     return res
 
