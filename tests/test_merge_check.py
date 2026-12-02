@@ -77,6 +77,9 @@ def battery(decide):
     short = com("【C 監修】#498 head `2a0d7a`：**判定：OK**", "2026-12-02T14:08:00Z")
     if decide(H, base + [short])[0]:
         f.append("a 6-character hash does not name the head")          # E 7348… : the minimum length 7
+    mid = com("【C 監修】#498 head `%s`：**判定：OK**" % H[10:17], "2026-12-02T14:09:00Z")
+    if decide(H, base + [mid])[0]:
+        f.append("7 characters from the middle of the head do not name it")   # E: prefix match, not substring
     return f
 
 
@@ -175,6 +178,11 @@ def del_battery(listed):
         f.append("a missing existing file is refused")
     if listed([x for x in FILES if x["status"] == "added"], "") != []:
         f.append("added files only need no section")
+    if listed(FILES, "本文で `tools/ops/merge_pr.sh` と `docs/operations.md` を全体のパスで書いた\n\n## 既にある行の削除\n- なし") == []:
+        f.append("full paths outside the section do not count")               # E: the section, not the body
+    edit0 = [{"filename": "x/kept.py", "status": "modified", "additions": 4, "deletions": 0}]
+    if listed(edit0, "") != []:
+        f.append("an existing file losing no line needs no listing")
     if listed(FILES, full + "\n## 次の節\n") != []:
         f.append("a later section does not hide the list")
     return f
@@ -200,3 +208,31 @@ def test_deletions_mutants_fail(name):
         def m(files, body):
             return []
     assert del_battery(m) != []
+
+
+def test_main_refuses_unlisted_deletions(tmp_path):
+    """E: the integration -- with both OKs on the head, a body without the section makes merge_check.py exit 1."""
+    b = tmp_path / "bin"
+    b.mkdir()
+    (b / "comments.json").write_text(json.dumps([com(C_OK, "2026-12-02T14:00:00Z"), com(E_OK, "2026-12-02T14:01:00Z")]),
+                                     encoding="utf-8")
+    (b / "files.json").write_text(json.dumps(FILES))
+    (b / "gh").write_text("""#!/usr/bin/env bash
+d="$(dirname "$0")"
+case "$*" in
+  *"pulls/498 --jq "*) echo '{"sha": "%s", "body": '"$(cat "$d/body")"'}' ;;
+  *"issues/498/comments"*) cat "$d/comments.json" ;;
+  *"pulls/498/files"*) cat "$d/files.json" ;;
+  *) exit 9 ;;
+esac
+""" % H)
+    (b / "gh").chmod(0o755)
+    env = dict(os.environ, PATH="%s:%s" % (b, os.environ["PATH"]))
+    run = lambda: subprocess.run(["python3", os.path.join(OPS, "merge_check.py"), "498"], env=env,      # noqa: E731
+                                 capture_output=True, text=True)
+    (b / "body").write_text(json.dumps("本文だけ"))
+    r = run()
+    assert r.returncode == 1 and "既にある行の削除" in r.stdout
+    (b / "body").write_text(json.dumps("本文\n\n" + MC.section(FILES)))
+    r = run()
+    assert r.returncode == 0, r.stdout + r.stderr
