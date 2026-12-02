@@ -1,45 +1,71 @@
-"""D の自己検証の台本の雛形（#422 の F の 7355901870 の対策 3：道具の行が通らなければ、読む行を流さない。機械で順を強いる）。
+"""D の自己検証の台本の雛形（#422 の F の対策：7355901870 の 3〔道具の行が通らなければ、読む行を流さない〕、7356524317〔感度の行〕。機械で順を強いる）。
 
-使い方（新しい台本は、この形で書く）
-    from _template import run_gated          # 同じフォルダに在る時。別の場所からは importlib で読む
-    def tools():  ...  return ok             # ok：{"T1": True, ...}。道具の行（答えの分かっている行・通し）を流して、当たり外れの辞書を返す
+使い方（順 46 からの新しい台本は、この形で書く）
+    from _template import entry              # 同じフォルダに在る時。別の場所からは importlib で読む
+    def tools():  ...  return ok             # ok：{"T1": True, ..., "S1 感度": True}。道具の行を流して、当たり外れの辞書を返す
     def main():   ...                        # 読む行（見込みを固定した後に流す）
     if __name__ == "__main__":
-        if "--tools" in sys.argv:
-            sys.exit(0 if all(tools().values()) else 1)     # 道具の行だけ。外れが在れば、終了の値を 1 にする
-        else:
-            run_gated(tools, main)           # 読む行は、必ず道具の行を先に流し、全て当たりの時だけ流れる
+        entry(tools, main)                   # `--tools`：道具の行だけ（外れ・感度の行なしは、終了の値 1）。引数なし：道具の行が全て当たりの時だけ、読む行
 決まり
-  - 読む行の入口を、`run_gated` の外に置かない（`main()` を直接呼ぶ口を作らない）。
-  - 道具の行には、読む行の全ての組を最も小さい正しい大きさで流す「通し」を入れる。
-  - 値を文書に引く時は、記録のファイルと鍵（どの行・どの量か）を併記する（同じコメントの対策 1）。
-確かめ：`python _template.py --selftest`（道具の行が外れ・空・辞書でない時に、読む行が呼ばれず、終了の値が 1 になること。全て当たりの時だけ呼ばれること）。
+  - 読む行の入口を、`entry`（古い台本は `run_gated`）の外に置かない（`main()` を直接呼ぶ口を作らない）。
+  - 道具の行は 3 種類を入れる：(i) 答えの分かっている行（道具が正しいか）、(ii) **感度の行**（鍵の名に「感度」を入れる。確かめたい効果を、わざと入れた場合に、
+    その配置・その読む量で、読みが測りうる大きさで変わること。効果が見えない配置の読みは「読めない」）、(iii) 読む行の全ての組を最も小さい正しい大きさで流す「通し」。
+    `entry` は、鍵の名に「感度」を含む行が 1 つも無ければ、読む行を流さない。
+  - 界面の近くの次数は、相ごとの相対の誤差で、界面のセルの中の位置を格子に依らず固定して読む（順 45 の食い違いの元）。
+  - 値を文書に引く時は、記録のファイルと鍵（どの行・どの量か）を併記する（7355901870 の対策 1）。
+  - `run_gated` は、感度の行の決まりより前の台本（順 40〜42・45）のために残す。新しい台本では使わない。
+確かめ：`python _template.py --selftest`（道具の行が外れ・空・辞書でない・感度の行が無い時に、読む行が呼ばれず、終了の値が 1 になること。全て当たりの時だけ呼ばれること）。
 """
 
 from __future__ import annotations
 
 import sys
 
+SENS = "感度"
+
+
+def _verdict(ok, need_sensitivity):
+    if not (isinstance(ok, dict) and len(ok) > 0):
+        return False, "道具の行が辞書を返していない（か、空）"
+    if not all(v is True or v == 1 for v in ok.values()):
+        return False, "外れ：%s" % "・".join(str(k) for k, v in ok.items() if not (v is True or v == 1))
+    if need_sensitivity and not any(SENS in str(k) for k in ok):
+        return False, "感度の行（鍵の名に「感度」）が無い"
+    return True, ""
+
 
 def run_gated(tools, reading):
-    """道具の行（tools）が全て当たりの時だけ、読む行（reading）を流す。そうでなければ、終了の値 1 で止まる。"""
-    ok = tools()
-    if not (isinstance(ok, dict) and len(ok) > 0 and all(v is True or v == 1 for v in ok.values())):
-        print("道具の行が通っていないので、読む行は流さない（%s）" % (ok if isinstance(ok, dict) else "道具の行が辞書を返していない"))
+    """古い台本の口。道具の行（tools）が全て当たりの時だけ、読む行（reading）を流す。そうでなければ、終了の値 1 で止まる。"""
+    good, why = _verdict(tools(), need_sensitivity=False)
+    if not good:
+        print("道具の行が通っていないので、読む行は流さない（%s）" % why)
         sys.exit(1)
+    return reading()
+
+
+def entry(tools, reading):
+    """新しい台本の口。`--tools`：道具の行だけ。引数なし：道具の行が全て当たりで、感度の行が在る時だけ、読む行を流す。"""
+    good, why = _verdict(tools(), need_sensitivity=True)
+    if not good:
+        print("道具の行が通っていない（%s）%s" % (why, "" if "--tools" in sys.argv else "ので、読む行は流さない"))
+        sys.exit(1)
+    if "--tools" in sys.argv:
+        sys.exit(0)
     return reading()
 
 
 def _selftest():
     called = []
-    cases = (("外れが 1 つ", lambda: {"T1": True, "T2": False}, False), ("空", lambda: {}, False), ("辞書でない", lambda: None, False),
-             ("全て当たり", lambda: {"T1": True, "T2": True}, True))
+    cases = (("古い口・外れが 1 つ", run_gated, lambda: {"T1": True, "T2": False}, False), ("古い口・空", run_gated, lambda: {}, False),
+             ("古い口・辞書でない", run_gated, lambda: None, False), ("古い口・全て当たり", run_gated, lambda: {"T1": True, "T2": True}, True),
+             ("新しい口・外れが 1 つ", entry, lambda: {"T1": True, "S1 感度": False}, False), ("新しい口・感度の行が無い", entry, lambda: {"T1": True, "T2": True}, False),
+             ("新しい口・空", entry, lambda: {}, False), ("新しい口・全て当たり（感度の行つき）", entry, lambda: {"T1": True, "S1 感度": True}, True))
     good = True
-    for name, tl, expect in cases:
+    for name, fn, tl, expect in cases:
         called.clear()
         code = 0
         try:
-            run_gated(tl, lambda: called.append(1))
+            fn(tl, lambda: called.append(1))
         except SystemExit as e:
             code = e.code
         ran = bool(called)
