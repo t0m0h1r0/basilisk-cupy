@@ -13,6 +13,15 @@
     「H を固定したままでは作れない」：Rc = 6・7・8 の全てで残差が 1e-10 を超える。その時は、残差の大きさと、H_v も未知数にした場合
         （Rc = 8。H_v の 6 点と H_v,0 を自由にする：補間の条件は H_v について線形）に解があるかを、記録として書く。
     予測（弱い）：作れる。
+最初の実行の記録（消さない）  結果は「H を固定したままでは作れない」：残差 4.2e-2〜1.1e-1（Rc = 6・7・8、S-acc・S-min）。H_v も未知数にしても
+    残差 5.7e-5 で、H_v の 1 つが負。予測は外れ。
+読み（D。最初の実行の後）  補間の対が両方とも s_I 次式まで正確なら、u^T (I_c^T H_c p) = Σ_v u_v H_v (I_v p)_v を x^i・x_c^j（i, j <= s_I、i >= 1）に
+    当てて、**H_c と H_v の求積が、2 s_I 次式まで一致**しなければならない。G1 の対（端 3 次）が課すのは 4 次式までの正確さだけなので、
+    s_I = 3（6 次式までの一致）は入らない。s_I = 2（4 次式まで）なら、いまの重みで足りるはず。
+追加の確かめ（この読みの確かめ。流す前に固定）  同じ式を k = 0..2（s_I = 2）で解く。
+    語：「端 2 次なら作れる（H を固定したまま）」：Rc = 6 で残差 1e-10 以下、I_c・I_v が端で 2 次式まで正確（1e-9）、内部 5 次式まで（1e-7）。
+        そうでなければ「端 2 次でも作れない：読みは外れ」。予測（中）：作れる。
+    記録：H_c・H_v の求積の 5 次式・6 次式の値の差（読みの式の直の確かめ）。
 """
 
 from __future__ import annotations
@@ -36,7 +45,7 @@ CS = _load("cs", "268_g1_compact_selection.py")
 INNER = np.array([3.0, -25.0, 150.0, 150.0, -25.0, 3.0]) / 256.0     # cell c from vertices c-2 .. c+3
 
 
-def system(hc, hv, Rc, free_hv=False):
+def system(hc, hv, Rc, free_hv=False, kmax=3):
     """Unknowns: I_c rows of the cells 0..Rc-1 (columns 0..Rc+2); optionally H_v(1..6)."""
     ncol = Rc + 3
     nb = Rc * ncol
@@ -46,14 +55,14 @@ def system(hc, hv, Rc, free_hv=False):
     hvx = np.concatenate([[0.0], hv, np.ones(Rc + 8)])        # index = vertex; the wall vertex is not used
     A, b = [], []
     for c in range(Rc):
-        for k in range(4):
+        for k in range(kmax + 1):
             row = np.zeros(nu)
             for v in range(ncol):
                 row[idx(c, v)] = float(v) ** k
             A.append(row)
             b.append((c + 0.5) ** k)
     for v in range(1, ncol):
-        for k in range(4):
+        for k in range(kmax + 1):
             row = np.zeros(nu)
             for c in range(Rc):
                 row[idx(c, v)] = hcx[c] * (c + 0.5) ** k
@@ -74,8 +83,8 @@ def system(hc, hv, Rc, free_hv=False):
     return np.array(A), np.array(b), x0, nb, ncol
 
 
-def solve(hc, hv, Rc, free_hv=False):
-    A, b, x0, nb, ncol = system(hc, hv, Rc, free_hv)
+def solve(hc, hv, Rc, free_hv=False, kmax=3):
+    A, b, x0, nb, ncol = system(hc, hv, Rc, free_hv, kmax)
     dx, *_ = np.linalg.lstsq(A, b - A @ x0, rcond=None)
     x = x0 + dx
     return {"rows": x[:nb].reshape(Rc, ncol), "hv": x[nb:] if free_hv else hv, "residual": float(np.abs(A @ x - b).max()),
@@ -132,5 +141,29 @@ def main():
         print("記録：H_v も未知数にした場合（Rc = 8）：残差 %.2e、H_v = %s（S-acc：%s）" % (s["residual"], np.round(s["hv"], 4).tolist(), np.round(hv, 4).tolist()))
 
 
+def second():
+    hc = CS.C6.hc_block(5)
+    hv = CS.select(hc, "acc")["hv"]
+    s = solve(hc, hv, 6, kmax=2)
+    acc = accuracy(64, hc, hv, s)
+    good = s["residual"] <= 1e-10 and all(max(acc[k][:2]) <= 1e-9 for k in range(3)) and all(max(acc[k][2:]) <= 1e-7 for k in range(6))
+    print("[追加] s_I = 2、Rc = 6、S-acc：式 %d・未知数 %d・階数 %d、残差 %.2e、端 2 次式まで最大 %.1e、3 次式の端の誤差 %.2e・%.2e、内部 %.1e" % (
+        s["n_eq"], s["n_unknown"], s["rank"], s["residual"], max(max(acc[k][:2]) for k in range(3)), acc[3][0], acc[3][1], max(max(acc[k][2:]) for k in range(6))))
+    print("語：" + ("端 2 次なら作れる（H を固定したまま）" if good else "端 2 次でも作れない：読みは外れ"))
+    n = 64
+    hcf, hvf = np.ones(n), np.ones(n + 1)
+    hcf[:5], hcf[-5:] = hc, hc[::-1]
+    hvf[1:7], hvf[-7:-1] = hv, hv[::-1]
+    hvf[0] = hvf[n] = 0.0
+    xc, xv = np.arange(n) + 0.5, np.arange(n + 1.0)
+    for m in range(1, 7):
+        qc, qv, ex = float(hcf @ xc ** m), float(hvf @ xv ** m), n ** (m + 1) / (m + 1.0)
+        print("   求積（%d 次式、壁の頂点を除く）：H_c − 厳密 = %.3e、H_v − 厳密 = %.3e、H_c − H_v = %.3e（相対 %.1e）" % (m, qc - ex, qv - ex, qc - qv, abs(qc - qv) / ex))
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+    if "--second" in sys.argv:
+        second()
+    else:
+        main()
