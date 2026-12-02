@@ -419,7 +419,8 @@ def y011_run(dt, n=32, nu=0.01, T=0.25, U=(0.5, 0.3), path="i", no_advection=Fal
                                 {"case": "Y0-11", "N": n, "nu": nu, "T": T, "U": list(U), "path": path,
                                  "no_advection": bool(no_advection), "tol": tol, "initial": "y0._tg at t = 0"},
                                 DS.scheme_of(I),
-                                {"unconverged": unconv, "status": "DONE", "finite": DS.finite(u, v), "warnings": len(ws)})
+                                {"unconverged": unconv, "status": "DONE" if taken == int(round(T / dt)) else "SHORT",
+                                 "finite": DS.finite(u, v), "warnings": len(ws)})   # an exception leaves no record
         return u, v, tr
     return u, v
 

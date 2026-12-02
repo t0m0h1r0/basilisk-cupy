@@ -39,6 +39,8 @@ RTOL = 1e-9
 
 
 def _hash_modules(objs):
+    """sha256 of the source files of the objects' classes; None if any class has no readable source (E on #508:
+    an empty hash would make every unreadable scheme 'equal')."""
     h = hashlib.sha256()
     seen = set()
     for o in objs:
@@ -46,7 +48,9 @@ def _hash_modules(objs):
             p = inspect.getsourcefile(type(o) if not inspect.isclass(o) else o)
         except TypeError:
             p = None
-        if p and p not in seen:
+        if not p:
+            return None
+        if p not in seen:
             seen.add(p)
             h.update(open(p, "rb").read())
     return h.hexdigest()[:16]
@@ -113,7 +117,7 @@ def check_dossier(group, targets, plan):
         return {"status": "確かめられない", "reasons": ["身上書が無いか、項目が欠ける"]}
     views = [view(d) for d in group]
     free, rels, req = set(plan["free"]), plan.get("relations", []), plan.get("required", {})
-    named = free | set(req) | {k for r in rels for k in r["keys"]}
+    named = free | set(req) | {k for r in rels for k in r["keys"]} | {"scheme.code"}   # the code hash is always required
     keys = set().union(*[set(v) for v in views]) | named
     for k in sorted(keys):
         miss = [i for i, v in enumerate(views) if k not in v or (k in named and v[k] is None)]
@@ -155,7 +159,13 @@ def _word(st):
 def classify_gated(coarse, fine, dt0, dossiers_coarse, dossiers_fine, targets, plan, plan_between, floors=(0.0, 0.0),
                    weights=(None, None), kind="max"):
     """plan: within each group (one N, the dt column); plan_between: the two groups together (e.g. free N, dt, steps
-    with the relation table of the (N, dt) pairs). Both declared by the reading."""
+    with the relation table of the (N, dt) pairs). Both declared by the reading. The plans must agree with this
+    reading's definition (E's minor 2 on #508): plan's free must not contain N (a group is one N), and plan_between's
+    free must contain plan's free and N; otherwise 確かめられない (an error of the plan, not of the runs)."""
+    if isinstance(plan, dict) and isinstance(plan_between, dict) and "free" in plan and "free" in plan_between:
+        if "N" in plan["free"] or not (set(plan["free"]) | {"N"}) <= set(plan_between["free"]):
+            return {"word": _word("確かめられない"), "info": ({}, {}),
+                    "gate": {"status": "確かめられない", "reasons": ["計画の不整合：群内の free に N、または群の間の free が群内の free と N を含まない"]}}
     for grp, pl in ((dossiers_coarse, plan), (dossiers_fine, plan), (list(dossiers_coarse) + list(dossiers_fine), plan_between)):
         c = check_dossier(grp, targets, pl)
         if c["status"] != "OK":

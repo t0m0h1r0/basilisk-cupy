@@ -227,6 +227,19 @@ def test_gated_readings_return_no_word():
     assert c["word"].startswith("INVALID")
     bad = [_d(k, scheme__form="P1b") for k in range(4)]
     assert DS.classify_gated(q, q, T2 / 148, bad, fine, TG, PLAN, between)["word"].startswith("INVALID")
+    # E on #508 (hole 1): a relation broken INSIDE the fine group only, not written in plan_between -> refused
+    pf = dict(PLAN, free=["dt", "steps", "floor"], relations=PLAN["relations"] + [DS.product("floor", "steps")])
+    fl = lambda k, n, br=1.0: _d(k, n=n, settings__floor=1e-13 * br / 2 ** k)      # noqa: E731  floor ∝ 1/steps
+    pb = {"free": ["N", "dt", "steps", "floor"]}
+    ok = DS.classify_gated(q, q, T2 / 148, [fl(k, 32) for k in range(4)], [fl(k, 64) for k in range(4)], TG, pf, pb)
+    assert ok["time_check"]["status"] == "OK"
+    br = DS.classify_gated(q, q, T2 / 148, [fl(k, 32) for k in range(4)], [fl(0, 64), fl(1, 64, 3.0), fl(2, 64), fl(3, 64)],
+                           TG, pf, pb)
+    assert br["word"].startswith("INVALID") and "関係" in br["gate"]["reasons"][0]
+    # E's minor 2: the plans must agree with "a group is one N"
+    for p_in, p_bt in ((dict(PLAN, free=["N", "dt", "steps"]), between), (PLAN, {"free": ["dt", "steps"]})):
+        c = DS.classify_gated(q, q, T2 / 148, good, fine, TG, p_in, p_bt)
+        assert c["word"].startswith("確かめられない") and "計画の不整合" in c["gate"]["reasons"][0]
     w = DS.grid_word_gated(q, T2 / 148, 0.0, [_d(0), _d(1, convergence__finite=False), _d(2), _d(3)], TG, PLAN)[0]
     assert w.startswith("確かめられない")
 
@@ -242,3 +255,29 @@ def test_real_y5_dossier_passes_and_a_ceil_one_fails():
     plan = dict(PLAN, relations=[DS.product("dt", "steps", tg["t_end"])])
     assert DS.check_dossier([x["dossier"] for x in r], tg, plan)["status"] == "OK"
     assert DS.check_dossier([x["dossier"] for x in c], tg, dict(plan, relations=[]))["status"] == "INVALID"
+
+
+def test_code_hash_tells_same_named_sources_apart(tmp_path):
+    """E on #508 (hole 2): the scheme's code (sha256 of the module source) -- two classes of the same name with
+    different sources make an INVALID group; the same source makes an OK group. A mutant that sets code to 0 fails."""
+    import importlib.util
+    import sys
+
+    def load(tag, body):
+        d = tmp_path / tag
+        d.mkdir()
+        f = d / "fake_integrator.py"
+        f.write_text("class S1V3:\n    form = 'P1c'\n    carry = 'KA'\n    advect = True\n" + body)
+        sp = importlib.util.spec_from_file_location("fake_integrator_" + tag, f)
+        m = importlib.util.module_from_spec(sp)
+        sys.modules[sp.name] = m                           # as a real import: inspect finds the source through it
+        sp.loader.exec_module(m)
+        return m.S1V3()
+
+    a, b, a2 = load("a", "    x = 1\n"), load("b", "    x = 2\n"), load("a2", "    x = 1\n")
+    sa, sb, sa2 = DS.scheme_of(a), DS.scheme_of(b), DS.scheme_of(a2)
+    assert sa["integrator"] == sb["integrator"] == "S1V3" and sa["code"] != sb["code"] and sa["code"] == sa2["code"]
+    mk = lambda k, sc: dict(_d(k), scheme=dict(sc))                                  # noqa: E731
+    assert DS.check_dossier([mk(0, sa), mk(1, sb), mk(2, sa), mk(3, sa)], TG, PLAN)["status"] == "INVALID"
+    assert DS.check_dossier([mk(0, sa), mk(1, sa2), mk(2, sa), mk(3, sa)], TG, PLAN)["status"] == "OK"
+    assert DS.check_dossier([mk(0, dict(sa, code=None))] + [mk(k, sa) for k in (1, 2, 3)], TG, PLAN)["status"] == "確かめられない"
