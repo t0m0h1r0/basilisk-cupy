@@ -24,6 +24,18 @@
     (S1 感度) 人工の速い変化：ε = 1/100 の次数 1.18・1.25・1.36・1.52・1.70・1.86・1.95・2.00 ｜ ε = 10 の次数 2.00・2.00・2.00・2.00・2.00・2.00・2.00・2.01  当たり
     (V4) 通し（値は出さない）：有限 True  当たり
     道具の行：(V1) 当たり  (V2) 当たり  (V3) 当たり  (S1 感度) 当たり  (V4) 当たり
+
+  2 段目（引数なし。門を通る）の見込み（道具の記録のコミット f426c8f より後、実行より前に固定。線は動かさない）
+    道具の行から分かっている事：人工の速い変化（時間 h/100）では、次数は j とともに 1.18 → 2.00 と滑らかに上がり、刻み ÷ 変化の時間 ≈ 0.8 で 1.95。
+    (X1) 局所の欠けの測り直し：`482_46b` で外れた配置（密度比 1e3・粘度比 1、n = 32、a = 33/256）を、τ = 6.25e-8（と半分）で：5 つの形の全てで、差 ÷ 物差し ≤ 0.03。
+    (X2a) 次数と s = r/(2j) の関係（R2、輸送 dm、a = 0、n = 16、粘度比 1、密度比 r = 2・10・100・1000。組は (j, 2j)、j = 1〜128。s は組の粗い側の j で）：
+          s ≤ 0.6 の組（r = 2：j = 2〜128 の 7 組、r = 10：j = 16〜128 の 4 組、r = 100：j = 128 の 1 組）の次数が全て [1.8, 2.2]。
+    (X2b) s ≥ 30 の組（r = 100：j = 1、r = 1000：j = 1〜16 の 5 組）の次数が全て 1.35 以下。
+    (X3a) 粘度の側（密度比 1、粘度比 q = 55）：q/(2j) ≤ 0.6 の組（j = 64・128）の次数が [1.8, 2.2]。
+    読み方（先に決める）
+      X1 が当たり → `482_46b` の (LL1) の外れは、測る刻みが足りなかった事による。頭の注の式は、4 配置の全てで、この模型の事実として書く。外れ → 密度比 1e3・粘度比 1 では式を使わないまま。
+      X2a・X2b が当たり → 「この模型では、固定の格子での時間の次数は、s = r·Vτ/h で決まり、2 次が見えるのは s ≲ 1 の時だけ。順 35 の『1.5〜2.2 の不規則』の主な出所は、
+        界面のセルの係数の速い変化（刻みが粗い間の、2 次に届く途中）で、折れがステップの中に入る事ではない」。どちらかが外れ → 仮説 H2 は立たない。事実だけを書く。
 """
 
 from __future__ import annotations
@@ -117,7 +129,44 @@ READ = ((2.0, 1.0), (10.0, 1.0), (100.0, 1.0), (1000.0, 1.0), (1.0, 55.0))
 
 
 def main():
-    raise SystemExit("読む行は、見込みを固定してから足す")
+    res = {}
+    md = B.M1D(32, 1e3, 1.0, B.PHASES[1])
+    t0 = B.smooth_t0(md)
+    fm = B.defect_formulas(md, t0)
+    s0 = float(np.linalg.norm(fm["R1p"]))
+    w, row = 0.0, []
+    for f in B.FORMS:
+        Dn = B.local_defect(md, f, t0, 6.25e-8)
+        nf = float(np.linalg.norm(fm[f]))
+        rel = float(np.linalg.norm(Dn - fm[f])) / (nf if nf > 1e-9 * s0 else s0)
+        w = max(w, rel)
+        row.append("%s ‖D‖ 数値 %.3e・式 %.3e（差 ÷ 物差し %.1e）" % (f, float(np.linalg.norm(Dn)), nf, rel))
+    res["X1"] = w <= 0.03
+    print("(X1) 密度比 1000、粘度比 1、τ = 6.25e-8：%s" % " ｜ ".join(row))
+    a_ok, b_ok, c_ok = True, True, True
+    for ratio, mur in READ:
+        e, _ = errs(model(ratio, mur))
+        o = B.orders(e)
+        key = ratio if mur == 1.0 else mur
+        marks = []
+        for k, j in enumerate(JS[:-1]):
+            sv = key / (2.0 * j)
+            if sv <= 0.6:
+                good = 1.8 <= o[k] <= 2.2
+                if mur == 1.0:
+                    a_ok = a_ok and good
+                else:
+                    c_ok = c_ok and good
+                marks.append("%.2f［s %.2g：%s］" % (o[k], sv, "○" if good else "×"))
+            elif sv >= 30.0 and mur == 1.0:
+                good = o[k] <= 1.35
+                b_ok = b_ok and good
+                marks.append("%.2f［s %.3g：%s］" % (o[k], sv, "○" if good else "×"))
+            else:
+                marks.append("%.2f" % o[k])
+        print("(X2) 密度比 %g、粘度比 %g：誤差（j = 1・256）%.2e・%.2e、次数（j = 1 → 256）：%s" % (ratio, mur, e[0], e[-1], "・".join(marks)))
+    res["X2a"], res["X2b"], res["X3a"] = bool(a_ok), bool(b_ok), bool(c_ok)
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v else "外れ") for k_, v in res.items()))
 
 
 if __name__ == "__main__":
