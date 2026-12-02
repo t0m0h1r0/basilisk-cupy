@@ -7,11 +7,14 @@
       問いは精度だけ：端の行で D・G とも 2 次（s = 2）にできるか、重みが正か。
 未知数  各端：A の行 1..3（列 0..4 の 5 成分。B = H_v A として 15）、H_v の 3、H_c の 3。
 条件    発散：B X^(k) = H_v x^k（k = 0, 1, 2、行 1..3）：9。 勾配：列 1..4 で Σ_r B[r][c] = 1、Σ_r B[r][c] r = c：8。
-        H_c：Σ H_c = 3、Σ H_c x_c = 9/2 - 1/24（内部の行と、定理 2 から）：2（H_c の自由度 1 = t）。
-        t を与えると、(B, H_v) について線形（17 式・18 未知数）。
-選び方（固定）  t = H_c,0 を [0.80, 1.30] の 0.01 刻みで走査。各 t で、内部の行の延長（B0、H_v = 1）からの
-        最小ノルムの解を取る。H_v・H_c が全て正で、A が正則（条件数 <= 1e3、N = 32 と 64 で 10 % 以内）の物のうち、
-        延長からのずれが最小の t を 1 つ選ぶ。
+        H_c：定理 2 の 2・3 から、片端で Σ d = 0、Σ d x_c = -1/24、Σ d x_c^2 = 0（d = H_c - 1）の 3 つ。
+        3 点の塊では H_c は一意（13/12, 7/8, 25/24：4 次の陽的な対と同じ値）。(B, H_v) について線形（17 式・18 未知数）。
+選び方（固定。第 2 版）  H_c は上の一意の値。内部の行の延長（B0、H_v = 1）からの最小ノルムの解を 1 つ取る。
+        H_v が全て正で、A が正則（条件数 <= 1e3、N = 32 と 64 で 10 % 以内）であること。
+第 1 版の記録（c98b101。消さない）  H_c に自由度 1（t）があると数え、t を 0.01 刻みで走査した。結果は、51 点の全てで
+        線形の式が解けず、固定した語は「この 3 行の形では見つからない」。調べると、解けるのは t = 13/12 の 1 点だけ
+        （刻みの上に無い）。D の数え間違い：2 次式の求積の条件（定理 2 の 2）を H_c に課していなかった。
+        確かめの作りの誤りで、第 1 版の語は取り下げる。下の語と線は変えていない。
 実行の前に固定した語
   「存在する（この形で 1 つ確認）」：選んだ解が、(E1) D・G の端の行で 2 次式まで正確（1e-10）、内部で 4 次式まで
         正確な行がある、(E2) 重みが正・A が正則、(E3) design/checks/268_g1_wall_structure.py の射影の模型で、
@@ -40,17 +43,15 @@ R = 3
 INNER = (1 / 24, 22 / 24, 1 / 24)
 
 
-def hc_from(t):
-    """H_c,0 = t; the two moment conditions fix the other two (h = 1)."""
-    # h0 + h1 + h2 = 3;  0.5 h0 + 1.5 h1 + 2.5 h2 = 4.5 - 1/24
-    m = 4.5 - 1 / 24
-    h2 = m - 4.5 + t                     # from (second) - 1.5 (first): -h0 + h2 = m - 4.5
-    h1 = 3 - t - h2
-    return np.array([t, h1, h2])
+def hc_unique():
+    """The three end moments (theorem 2): sum d = 0, sum d x_c = -1/24, sum d x_c^2 = 0, d = H_c - 1 (h = 1)."""
+    xc = np.array([0.5, 1.5, 2.5])
+    V = np.vstack([np.ones(3), xc, xc ** 2])
+    return 1.0 + np.linalg.solve(V, np.array([0.0, -1 / 24, 0.0]))
 
 
-def solve_end(t):
-    hc = hc_from(t)
+def solve_end(t=None):
+    hc = hc_unique()
     ncol = R + 2
     # columns 0..R+2 are needed for X; X^(k)_j for j <= R + 2
     J = R + 3
@@ -166,25 +167,21 @@ def project(n, sol):
 
 
 def main():
-    scan = []
-    for t in np.arange(0.80, 1.3001, 0.01):
-        s = solve_end(float(t))
-        ok = s["residual"] <= 1e-10 and s["hv"].min() > 0 and s["hc"].min() > 0
-        if ok:
-            c32, c64 = (float(np.linalg.cond(build(n, s)[0])) for n in (32, 64))
-            ok = c32 <= 1e3 and abs(c64 - c32) <= 0.1 * c32
-        scan.append((ok, s["deviation"], s))
-    solvable = sum(1 for o, _, s in scan if s["residual"] <= 1e-10)
-    good = [(d, s) for o, d, s in scan if o]
-    res = {"scan_points": len(scan), "linear_system_solvable": solvable, "admissible": len(good)}
-    if not good:
+    s = solve_end()
+    res = {"H_c": s["hc"].tolist(), "residual": s["residual"]}
+    ok = s["residual"] <= 1e-10 and s["hv"].min() > 0 and s["hc"].min() > 0
+    if ok:
+        c32, c64 = (float(np.linalg.cond(build(n, s)[0])) for n in (32, 64))
+        res["cond_A_n32_n64"] = [c32, c64]
+        ok = c32 <= 1e3 and abs(c64 - c32) <= 0.1 * c32
+    if not ok:
+        res["H_v"] = s["hv"].tolist()
         res["word"] = "この 3 行の形では見つからない"
         json.dump(res, sys.stdout, indent=1, ensure_ascii=False)
         print()
         return
-    _, s = min(good, key=lambda z: z[0])
-    res["chosen"] = {"t": s["t"], "H_c": s["hc"].tolist(), "H_v": s["hv"].tolist(),
-                     "A_rows_1_3": (s["B"] / s["hv"][:, None]).tolist(), "deviation": s["deviation"], "residual": s["residual"]}
+    res["chosen"] = {"H_v": s["hv"].tolist(), "A_rows_1_3": (s["B"] / s["hv"][:, None]).tolist(),
+                     "deviation": s["deviation"]}
     acc = accuracy(64, s)
     res["accuracy_n64"] = acc
     e1 = all(acc["k%d" % k][key] <= 1e-10 for k in range(3) for key in ("D_end", "G_end", "D_in", "G_in")) \
