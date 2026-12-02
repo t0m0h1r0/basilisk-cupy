@@ -320,3 +320,39 @@ def test_place_mutants_fail(name):
     except AssertionError:
         failed = True
     assert failed
+
+
+def test_main_reads_every_page(tmp_path):
+    """E on #522: 105 comments (C's OK on page 2) and 105 files (tools/ops/ only on page 2): main must read both
+    pages -- C's OK is found, and E is required (refused without E). A loop stopping at page 1 fails both."""
+    b = tmp_path / "bin"
+    b.mkdir()
+    filler = [com("ふつうのコメント %d" % i, "2026-12-02T10:%02d:00Z" % (i % 60)) for i in range(100)]
+    comments = filler + [_c("C", "OK", "2026-12-02T14:00:00Z")] + [com("あと %d" % i, "2026-12-02T14:1%d:00Z" % i)
+                                                                  for i in range(4)]
+    files = [{"filename": "docs/notes/%03d_external_survey.md" % i, "status": "added", "additions": 1, "deletions": 0}
+             for i in range(100)] + [{"filename": "tools/ops/x.py", "status": "added", "additions": 1, "deletions": 0}] + [
+        {"filename": "docs/notes/9%02d_external_survey.md" % i, "status": "added", "additions": 1, "deletions": 0}
+        for i in range(4)]
+    for name, data in (("comments", comments), ("files", files)):
+        for p in (1, 2):
+            (b / ("%s%d.json" % (name, p))).write_text(json.dumps(data[100 * (p - 1):100 * p]), encoding="utf-8")
+    (b / "gh").write_text("""#!/usr/bin/env bash
+d="$(dirname "$0")"
+case "$*" in
+  *"pulls/498 --jq "*) echo '{"sha": "%s", "labels": [], "body": "本文"}' ;;
+  *"issues/498/comments"*"&page=1") cat "$d/comments1.json" ;;
+  *"issues/498/comments"*"&page=2") cat "$d/comments2.json" ;;
+  *"issues/498/comments"*) echo '[]' ;;
+  *"pulls/498/files"*"&page=1") cat "$d/files1.json" ;;
+  *"pulls/498/files"*"&page=2") cat "$d/files2.json" ;;
+  *"pulls/498/files"*) echo '[]' ;;
+  *) exit 9 ;;
+esac
+""" % H)
+    (b / "gh").chmod(0o755)
+    env = dict(os.environ, PATH="%s:%s" % (b, os.environ["PATH"]))
+    r = subprocess.run(["python3", os.path.join(OPS, "merge_check.py"), "498"], env=env, capture_output=True, text=True)
+    out = json.loads(r.stdout)
+    assert r.returncode == 1 and out["required"] == ["C", "E"], r.stdout + r.stderr          # tools/ops/ on page 2
+    assert out["reasons"] == ["E：判定のコメントが無い"]                                       # C's OK on page 2 found

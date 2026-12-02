@@ -182,6 +182,8 @@ def _get_all(path):
         if len(got) < 100:
             return out
         page += 1
+        if page > 100:                                   # a page that never shrinks: refuse rather than loop
+            raise RuntimeError("more than 100 pages: %s" % path)
 
 
 def _files(n):
