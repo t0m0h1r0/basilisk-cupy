@@ -137,3 +137,29 @@ def test_read_end_to_end(tmp_path, monkeypatch):
     _write(d, 128, 3, 1e-11, 0.5, _dossier(128, 3, tol=1e-11, scheme__form="P1b"))
     r = M.read(d, d, "rerun")
     assert not r["tool"]["T4"]["ok"] and r["branch"][0] == "G-i"
+
+
+def test_floor_gate_refuses_another_dt_or_grid(tmp_path, monkeypatch):
+    """E on #511: the floor plan lets only tol differ -- a floor run of another dt (k = 2) or another N is refused."""
+    monkeypatch.setattr(M.R, "_regions", _regions)
+    for tag, dos in (("dt", _dossier(128, 2, tol=1e-11)), ("N", _dossier(64, 3, tol=1e-11))):
+        d = _records(tmp_path / tag, 1.0, 0.5)
+        _write(d, 128, 3, 1e-11, 0.5, dos)
+        r = M.read(d, d, "rerun")
+        assert not r["tool"]["T4"]["ok"] and r["branch"][0] == "G-i", tag
+
+
+def test_reproduction_row_enters_the_branch(tmp_path, monkeypatch):
+    """E on #511: a rerun N = 64 that differs from #499's records (T2 false) stops the reading (G-i)."""
+    import numpy as np
+    from prototypes.mac_v3 import v5b_run as R
+    monkeypatch.setattr(M.R, "_regions", _regions)
+    d = _records(tmp_path / "new", 1.0, 0.5)
+    old = _records(tmp_path / "old", 1.0, 0.5)
+    p = os.path.join(old, R._name(("T2", "P1c", "-", 64, 1, 1e-10)) + ".npz")
+    z = dict(np.load(p))
+    z["u"] = z["u"] + 1e-6
+    np.savez(p, **z)
+    r = M.read(d, old, "rerun")
+    assert not r["tool"]["T2"]["ok"] and r["branch"][0] == "G-i"
+    assert M.read(d, d, "rerun")["branch"][0] == "G-iia"
