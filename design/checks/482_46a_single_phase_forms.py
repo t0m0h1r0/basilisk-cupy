@@ -57,6 +57,23 @@
     (S2 感度) R2 の 1 ステップの行列のノルム − 1：そのまま -2.2e-16、輸送を拡大する物に替えると 5.684e-01。行列と 1 ステップの一致（一様な流れ）2.3e-15  当たり
     (T6) 通し（値は出さない）：有限 True  当たり
     道具の行：(T1) 当たり  (T2) 当たり  (T3) 当たり  (T4) 当たり  (T5) 当たり  (S1 感度) 当たり  (S2 感度) 当たり  (T6) 当たり
+
+  2 段目（引数なし。門を通る）の見込み（道具の記録のコミット 1961041 より後、実行より前に固定。線は動かさない）
+    道具の行から分かっている大きさ：P1b の欠け（τ² の項）は、τ = 1e-3 で P1c の局所の誤差（τ³ の項）の 15 倍。つまり、この流れでは、τ ≳ 0.015 で τ³ の項の方が大きい。
+      ⇒ 大域の「次数」は、欠けの在る形でも 1 と 2 の間に見えうるので、**次数には線を置かない（記録だけ）**。線は、局所の欠け（L）と、Δt の 1 次の係数のベクトル（G）に置く。
+    (L1) 局所の欠け：2 つの状態（始めの場、参照で t = 0.1 まで進めた場）× 形 7 × 輸送 2 の 28 行の全てで、‖d（数値）− d（頭の注の式）‖ ÷ 物差し ≤ 0.03。
+         物差し = ‖d（式）‖（0 でない時）、式が 0 の行（EXP の P1c・R2c）は ‖P1b の d（EXP）‖。d（数値）は τ = 5e-4 と 2.5e-4 の 2 点から。
+    (G1) EXP：Δt の 1 次の係数 c₁ =（4E(τ/2) − E(τ)）/τ（E = T での参照との差、n = 64・128）について、‖c₁(P1c)‖ ≤ 0.1 ‖c₁(P1b)‖、‖c₁(R2c)‖ ≤ 0.1 ‖c₁(P1b)‖。
+    (G2) 「P1b の欠けが戻る」：‖c₁(R2) − c₁(P1b)‖ ≤ 0.1 ‖c₁(P1b)‖（EXP・FE の両方）。
+    (G3) FE：‖c₁(R2c) − c₁(P1c)‖ ≤ 0.1 ‖c₁(P1c)‖（どちらも、輸送の前進の誤差 −½PA²u だけ）。
+    (E1) ノルム：運ぶ流束を凍結した 1 ステップの行列 M（発散 0 の部分空間の上：‖M P‖₂）。R1p・R2 は、τ = T/8・T/32・T/128 × 輸送 2 の全てで |‖M P‖ − 1| ≤ 1e-12。
+    (E2) R2c：‖M P‖² ≤ 1 + (τ²/4)‖(I − P)A P‖² + 1e-12（この台本の中の証明：u₁ は発散 0、勾配は発散 0 の場に直交、輸送と段は非拡大）。
+         P1c・P1b・plain・R1・R2c の ‖M P‖ − 1 は、記録だけ（線は置かない）。
+    (C1) 運動量：n = 32 の後の Σu・Σv の変化が、形 7 × 輸送 2 の全てで 1e-12 以下。
+    読み方（先に決める）
+      L1 が当たり → 頭の注の「欠け」の式を、この模型の事実として表に書く（P1b の欠けが R2 に戻る事、R2c・P1c に無い事を含む）。
+      L1 が外れ → 外れた行を事実として書き、式は使わない（導出を直すのはその後）。
+      G1〜G3 は、局所の欠けが大域の係数に同じ形で現れるかの確かめ。E・C は 14 節でなく、順 46 の節の (a)・(c) の表に入れる。
 """
 
 from __future__ import annotations
@@ -371,7 +388,69 @@ def tools():
 
 
 def main():
-    raise SystemExit("読む行は、見込みを固定してから足す")
+    res = {}
+    x0 = initial()
+    xs = flow(x0, 0.1, 512)
+    worst = 0.0
+    for name, xx in (("始めの場", x0), ("t = 0.1 の場", xs)):
+        fm = defect_formulas(xx)
+        scale0 = float(np.linalg.norm(fm[("P1b", "EXP")]))
+        for kind in KINDS:
+            for f in FORMS:
+                d, _ = local_defect(f, kind, xx, tau1=5e-4)
+                df = fm[(f, kind)]
+                nf = float(np.linalg.norm(df))
+                sc = nf if nf > 1e-12 else scale0
+                rel = float(np.linalg.norm(d - df)) / sc
+                worst = max(worst, rel)
+                print("(L) %s、%s、%s：‖d（数値）‖ = %.4e、‖d（式）‖ = %.4e、差 ÷ 物差し = %.2e" % (name, kind, f, float(np.linalg.norm(d)), nf, rel))
+    res["L1"] = worst <= 0.03
+    print("    (L1) 差 ÷ 物差し の最大 %.2e" % worst)
+    ref = flow(x0, T_END, 2048)
+    c1 = {}
+    for kind in KINDS:
+        for f in FORMS:
+            E = [run(f, n, kind) - ref for n in NS]
+            e = [norm(v) for v in E]
+            tau = T_END / NS[-2]
+            c1[(f, kind)] = (4.0 * E[-1] - E[-2]) / tau
+            print("(G) %s、%s：誤差 %s（次数 %s）｜ ‖c₁‖ = %.4e" % (kind, f, "・".join("%.3e" % v for v in e), "・".join("%.2f" % o for o in orders(e)), norm(c1[(f, kind)])))
+    nb = norm(c1[("P1b", "EXP")])
+    g1 = (norm(c1[("P1c", "EXP")]) / nb, norm(c1[("R2c", "EXP")]) / nb)
+    g2 = tuple(norm(c1[("R2", k)] - c1[("P1b", k)]) / norm(c1[("P1b", k)]) for k in KINDS)
+    g3 = norm(c1[("R2c", "FE")] - c1[("P1c", "FE")]) / norm(c1[("P1c", "FE")])
+    res["G1"] = max(g1) <= 0.1
+    res["G2"] = max(g2) <= 0.1
+    res["G3"] = g3 <= 0.1
+    print("    (G1) ‖c₁(P1c)‖ ÷ ‖c₁(P1b)‖ = %.3e、‖c₁(R2c)‖ ÷ ‖c₁(P1b)‖ = %.3e（EXP）" % g1)
+    print("    (G2) ‖c₁(R2) − c₁(P1b)‖ ÷ ‖c₁(P1b)‖ = %.3e（EXP）・%.3e（FE）" % g2)
+    print("    (G3) ‖c₁(R2c) − c₁(P1c)‖ ÷ ‖c₁(P1c)‖ = %.3e（FE）" % g3)
+    e1, e2ok = 0.0, True
+    for kind in KINDS:
+        for n in (8, 32, 128):
+            tau = T_END / n
+            row = []
+            for f in FORMS:
+                M, GP = step_matrix(f, x0, tau, kind)
+                nm = float(np.linalg.norm(M @ P_, 2))
+                row.append("%s %.3e" % (f, nm - 1.0))
+                if f in ("R1p", "R2"):
+                    e1 = max(e1, abs(nm - 1.0))
+                if f == "R2c":
+                    bd = 1.0 + 0.25 * tau**2 * float(np.linalg.norm(GP @ P_, 2)) ** 2
+                    e2ok = e2ok and (nm**2 <= bd + 1e-12)
+                    row.append("（R2c の上界 √(1 + (τ²/4)‖(I−P)AP‖²) − 1 = %.3e）" % (math.sqrt(bd) - 1.0))
+            print("(E) %s、τ = T/%d：‖M P‖ − 1：%s" % (kind, n, "、".join(row)))
+    res["E1"] = e1 <= 1e-12
+    res["E2"] = bool(e2ok)
+    cm = 0.0
+    for kind in KINDS:
+        for f in FORMS:
+            xe = run(f, 32, kind)
+            cm = max(cm, abs(float(xe[:NN].sum() - x0[:NN].sum())) / NN, abs(float(xe[NN:].sum() - x0[NN:].sum())) / NN)
+    res["C1"] = cm <= 1e-12
+    print("(C) 運動量の変化（平均の速度の差）の最大 %.1e" % cm)
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v else "外れ") for k_, v in res.items()))
 
 
 if __name__ == "__main__":
