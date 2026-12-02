@@ -183,6 +183,7 @@ def tools():
     ok["T4"] = bool(fin)
     print("(T4) 通し（値は出さない）：有限 %s  %s" % (fin, "当たり" if ok["T4"] else "外れ"))
     print("道具の行：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in ok.items()))
+    return ok
 
 
 def main():
@@ -212,7 +213,9 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from _template import run_gated                             # 道具の行が通らなければ、読む行を流さない（#422 の F の 7355901870）
     if "--tools" in sys.argv:
-        tools()
+        sys.exit(0 if all(tools().values()) else 1)
     else:
-        main()
+        run_gated(tools, main)

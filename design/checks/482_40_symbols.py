@@ -191,6 +191,7 @@ def tools():
     ok["T4"] = symm <= 1e-10 and worst <= 1e-6
     print("(T4) 壁つきの行列（n = 64）：H_c L_u の対称からのずれ（相対）%.1e、真ん中の行の記号と内部の記号の差（相対）%.1e  %s" % (symm, worst, "当たり" if ok["T4"] else "外れ"))
     print("道具の行：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in ok.items()))
+    return ok
 
 
 def threshold(kind, tol):
@@ -282,7 +283,9 @@ def main():
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from _template import run_gated                             # 道具の行が通らなければ、読む行を流さない（#422 の F の 7355901870）
     if "--tools" in sys.argv:
-        tools()
+        sys.exit(0 if all(tools().values()) else 1)
     else:
-        main()
+        run_gated(tools, main)

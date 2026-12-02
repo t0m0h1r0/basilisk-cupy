@@ -155,6 +155,7 @@ def tools():
     ok["T4"] = abs(w_a / w_b - 1.0) <= 1e-9
     print("(T4) 層の深さ：N_y = 128 と 256 の差（相対）%.1e  %s" % (abs(w_a / w_b - 1.0), "当たり" if ok["T4"] else "外れ"))
     print("道具の行：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in ok.items()))
+    return ok
 
 
 GAMMA = 1.0 - 1.0 / math.sqrt(2.0)
@@ -243,9 +244,11 @@ def cmath_log(z):
 
 
 if __name__ == "__main__":
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    from _template import run_gated                             # 道具の行が通らなければ、読む行を流さない（#422 の F の 7355901870）
     if "--tools" in sys.argv:
-        tools()
+        sys.exit(0 if all(tools().values()) else 1)
     elif "--follow" in sys.argv:
-        follow()
+        run_gated(tools, follow)
     else:
-        main()
+        run_gated(tools, main)
