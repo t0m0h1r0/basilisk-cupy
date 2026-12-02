@@ -74,6 +74,9 @@ def battery(decide):
     notok = com("【C 監修】#498 head `2a0d7a1`：判定：OK ではない（流す前に直す）", "2026-12-02T14:07:00Z")
     if decide(H, base + [notok])[0]:
         f.append("判定：OK ではない")
+    short = com("【C 監修】#498 head `2a0d7a`：**判定：OK**", "2026-12-02T14:08:00Z")
+    if decide(H, base + [short])[0]:
+        f.append("a 6-character hash does not name the head")          # E 7348… : the minimum length 7
     return f
 
 
@@ -91,6 +94,8 @@ def _mutant(name):
         M.verdict = lambda b: None if v(b) == "UNREAD" else v(b)
     elif name == "head named anywhere in the body":
         M.names_head = lambda b, h: h[:7] in b
+    elif name == "hash minimum 4":
+        M.HEX = __import__("re").compile(r"(?<![0-9a-fA-F])[0-9a-f]{4,40}(?![0-9a-fA-F])")
     elif name == "OK followed by anything":
         M.OK_RE = __import__("re").compile(r"^OK")
     elif name == "verdict comments only with 判定 on the first line":
@@ -106,7 +111,7 @@ def _mutant(name):
 
 @pytest.mark.parametrize("name", ["no author check", "skip unreadable verdicts", "head named anywhere in the body",
                                   "first word in the first 600 characters", "head not checked",
-                                  "OK followed by anything", "verdict comments only with 判定 on the first line"])
+                                  "OK followed by anything", "hash minimum 4", "verdict comments only with 判定 on the first line"])
 def test_mutants_fail(name):
     assert battery(_mutant(name)) != []
 
@@ -116,8 +121,10 @@ FAKE_GH = r"""#!/usr/bin/env bash
 d="$(dirname "$0")"
 case "$*" in
   "pr view 498 --json baseRefName --jq .baseRefName") echo main ;;
-  *"pulls/498 --jq .head.sha"*) n=$(cat "$d/n" 2>/dev/null || echo 0); echo $((n+1)) > "$d/n"
-     if [ "$n" = 0 ]; then echo 2a0d7a160836f9eaa3c7f46a5f9896702473087a; else echo 1111111111111111111111111111111111111111; fi ;;
+  *"pulls/498 --jq "*) n=$(cat "$d/n" 2>/dev/null || echo 0); echo $((n+1)) > "$d/n"
+     if [ "$n" = 0 ]; then h=2a0d7a160836f9eaa3c7f46a5f9896702473087a; else h=1111111111111111111111111111111111111111; fi
+     case "$*" in *"{sha"*) echo "{\"sha\": \"$h\", \"body\": \"本文\"}" ;; *) echo $h ;; esac ;;
+  *"pulls/498/files"*) echo '[{"filename": "a.py", "status": "added", "additions": 3, "deletions": 0}]' ;;
   *"issues/498/comments"*) cat "$d/comments.json" ;;
   "pr merge 498"*) echo "$*" >> "$d/merge.log"; echo merged ;;
   "pr view 498 --json state --jq .state") echo MERGED ;;
@@ -152,3 +159,44 @@ def test_merge_uses_the_checked_sha(tmp_path):
                           """sha=$(gh api "repos/t0m0h1r0/basilisk-cupy/pulls/$p" --jq .head.sha)""")
     assert mutant != text
     assert "2a0d7a1" not in _run_merge_pr(tmp_path / "mut", mutant)     # the re-fetching mutant merges B: caught
+
+
+FILES = json.load(open(os.path.join(ROOT, "tests", "fixtures", "pr501_files.json")))   # real pulls/501/files at 571c5ee
+
+
+def del_battery(listed):
+    f = []
+    full = MC.section(FILES)
+    if listed(FILES, "本文\n\n" + full + "\n\n🤖")!= []:
+        f.append("the generated section passes")
+    if listed(FILES, "本文に merge_pr.sh と docs/operations.md の名だけ") == []:
+        f.append("names outside the section do not count")                    # the case of #501's first body
+    if listed(FILES, full.replace("- `tools/ops/merge_pr.sh` −7 行", "")) == []:
+        f.append("a missing existing file is refused")
+    if listed([x for x in FILES if x["status"] == "added"], "") != []:
+        f.append("added files only need no section")
+    if listed(FILES, full + "\n## 次の節\n") != []:
+        f.append("a later section does not hide the list")
+    return f
+
+
+def test_deletions_battery():
+    assert "`tools/ops/merge_pr.sh` −7 行" in MC.section(FILES)
+    assert del_battery(MC.deletions_listed) == []
+
+
+@pytest.mark.parametrize("name", ["anywhere in the body", "added files counted as existing", "no check"])
+def test_deletions_mutants_fail(name):
+    M = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(M)
+    if name == "anywhere in the body":
+        def m(files, body):
+            miss = [p for p, _ in M.removed_existing(files) if p.split("/")[-1] not in (body or "")]
+            return ["x"] if miss else []
+    elif name == "added files counted as existing":
+        M.removed_existing = lambda files: [(x["filename"], 1) for x in files]
+        m = M.deletions_listed
+    else:
+        def m(files, body):
+            return []
+    assert del_battery(m) != []

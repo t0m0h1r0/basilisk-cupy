@@ -12,6 +12,10 @@ the machine. decide(head_sha, comments) -> (ok, reasons). Per reviewer C (【C �
             hash, 7+ hex characters, a prefix of the head sha).
 The format (docs/operations.md §8): first line `【C 監修】#N … head `abc1234` …：**判定：OK**` (or 判定：要修正), the
 head's 7 characters on the same line. Lines not in this format are not counted as OK (the safe side).
+deleted   (#422 F 7348101871, the counter-measure of #501's overwrite) every file that EXISTED on the base and loses lines in
+            the PR (GitHub's pulls/N/files: status != "added" and deletions > 0) must be listed by path below a heading
+            "## 既にある行の削除" in the PR body; otherwise the merge is refused. `python tools/ops/merge_check.py --list N`
+            prints that section to paste.
 Usage: python tools/ops/merge_check.py <pr-number>  -> prints JSON with the FULL head sha it checked; exit 0 iff ok.
 """
 
@@ -76,11 +80,42 @@ def decide(head_sha, comments):
     return not reasons, reasons
 
 
+DEL_HEAD = "## 既にある行の削除"
+
+
+def removed_existing(files):
+    return [(f["filename"], f["deletions"]) for f in files if f.get("status") != "added" and f.get("deletions", 0) > 0]
+
+
+def deletions_listed(files, body):
+    """Reasons (empty = ok): files of the base that lose lines and are not listed under DEL_HEAD in the PR body."""
+    body = body or ""
+    i = body.find(DEL_HEAD)
+    sec = body[i + len(DEL_HEAD):].split("\n## ", 1)[0] if i >= 0 else ""
+    miss = [p for p, _ in removed_existing(files) if p not in sec]
+    return ["PR の本文の「%s」に無い、既にあるファイルの行の削除：%s" % (DEL_HEAD[3:], ", ".join(miss))] if miss else []
+
+
+def section(files):
+    rows = removed_existing(files)
+    return DEL_HEAD + "\n" + ("\n".join("- `%s` −%d 行" % r for r in rows) if rows else "- なし")
+
+
+def _files(n):
+    return json.loads(subprocess.check_output(["gh", "api", "--paginate", "%s/pulls/%s/files" % (REPO, n)]))
+
+
 def main(argv):
+    if argv[0] == "--list":
+        print(section(_files(argv[1])))
+        return 0
     n = argv[0]
-    head = subprocess.check_output(["gh", "api", "%s/pulls/%s" % (REPO, n), "--jq", ".head.sha"], text=True).strip()
+    pr = json.loads(subprocess.check_output(["gh", "api", "%s/pulls/%s" % (REPO, n), "--jq", "{sha: .head.sha, body: .body}"]))
+    head = pr["sha"]
     comments = json.loads(subprocess.check_output(["gh", "api", "--paginate", "%s/issues/%s/comments" % (REPO, n)]))
     ok, reasons = decide(head, comments)
+    reasons += deletions_listed(_files(n), pr["body"])
+    ok = not reasons
     print(json.dumps({"pr": n, "head": head, "ok": ok, "reasons": reasons}, ensure_ascii=False))
     return 0 if ok else 1
 
