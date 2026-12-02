@@ -41,6 +41,27 @@
     (S1 感度) 密度比 1・P1c：輸送を KA1 に替えた時の比 2.24・2.13（KAf では上の T3）  当たり
     (T5) 通し（値は出さない）：有限 True  当たり
     道具の行：(T1) 当たり  (T2) 当たり  (T3) 当たり  (T4) 当たり  (S1 感度) 当たり  (T5) 当たり
+
+  2 段目（`--part A|B|C|D`。門を通る）の見込み（道具の記録のコミット 5396237 より後、実行より前に固定。線は動かさない）
+    道具の行から分かっている事：単相（密度比 1）でも、輸送が 1 ステップ（KA1）だと比は 2.24・2.13（輸送の時間の誤差が Δt の 1 次）。輸送の流れを刻みに依らなくする（KAf）と 4.00。
+      密度比 1000・N = 64・KA1 の比は 1.92〜2.12 で、試作の記録（1.93〜2.09）に合う。
+    D の仮説（角から入る）：斜めの界面では、セルの質量は時間の 2 次で立ち上がるので、効く量は s₁ = r C ではなく **s₂ = r C²/(2 n̂_x n̂_y) = r C²/0.8**。
+      N = 32 の列（C = 0.0967/2^k）では、r = 1000 で s₂ = 11.7・2.9・0.73・0.18・0.046・0.011・0.003（s₁ = 96.7〜1.5）。
+    (A) 効く量はどちらか（輸送 KAf、形 R2・P1c、N = 32、t = T/4、k = 0〜6：差 6 つ、比 R_0〜R_4。読むのは「重い相の内部」と「帯」）
+      (A1) 密度比 10：比 5 つ × 領域 2 × 形 2 の全てが [3.4, 4.6]。
+      (A2) 密度比 1000：重い相の内部の R_3・R_4（s₂ ≤ 0.18、s₁ = 12〜3）が、形 2 つとも [3.4, 4.6]。
+      (A3) 密度比 100：重い相の内部の R_2・R_3・R_4 が、形 2 つとも [3.4, 4.6]。
+      読み方：A2 が当たり → 「斜めの界面では、効く量は s₂（r C² の形）。T2 の密度比 1000 の本は、k ≥ 2〜3 で 2 次の側に入るので、試作の記録の『比 ≈ 2』は、s の機構では説明できない」。
+              A2 の 4 つが全て 3 未満 → 「斜めでも s₁ = r C が効く（D の仮説は外れ）」。それ以外 → 「定まらない」。
+    (B) T2 の列での分解（形 P1c、t = T、N = 32・64、k = 0〜3、密度比 1・10・100・1000、輸送 KA1〔試作の形〕と KAf）
+      (B1) **診断の予測**：輸送 KA1 で、密度比 10 と 100 の、重い相の内部と帯の比（N = 32・64 の 2 つずつ：16 個 × 2）が全て [1.7, 2.5]（密度比を下げても、比は 2 のまま）。
+      (B3) 密度比 1000・N = 64 で、差の比 d_k(KAf) ÷ d_k(KA1) が、k = 0・1・2 × 領域 2 の全てで 0.5 以下（輸送の 1 ステップの誤差が、残りの 2 倍以上）。
+    (C) 格子の向き（形 P1c、KA1、密度比 1000、t = T、N = 128、k = 0〜3）
+      (C1) d_k(N = 64) ÷ d_k(N = 128) が、重い相の内部で [1.8, 2.8]、帯で [2.0, 3.4]（k = 0〜2。試作の記録：2.15〜2.33、2.61〜2.84）。
+    (D) 形の比べ（圧力と動く質量を同時に持つ模型で。N = 32）
+      (D1) 輸送 D1（提供側の値）で、R2 の 1 ステップのノルム（質量のノルム M⁰ → M²、発散 0 の上。始めから 40 ステップ、τ = T/148）が、密度比 10・1000 とも 1 + 1e-9 以下（15.2 節の定理）。
+      (D2) 同、R2c：‖S‖² ≤ 1 + ‖g の写像‖² + 1e-9（g = (τ/2)M₀⁻¹G(p_P − p_b)。15.2 節の上界）が 40 ステップの全てで成り立つ。P1c・P1b のノルムは記録だけ。
+      (D3) 輸送 KAf、密度比 10、t = T/4、k = 0〜6：R2c の重い相の内部の比 5 つが [3.4, 4.6]。P1b・R2c の密度比 1000 は記録だけ。
 """
 
 from __future__ import annotations
@@ -376,8 +397,127 @@ def tools():
     return ok
 
 
+def _fmt(d):
+    return " ｜ ".join("%s 差 %s（比 %s）" % (k, "・".join("%.2e" % x for x in v), "・".join("%.2f" % x for x in ratios(v))) for k, v in d.items())
+
+
+def part_a():
+    res = {}
+    out = {}
+    for ratio in (10.0, 100.0, 1000.0):
+        for form in ("R2", "P1c"):
+            d = diffs(32, ratio, form, "KAf", tuple(range(7)), frac=0.25)
+            out[(ratio, form)] = {k: ratios(v) for k, v in d.items()}
+            print("(A) 密度比 %g、%s、KAf：%s" % (ratio, form, _fmt(d)))
+    C = [VN * (T_PER / (M0 * 2**k)) * 32 for k in range(7)]
+    print("    C = %s ｜ r = 1000 の s₁ = %s ｜ s₂ = %s" % ("・".join("%.4f" % c for c in C), "・".join("%.3g" % (1000 * c) for c in C), "・".join("%.3g" % (1000 * c * c / 0.8) for c in C)))
+    res["A1"] = all(3.4 <= x <= 4.6 for f in ("R2", "P1c") for reg in ("重い相の内部", "帯") for x in out[(10.0, f)][reg])
+    a2 = [out[(1000.0, f)]["重い相の内部"][i] for f in ("R2", "P1c") for i in (3, 4)]
+    res["A2"] = all(3.4 <= x <= 4.6 for x in a2)
+    res["A3"] = all(3.4 <= out[(100.0, f)]["重い相の内部"][i] <= 4.6 for f in ("R2", "P1c") for i in (2, 3, 4))
+    word = "効く量は s₂（r C² の形）" if res["A2"] else ("斜めでも s₁ = r C が効く（D の仮説は外れ）" if all(x < 3.0 for x in a2) else "定まらない")
+    print("    (A2) の 4 つの比 %s → 読み：%s" % ("・".join("%.2f" % x for x in a2), word))
+    return res
+
+
+def part_b():
+    res = {}
+    D = {}
+    for ratio in (1.0, 10.0, 100.0, 1000.0):
+        for N in (32, 64):
+            for tm in ("KA1", "KAf"):
+                D[(ratio, N, tm)] = diffs(N, ratio, "P1c", tm, (0, 1, 2, 3))
+                print("(B) 密度比 %g、N = %d、P1c、%s：%s" % (ratio, N, tm, _fmt(D[(ratio, N, tm)])))
+    b1 = [x for ratio in (10.0, 100.0) for N in (32, 64) for reg in ("重い相の内部", "帯") for x in ratios(D[(ratio, N, "KA1")][reg])]
+    res["B1"] = all(1.7 <= x <= 2.5 for x in b1)
+    b3 = [D[(1000.0, 64, "KAf")][reg][k] / D[(1000.0, 64, "KA1")][reg][k] for reg in ("重い相の内部", "帯") for k in range(3)]
+    res["B3"] = all(x <= 0.5 for x in b3)
+    print("    (B1) 密度比 10・100 の KA1 の比：最小 %.2f・最大 %.2f（%d 個）" % (min(b1), max(b1), len(b1)))
+    print("    (B3) d(KAf) ÷ d(KA1)（密度比 1000・N = 64）：%s" % "・".join("%.3f" % x for x in b3))
+    for ratio in (1.0, 10.0, 100.0, 1000.0):
+        for N in (32, 64):
+            reg = "全て" if ratio == 1.0 else "重い相の内部"
+            print("    密度比 %g、N = %d、%s：d(KAf) ÷ d(KA1) = %s" % (ratio, N, reg, "・".join("%.3f" % (a / b) for a, b in zip(D[(ratio, N, "KAf")][reg], D[(ratio, N, "KA1")][reg]))))
+    return res
+
+
+def part_c():
+    res = {}
+    d64 = diffs(64, 1000.0, "P1c", "KA1", (0, 1, 2, 3))
+    d128 = diffs(128, 1000.0, "P1c", "KA1", (0, 1, 2, 3))
+    d32 = diffs(32, 1000.0, "P1c", "KA1", (0, 1, 2, 3))
+    print("(C) N = 128：%s" % _fmt(d128))
+    g = {reg: [d64[reg][k] / d128[reg][k] for k in range(3)] for reg in d64}
+    g2 = {reg: [d32[reg][k] / d64[reg][k] for k in range(3)] for reg in d64}
+    print("    d(64) ÷ d(128)：%s" % " ｜ ".join("%s %s" % (k, "・".join("%.2f" % x for x in v)) for k, v in g.items()))
+    print("    d(32) ÷ d(64)：%s" % " ｜ ".join("%s %s" % (k, "・".join("%.2f" % x for x in v)) for k, v in g2.items()))
+    res["C1"] = all(1.8 <= x <= 2.8 for x in g["重い相の内部"]) and all(2.0 <= x <= 3.4 for x in g["帯"])
+    return res
+
+
+def step_norm(L, form, d, tau, tmode):
+    """1 ステップの行列の、質量のノルム（M⁰ → M²）での 2-ノルム（発散 0 の上）。g の写像のノルムも返す。"""
+    N = L.N
+    n2 = 2 * N
+    Mv0 = np.concatenate(L.face_rho(L.cell_rho(d)))
+    S = np.zeros((n2, n2))
+    Gm = np.zeros((n2, n2))
+    d1 = d
+    for j in range(n2):
+        e = np.zeros(n2)
+        e[j] = 1.0
+        pj, _ = L.stage(e, d, 1e-9)                                     # M⁰ で直交する射影
+        S[:, j], d1 = L.step(form, pj, d, tau, tmode)
+        ac = np.concatenate(L.rate(pj[:N], pj[N:], d, tmode))
+        _, pP = L.stage(pj + 0.5 * tau * ac, d, 0.5 * tau)
+        _, pb = L.stage(pj, d, 0.5 * tau)
+        Gm[:, j] = 0.5 * tau * (L.Gm @ (pP - pb)) / Mv0
+    Mv1 = np.concatenate(L.face_rho(L.cell_rho(d1)))
+    nS = float(np.linalg.norm((np.sqrt(Mv1)[:, None] * S) / np.sqrt(Mv0)[None, :], 2))
+    nG = float(np.linalg.norm((np.sqrt(Mv0)[:, None] * Gm) / np.sqrt(Mv0)[None, :], 2))
+    return nS, nG, d1
+
+
+def part_d():
+    res = {}
+    tau = T_PER / M0
+    d1ok, d2ok = True, True
+    for ratio in (10.0, 1000.0):
+        L = Lattice(32, ratio)
+        for tm in ("D1", "KA1"):
+            row = []
+            for form in ("P1c", "P1b", "R2", "R2c"):
+                d, mx, mg, ok2 = 0.0, 0.0, 0.0, True
+                for _ in range(40):
+                    nS, nG, dn = step_norm(L, form, d, tau, tm)
+                    mx, mg = max(mx, nS), max(mg, nG)
+                    ok2 = ok2 and (nS**2 <= 1.0 + nG**2 + 1e-9)
+                    d = dn
+                row.append("%s %.6f" % (form, mx))
+                if tm == "D1" and form == "R2":
+                    d1ok = d1ok and mx <= 1.0 + 1e-9
+                if tm == "D1" and form == "R2c":
+                    d2ok = d2ok and ok2
+                    row.append("（R2c の上界 √(1 + ‖g‖²) = %.6f）" % math.sqrt(1.0 + mg * mg))
+            print("(D) 密度比 %g、輸送 %s：1 ステップのノルムの最大（40 ステップ）：%s" % (ratio, tm, "、".join(row)))
+    res["D1"], res["D2"] = bool(d1ok), bool(d2ok)
+    out = {}
+    for ratio in (10.0, 1000.0):
+        for form in ("R2c", "P1b"):
+            d = diffs(32, ratio, form, "KAf", tuple(range(7)), frac=0.25)
+            out[(ratio, form)] = ratios(d["重い相の内部"])
+            print("(D) 密度比 %g、%s、KAf：%s" % (ratio, form, _fmt(d)))
+    res["D3"] = all(3.4 <= x <= 4.6 for x in out[(10.0, "R2c")])
+    return res
+
+
 def main():
-    raise SystemExit("読む行は、見込みを固定してから足す")
+    parts = {"A": part_a, "B": part_b, "C": part_c, "D": part_d}
+    sel = [a for a in sys.argv[1:] if a in parts] or list(parts)
+    res = {}
+    for name in sel:
+        res.update(parts[name]())
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v else "外れ") for k_, v in res.items()))
 
 
 if __name__ == "__main__":
