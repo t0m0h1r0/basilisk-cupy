@@ -57,7 +57,8 @@ NS = (64, 128)
 REGIONS = ("重い相の内部", "軽い相の内部", "帯")
 
 
-def runs(ns=NS):
+def runs(ns=None):
+    ns = NS if ns is None else ns
     return [("T2", "P1c", "-", n, k, 1e-10) for n in ns for k in range(4)] + [("T2", "P1c", "-", n, 3, 1e-11) for n in ns]
 
 
