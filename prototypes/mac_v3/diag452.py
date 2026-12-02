@@ -15,8 +15,10 @@ docs/figures/mac_v3_k04b2.json) are reused for the comparisons; they are checked
      otherwise "どちらとも言えない".
   D4 the viscous part (8 new runs): path (i) with nu = 0 (the same code, Taylor-Green carried, no decay), N = 64, 128,
      dt = T/64 .. T/512; e0(N) = max|R2' - exact|; slope s0 = log2(e0(64) / e0(128)); premise (C's minor 1, E's minor):
-     shift0(N) = max|R2' - R2(T/64, T/128, T/256)| and shift0 / 7 recorded; shift0 <= 0.01 e0 at both N, else s0 is a
-     record only ("前提を満たさない：記録"). With the premise met:
+     shift0(N) = max|R2' - R2(T/64, T/128, T/256)| and shift0 / 7 recorded. Premise A: shift0 <= 0.01 e0 at both N;
+     premise B (C's minor on 8101f9b, fixed before the runs): shift0 / 7 <= 0.01 e0 at both N (under the assumption that
+     the errors are ordered by powers of dt). A met -> the words below; only B met -> the same words + "（d/7 の仮定の
+     下で）"; neither -> "前提を満たさない：記録". The words:
      s0 >= 2.5 -> "道 (i) の中で粘性を 0 にすると、傾きが回復する（粘性の項の側）"
      s0 <= 1.8 -> "道 (i) の中で粘性を 0 にしても、傾きは回復しない（粘性以外の側）"     otherwise "どちらとも言えない"
      (whether N = 128 is in the asymptotic range is NOT separated by this diagnosis: written as such)
@@ -116,12 +118,16 @@ def main(old_dir, outdir, out):
         e0.append(e)
         prem.append({"n": n, "shift": d, "d7": d / 7.0, "ratio": d / e if e > 0 else float("inf"), "ok": bool(d <= 0.01 * e)})
     s0 = math.log2(e0[0] / e0[1])
-    if not all(p["ok"] for p in prem):
+    okA = all(p["ok"] for p in prem)
+    okB = all(p["d7"] <= 0.01 * e for p, e in zip(prem, e0))
+    if not (okA or okB):
         w4 = "前提を満たさない：記録"
     else:
         w4 = ("道 (i) の中で粘性を 0 にすると、傾きが回復する（粘性の項の側）" if s0 >= 2.5 else
               "道 (i) の中で粘性を 0 にしても、傾きは回復しない（粘性以外の側）" if s0 <= 1.8 else "どちらとも言えない")
-    res["D4"] = {"e0": e0, "slope": s0, "premise": prem, "path_ii_errors_452": rec["ii"]["err"][1:], "word": w4,
+        if not okA:
+            w4 += "（d/7 の仮定の下で）"
+    res["D4"] = {"e0": e0, "slope": s0, "premise": prem, "premise_A": okA, "premise_B": okB, "path_ii_errors_452": rec["ii"]["err"][1:], "word": w4,
                  "unconverged": sum(unconv[("nu0", n, k)] for n in (64, 128) for k in (6, 7, 8, 9)),
                  "note": "the asymptotic range of N = 128 is not separated by this diagnosis"}
     res["D2"]["assumption"] = "d/7: the remainder of a dt^3 term (the errors ordered by powers of dt)"
