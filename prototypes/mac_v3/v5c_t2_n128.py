@@ -55,6 +55,7 @@ from prototypes.mac_v3 import v5b_run as R
 from prototypes.mac_v3 import v5c_t23_aligned as A
 
 NS = (64, 128)
+RATIO = None                            # the density ratio passed to y5_run (None: RHO's 1e3; v5c_t2_rho10 sets 10)
 REGIONS = ("重い相の内部", "軽い相の内部", "帯")
 
 
@@ -76,7 +77,7 @@ def _do(a):
     m0 = int(math.ceil(A.period(row) / A.DTREF))
     t0 = time.time()
     with default_ka(), default_form(form):
-        rec = y5_run(n=n, translate=True, tol=tol, uniform_mu=True, keep_fields=True, n_steps=m0 * 2 ** k)
+        rec = y5_run(n=n, translate=True, tol=tol, uniform_mu=True, keep_fields=True, n_steps=m0 * 2 ** k, ratio=RATIO)
     f, u, v = rec["fields"] if "fields" in rec else (np.zeros((n, n)),) * 3
     np.savez(p + ".tmp.npz", f=f, u=u, v=v, status=rec["status"], t_end_error=rec.get("t_end_error", np.inf),
              steps=m0 * 2 ** k, time_record=json.dumps(rec.get("time_record")),
