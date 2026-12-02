@@ -166,10 +166,10 @@ PRED = {
 
 
 class L57(M54.L54):
-    def __init__(self, N, ratio, a=0.0, kf=6, band="D", fix=True):
+    def __init__(self, N, ratio, a=0.0, kf=6, band="D", fix=True, m0=M0):
         super().__init__(N, ratio)
-        self.a, self.kf, self.band, self.fix = float(a), int(kf), band, fix
-        self.delta = T_PER / (M0 * 2**kf)
+        self.a, self.kf, self.band, self.fix, self.m0 = float(a), int(kf), band, fix, int(m0)
+        self.delta = T_PER / (self.m0 * 2**kf)                          # m0：1 周期のステップの数の基（T2 は 148。順 58 で替える）
 
     def initial(self, ratio):
         from cases.r0_shear import Shear
@@ -264,7 +264,7 @@ class L57(M54.L54):
 
     def run(self, form, k, tmode, x0, frac=1.0):
         self.count = 0
-        ns = int(round(M0 * 2**k * frac))
+        ns = int(round(self.m0 * 2**k * frac))
         tau = T_PER * frac / ns
         x, d = x0.copy(), self.a * self.h
         for _ in range(ns):
