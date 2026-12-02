@@ -22,8 +22,23 @@
     (T2) 模型の答えの分かっている行：単相 F は、N = 32・(a, m0) = (0, 148)・(0.517, 151) で QUADRATIC。
     (S5 感度) 時刻をずらす読み：同じ時刻どうしの差の変化は 0、1 ステップずらすと 0 でない（N = 32、KA1）。
     (T5) 通し：読む行の形の全てを、N = 32 の 1 配置で（値は出さない）。
-  1 段目の実行の記録：（実行の後に書く）
-  2 段目（`--part A|B`）の見込み：下の PRED。記録は、実行の後に書く。
+  1 段目の実行の記録（コミット cddc05f。`--tools` を単独の命令で、終了の値 0、42 秒。1 回で全て当たり）
+    (T1) 規則：τ² → QUADRATIC、τ → LINEAR、τ^1.7 → UNSETTLED ｜ (S1 感度) 割合 0.3 → LINEAR、0.03 → QUADRATIC ｜ (T2) 単相 F の語：QUADRATIC・QUADRATIC
+    (S5 感度) 同じ時刻どうしの変化の最大 0.0e+00、1 ステップずらした時 7.7e-02 ｜ (T5) 通し：有限 True
+  2 段目（`--part A|B|C`）の見込み：下の PRED。
+  2 段目の実行の記録（語の数は、18 配置のうち）
+    (A) N = 32・LIN：重い相の内部 LINEAR 15・UNSETTLED 3 ｜ 帯 LINEAR 9・UNSETTLED 9 ｜ 軽い相の内部 LINEAR 9・UNSETTLED 9。T2 そのまま：LINEAR・LINEAR・LINEAR
+    (A) N = 32・KA1：重い相の内部 UNSETTLED 18 ｜ 帯 LINEAR 3・UNSETTLED 15 ｜ 軽い相の内部 LINEAR 8・UNSETTLED 10。T2 そのまま：UNSETTLED・LINEAR・UNSETTLED（最大の差 3.54e-03・1.21e-03・7.71e-04 ｜ 3.73e-03・1.90e-03・9.27e-04 ｜ 1.31e-03・7.58e-04・3.65e-04）
+    (A) N = 32・S0：全て UNSETTLED（18・18・18）。N = 32・F：全て UNSETTLED（18・18・18。T2 そのままの最大の差 1.33e-04・3.64e-05・9.40e-06 ｜ 1.47e-04・6.52e-05・2.16e-05 ｜ 1.39e-04・5.86e-05・1.83e-05）
+    (A) N = 64・LIN：重い相の内部 LINEAR 15・UNSETTLED 3 ｜ 帯 LINEAR 5・UNSETTLED 13 ｜ 軽い相の内部 LINEAR 8・UNSETTLED 10。T2 そのまま：LINEAR・LINEAR・LINEAR
+    (A) N = 64・KA1：重い相の内部 UNSETTLED 18 ｜ 帯 LINEAR 8・UNSETTLED 10 ｜ 軽い相の内部 LINEAR 5・UNSETTLED 13。T2 そのまま：UNSETTLED・LINEAR・LINEAR（最大の差 1.52e-03・8.57e-04・3.74e-04 ｜ 1.91e-03・9.44e-04・4.64e-04 ｜ 1.04e-03・5.38e-04・2.71e-04）
+    (A) N = 64・S0：重い相の内部 LINEAR 1・UNSETTLED 17 ｜ 帯 LINEAR 1・UNSETTLED 17 ｜ 軽い相の内部 UNSETTLED 18。N = 64・F：全て UNSETTLED（T2 そのままの最大の差 1.45e-04・4.40e-05・1.28e-05 ｜ 2.21e-04・7.34e-05・2.36e-05 ｜ 9.84e-05・4.41e-05・2.16e-05）
+    **H2：外れ**（LIN が LINEAR：N = 32 で重い相の内部 15/18・帯 9/18、N = 64 で 15/18・5/18）。**H4：当たり**（N = 64 の F が QUADRATIC：0/18・0/18）。
+    (B) N = 64：t = T の最大の差（重い相の内部）5.493e-04・2.857e-04・1.320e-04 → T + τ_0 で 6.119e-04・3.061e-04・1.443e-04、（帯）5.845e-04・2.917e-04・1.398e-04 → 5.826e-04・2.992e-04・1.426e-04。差の変化の最大 0.114、比の変化の最大 0.076
+    (B) N = 128：（重い相の内部）2.439e-04・1.154e-04・5.425e-05 → T + 3 τ_0 で 2.579e-04・1.117e-04・5.427e-05、（帯）2.019e-04・1.018e-04・4.918e-05 → 2.277e-04・1.044e-04・5.189e-05。差の変化の最大 0.128、比の変化の最大 0.197
+    **H5：当たり。**
+    H2 の外れの後の切り分け（見込み G1。この記録のコミットの後、実行の前に固定）：道具の形 LIN（一様な遅れ τ/2）は、終わりの時刻の直前（τ/2 より近く）に事象が在る配置で、その事象の遅れを打ち切る
+      （順 57 の P1 と同じ。打ち切られた分は τ に比例しない）。実際の形（集合をステップの始めで取る）には、この打ち切りは無い。遅れを「進み」に替えた形 LINa = L(−τ/2) で読み直す。
 """
 
 from __future__ import annotations
@@ -66,6 +81,12 @@ PRED = {
         "感度": "S1 感度",
         "時刻": "配置の中に、面の上（a = 0・m0 = 148：T/4 で界面が格子の点に戻る）と、面からずれた例（a = (j + 0.137)/8、m0 = 151）の両方が入っている。割合は全部で数える",
     },
+    "G1 切り分け（道具の形を、打ち切りの無い形に）": {
+        "線": "密度比 1000、N = 64、18 配置：LINa = L(−τ/2)（理想の集合を τ/2 だけ一様に進めた形）の語が、最大のノルムで、重い相の内部と帯で LINEAR である配置が 17/18 以上。N = 32・2 乗平均の語・位置を束ねた語は記録だけ",
+        "見積もり": "進みには終わりの時刻での打ち切りが無いので、1 次の項は厳密に (τ/2) Σ w_j。規則は 2 次の項を厳密に除くので、a の食い違いは 3 次の項だけ：C² ≈ (0.22)² ≈ 0.05（k = 0 の進みは 0.22 セル）。線 0.2 の 1/4",
+        "感度": "S1 感度",
+        "時刻": "H2 と同じ 18 配置（面の上の配置と、ずれた配置の両方を数える）",
+    },
     "H4 理想の形（F。輸送の側の 1 次の項が無い）": {
         "線": "密度比 1000、N = 64、18 配置：F の語が QUADRATIC である配置が、重い相の内部・帯のどちらでも 10 % 以下（1/18 以下）。N = 32 は記録だけ",
         "見積もり": "順 54・57 の記録：N = 64・t = T/4 の比は重い相の内部 3.53・3.49、帯 3.41・2.45。規則の代数では比 2.4〜3.8 は「定まらない」。N = 32 は 3.67・4.06（順 53）で、QUADRATIC に入りうるので線を置かない",
@@ -90,7 +111,7 @@ def series(args):
     xs = []
     for k in range(4):
         tau = T_PER / (m0 * 2**k)
-        mode = {"LIN": ("L", 0.5 * tau), "KA1": "KA1", "S0": ("S", 0.0), "F": ("F",)}[form]
+        mode = {"LIN": ("L", 0.5 * tau), "LINa": ("L", -0.5 * tau), "KA1": "KA1", "S0": ("S", 0.0), "F": ("F",)}[form]
         x, d = L.run("P1c", k, mode, x0, frac)
         xs.append(x)
     reg = L.regions(d)
@@ -204,9 +225,49 @@ def part_b():
     print("    H5 読む時刻をずらした時の影響：%s" % ("当たり" if hit else "外れ"))
 
 
+def _job_c(args):
+    xs, reg, dt0 = series(args)
+    return args, {r: [x[reg[r]] for x in xs] for r in REG}, dt0
+
+
+def part_c():
+    """切り分け G1 と、読み方の替え方の記録（見込みは G1 だけ）：最大のノルム／2 乗平均、配置ごと／位置 9 通りを束ねる。"""
+    for N in (32, 64):
+        forms = ("LINa", "KA1", "S0", "F")
+        jobs = [(N, 1000.0, a, m0, f, int(round(m0 / 4))) for a in A_LIST for m0 in M0_LIST for f in forms]
+        with Pool(9) as pool:
+            R = pool.map(_job_c, jobs)
+        for f in forms:
+            line = []
+            for kind in ("max", "L2"):
+                cnt = {r: {} for r in REG}
+                for args, fr, dt0 in R:
+                    if args[4] != f:
+                        continue
+                    for r in REG:
+                        w = DC.grid_word(fr[r], dt0, 0.0, None, kind)[0] if len(fr[r][0]) >= 2 else "領域が小さい"
+                        cnt[r][w] = cnt[r].get(w, 0) + 1
+                line.append("%s：%s" % ("最大" if kind == "max" else "2 乗平均", " ｜ ".join("%s %s" % (r, "・".join("%s %d" % kv for kv in sorted(cnt[r].items()))) for r in REG)))
+                if f == "LINa" and kind == "max" and N == 64:
+                    g1 = all(cnt[r].get("LINEAR", 0) >= 17 for r in ("重い相の内部", "帯"))
+            bund = []
+            for m0 in M0_LIST:
+                for kind in ("max", "L2"):
+                    ws = []
+                    for r in REG:
+                        stack = [np.concatenate([fr[r][k] for args, fr, dt0 in R if args[4] == f and args[3] == m0]) for k in range(4)]
+                        ws.append(DC.grid_word(stack, T_PER / m0, 0.0, None, kind)[0])
+                    bund.append("m0 = %d・%s：%s" % (m0, "最大" if kind == "max" else "2 乗平均", "・".join(ws)))
+            print("(C) N = %d・%s（配置ごと、18 配置）%s" % (N, f, " ‖ ".join(line)))
+            print("      位置 9 通りを束ねた語（重い相の内部・帯・軽い相の内部）：%s" % " ｜ ".join(bund))
+        if N == 64:
+            print("    G1 切り分け（N = 64・LINa・最大のノルム）：%s" % ("当たり" if g1 else "外れ"))
+        sys.stdout.flush()
+
+
 def main():
     part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "A"
-    {"A": part_a, "B": part_b}[part]()
+    {"A": part_a, "B": part_b, "C": part_c}[part]()
 
 
 if __name__ == "__main__":
