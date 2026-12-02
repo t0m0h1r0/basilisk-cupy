@@ -27,7 +27,9 @@ def sol():
     return _SOL
 
 
-def build(n):
+def build(n, mutant=None):
+    """mutant \"hv0_half\" (C's important 1 on #469, a detection check only): the wall vertex weight H_v0 = 1/2 (the
+    interior's extension) instead of D's (#477's wall conditions dropped)."""
     S = sol()
     R, NCOL, INNER = S["R"], S["NCOL"], S["INNER"]
     h = 1.0 / n
@@ -40,7 +42,7 @@ def build(n):
         for c in range(NCOL):
             A[r, c] = A[n - r, n - c] = S["B"][r - 1, c] / S["hv"][r - 1]
         hv[r] = hv[n - r] = S["hv"][r - 1]
-    hv[0] = hv[n] = S["hv0"]
+    hv[0] = hv[n] = 0.5 if mutant == "hv0_half" else S["hv0"]
     for i in range(len(S["hc"])):
         hc[i] = hc[n - 1 - i] = S["hc"][i]
     Tm = np.linalg.inv(A)

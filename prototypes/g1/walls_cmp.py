@@ -33,14 +33,14 @@ GAM, K, NU, T_END = F.GAM, F.K, F.NU, F.T_END
 LINE = {16: 1e-12, 32: 1e-12, 64: 1e-12, 128: 3e-12}
 
 
-def build(n, b, wall):
+def build(n, b, wall, mutant=None, border_all=False):
     h = 1.0 / n
     th = 2 * np.pi * np.fft.fftfreq(n)
     d2x = -4 * np.sin(th / 2) ** 2
     Tx = 1.0 / (1.0 + d2x / 24.0)
     Lx = (d2x / h ** 2) / (1.0 + d2x / 12.0)
     Dx = (np.exp(1j * th) - 1.0) / h
-    O = CY.build(n)
+    O = CY.build(n, mutant)
     if wall == "slip":
         _, _, Luy, Lvy, _, _, _ = WS.y_ops(n)          # the mirror Pade (independent of WS.ops)
     else:
@@ -59,7 +59,7 @@ def build(n, b, wall):
         A[n:2 * n - 1, n:2 * n - 1] = Av
         A[:2 * n - 1, 2 * n - 1:3 * n - 1] = b * Gm
         A[2 * n - 1:3 * n - 1, :2 * n - 1] = C
-        if kx == 0:
+        if kx == 0 or border_all:
             A[3 * n - 1, 2 * n - 1:3 * n - 1] = 1.0
             A[2 * n - 1:3 * n - 1, 3 * n - 1] = 1.0
         else:
@@ -73,12 +73,12 @@ def fields(n, t, wall, part):
     return F._fields(n, t, F.SOLUTIONS["M1"], True, part) if wall == "slip" else FW.fields(n, t, part)
 
 
-def run(n, steps, wall, xp_name="cupy"):
+def run(n, steps, wall, xp_name="cupy", mutant=None, border_all=False):
     xp = __import__(xp_name)
     dt = T_END / steps
     gd = GAM * dt
     t0 = time.time()
-    inv, C = build(n, gd, wall)
+    inv, C = build(n, gd, wall, mutant, border_all)
     m = 2 * n - 1
     Ai = xp.asarray(np.stack([a[:m, :m] for a in inv]))
     Cg = xp.asarray(np.stack(C))
@@ -125,6 +125,21 @@ def checks():
     return out
 
 
+def calibrate(out):
+    """C's important 1, 2 on #469 (before fixing note 163's section 8): (1) the no-slip runs at T/2048, N = 32, 64, 128,
+    D's build vs the mutant hv0_half -- the slope 64 -> 128 and the errors; (2) the divergence of the correct build on
+    16-step runs at N = 32..256 (both walls), and the border error's type (border on every mode) at N = 32."""
+    res = {"noslip_T2048": {}, "div16": {}, "border_all_n32": None}
+    for mu in (None, "hv0_half"):
+        e = [run(n, 2048, "noslip", mutant=mu)["error"] for n in (32, 64, 128)]
+        res["noslip_T2048"][mu or "D"] = {"errors": e, "slopes": [math.log2(e[0] / e[1]), math.log2(e[1] / e[2])]}
+    for wall in ("slip", "noslip"):
+        res["div16"][wall] = {n: run(n, 16, wall)["div_max"] for n in (32, 64, 128, 256)}
+    res["border_all_n32"] = run(32, 16, "noslip", border_all=True)["div_max"]
+    json.dump(res, open(out, "w"), default=float)
+    print("stage=done", json.dumps(res), flush=True)
+
+
 def main(out):
     chk = checks()
     ok_chk = chk["border_lambda_n32"] <= 1e-12 and all(v <= 1e-10 for k, v in chk.items() if k.startswith("gpu"))
@@ -162,4 +177,7 @@ def main(out):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    if sys.argv[1] == "calibrate":
+        calibrate(sys.argv[2])
+    else:
+        main(sys.argv[1])
