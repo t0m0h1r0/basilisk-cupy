@@ -101,8 +101,11 @@ def build(n, b):
         A[n:2 * n - 1, n:2 * n - 1] = Av
         A[:2 * n - 1, 2 * n - 1:3 * n - 1] = b * Gm
         A[2 * n - 1:3 * n - 1, :2 * n - 1] = C
-        A[3 * n - 1, 2 * n - 1:3 * n - 1] = 1.0
-        A[2 * n - 1:3 * n - 1, 3 * n - 1] = 1.0
+        if kx == 0:                                       # the border (sum phi = 0, a multiplier) only where the
+            A[3 * n - 1, 2 * n - 1:3 * n - 1] = 1.0       # gradient has a null space (A's error in the first run:
+            A[2 * n - 1:3 * n - 1, 3 * n - 1] = 1.0       # on every mode it forced lambda != 0 for kx != 0, i.e. a
+        else:                                             # shifted constraint -- div 6.7e-4; record kept as
+            A[3 * n - 1, 3 * n - 1] = 1.0                 # docs/figures/g1_walls_sbp_first.json)
         out.append(np.linalg.inv(A))
         divop.append(C)
     return out, divop
