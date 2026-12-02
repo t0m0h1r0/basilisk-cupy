@@ -236,11 +236,23 @@ ROSTER = {
 }
 
 
+# Not D's time-order reading (C's minor 1 on #498): their own different functions of the same name, or the definition.
+NOT_D_READING = {
+    "design/checks/319_dt_coefficient.py": "classify・grid_word の定義そのものと、その自己試験（合成の場）",
+    "prototypes/mac_v2/sigma.py": "自前の classify（V-2 の列の型の分け方）：D の時間の型の読みではない",
+    "cases/r0t_v1_b_read.py": "自前の classify（R0-T の q・r の分け方）：D の時間の型の読みではない",
+}
+
+
 def test_no_new_direct_calls():
+    """Any call of classify( / grid_word( (any prefix or none) or an import of them, outside time_alignment.py, must be in
+    ROSTER (the fixed past scripts) or NOT_D_READING (other functions of the same name); otherwise it fails."""
     import os
     import re
     root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-    pat = re.compile(r"\b(?:DC|dc|ref|V\.DC)\.(?:classify|grid_word)\(")
+    pat = re.compile(r"(?<![A-Za-z0-9_])(?:[A-Za-z_][A-Za-z0-9_.]*\.)?(?:classify|grid_word)\s*\(|"
+                     r"import[^\n]*\b(?:classify|grid_word)\b")
+    defn = re.compile(r"def\s+(?:classify|grid_word)\s*\(")
     found = set()
     for top in ("prototypes", "design/checks", "cases"):
         for dp, _, fs in os.walk(os.path.join(root, top)):
@@ -250,7 +262,9 @@ def test_no_new_direct_calls():
                 path = os.path.relpath(os.path.join(dp, fn), root).replace(os.sep, "/")
                 if path == "prototypes/time_alignment.py":
                     continue
-                if pat.search(open(os.path.join(dp, fn), encoding="utf-8").read()):
-                    found.add(path)
-    new = sorted(found - set(ROSTER))
-    assert not new, "direct classify / grid_word calls outside the roster (use prototypes.time_alignment): %s" % new
+                for line in open(os.path.join(dp, fn), encoding="utf-8"):
+                    if pat.search(line) and not defn.search(line):
+                        found.add(path)
+                        break
+    new = sorted(found - set(ROSTER) - set(NOT_D_READING))
+    assert not new, "calls of classify / grid_word outside the roster (use prototypes.time_alignment): %s" % new
