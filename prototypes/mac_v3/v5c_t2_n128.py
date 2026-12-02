@@ -13,6 +13,7 @@ Tool rows (read first; if any is not as stated, the reading stops: "道具を先
   (T0) #499's N = 64 records through the dossier gate (plan within a group, below): OK -> reused, else rerun;
   (T2) the reproduction (only if rerun): the rerun N = 64 fields equal #499's N = 64 fields, max |diff| <= 1e-12 x max |q| per run
        (the computation is deterministic; the dossier only records);
+  (T4) each floor run through the gate with its group's k = 3 run: only the tolerance may differ (E's minor on #511);
   (T3) the dossier gate (prototypes.dossier.classify_gated) OK for each region: plan within a group = free dt, steps,
        relation dt * steps = T, required scheme S1V3 / P1c / KA; plan between the groups = free N, dt, steps with the same
        relation. Its INVALID / 確かめられない stops the reading of that region (word "確かめられない（門）").
@@ -142,6 +143,15 @@ def branch(cls, tools_ok):
     return "G-iv", "B の分け方の外：F に上申（残る領域：%s）" % "・".join(k for k in REGIONS if cls[k] == "残る")
 
 
+def tg_of(S, T):
+    return {"t_end": T, "t_measure": (S[NS[0]][0]["time_record"] or {}).get("t_measure_target", [])}
+
+
+def floor_plan():
+    """The floor run and its group's k = 3 run: only the tolerance differs (E's minor on #511)."""
+    return {"free": ["tol"], "required": {"scheme.integrator": "S1V3", "scheme.form": "P1c", "scheme.carry": "KA"}}
+
+
 def reuse_old_64(old, T):
     """T0: #499's N = 64 records through the dossier gate (plan within a group). Returns (ok, check)."""
     from prototypes import dossier as DS
@@ -177,8 +187,12 @@ def read(outdir, old, n64="rerun"):
                    "T2": {"ok": t2_ok, "max_abs_diff_vs_499": rep, "applies": n64 == "rerun"}}
     S = {n: [L[("T2", "P1c", "-", n, k, 1e-10)] for k in range(4)] for n in NS}
     Fl = {n: L[("T2", "P1c", "-", n, 3, 1e-11)] for n in NS}
+    # E on #511 (minor): the floor run through the gate too -- the same as its group's k = 3 run but the tolerance
+    fg = {n: DS.check_dossier([S[n][3]["dossier"], Fl[n]["dossier"]], tg_of(S, T), floor_plan()) for n in NS}
+    res["tool"]["T4"] = {"ok": all(c["status"] == "OK" for c in fg.values()),
+                         "floor_gate": {str(n): {"status": c["status"], "reasons": c["reasons"]} for n, c in fg.items()}}
     Rg = {n: R._regions(n, S[n][3]["f"]) for n in NS}
-    tg = {"t_end": T, "t_measure": (S[NS[0]][0]["time_record"] or {}).get("t_measure_target", [])}
+    tg = tg_of(S, T)
     plan, between = plans(T)
     regs = {}
     for reg in REGIONS:
@@ -217,7 +231,7 @@ def read(outdir, old, n64="rerun"):
             k for k, v in rws.items() if v == "床より小さい")
     res["T2"] = {"regions": regs, "word": word, "dt0": dt0}
     cls = {k: (v["ii_class"] if "ii_class" in v else v["rw"]) for k, v in regs.items()}
-    res["branch"] = branch(cls, t1_ok and t2_ok)
+    res["branch"] = branch(cls, t1_ok and t2_ok and res["tool"]["T4"]["ok"])
     return res
 
 
