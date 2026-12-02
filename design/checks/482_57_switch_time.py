@@ -15,7 +15,7 @@
     R(θ)・RF：位置について連続な重み（集合を、幅 2 セルの箱でならした物）を、割合 θ の配置で取って一定／δ ごと
     M(m)  ：試作の形の輸送（KA1）を、1 ステップの中で m 回に分ける（集合は分けた回ごと）。順 57 の足し (iv)
     帯の形 "LW"：帯の面の運ぶ値を、2 次（提供側 + (1 − C)/2 × 差）にした物（消す道 3 の確かめだけに使う）
-  始めの位置 a（セルの単位）：a = 0（T2 そのまま。事象がステップ・小さいステップの境に当たる）、a_ε = 1e-5（面の上の例。事象は境の直前）、
+  始めの位置 a（セルの単位）：a = 0（T2 そのまま。事象がステップ・小さいステップの境に当たる）、a_ε = 1e-3（面の上の例。事象は境の直前。始めは 1e-5 としたが、直した判定〔体積率の差 1e-9〕で事象を見分けられる大きさに替えた）、
     a* = 10.5/37 + 0.3/148（面からずれた例。事象の位相の平均が 1/2、小さいステップの境に当たらない）。
 
 2 段の実行
@@ -57,7 +57,7 @@ M = M54.M
 UX, UY, W, T_PER, M0 = M.UX, M.UY, M.W, M.T_PER, M.M0
 from _template import entry3, time_phase_table  # noqa: E402
 
-A_EPS = 1e-5
+A_EPS = 1e-3
 A_STAR = 10.5 / 37.0 + 0.3 / 148.0
 REC_KAFS = {32: 2.33e-4, 64: 1.09e-4}        # 記録：`482_54_transport_time_form.py` の頭の注「実行の記録」の (E) の行、KAfs・重い相の内部・差の 1 つ目（k = 0 → 1、t = T）
 
@@ -120,9 +120,9 @@ PRED = {
 
 
 class L57(M54.L54):
-    def __init__(self, N, ratio, a=0.0, kf=6, band="D"):
+    def __init__(self, N, ratio, a=0.0, kf=6, band="D", fix=True):
         super().__init__(N, ratio)
-        self.a, self.kf, self.band = float(a), int(kf), band
+        self.a, self.kf, self.band, self.fix = float(a), int(kf), band, fix
         self.delta = T_PER / (M0 * 2**kf)
 
     def initial(self, ratio):
@@ -135,13 +135,24 @@ class L57(M54.L54):
         x, _ = self.stage(x, d0, 1e-9)
         return x
 
+    def masks(self, d):
+        """帯の集合の判定。順 53 の形（`|Δρ| ≤ 1e-12 |ρ|`）は、密度比 1000 で丸めに負ける（道具の行 T4 の記録）。直した形：体積率の差が 1e-9 以下。"""
+        if not self.fix or self.r1 == self.r2:
+            return super().masks(d)
+        rc = self.cell_rho(d)
+        fr = (rc - self.r2) / (self.r1 - self.r2)
+        un = np.ones(self.N, bool)
+        for k in range(-3, 4):
+            un &= np.abs(np.roll(fr, -k) - fr) <= 1e-9
+        return un & np.roll(un, 1), un & np.roll(un, 2), rc
+
     def inter(self, d):
         """内部（K-A）の重み。行：(u, x の面)・(u, y の面)・(v, x の面)・(v, y の面)。"""
         Iu, Iv, _ = self.masks(d)
         return np.array([(Iq & np.roll(Iq, s) & np.roll(Iq, 2 * s)) for Iq in (Iu, Iv) for s in (1, 2)], float)
 
     def ramp(self, d, ell=2.0, nq=32):
-        key = (self.N, self.r2, round(d / self.h, 7))                    # 実行の中だけの控え（ファイルには残さない）
+        key = (self.N, self.r2, self.fix, round(d / self.h, 7))                    # 実行の中だけの控え（ファイルには残さない）
         if key not in _RC:
             if len(_RC) > 400000:
                 _RC.clear()
@@ -219,10 +230,10 @@ _RUNS = {}
 _RC = {}
 
 
-def run(N, ratio, a, k, mode, frac, kf=6, band="D"):
-    key = (N, ratio, a, k, mode, frac, kf, band)
+def run(N, ratio, a, k, mode, frac, kf=6, band="D", fix=True):
+    key = (N, ratio, a, k, mode, frac, kf, band, fix)
     if key not in _RUNS:
-        L = L57(N, ratio, a, kf, band)
+        L = L57(N, ratio, a, kf, band, fix)
         x, d = L.run("P1c", k, mode, L.initial(ratio), frac)
         reg = L.regions(d)
         reg["全ての面"] = np.ones(2 * N, bool)
@@ -283,10 +294,11 @@ def tools():
     worst = 0.0
     for mine, theirs in ((("F",), "KAf"), (("S", 0.0), "KAfs")):
         xa, _ = L4.run("P1c", 1, theirs, x0, 0.125)
-        xb, _ = run(32, 1000.0, 0.0, 1, mine, 0.125)
+        xb, _ = run(32, 1000.0, 0.0, 1, mine, 0.125, fix=False)
         worst = max(worst, float(np.abs(xa - xb).max()))
-    ok["T1"] = worst <= 1e-13
-    print("(T1) F・S(0) と、順 54 の KAf・KAfs の差の最大 %.1e  %s" % (worst, "当たり" if ok["T1"] else "外れ"))
+    w10 = max(float(np.abs(run(32, 10.0, 0.0, 1, mine, 0.125)[0] - run(32, 10.0, 0.0, 1, mine, 0.125, fix=False)[0]).max()) for mine in (("F",), ("S", 0.0)))
+    ok["T1"] = worst <= 1e-13 and w10 == 0.0
+    print("(T1) 直す前の判定で、F・S(0) と、順 54 の KAf・KAfs の差の最大 %.1e。密度比 10 で、直した判定と直す前の判定の差 %.1e  %s" % (worst, w10, "当たり" if ok["T1"] else "外れ"))
     # (T2) 保存
     worst = 0.0
     rng = np.random.default_rng(3)
@@ -311,14 +323,18 @@ def tools():
     print("(T3) 事象がステップの境の直前（N = 32・a_ε・k = 3）：S(0)・S(1/2)・A と F の差の最大 %.1e  %s" % (worst, "当たり" if ok["T3"] else "外れ"))
     # (T4) L(0) = F、事象の数
     e0 = ediff(32, 1000.0, A_STAR, 2, ("L", 0.0), ("F",), 0.25)
-    L = L57(32, 1000.0, A_STAR)
-    d, nchg, prev = A_STAR * L.h, 0, None
-    for _ in range(M0 * 64 // 4):
-        w = L.inter(d)
-        nchg += int(prev is not None and not np.array_equal(w, prev))
-        prev, d = w, d + W * L.delta
-    ok["T4"] = e0 == 0.0 and nchg == 8
-    print("(T4) L(0) と F の差 %.1e、F の集合が替わった回数 %d（進んだセル 8）  %s" % (e0, nchg, "当たり" if ok["T4"] else "外れ"))
+    cnt = {}
+    for N, fx in ((32, True), (64, True), (32, False)):
+        L = L57(N, 1000.0, A_STAR, fix=fx)
+        d, nchg, prev = A_STAR * L.h, 0, None
+        for _ in range(M0 * 64 // 4):
+            w = L.inter(d)
+            nchg += int(prev is not None and not np.array_equal(w, prev))
+            prev, d = w, d + W * L.delta
+        cnt[(N, fx)] = nchg
+    ok["T4"] = e0 == 0.0 and cnt[(32, True)] == 8 and cnt[(64, True)] == 16
+    print("(T4) L(0) と F の差 %.1e、F の集合が替わった回数：N = 32 で %d（進んだセル 8）、N = 64 で %d（16）。直す前の判定では N = 32 で %d  %s" % (
+        e0, cnt[(32, True)], cnt[(64, True)], cnt[(32, False)], "当たり" if ok["T4"] else "外れ"))
     # (T6)・(S4 感度) 逐次の差の比（密度比 1）
     r6 = ratios(succ(32, 1.0, 0.0, (0, 1, 2, 3), ("F",), 0.25, "全て", kf=7))
     r4 = ratios(succ(32, 1.0, 0.0, (0, 1, 2, 3), "KA1", 0.25, "全て", kf=7))
@@ -437,9 +453,43 @@ def part_d():
     print("    R2：N = 256・a = 0 の R_0・R_1 = %s、d_k(128) ÷ d_k(256) = %s（a*：%s〔記録だけ〕）  %s" % (_fr(R2[:2]), _fr(g), _fr(gs), "当たり" if r2 else "外れ"))
 
 
+def part_z():
+    """確かめ直し（見込みなし）：順 53・54・55 の主な値を、直す前の判定（丸めに負ける）と、直した判定で並べる。"""
+    for N in (32, 64):
+        for mode, nm in (("KA1", "KA1"), (("F",), "KAf"), (("S", 0.0), "KAfs"), ("MID", "MID"), ("MIDm", "MIDm")):
+            for fx in (False, True):
+                dd = {reg: succ(N, 1000.0, 0.0, (0, 1, 2, 3), mode, 1.0, reg, fix=fx) for reg in ("重い相の内部", "帯", "軽い相の内部")}
+                nreg = {reg: int(run(N, 1000.0, 0.0, 0, mode, 1.0, fix=fx)[1][reg].sum()) for reg in dd}
+                print("(Z) 密度比 1000・N = %d・%s・%s：%s" % (N, nm, "直した判定" if fx else "直す前", " ｜ ".join(
+                    "%s〔面 %d〕差 %s（比 %s）" % (reg, nreg[reg], _fmt(dd[reg]), _fr(ratios(dd[reg]))) for reg in dd)))
+                sys.stdout.flush()
+    sp = importlib.util.spec_from_file_location("m55", os.path.join(_here, "482_55_s_law_map.py"))
+    M55 = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(M55)
+
+    class LatNfix(M55.LatN):
+        def masks(self, d):
+            rc = self.cell_rho(d)
+            fr = (rc - self.r2) / (self.r1 - self.r2)
+            un = np.ones(self.N, bool)
+            for k in sorted({di + self.n * dj for di in (-1, 0, 1) for dj in (-1, 0, 1)}):
+                un &= np.abs(np.roll(fr, -k) - fr) <= 1e-9
+            return un & np.roll(un, 1), un & np.roll(un, self.n), rc
+
+    for n, a, base in ((0, 0.3, 37), (0, 0.0, 37), (0, 0.7, 37), (2, 0.3, 37), (2, 0.0, 37)):
+        for cls, nm in ((M55.LatN, "直す前"), (LatNfix, "直した判定")):
+            L = cls(64, 1000.0, n, 0.0, a)
+            x0 = L.initial(1000.0)
+            xs = [L.runN("P1c", k, "KAf", x0, base) for k in M55.KS]
+            Mv = np.concatenate(L.face_rho(L.cell_rho(xs[0][1])))
+            dd = [float(np.sqrt((Mv * (xs[i][0] - xs[i + 1][0]) ** 2).sum() / Mv.sum())) for i in range(len(xs) - 1)]
+            print("(Z) 順 55：n = %d・密度比 1000・a = %.1f・%s：全体（質量）差 %s（比 %s）" % (n, a, nm, _fmt(dd), _fr(ratios(dd))))
+            sys.stdout.flush()
+
+
 def main():
     part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "A"
-    {"A": part_a, "B": part_b, "C": part_c, "D": part_d}[part]()
+    {"A": part_a, "B": part_b, "C": part_c, "D": part_d, "Z": part_z}[part]()
 
 
 if __name__ == "__main__":
