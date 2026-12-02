@@ -32,6 +32,27 @@
   (K5) (G) 密度の場の界面の位置を 8h² ずらした時の、射影の後の内部の差：次数 [1.5, 2.5]（中〜強：解は、密度の場の界面の位置に 1 次で依る）。
   外れが教えること：(K2)・(K3) 外れ → 斜めの階段か密度の跳びで、片側の求積の目標が高次にならない／列の取り方が足りない：順 19 の候補 (A) は、この配置で不成立の側。
   (K4) 外れ → 目標は界面の位置の精度に 1 次で依る：2 次の界面の表し方では使えない。(K5) が 3 以上 → 密度の場の位置の誤差は、内部に弱くしか効かない。
+
+2 段目の結果（固定 `3de9e9b`）：**(K1)〜(K5) の全てが外れ**（語は固定のとおり）。中身は 3 種類：
+  (a) 最も粗い組（N = 64 → 128）だけが線の外：none の次数 2.46・2.41（線 2.3）。直した形の N = 64 の値は漸近の外（次数 2.2〜6.9）。
+  (b) 密度比 1：M0・M1・R とも、N = 128 以上の組で 4.51〜4.90（(K2) の線 [2.6, 3.4] より高い。3 つとも同じ床 6.1e-08〜6.5e-08〔N = 512〕= 目標の精度）。
+      界面の位置の誤差 8h² つきの M1 も 4.51〜4.87。
+  (c) **密度比 1e3：M0・M1（相をまたいだ列の和）は 1.74〜1.98**（誤差は none の 1/18）。R（全て置き換え）は 4.55〜4.90。
+      → 目標そのものは密度比 1e3 でも高次。足りないのは「相をまたいだ和」の方：射影の重み G𝒢_ρ が界面で跳ぶので、相ごとの和が要る（設計の文の読みどおり）。
+  (d) (K5)：差の次数 1.00〜1.09 で、ずらす量（2h²・8h²・32h²）に依らない。**台本の作りの誤り**：面の中心がちょうど界面の線の上に乗る配置（z = 0.25・0.75 が格子の点）で、
+      どんな小さいずれでも N 個の面の相が反転していた。面の中心で相を決める階段状の密度は、界面の位置を h の程度しか表さない、という事実の記録でもある。
+
+3 段目（`--second`。見込みは実行の前に固定）。次数は N = 128 → 256 → 512 の組で読む（N = 64 は記録だけ：2 段目で漸近の外と分かった）
+  PM0：相ごと（面の中心が界面のどちら側か）に、列の和を目標に合わせる（差を、その側の切れていない帯の面に同じ量ずつ）。PM1：相ごとに 0 次と 1 次。
+  (G′)：面の密度を、面の双対のセルの中の重い相の面積の割合（厳密な式）から作る（幾何の質量）。界面を法線の向きに 8h² ずらした密度との、射影の後の差。
+  (L1) none：[1.7, 2.3]（強）。
+  (L2) PM0：密度比 1・1e3 とも 3.4 以上（中：相ごとの 0 次が合えば、残る 1 次のモーメントは階段の位相で符号が入れ替わり、内部に届かない）。
+  (L3) PM0、目標を作る時の界面の位置に 8h² の誤差：密度比 1・1e3 とも 3.4 以上（中〜弱）。
+  (L4) (G′)：次数 [1.5, 2.5]（中：解は、密度の場の界面の位置に 1 次で依る）。
+  外れが教えること：(L2) が密度比 1e3 だけ外れ → 相ごとの和でも足りない（切れた面の扱い）。(L3) 外れ → 界面の位置の精度が 1 次で効く。
+  (L4) が 3 以上 → 幾何の質量なら、位置の誤差は内部に弱くしか効かない。1 に近い → 幾何の質量でも h の程度の不確かさが残る。
+  3 段目の道具の行（`--second-tools`。見込み (L1)〜(L4) は、この行より前のコミットで文として固定済み。読む行はこの後）：
+    (T5) 幾何の密度の平均 0.5005（厳密）、密度比 1 で一様、範囲 [0.001, 1]：当たり。(T6) PM0・PM1 が通る、誤差を足さない場への変化 3.18e-02（目標の誤差 4.54e-02、N = 64）：当たり。
 """
 
 from __future__ import annotations
@@ -160,6 +181,29 @@ def density(n, ratio, shift=0.0):
     return out
 
 
+def _area_below(c, m1, m2):
+    """単位の正方形（辺 m1・m2 の向きに伸ばした座標）で、m1 x + m2 y ≤ c の面積の割合。"""
+    p = lambda t: np.maximum(t, 0.0) ** 2                       # noqa: E731
+    return np.clip((p(c) - p(c - m1) - p(c - m2) + p(c - m1 - m2)) / (2.0 * m1 * m2), 0.0, 1.0)
+
+
+def density_geo(n, ratio, shift=0.0):
+    """面の双対のセル（面を中心にした h × h）の中の、重い相の面積の割合から作る面の密度（幾何の質量 ÷ 体積）。"""
+    h = 1.0 / n
+    i = np.arange(n)
+    X, Y = np.meshgrid(i * h, i * h, indexing="ij")
+    out = []
+    lo, hi = XI[0] - shift * NORM, XI[1] + shift * NORM
+    for x0, y0 in ((X - 0.5 * h, Y), (X, Y - 0.5 * h)):          # u の面・v の面の双対のセルの左下
+        z0 = A_ * x0 + B_ * y0
+        zf = z0 - np.floor(z0)
+        frac = np.zeros_like(z0)
+        for m in (-1, 0, 1, 2):
+            frac += _area_below(hi + m - zf, A_ * h, B_ * h) - _area_below(lo + m - zf, A_ * h, B_ * h)
+        out.append(1.0 / ratio + (1.0 - 1.0 / ratio) * frac)
+    return out
+
+
 def dist_phys(n):
     out = []
     for zc in face_z(n):
@@ -240,6 +284,20 @@ def correct(n, u, v, mode, dxi=0.0):
         cur = f[i_, js % n]
         if mode == "R":
             f[i_, js % n] = tgt
+        elif mode in ("PM0", "PM1"):
+            pc = z0 + 0.5 * L
+            for side in (pc < 0.0, pc >= 0.0):
+                free = side & ~cutm
+                if not free.any():
+                    continue
+                d0 = float((tgt - cur)[side].sum())
+                if mode == "PM0" or free.sum() < 2:
+                    delta = np.full(int(free.sum()), d0 / free.sum())
+                else:
+                    d1 = float(((tgt - cur) * pc)[side].sum())
+                    Bm = np.vstack([np.ones(int(free.sum())), pc[free]])
+                    delta = Bm.T @ np.linalg.solve(Bm @ Bm.T, np.array([d0, d1]))
+                f[i_, (js % n)[free]] = cur[free] + delta
         elif mode in ("M0", "M1"):
             free = ~cutm
             p = (z0 + 0.5 * L)[free]
@@ -346,5 +404,72 @@ def main():
     print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
 
 
+def second_tools():
+    ok = {}
+    n = 64
+    ru, rv = density_geo(n, 1e3)
+    tot = float((ru.sum() + rv.sum()) / (2 * n * n))
+    exact = 1e-3 + (1.0 - 1e-3) * (XI[1] - XI[0])
+    r1 = density_geo(n, 1.0)
+    ok["T5"] = abs(tot - exact) <= 1e-12 and float(np.abs(r1[0] - 1.0).max()) <= 1e-12 and ru.min() >= 1e-3 - 1e-12 and ru.max() <= 1.0 + 1e-12
+    print("(T5) 幾何の密度：平均 %.12f（厳密 %.12f）、密度比 1 で一様、範囲 [%.4g, %.4g]  %s" % (tot, exact, ru.min(), ru.max(), "当たり" if ok["T5"] else "外れ"))
+    ut, vt = true_field(n)
+    uc, vc, _, _ = corrupt(n, ut, vt)
+    fin = all(np.isfinite(interior_error(n, *correct(n, uc, vc, m)[:2], ut, vt, 1e3)).all() for m in ("PM0", "PM1"))
+    a, b, _ = correct(n, ut, vt, "PM0")
+    same = float(max(np.abs(a - ut).max(), np.abs(b - vt).max()))
+    ok["T6"] = bool(fin) and same <= 2.0 * target_error(n, False)
+    print("(T6) PM0・PM1 の通し：有限 %s、誤差を足さない場に掛けた時の変化 %.2e（目標の誤差 %.2e の 2 倍以内）  %s" % (fin, same, target_error(n, False), "当たり" if ok["T6"] else "外れ"))
+    print("道具の行（3 段目）：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in ok.items()))
+
+
+def second():
+    ns = (64, 128, 256, 512)
+    hit = {}
+    table = {}
+    for ratio in (1.0, 1e3):
+        for mode, dfac in (("none", 0.0), ("PM0", 0.0), ("PM1", 0.0), ("PM0", 8.0)):
+            vals = []
+            for n in ns:
+                ut, vt = true_field(n)
+                uc, vc, _, _ = corrupt(n, ut, vt)
+                a, b = (uc, vc) if mode == "none" else correct(n, uc, vc, mode, dxi=dfac / n**2)[:2]
+                vals.append(interior_error(n, a, b, ut, vt, ratio))
+            vals = np.array(vals)
+            o = np.log2(vals[:-1] / vals[1:])
+            table[(ratio, mode, dfac)] = o[1:]
+            print("  密度比 %g、%s%s：内部 1/32：%s（次数 %s） ｜ 1/16：%s（次数 %s）" % (
+                ratio, mode, "（界面の位置の誤差 8h²）" if dfac else "", "・".join("%.2e" % x for x in vals[:, 0]), "・".join("%.2f" % x for x in o[:, 0]),
+                "・".join("%.2e" % x for x in vals[:, 1]), "・".join("%.2f" % x for x in o[:, 1])), flush=True)
+    hit["L1"] = all(bool(((table[(r, "none", 0.0)] >= 1.7) & (table[(r, "none", 0.0)] <= 2.3)).all()) for r in (1.0, 1e3))
+    hit["L2"] = all(bool((table[(r, "PM0", 0.0)] >= 3.4).all()) for r in (1.0, 1e3))
+    hit["L3"] = all(bool((table[(r, "PM0", 8.0)] >= 3.4).all()) for r in (1.0, 1e3))
+    gv = []
+    for n in ns:
+        h = 1.0 / n
+        ut, vt = true_field(n)
+        i = np.arange(n)
+        X, Y = np.meshgrid((i + 0.5) * h, (i + 0.5) * h, indexing="ij")
+        phi = np.cos(2 * np.pi * X) * np.sin(2 * np.pi * Y) + 0.5 * np.sin(4 * np.pi * (X + Y))
+        us, vs = ut + (phi - np.roll(phi, 1, 0)) / h, vt + (phi - np.roll(phi, 1, 1)) / h
+        p0 = project_rho(us, vs, *density_geo(n, 1e3))
+        p1 = project_rho(us, vs, *density_geo(n, 1e3, shift=8.0 * h * h))
+        du, dv = dist_phys(n)
+        gv.append([float(max(np.abs(p0[0] - p1[0])[du >= d].max(), np.abs(p0[1] - p1[1])[dv >= d].max())) for d in DELTAS])
+    gv = np.array(gv)
+    go = np.log2(gv[:-1] / gv[1:])
+    hit["L4"] = bool(((go[1:] >= 1.5) & (go[1:] <= 2.5)).all())
+    print("  (G′) 幾何の密度、界面の位置のずれ 8h²（密度比 1e3）：内部 1/32：%s（次数 %s） ｜ 1/16：%s（次数 %s）" % (
+        "・".join("%.2e" % x for x in gv[:, 0]), "・".join("%.2f" % x for x in go[:, 0]), "・".join("%.2e" % x for x in gv[:, 1]), "・".join("%.2f" % x for x in go[:, 1])))
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
+
+
 if __name__ == "__main__":
-    tools() if "--tools" in sys.argv else main()
+    if "--tools" in sys.argv:
+        tools()
+    elif "--second-tools" in sys.argv:
+        second_tools()
+    elif "--second" in sys.argv:
+        second()
+    else:
+        main()
