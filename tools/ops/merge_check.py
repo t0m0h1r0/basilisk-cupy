@@ -3,7 +3,7 @@ the machine. decide(head_sha, comments) -> (ok, reasons). Per reviewer C (【C �
   counted   only comments by the repository's people (author_association OWNER, MEMBER or COLLABORATOR); anyone can
             write "【C 監修】…判定：OK" on a public repository.
   verdict   (F 7348017470: the format is fixed) read from the FIRST LINE only: the word right after the first "判定：" (bold
-            marks and spaces between are allowed). OK followed by the end, "（", "(", "。", "、", "*" or "`" -> OK;
+            marks and spaces between are allowed). OK, optionally closing "**", then the end, "（", "(" or "。" -> OK ("、…", "ではない", a backtick: UNREAD);
             要修正・不成立・NG・差し戻し・保留・取り下げ -> NG; anything else ("OK ではない", "PC の期待の語は…", no
             "判定：" on the first line) -> UNREAD, which counts as NOT OK (fail-closed).
             A comment is a verdict comment if its body has the word 判定 or a 7+ hex hash anywhere; others (hand-offs)
@@ -31,7 +31,7 @@ REVIEWERS = {"C": "【C", "E": "【E"}
 PEOPLE = {"OWNER", "MEMBER", "COLLABORATOR"}
 JUDGE = re.compile(r"判定[：:][\s*]*(.*)")
 HEX = re.compile(r"(?<![0-9a-fA-F])[0-9a-f]{7,40}(?![0-9a-fA-F])")
-OK_RE = re.compile(r"^OK(?:$|[（(。、*`])")
+OK_RE = re.compile(r"^OK(?:\*\*)?\s*(?:$|[（(。])")   # C (#501, harness #137): not 、 * ` or a word after OK
 NG_RE = re.compile(r"^(要修正|不成立|NG|差し戻し|保留|取り下げ)")
 
 
