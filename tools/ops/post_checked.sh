@@ -18,7 +18,12 @@ esac
 if [ -z "${LEAKCHECK:-}" ] || [ -z "${LEAKCHECK_LOCAL:-}" ] || [ ! -f "$LEAKCHECK" ] || [ ! -f "$LEAKCHECK_LOCAL" ]; then
   echo "post_checked: 検査の道具（LEAKCHECK・LEAKCHECK_LOCAL）が無い。投稿しない" >&2; exit 2
 fi
-if ! python3 -I "$LEAKCHECK" --local "$LEAKCHECK_LOCAL" text "$f" >/dev/null; then
+chk="$f"
+if [ "$mode" = pr ]; then                     # E on #512: the title is published too -- check it with the body
+  chk=$(mktemp); trap 'rm -f "$chk"' EXIT
+  { printf '%s\n\n' "$title"; cat "$f"; } > "$chk"
+fi
+if ! python3 -I "$LEAKCHECK" --local "$LEAKCHECK_LOCAL" text "$chk" >/dev/null; then
   echo "post_checked: 漏えいの検査が通らない。投稿しない（$f）" >&2; exit 2
 fi
 case "$mode" in
