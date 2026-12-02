@@ -113,7 +113,8 @@ def carried(w, G, C, n, band, kind_band, cut_n4c=True):
 
 
 def band_ivL(G, n, ratio):
-    """T3's band (the fix after the first run, F 12-02 on #343): the 4th model's variant (iv-L) face set
+    """NOT USED (kept as a record of A's mistaken change 901ff5e, reverted: D / F on #343 -- T3's k-cell band was as the
+    spec; D's prediction had not looked at the band's width). The 4th model's variant (iv-L) face set
     (design/checks/180_models.step, lim "ivL"): the faces out of a control volume whose mass decreases (beta < 1 - 1e-12)
     or whose donor and its two neighbours are not all of one pure phase; the first run used k = 4 cells + cut instead."""
     h = 1.0 / n
@@ -128,7 +129,7 @@ def band_ivL(G, n, ratio):
 
 
 def step(w, G, C, n, a, b, k, kind_band, force=True, cut_n4c=True, ratio=None):
-    band = band_ivL(G, n, ratio) if not cut_n4c else band_mask(G, n, a, b, k, force)
+    band = band_mask(G, n, a, b, k, force)      # T3 too: k cells + cut (as the spec; A's 901ff5e change to (iv-L) reverted)
     wh = carried(w, G, C, n, band, kind_band, cut_n4c)
     mm, out = G["mm"], G["out"]
     m1 = mm - out + np.roll(out, 1)
