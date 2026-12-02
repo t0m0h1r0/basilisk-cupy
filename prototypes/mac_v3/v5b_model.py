@@ -15,6 +15,10 @@ Forms (the carried face value at x_{k+1/2}, c > 0, G = the donor k, U = k - 1, D
   V1donor u_base = u + (dt/2) G_h, face = u_base's donor          (the same, donor)
           G_h = (U^h - u - (dt/2)(-A(u))) / (dt/2)   (the predictor's non-advective increment, as note 161)
 Runs: N = 128, T = 0.5, dt = T/16 .. T/256 (5 values), nu = 0 and 0.01.
+SECOND RUN (fixed after the first run's result, before the second run): the first run's coarse dt had the Courant
+numbers C = 2 and 1 (K-A's face formula assumes C <= 1; at C = 1 the 1-D uniform advection is an exact shift and the
+differences vanish): its nu = 0 rows for K-A and C2 read "どちらとも言えない" (kept as they are). The second run uses
+dt = T/64 .. T/1024 (C = 0.5 .. 0.03125), the same words, lines and predictions; mode "fine".
 Reading (fixed before the runs; per form and nu): r_k = |u(dt_k) - u(dt_{k+1})|_max / |u(dt_{k+1}) - u(dt_{k+2})|_max
   (3 ratios); all three in [3.3, 4.7] -> "2 次"; all three in [1.7, 2.3] -> "1 次"; otherwise "どちらとも言えない".
   Recorded too: the error against the exact cell averages at dt = T/256.
@@ -112,11 +116,12 @@ PRED = {(0.0, "donor"): "1 次", (0.0, "KA"): "2 次", (0.0, "C2"): "2 次", (0.
         (0.01, "V1donor"): "1 次"}
 
 
-def main(out):
-    res = {"diagnosis": True, "rows": []}
+def main(out, mode="first"):
+    ks = (4, 5, 6, 7, 8) if mode == "first" else (6, 7, 8, 9, 10)
+    res = {"diagnosis": True, "mode": mode, "ks": list(ks), "rows": []}
     for nu in (0.0, 0.01):
         for f in FORMS:
-            r = run(f, nu)
+            r = run(f, nu, ks=ks)
             r["prediction"] = PRED[(nu, f)]
             r["hit"] = r["word"] == r["prediction"]
             res["rows"].append(r)
@@ -128,4 +133,4 @@ def main(out):
 
 
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:3])
