@@ -22,6 +22,14 @@
     語：「端 2 次なら作れる（H を固定したまま）」：Rc = 6 で残差 1e-10 以下、I_c・I_v が端で 2 次式まで正確（1e-9）、内部 5 次式まで（1e-7）。
         そうでなければ「端 2 次でも作れない：読みは外れ」。予測（中）：作れる。
     記録：H_c・H_v の求積の 5 次式・6 次式の値の差（読みの式の直の確かめ）。
+追加の確かめの記録  「端 2 次なら作れる（H を固定したまま）」（残差 2.5e-14。予測：当たり）。求積（直した記録）：H_c・H_v とも 5 次式まで正確で、
+    6 次式で食い違う（H_c − H_v = −2866、N = 64、h = 1）。読みと合う。
+3 つ目の確かめ（流す前に固定）  **重みを同時に決める**：G1 のコンパクトな閉じ方の線形の式（`268_g1_compact_selection.system`：61 未知数・51 式）に、
+    「H_v の求積の 6 次式の値 = H_c の求積の 6 次式の値」の 1 式を足して解き（S-min・S-acc と同じ 2 つの選び方）、その H_v で、補間の対
+    （s_I = 3、Rc = 6・7・8）を解く。
+    語：「重みを同時に決めれば作れる」：足した式つきの閉じ方が、残差 1e-10 以下・重みが全て正・A の条件数 10 以下で、かつ補間の対が
+        残差 1e-10 以下・端 3 次式まで正確（1e-9）・内部 5 次式まで（1e-7）。どちらかの選び方で成り立てばよい。
+        そうでなければ「この塊（H_c 5 点・H_v 6 点）では、同時に決めても作れない」（何が外れたかを書く）。予測（弱い〜中）：作れる。
 """
 
 from __future__ import annotations
@@ -161,9 +169,50 @@ def second():
         print("   求積（%d 次式、壁の頂点の重み H_v,0 を含む）：H_c − 厳密 = %.3e、H_v − 厳密 = %.3e、H_c − H_v = %.3e（相対 %.1e）" % (m, qc - ex, qv - ex, qc - qv, abs(qc - qv) / ex))
 
 
+def third():
+    from scipy.linalg import null_space
+    hc = CS.C6.hc_block(5)
+    Ac, bc, Ao, bo, x0 = CS.system(hc)
+    n = 64
+    hcf = np.ones(n)
+    hcf[:5], hcf[-5:] = hc, hc[::-1]
+    xc = np.arange(n) + 0.5
+    row = np.zeros(CS.NU_)
+    for r in range(1, 7):
+        row[CS.NB + r - 1] = float(r) ** 6 + float(n - r) ** 6
+    row[-1] = float(n) ** 6
+    rhs = float(hcf @ xc ** 6) - float((np.arange(7, n - 6) ** 6.0).sum())
+    Ac2, bc2 = np.vstack([Ac, row / n ** 6]), np.concatenate([bc, [rhs / n ** 6]])
+    ok_any = False
+    for kind in ("min", "acc"):
+        dx, *_ = np.linalg.lstsq(Ac2, bc2 - Ac2 @ x0, rcond=None)
+        xp = x0 + dx
+        if kind == "acc":
+            Z = null_space(Ac2)
+            z, *_ = np.linalg.lstsq(np.vstack([Ao @ Z, 1e-3 * Z]), np.concatenate([bo - Ao @ xp, 1e-3 * (x0 - xp)]), rcond=None)
+            xp = xp + Z @ z
+        sol = {"hc": hc, "B": xp[:CS.NB].reshape(CS.R, CS.NCOL), "hv": xp[CS.NB:CS.NB + CS.R], "hv0": float(xp[-1])}
+        res = float(np.abs(Ac2 @ xp - bc2).max())
+        cond = float(np.linalg.cond(CS.build(64, sol)["A"]))
+        pos = min(sol["hv"].min(), sol["hv0"]) > 0
+        print("[3] 閉じ方（%s + 6 次式の一致）：残差 %.1e、H_v0 = %.4f、H_v = %s、cond(A) = %.3f" % (kind, res, sol["hv0"], np.round(sol["hv"], 4).tolist(), cond), flush=True)
+        for Rc in (6, 7, 8):
+            s_ = solve(hc, sol["hv"], Rc)
+            line = "    補間（s_I = 3、Rc = %d）：式 %d・未知数 %d・階数 %d、残差 %.2e" % (Rc, s_["n_eq"], s_["n_unknown"], s_["rank"], s_["residual"])
+            if s_["residual"] <= 1e-10:
+                acc = accuracy(64, hc, sol["hv"], s_)
+                good = all(max(acc[k][:2]) <= 1e-9 for k in range(4)) and all(max(acc[k][2:]) <= 1e-7 for k in range(6))
+                line += "、端 3 次式まで最大 %.1e、4 次式の端の誤差 %.2e・%.2e" % (max(max(acc[k][:2]) for k in range(4)), acc[4][0], acc[4][1])
+                ok_any = ok_any or (good and res <= 1e-10 and pos and cond <= 10)
+            print(line, flush=True)
+    print("語：" + ("重みを同時に決めれば作れる" if ok_any else "この塊（H_c 5 点・H_v 6 点）では、同時に決めても作れない"))
+
+
 if __name__ == "__main__":
     import sys
-    if "--second" in sys.argv:
+    if "--third" in sys.argv:
+        third()
+    elif "--second" in sys.argv:
         second()
     else:
         main()
