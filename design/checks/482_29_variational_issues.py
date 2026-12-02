@@ -112,6 +112,21 @@
     まとめ：(R2a) 外れ  (R2b) 当たり
     (R2a) の外れの中身：規格化した Δ は h = 0.32 で 0.786・0.601（線 0.5 以上の中）。次数は 1.30（線の端）と 1.69（線の外）。
           h = 0.32 でも、軽い相の層の厚さは 1/4 セルあり、1 次の域（層が格子よりずっと薄い）まで届いていない。粗い側の見込み（1 次）は、この範囲では確かめられていない。
+
+4 段目（順 33：内積が違う組の、増幅の上界）
+  主張【証】：内積 W で直交な射影 P の、内積 M でのノルムは ‖P‖²_M ≤ (κ + 1)² / (4κ)、κ = κ(M⁻¹W)。
+    導出：W で直交な 2 つのベクトル x・y の、M での角度の余弦は (κ − 1)/(κ + 1) 以下（Wielandt の不等式）。射影の値域と核は W で直交なので、M での角度 θ は cos θ ≤ (κ − 1)/(κ + 1)。
+          斜めの射影のノルムは 1/sin θ。よって ‖P‖²_M ≤ 1/(1 − cos²θ) = (κ + 1)²/(4κ)。B の上界 ‖P‖²_M ≤ κ（#422 の記録 9）は正しく、これはその約 1/4（κ が大きい時）。
+  道具の行 `--bound-tools`
+    (T9) 面ごとに係数 1 つの形（𝔹 = m⁻¹）で κ = 1、‖Π‖²_m = 1。
+    (T10) 乱数の密な例 200 組（8 次元、W・M は乱数の正定値、W で直交な 3 次元への射影）で、‖P‖²_M が上界を超えない。
+  道具の行の記録（見込みの固定より前。1 秒未満）
+    (T9) 面ごとに係数 1 つの形（𝔹 = m⁻¹）：κ − 1 = 4.4e-16、‖Π‖²_m − 1 = 4.4e-16  当たり
+    (T10) 乱数の密な例 200 組：‖P‖²_M ÷ [(κ + 1)² / (4κ)] の最大 0.423196（1 以下なら、上界は破れていない）  当たり
+  読む行（`--bound`）の見込み（この記録より後、実行より前に固定）：変分の形、平面 θ = 0.3 と円、密度比 10・1e3、N = 32・64
+    (B1) 観測の ‖Π‖²_m が (κ + 1)²/(4κ) を超えない（κ は、その作用素の m𝔹 の固有値から。超えたら、導出か台本の誤り）。
+    (B2) κ が、見積もり (1 + r)²/(4r)（β̄ρ̄ の、体積の割合 1/2 での値。r = 10 で 3.025、1e3 で 250.25）の 0.5〜2 倍の中。
+    (B3) 観測が、上界 (κ + 1)²/(4κ) の 0.3 倍以上（上界が、桁としてゆるくない）。
 """
 
 from __future__ import annotations
@@ -479,6 +494,57 @@ def regime():
     print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
 
 
+def kappa_of(op):
+    """κ(m 𝔹)：m^{1/2} 𝔹 m^{1/2} の固有値の最大 ÷ 最小（密な行列で）。"""
+    sm = np.sqrt(op["m"])
+    S = (op["B"].toarray() * sm[None, :]) * sm[:, None]
+    ev = np.linalg.eigvalsh(0.5 * (S + S.T))
+    return float(ev[-1] / ev[0]), float(ev[0]), float(ev[-1])
+
+
+def bound_tools():
+    ok = {}
+    op = build(32, 1e3, P27.PlaneGeo(0.3), "geo")
+    k, lo, hi = kappa_of(op)
+    ok["T9"] = abs(k - 1.0) <= 1e-10 and abs(proj_norm(op)[0] - 1.0) <= 1e-8
+    print("(T9) 面ごとに係数 1 つの形（𝔹 = m⁻¹）：κ − 1 = %.1e、‖Π‖²_m − 1 = %.1e  %s" % (k - 1.0, proj_norm(op)[0] - 1.0, "当たり" if ok["T9"] else "外れ"))
+    rng = np.random.default_rng(2)
+    worst = 0.0
+    for _ in range(200):                                         # 小さい密な例：W で直交な射影の、M でのノルム² ≤ (κ + 1)² / (4κ)
+        nn, kk = 8, 3
+        a = rng.standard_normal((nn, nn)); W = a @ a.T + 0.1 * np.eye(nn)
+        a = rng.standard_normal((nn, nn)); M = a @ a.T + 0.1 * np.eye(nn)
+        V = rng.standard_normal((nn, kk))
+        P = V @ np.linalg.solve(V.T @ W @ V, V.T @ W)            # W で直交な、span(V) への射影
+        Lm = np.linalg.cholesky(M)
+        nrm2 = np.linalg.norm(Lm.T @ P @ np.linalg.inv(Lm.T), 2) ** 2
+        ev = np.linalg.eigvals(np.linalg.solve(M, W)).real
+        kap = ev.max() / ev.min()
+        worst = max(worst, nrm2 / ((kap + 1.0) ** 2 / (4.0 * kap)))
+    ok["T10"] = worst <= 1.0 + 1e-9
+    print("(T10) 乱数の密な例 200 組：‖P‖²_M ÷ [(κ + 1)² / (4κ)] の最大 %.6f（1 以下なら、上界は破れていない）  %s" % (worst, "当たり" if ok["T10"] else "外れ"))
+    print("道具の行：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in ok.items()))
+
+
+def bound_main():
+    hit = {}
+    rows = []
+    for gname, gf in (("平面 θ=0.3", lambda: P27.PlaneGeo(0.3)), ("円", lambda: P27.CircleGeo())):
+        for ratio in (10.0, 1e3):
+            for n in (32, 64):
+                op = build(n, ratio, gf(), "var")
+                k, lo, hi = kappa_of(op)
+                obs = proj_norm(op)[0]
+                est = (1.0 + ratio) ** 2 / (4.0 * ratio)
+                rows.append((gname, ratio, n, k, lo, hi, obs, est))
+                print("(B) %s、密度比 %g、N = %d：m𝔹 の固有値 [%.4f, %.3f]、κ = %.3f（見積もり (1 + r)²/(4r) = %.3f）｜ 上界 κ = %.2f、(κ + 1)²/(4κ) = %.3f ｜ 観測 ‖Π‖²_m = %.3f" % (
+                    gname, ratio, n, lo, hi, k, est, k, (k + 1.0) ** 2 / (4.0 * k), obs), flush=True)
+    hit["B1"] = all(r[6] <= (r[3] + 1.0) ** 2 / (4.0 * r[3]) * (1.0 + 1e-6) for r in rows)
+    hit["B2"] = all(0.5 <= r[3] / r[7] <= 2.0 for r in rows)
+    hit["B3"] = all(r[6] >= 0.3 * (r[3] + 1.0) ** 2 / (4.0 * r[3]) for r in rows)
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
+
+
 CASES_R = ((1.0, 0.1, 0.01, 0.01), (1.0, 1e-3, 0.01, 0.01), (1.0, 1e-3, 0.01, 1.8e-4))
 
 
@@ -565,6 +631,10 @@ if __name__ == "__main__":
         tools()
     elif "--dyn" in sys.argv:
         dyn()
+    elif "--bound-tools" in sys.argv:
+        bound_tools()
+    elif "--bound" in sys.argv:
+        bound_main()
     elif "--tools2" in sys.argv:
         tools2()
     elif "--regime" in sys.argv:
