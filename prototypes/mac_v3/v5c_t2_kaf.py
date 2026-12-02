@@ -15,7 +15,8 @@ Prediction (fixed before the run; D's model, #518 16, F 20:57): if the transport
   source, the dt-direction ratio goes 2 -> 3..4 and the difference becomes 1/7 or less of KA1's. Otherwise: 読めない.
 Reading (fixed; #493 5.4's words unchanged and recorded beside; the lines below are this diagnosis's):
   For 重い相の内部 and 帯 (the regions of D's prediction; 軽い相の内部 recorded beside), N = 32 and 64:
-    q1: both dt-direction ratios d_0/d_1 and d_1/d_2 within [2.8, 4.6];
+    q1: both dt-direction ratios d_0/d_1 and d_1/d_2 within [2.8, 4.6]; where d_2 is under 10 x the floor (the
+        noise_floor of that region and N), d_0/d_1 alone within [2.8, 4.6] (C's important 1 on #525, before the run);
     q2: d_0(KAf) / d_0(KA1) <= 1/7 (d_0 = max |q_0 - q_1| on the region; KA1 from #499's record).
   Exhaustive, in order:
     (K-i)   a tool row false, or a region 領域が小さい                         -> "読めない：道具を先に"
@@ -38,6 +39,7 @@ T2 = 0.5747126436781609
 H_FIX = T2 / (148 * 64)
 LINE_RATIO = (2.8, 4.6)
 LINE_DIFF = 1.0 / 7.0
+FLOOR_MULT = 10.0                       # C on #525 (before the run): d_2 < 10 x floor -> q1 reads d_0/d_1 only
 KEY_REGIONS = ("重い相の内部", "帯")
 KA1_JSON = os.path.join("docs", "figures", "v5c_t2_rerun.json")
 
@@ -74,10 +76,13 @@ def questions(regs, ka1):
         for n in map(str, NS):
             d = r["differences"][n]
             rat = [d[0] / d[1] if d[1] > 0 else None, d[1] / d[2] if d[2] > 0 else None]
-            q1 = all(x is not None and LINE_RATIO[0] <= x <= LINE_RATIO[1] for x in rat)
+            fl = (r.get("floors") or {}).get(n)
+            near_floor = fl is not None and d[2] < FLOOR_MULT * fl        # C on #525: d_1/d_2 is the floor's noise
+            used = rat[:1] if near_floor else rat
+            q1 = all(x is not None and LINE_RATIO[0] <= x <= LINE_RATIO[1] for x in used)
             k = (ka1.get(reg) or {}).get(n)
             dr = d[0] / k[0] if k and k[0] > 0 else None
-            row[n] = {"dt_ratios": rat, "q1": q1, "d0_over_ka1": dr, "q2": dr is not None and dr <= LINE_DIFF}
+            row[n] = {"dt_ratios": rat, "d2_under_10_floor": near_floor, "ratios_used": len(used), "q1": q1, "d0_over_ka1": dr, "q2": dr is not None and dr <= LINE_DIFF}
         out[reg] = row
     return out
 

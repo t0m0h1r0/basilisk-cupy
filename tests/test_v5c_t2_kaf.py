@@ -101,3 +101,17 @@ def test_read_branches(tmp_path, kaf):
     json.dump({"transport_calls": 100}, open(os.path.join(d, M.R._name(("T2", "P1c", "-", 64, 2, 1e-10)) + ".calls.json"), "w"))
     r = K.read(d, kaf)
     assert not r["tool"]["T5"]["ok"] and r["kaf_branch"][0] == "K-i"
+
+
+def test_q1_reads_d0_d1_alone_near_the_floor():
+    """C on #525: with d_2 under 10 x the floor, d_1/d_2 (noise) is not used; above it, both ratios are."""
+    regs = {reg: {"differences": {"32": [1.6e-4, 4.0e-5, 4.0e-6], "64": [1.6e-4, 4.0e-5, 4.0e-6]},
+                  "floors": {"32": 1e-6, "64": 1e-6}} for reg in M.REGIONS}
+    ka1 = {reg: {"32": [2e-3, 1e-3, 5e-4], "64": [2e-3, 1e-3, 5e-4]} for reg in M.REGIONS}
+    q = K.questions(regs, ka1)                                    # d_1/d_2 = 10 (out of the line), d_2 = 4 x floor
+    assert all(q[r][n]["d2_under_10_floor"] and q[r][n]["q1"] and q[r][n]["ratios_used"] == 1
+               for r in K.KEY_REGIONS for n in ("32", "64"))
+    for reg in M.REGIONS:
+        regs[reg]["floors"] = {"32": 1e-8, "64": 1e-8}             # d_2 = 400 x floor: both ratios are read
+    q = K.questions(regs, ka1)
+    assert all((not q[r][n]["d2_under_10_floor"]) and (not q[r][n]["q1"]) for r in K.KEY_REGIONS for n in ("32", "64"))
