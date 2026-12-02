@@ -46,6 +46,31 @@
   (P3) 語は「作れる」（弱〜中）。線の内に入る組は、6 次式まで正確な H_c を使う (7, e6, 8)・(8, e6, 8)・(8, e6, 9) のどれか（弱）。
   外れが教えること：(P1) 外れ → 順 3 の読み（いまの塊では作れない）か、この台本の式が、順 3 の物と違う。(P2) 外れ →「この範囲の塊では解けない」：
   求積の一致のほかに、まだ数えていない拘束がある。(P3) 外れで (P2) 当たり →「式は解けるが、線を満たさない」：どの線（重みの正・条件数・精度）かを書く。
+
+2 段目の結果（固定 `90cbacc`）：(P1) 当たり。**(P2)・(P3) 外れ**：11 組の全てで残差が 1e-10 を超える（2.4e-5〜3.1e-2）。語「この範囲の塊では解けない」。
+  固定の読みのとおり「求積の一致のほかに、まだ数えていない拘束がある」。
+切り分け（見込み無し。原因を言う前の確かめ）
+  閉じ方だけは解ける（K_c <= R − 1 の組）。**補間の対だけ（H_v を自由にしても）が解けない**（残差 1.9e-5〜5.7e-5、H_c の取り方・R に依らない）。
+  補間の対の式の整合の条件：行の式に v^i（i >= 1）を掛けて足した物と、列の式に x_c^k を掛けて足した物は、同じ二重の和なので、
+      Σ_{c<Rc} H_c x_c^{i+k} − Σ_{1<=v<=Rc+2} H_v v^{i+k} = −γ(i, k)、  γ(i, k) = Σ_{1<=v<=Rc+2} v^i Σ_{c>=Rc} P[v−c+2] x_c^k（内部の補間の、切り口の双線形の形）。
+  左辺は i + k だけで決まるので、**γ(i, k) が i + k だけの関数でなければ、どんな重みでも解は無い**。
+  有理数の厳密な計算：6 点の内部（5 次式まで正確）では、i + k <= 4 の全ての組で一致し、**γ(3, 2) − γ(2, 3) = −15/128**（切り口の位置に依らない）。
+  8 点の内部 (−5, 49, −245, 1225, 1225, −245, 49, −5)/2048（7 次式まで正確）では、i, k <= 3 の全ての組で一致。
+  → 端 s_I 次の随伴の対には、内部の補間が 2 s_I 次式まで正確であることが要る（s_I = 3 なら 6 次式まで：対称な形では 8 点）。
+
+3 段目：8 点の内部の補間で、端 3 次の対が作れるか（H_c の自由なモーメントも動かす）
+  H_c = m4 の最小ノルム + (4 次式までのモーメントを変えない向き) t。t を、全体の式の最小二乗の残差が最小になるように動かす（`least_squares`、始点 t = 0）。
+  組：(K_c, R) = (7, 8)・(7, 9)・(8, 9)・(8, 10)・(9, 10)。補間の壁の側の行は Rc = max(K_c, R) + 3。
+  道具の行 `--tools8`（見込みの固定より前）
+    (T5) γ の厳密な値：6 点で γ(3, 2) − γ(2, 3) = −15/128（Rc = 8・10）、ほかの組の差は 0。8 点で全ての差が 0。
+    (T6) 一般化した式が、2 段目の値を再現：6 点、(7, e6, 8) の残差 3.4e-05、(5, m4, 6) の残差 1.7e-02（表示の桁まで）。
+    (T7) 8 点、s_I = 2、(K_c, R) = (5, 6)（H_c は一意の 5 点）：解ける（残差 1e-10 以下）、重みが正、対の端 2 次式まで 1e-9、内部 7 次式まで 1e-7。
+    (T8) t を動かす道具：s_I = 2、6 点、(7, 8) で、始点から残差 1e-10 以下に着く（t を動かさなくても解ける場合の通し）。
+  道具の行の記録（`--tools8`。3 段目の読む行より前に流した）
+    (T5) 当たり：6 点 γ(3,2) − γ(2,3) = −15/128（Rc = 8・10）、ほかは全て 0。8 点は全て 0。
+    (T6) 当たり：(7, e6, 8) 3.4e-05、(5, m4, 6) 1.7e-02（2 段目と同じ）。1・2 段目の出力も、一般化の後に流し直して変わらない。
+    (T7) 当たり：8 点、s_I = 2、(5, 6) で残差 3.6e-14、重みの最小 0.695、対の端 2 次式まで 8.9e-16、内部 7 次式まで 0、条件数 1.34。
+    (T8) 当たり：残差 3.1e-14。ただし |t| = 0（始点で既に解けていて、t は動いていない）。**t が動く場合の通しは、道具の行では確かめられていない。**
 """
 
 from __future__ import annotations
@@ -69,6 +94,8 @@ def _load(name, file):
 
 CS = _load("cs", "268_g1_compact_selection.py")
 PINNER = np.array([3.0, -25.0, 150.0, 150.0, -25.0, 3.0]) / 256.0     # 中心 c ← 頂点 c-2 .. c+3
+P8 = np.array([-5.0, 49.0, -245.0, 1225.0, 1225.0, -245.0, 49.0, -5.0]) / 2048.0   # 中心 c ← 頂点 c-3 .. c+4（7 次式まで正確）
+STENCIL = {"p6": (PINNER, 2), "p8": (P8, 3)}
 MOMC = np.array([0.0, -1 / 24, 0.0, 7 / 960, 0.0, -31 / 8064, 0.0])
 GROUPS = [(5, "m4", 6), (5, "m4", 7), (5, "m4", 8), (6, "m4", 7), (6, "m4", 8), (7, "m4", 8), (7, "e6", 7), (7, "e6", 8),
           (8, "e6", 8), (8, "e6", 9), (8, "m4", 9)]
@@ -88,15 +115,17 @@ def hc_block(K, kind):
     return 1.0 + d
 
 
-def combined(hc, R, Rc, sI, pair=True):
+def combined(hc, R, Rc, sI, pair=True, st="p6"):
     """閉じ方の式（+ 補間の対の式）。未知数 = [B, H_v(1..R), H_v0 | I_c の Rc 行]。"""
+    PS, L = STENCIL[st]
+    W = len(PS)
     set_R(R)
     Ac, bc, _, _, x0c = CS.system(hc)
     nclo = CS.NU_
     if not pair:
-        return Ac, bc, x0c, dict(nclo=nclo, R=R, Rc=0, ncol=0)
+        return Ac, bc, x0c, dict(nclo=nclo, R=R, Rc=0, ncol=0, st=st)
     assert Rc >= len(hc) and Rc >= R
-    ncol = Rc + 3
+    ncol = Rc + L + 1
     nb = Rc * ncol
     nu = nclo + nb
     idx = lambda c, v: nclo + c * ncol + v                    # noqa: E731
@@ -114,7 +143,7 @@ def combined(hc, R, Rc, sI, pair=True):
             row = np.zeros(nu)
             for c in range(Rc):
                 row[idx(c, v)] = hcx[c] * (c + 0.5) ** k
-            fix = sum(PINNER[v - c + 2] * hcx[c] * (c + 0.5) ** k for c in range(Rc, Rc + 8) if 0 <= v - c + 2 <= 5)
+            fix = sum(PS[v - c + L] * hcx[c] * (c + 0.5) ** k for c in range(Rc, Rc + 10) if 0 <= v - c + L < W)
             if 1 <= v <= R:
                 row[CS.NB + v - 1] = -float(v) ** k
                 rhs.append(-fix)
@@ -125,10 +154,10 @@ def combined(hc, R, Rc, sI, pair=True):
     b = np.concatenate([bc, rhs])
     x0 = np.concatenate([x0c, np.zeros(nb)])
     for c in range(Rc):
-        for o in range(6):
-            if 0 <= c - 2 + o < ncol:
-                x0[idx(c, c - 2 + o)] = PINNER[o]
-    return A, b, x0, dict(nclo=nclo, R=R, Rc=Rc, ncol=ncol)
+        for o in range(W):
+            if 0 <= c - L + o < ncol:
+                x0[idx(c, c - L + o)] = PS[o]
+    return A, b, x0, dict(nclo=nclo, R=R, Rc=Rc, ncol=ncol, st=st)
 
 
 def unpack(x, hc, info):
@@ -137,6 +166,7 @@ def unpack(x, hc, info):
     sol = {"hc": hc, "B": x[:CS.NB].reshape(R, CS.NCOL), "hv": x[CS.NB:CS.NB + R], "hv0": float(x[CS.NB + R])}
     if info["Rc"]:
         sol["rows"] = x[info["nclo"]:].reshape(info["Rc"], info["ncol"])
+        sol["st"] = info.get("st", "p6")
     return sol
 
 
@@ -169,9 +199,10 @@ def lp_positive(A, b, x0, info, box=3.0):
 
 def pair_ops(n, sol):
     Rc, ncol = sol["rows"].shape
+    PS, L = STENCIL[sol.get("st", "p6")]
     I = np.zeros((n, n + 1))
     for c in range(Rc, n - Rc):
-        I[c, c - 2:c + 4] = PINNER
+        I[c, c - L:c - L + len(PS)] = PS
     for c in range(Rc):
         I[c, :ncol] = sol["rows"][c]
         I[n - 1 - c, n - np.arange(ncol)] = sol["rows"][c]
@@ -193,7 +224,7 @@ def measure(sol, n=64, sI=3):
         I, Iv, hcf, hvf = pair_ops(n, sol)
         xv, xc = np.arange(n + 1) * h, (np.arange(n) + 0.5) * h
         e_end, e_in = 0.0, 0.0
-        for k in range(6):
+        for k in range(len(STENCIL[sol.get("st", "p6")][0])):
             ec, ev = np.abs(I @ xv ** k - xc ** k), np.abs(Iv @ xc ** k - xv ** k)[1:n]
             if k <= sI:
                 e_end = max(e_end, float(ec.max()), float(ev.max()))
@@ -295,5 +326,135 @@ def main():
         print("語：この範囲の塊では解けない")
 
 
+# ---------------------------------------------------------------- 3 段目 ----------------------------------------------------------------
+def gamma(i, k, Rc, st):
+    """切り口の双線形の形（有理数で厳密）。"""
+    from fractions import Fraction as F
+    PS, L = STENCIL[st]
+    den = 256 if st == "p6" else 2048
+    Pf = [F(int(round(v * den)), den) for v in PS]
+    tot = F(0)
+    for v in range(1, Rc + L + 1):
+        for c in range(Rc, Rc + 10):
+            o = v - c + L
+            if 0 <= o < len(Pf):
+                tot += F(v) ** i * Pf[o] * F(2 * c + 1, 2) ** k
+    return tot
+
+
+def gamma_table(st, Rc):
+    out = {}
+    for m in range(1, 7):
+        idx = [i for i in range(1, 4) if 0 <= m - i <= 3]
+        vals = [gamma(i, m - i, Rc, st) for i in idx]
+        for j, i in enumerate(idx):
+            out[(i, m - i)] = vals[j] - vals[0]
+    return out
+
+
+def hc_family(K):
+    from scipy.linalg import null_space
+    xi = np.arange(K) + 0.5
+    V = np.vstack([xi ** m for m in range(5)])
+    return hc_block(K, "m4"), null_space(V)
+
+
+def optimise(K, R, sI, st, Rc=None):
+    """H_c の自由なモーメントの向き t を動かして、全体の式の最小二乗の残差を最小にする。"""
+    from scipy.optimize import least_squares
+    base, N = hc_family(K)
+    Rc = Rc or max(K, R) + 3
+
+    def resid(t):
+        hc = base + N @ t
+        A, b, x0, _ = combined(hc, R, Rc, sI, st=st)
+        dx, *_ = np.linalg.lstsq(A, b - A @ x0, rcond=None)
+        return A @ (x0 + dx) - b
+
+    t = np.zeros(N.shape[1])
+    if N.shape[1]:
+        t = least_squares(resid, t, xtol=1e-15, ftol=1e-15, gtol=1e-15, max_nfev=400).x
+    hc = base + N @ t
+    A, b, x0, info = combined(hc, R, Rc, sI, st=st)
+    x, res = least_norm(A, b, x0)
+    return hc, A, b, x0, info, x, res, t
+
+
+def tools8():
+    from fractions import Fraction as F
+    ok = {}
+    g6 = {Rc: gamma_table("p6", Rc) for Rc in (8, 10)}
+    g8 = gamma_table("p8", 10)
+    ok["T5"] = (all(g6[Rc][(3, 2)] == F(-15, 128) and all(v == 0 for key, v in g6[Rc].items() if key != (3, 2)) for Rc in (8, 10))
+                and all(v == 0 for v in g8.values()))
+    print("(T5) γ の差：6 点 γ(3,2) − γ(2,3) = %s（Rc = 8）・%s（Rc = 10）、ほかは全て 0：%s。8 点は全て 0：%s  %s"
+          % (g6[8][(3, 2)], g6[10][(3, 2)], all(v == 0 for key, v in g6[8].items() if key != (3, 2)), all(v == 0 for v in g8.values()), "当たり" if ok["T5"] else "外れ"))
+    r = []
+    for K, kind, R in ((7, "e6", 8), (5, "m4", 6)):
+        hc = hc_block(K, kind)
+        A, b, x0, _ = combined(hc, R, max(K, R) + 2, 3, st="p6")
+        r.append(least_norm(A, b, x0)[1])
+    ok["T6"] = ("%.1e" % r[0] == "3.4e-05") and ("%.1e" % r[1] == "1.7e-02")
+    print("(T6) 2 段目の値の再現（6 点）：(7, e6, 8) %.1e、(5, m4, 6) %.1e  %s" % (r[0], r[1], "当たり" if ok["T6"] else "外れ"))
+    hc5 = hc_block(5, "m4")
+    A, b, x0, info = combined(hc5, 6, 9, 2, st="p8")
+    x, res = least_norm(A, b, x0)
+    m = measure(unpack(x, hc5, info), sI=2)
+    ok["T7"] = res <= 1e-10 and m["min_hv"] > 0 and m["pair_end"] <= 1e-9 and m["pair_in"] <= 1e-7
+    print("(T7) 8 点、s_I = 2、(5, 6)：残差 %.1e、重みの最小 %.3f、対の端 2 次式まで %.1e・内部 7 次式まで %.1e、条件数 %.2f  %s"
+          % (res, m["min_hv"], m["pair_end"], m["pair_in"], m["cond"], "当たり" if ok["T7"] else "外れ"))
+    hc, A, b, x0, info, x, res, t = optimise(7, 8, 2, "p6", Rc=10)
+    ok["T8"] = res <= 1e-10 and bool(np.isfinite(x).all())
+    print("(T8) t を動かす道具（s_I = 2、6 点、(7, 8)）：残差 %.1e、|t| = %.1e  %s" % (res, float(np.linalg.norm(t)), "当たり" if ok["T8"] else "外れ"))
+    print("道具の行（3 段目）：" + "  ".join("(%s) %s" % (k, "当たり" if v else "外れ") for k, v in ok.items()))
+
+
+GROUPS8 = [(7, 8), (7, 9), (8, 9), (8, 10), (9, 10)]
+
+
+def main8():
+    made, solv = [], []
+    for st in ("p6", "p8"):
+        print("内部の補間：%s" % ("6 点（5 次式まで正確）" if st == "p6" else "8 点（7 次式まで正確）"))
+        for K, R in GROUPS8:
+            hc, A, b, x0, info, x, res, t = optimise(K, R, 3, st)
+            m = measure(unpack(x, hc, info))
+            line = "  (K_c, R) = (%d, %d)：残差 %.1e、|t| = %.2e、H_c の最小 %.3f、H_v の最小 %.3f、条件数 %.3g、閉じ方 %.1e、対の端 %.1e・内部 %.1e" % (
+                K, R, res, float(np.linalg.norm(t)), m["min_hc"], m["min_hv"], m["cond"], m["clo3"], m["pair_end"], m["pair_in"])
+            best = ("最小ノルム", x, m) if good(m, res) else None
+            if res <= 1e-10 and st == "p8":
+                solv.append((K, R))
+                if not best and m["min_hc"] >= 0.1:
+                    xl, resl = lp_positive(A, b, x0, info)
+                    if xl is not None:
+                        ml = measure(unpack(xl, hc, info))
+                        line += " ｜ 線形計画：残差 %.1e、H_v の最小 %.3f、条件数 %.3g、対の端 %.1e" % (resl, ml["min_hv"], ml["cond"], ml["pair_end"])
+                        if good(ml, resl):
+                            best = ("線形計画", xl, ml)
+            if best and st == "p8":
+                made.append(((K, R), best, hc, info))
+            print(line + ("  → 線の内（%s）" % best[0] if best else ""), flush=True)
+    if made:
+        (K, R), (how, x, m), hc, info = min(made, key=lambda q: (q[0][0] + q[0][1], q[1][2]["cond"]))
+        sol = unpack(x, hc, info)
+        print("語：8 点の内部の補間なら作れる。最も小さい塊：(K_c, R) = (%d, %d)、%s の解。条件数 %.3f、4 次式の端の誤差：閉じ方 %.2e・補間の対 %.2e"
+              % (K, R, how, m["cond"], m["clo4"], m["pair_next"]))
+        np.set_printoptions(precision=10, suppress=True, linewidth=200)
+        print("H_c =", sol["hc"])
+        print("H_v(1..R) =", sol["hv"], " H_v0 =", sol["hv0"])
+        print("線の内の組：" + "、".join("(%d, %d)" % q[0] for q in made))
+    elif solv:
+        print("語：8 点の内部の補間で、式は解けるが、線を満たさない（解ける組：%s）" % "、".join("(%d, %d)" % q for q in solv))
+    else:
+        print("語：8 点の内部の補間でも、この範囲の塊では解けない")
+
+
 if __name__ == "__main__":
-    tools() if "--tools" in sys.argv else main()
+    if "--tools" in sys.argv:
+        tools()
+    elif "--tools8" in sys.argv:
+        tools8()
+    elif "--stage3" in sys.argv:
+        main8()
+    else:
+        main()
