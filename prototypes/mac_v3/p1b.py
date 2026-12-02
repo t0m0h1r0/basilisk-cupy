@@ -12,15 +12,26 @@ the default form "plain" is the existing step, unchanged.
 from __future__ import annotations
 
 
-def transport_step(g, S, T, f, u, v, Uh, Vh, dt, fu, fv, kw, form):
-    """Returns f^{n+1}, u*, v* (as Transport.step) for the form."""
+def transport_step(g, S, T, f, u, v, Uh, Vh, dt, fu, fv, kw, form, pP=None, rate=None):
+    """Returns f^{n+1}, u*, v* (as Transport.step) for the form. #180 P1c (design/180_r2_p1c_carried_base.md, PR #493):
+    "P1c" -- the base u~_d = u~_b - (tau/2) (1/rho_f^0) G (p_P - p_b) (p_P the predictor's pressure, p_b u~_b's; the
+    face density of the start, V / m^0; G = g.grad, the gradient the coupled solve puts on the pressure); "P1cA" (the
+    reserve (A)) -- u~_c = U^h - (tau/2) a_T. Both then u* = T_KA(u~) + (m^0/m^2)(u^n - u~) as P1b."""
     if form in (None, "plain"):
         return T.step(f, u, v, Uh, Vh, dt)
-    if form not in ("P1b", "V1"):
+    if form not in ("P1b", "V1", "P1c", "P1cA"):
         raise ValueError(form)
-    ut, vt, _ = S.solve(u, v, f, 0.5 * dt, fu, fv, **kw)           # u~_b
+    if form == "P1cA":
+        ut, vt = Uh - 0.5 * dt * rate[0], Vh - 0.5 * dt * rate[1]
+    else:
+        ut, vt, pb = S.solve(u, v, f, 0.5 * dt, fu, fv, **kw)       # u~_b
+        if form == "P1c":
+            mu0, mv0 = g.face_mass(f)
+            gx, gy = g.grad(pP - pb)
+            ut, vt = ut - 0.5 * dt * g.V * gx / mu0, vt - 0.5 * dt * g.V * gy / mv0
+            ut, vt = g.zero_walls(ut, vt)
     f1, Tu, Tv = T.step(f, ut, vt, Uh, Vh, dt)
-    if form == "P1b":
+    if form in ("P1b", "P1c", "P1cA"):
         mu0, mv0 = g.face_mass(f)
         mu2, mv2 = g.face_mass(f1)
         us, vs = Tu + (mu0 / mu2) * (u - ut), Tv + (mv0 / mv2) * (v - vt)

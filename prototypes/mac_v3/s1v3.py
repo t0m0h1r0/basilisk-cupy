@@ -36,12 +36,12 @@ class S1V3(S1TwoPhase):
         if self.advect:                          # S1TwoPhase's flag: advect=False drops the advection (P and T)
             acu, acv = advect_rate_T(g, f, u, v, carry=self.carry)
             fu, fv = self._Fs(t + 0.5 * dt, f, None)
-            Uh, Vh, _ = S.solve(u + 0.5 * dt * acu, v + 0.5 * dt * acv, f, 0.5 * dt, fu, fv, **kw)
+            Uh, Vh, pP = S.solve(u + 0.5 * dt * acu, v + 0.5 * dt * acv, f, 0.5 * dt, fu, fv, **kw)
             if self.form == "plain":
                 f1, us, vs = self.T.step(f, u, v, Uh, Vh, dt)
             else:
                 from prototypes.mac_v3.p1b import transport_step
-                f1, us, vs = transport_step(g, S, self.T, f, u, v, Uh, Vh, dt, fu, fv, kw, self.form)
+                f1, us, vs = transport_step(g, S, self.T, f, u, v, Uh, Vh, dt, fu, fv, kw, self.form, pP, (acu, acv))
             au, av = (us - u) / dt, (vs - v) / dt
         else:
             f1, au, av = f, 0.0 * u, 0.0 * v
