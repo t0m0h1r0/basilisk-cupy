@@ -12,10 +12,12 @@ Runs (stage1.drop_run, curvature "hf" unless said)
   R-b  the interface not moving: advect = False (no predictor advection, no transport: f stays f^0)
   R-c  dt / 2
   R-d  density ratio 1 (rho = (1, 1); the viscosities unchanged; dt as R-0: the capillary limit of ratio 1000)
-Readings (x = P(run) / P(R-0); one line per run; no combination)
+Readings (x = P(run) / P(R-0); one line per run; no combination). E's important 1 on aa4f1c4: a run whose status is not
+DONE reads "確かめられない（本が <status>）"; R-0 not DONE makes every reading "確かめられない".
   R-a  (C's minor: Y3's U run must have the same n, dt, steps, tolerance as R-0, else "確かめられない")
        x <= 1e-3 -> "曲率の誤差が要る（厳密な曲率では、寄生流は求解の水準）"; otherwise "曲率の誤差だけでは説明できない"
-  R-b  (C's important 1: advect=False cuts BOTH the fraction's transport and the momentum advection; not separated)
+  R-b  (C's important 1: advect=False cuts BOTH the fraction's transport and the momentum advection; not separated;
+       E's minor: f fixed also removes the old / new difference of the force's phi-bar)
        x >= 0.5 -> "移流（体積率の輸送と運動量の移流）は要らない：静止した体積率と曲率の誤差だけで出る";
        x <= 0.1 -> "移流（体積率の輸送か運動量の移流の、どちらか、または両方）が要る：分けない"; otherwise "どちらとも言えない"
   R-c  0.7 <= x <= 1.4 -> "時間積分（Δt）に依らない"; x <= 0.6 -> "時間積分の誤差が主"; otherwise "どちらとも言えない"
@@ -64,27 +66,31 @@ def main(out):
     P0 = r0.get("parasitic_all")
     res = {"diagnosis": True, "R-0": {"equal_to_record": bool(same), "P": P0}}
 
-    def row(name, P, words):
+    def row(name, P, words, status="DONE"):
+        if status != "DONE":                                  # E's important 1: a run that did not end normally
+            return {"P": P, "x": None, "word": "確かめられない（本が %s）" % status}
         if not same or P is None or P0 in (None, 0):
             return {"P": P, "x": None, "word": "確かめられない"}
         x = P / P0
         return {"P": P, "x": x, "word": words(x)}
     same_cfg = all(y3.get(k) == r0.get(k) for k in ("n", "dt", "steps", "tolerance", "steps_planned"))
+    if r0.get("status") != "DONE":
+        same = False                                          # the base did not end normally: nothing is read
     res["R-a"] = (row("R-a", y3.get("parasitic_all"),
                       lambda x: "曲率の誤差が要る（厳密な曲率では、寄生流は求解の水準）" if x <= 1e-3 else
-                      "曲率の誤差だけでは説明できない") if same_cfg else
+                      "曲率の誤差だけでは説明できない", y3.get("status")) if same_cfg else
                   {"P": y3.get("parasitic_all"), "x": None, "word": "確かめられない（Y3 の本の設定が R-0 と違う）"})
     res["R-a"]["config"] = {k: (y3.get(k), r0.get(k)) for k in ("n", "dt", "steps", "tolerance", "steps_planned")}
     res["R-b"] = row("R-b", runs["R-b"].get("parasitic_all"),
-                     lambda x: ("移流（体積率の輸送と運動量の移流）は要らない：静止した体積率と曲率の誤差だけで出る" if x >= 0.5 else
+                     lambda x: ("移流（体積率の輸送と運動量の移流）は要らない：静止した体積率と曲率の誤差だけで出る（体積率が動かないので、力の φ̄ の新旧の差も無い）" if x >= 0.5 else
                                 "移流（体積率の輸送か運動量の移流の、どちらか、または両方）が要る：分けない" if x <= 0.1 else
-                                "どちらとも言えない"))
+                                "どちらとも言えない"), runs["R-b"].get("status"))
     res["R-c"] = row("R-c", runs["R-c"].get("parasitic_all"),
                      lambda x: ("時間積分（Δt）に依らない" if 0.7 <= x <= 1.4 else "時間積分の誤差が主" if x <= 0.6 else
-                                "どちらとも言えない"))
+                                "どちらとも言えない"), runs["R-c"].get("status"))
     res["R-d"] = row("R-d", runs["R-d"].get("parasitic_all"),
                      lambda x: ("密度比 1000 が要る（密度の跳びの離散化か、軽い相の慣性の小ささ：分けない）" if x <= 0.1 else
-                                "密度比に依らない" if x >= 0.5 else "どちらとも言えない"))
+                                "密度比に依らない" if x >= 0.5 else "どちらとも言えない"), runs["R-d"].get("status"))
     for name, r in runs.items():
         res.setdefault(name, {}).update({k: r.get(k) for k in ("status", "parasitic", "parasitic_all", "drift_all",
                                                                "margin_min", "W_min", "dt", "steps")})
