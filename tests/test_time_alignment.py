@@ -319,3 +319,19 @@ def test_scanner_mutant_call_only_misses_the_alias():
 def test_no_new_time_only_readings():
     new = sorted(_time_only_callers(_repo_texts()) - set(STAGE1_ROSTER))
     assert not new, "readings through the time gate only (use prototypes.dossier.classify_gated): %s" % new
+
+
+def test_group_from_records_keeps_dts_and_last_dt():
+    """#422 F: group_from_records copies "dts" and "last_dt"; a run whose last step was shortened to land on T is
+    OK through the gate, and the same record without them (the old copy) is judged by steps x dt (INVALID)."""
+    from prototypes.time_alignment import check_time_alignment, group_from_records
+    T, dt = 1.0, 0.3
+    tr_last = {"steps": 4, "dt": dt, "last_dt": T - 3 * dt, "t0": 0.0, "measure_steps": []}
+    tr_dts = {"steps": 4, "dts": [dt, dt, dt, T - 3 * dt], "dt": dt, "t0": 0.0, "measure_steps": []}
+    g = group_from_records([{"time_record": tr_last}, {"time_record": tr_dts}])
+    assert g[0]["last_dt"] == T - 3 * dt and g[1]["dts"][-1] == T - 3 * dt
+    assert check_time_alignment(g, {"t_end": T, "t_measure": []})["status"] == "OK"
+    old = [{k: v for k, v in e.items() if k not in ("dts", "last_dt")} for e in g]     # the copy before the fix
+    assert check_time_alignment(old, {"t_end": T, "t_measure": []})["status"] == "INVALID"
+    assert group_from_records([{"time_record": {"steps": 2, "dt": 0.5, "t0": 0.0}}])[0].keys() == {
+        "steps", "dt", "t0", "measure_steps"}                                           # absent keys stay absent
