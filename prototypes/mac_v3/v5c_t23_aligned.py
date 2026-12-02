@@ -7,7 +7,8 @@ exactly, dt0 = T / m0 (close to 0.125/32). The T/4, T/2 samples align only if m 
 Runs: T2 (Y5, moving, density ratio 1e3, uniform_mu) and T3 (Y5 as it is), P1c, N = 32, 64, k = 0..3 (tol 1e-10) +
 floors k = 3 tol 1e-11: 20 runs.
 Tool row: every run's |end time - T| <= 1e-12 -> "終わりの時刻がそろう"; otherwise the runs listed and nothing read.
-Words: v5c_run_b.read's (T2: the V-5b T2 words; T3: the record row's), with dt0 = T / m0.
+Words: v5c_run_b.read's (T2: the V-5b T2 words; T3: the record row's), with dt0 = T / m0, read through
+prototypes.time_alignment.classify_checked (E's method: a group not OK gives INVALID and no type word).
 """
 
 from __future__ import annotations
@@ -97,11 +98,17 @@ def read(outdir):
                 continue
             cf = [[x["q"][Rg[n][reg]] for x in S[n]] for n in (32, 64)]
             fl = [dc.noise_floor(cf[i][3], Fl[n]["q"][Rg[n][reg]]) for i, n in enumerate((32, 64))]
-            c = dc.classify(cf[0], cf[1], dt0, floors=fl, kind="max")
+            from prototypes.time_alignment import classify_checked      # E's method: the check inside the reading
+            grp = {n: [{"steps": x["steps"], "dt": period(row) / x["steps"], "t0": 0.0} for x in S[n]] for n in (32, 64)}
+            c = classify_checked(cf[0], cf[1], dt0, grp[32], grp[64], {"t_end": period(row)}, floors=fl, kind="max")
             d = [[float(np.abs(cf[i][j] - cf[i][j + 1]).max()) for j in range(3)] for i in range(2)]
-            regs[reg] = {"classify": c["word"], "s": c.get("s"), "a": c["info"][1].get("a"), "faces_coarse": cnt,
-                         "rw": R._regword(c), "differences": d}
+            regs[reg] = {"classify": c["word"], "s": c.get("s"), "a": (c["info"][1] or {}).get("a"), "faces_coarse": cnt,
+                         "rw": ("INVALID" if c["word"].startswith("INVALID") else R._regword(c)), "differences": d,
+                         "time_check": c["time_check"]["status"]}
         rws = {k: v["rw"] for k, v in regs.items()}
+        if any(v == "INVALID" for v in rws.values()):
+            res[row] = {"regions": regs, "word": "INVALID（終わりの時刻の不一致）", "dt0": dt0}
+            continue
         if row == "T3":
             h = rws["重い相の内部"]
             word = ("確かめられない（領域が小さい）" if h == "領域が小さい" else

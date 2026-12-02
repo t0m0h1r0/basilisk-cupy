@@ -78,16 +78,25 @@ def main(out):
           "prototypes/g1/periodic.py:run、walls*.py:run、formal.py:run_P / run_W（dt = T_END / steps）", "rule": "divide",
           "T": 0.5, "worst_offset": 0.0, "affected": False,
           "runs": "dt = T_END / steps：終わりは定義で T（丸めだけ）。途中の測定の時刻は無い"}
-    C = {"result": "C の ũ_c の診断（#472 の C のコメント）", "where": "C の台本（このリポジトリの main に無い）",
-         "rule": "未確認", "affected": None, "runs": "未確認（台本を読めていない）"}
-    D1 = {"result": "D の 1 次元の模型（design/checks）", "where":
-          "179_band_cut_1d.py:25、180_s1_transport.py:18、180_v5_transport.py:544-702、180_g2b_moving_coefficient.py:90、"
-          "180_v5b_time_form.py:253（int(round(64 / C)) を run の steps に）、319_v1b_model.py:165、319_v1_reading.py:151",
-          "rule": "round（ceil の形は無い）", "affected": None,
-          "runs": "形は round。割り切れない組み合わせではずれる。上の 2 つ（V-1 の読み直し・V-1b）以外は、割り切れるかを確かめていない"}
-    res = {"items": items + [G1, C, D1], "Y5_period": {"T3（粘度比 55、並進あり）": T5, "T2（粘度一様、並進あり）": T5u, "静止（粘度比 55）": T5s}}
+    C = item("C の ũ_c の診断（#472 の C のコメント。C の 2026-12-02 の答え：y011_run、T = 0.25、dt = T/64/2^k）",
+             "C の台本（main に無い）：prototypes/mac_v3/y0.py:407（y011_run）", "round", 0.25,
+             [0.25 / 64 / 2 ** k for k in range(4)])
+    D1 = [
+        item("D：179_band_cut_1d（Δt = C h、C = 0.5、T = 0.5、N = 64〜512）", "design/checks/179_band_cut_1d.py:24-25", "round",
+             0.5, [0.5 / n for n in (64, 128, 256, 512)]),
+        item("D：180_v5_transport（T = 0.25、Δt₀ = 1/256 から半分ずつ）", "design/checks/180_v5_transport.py:549-554, 664", "round",
+             0.25, [1.0 / 256 / 2 ** k for k in range(4)]),
+        {"result": "D：180_s1_transport・180_v5b_*（S1〜S3・(L)・粘度の跳び・段の時刻）・180_g2b_moving_coefficient",
+         "where": "180_s1_transport.py:18-19（C = T/(steps h)）、180_v5b_time_form.py:245-246 ほか（steps = 128·2^k、C = T n/steps）、"
+                  "180_g2b_moving_coefficient.py:61-62（tau = T_/steps）", "rule": "divide", "worst_offset": 0.0,
+         "affected": False, "runs": "ステップ数を先に決めて Δt（または C）を割り算で作る：終わりは定義で T"},
+        {"result": "D：343_h1_*（空間の次数だけを読む）", "where": "343_h1_candidate2.py:128-140（run：travel = steps C h）",
+         "rule": "space only", "worst_offset": None, "affected": False,
+         "runs": "N ごとに終わりの時刻は違うが、各本の実際の時刻（travel）の厳密解と比べるので、時刻のずれは誤差に入らない。時間の次数は読まない"},
+    ]
+    res = {"items": items + [G1, C] + D1, "Y5_period": {"T3（粘度比 55、並進あり）": T5, "T2（粘度一様、並進あり）": T5u, "静止（粘度比 55）": T5s}}
     json.dump(res, open(out, "w"), ensure_ascii=False, indent=1, default=float)
-    for it in items + [G1, C, D1]:
+    for it in items + [G1, C] + D1:
         print("%-60s %-10s worst %s affected %s" % (it["result"][:60], it["rule"], it.get("worst_offset"), it["affected"]))
 
 
