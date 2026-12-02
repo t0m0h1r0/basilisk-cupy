@@ -206,16 +206,23 @@ def main(argv):
     checks, out = argv[0], argv[1]
     load(checks)
     R = {"norm": {}, "long": {}, "growth": {}, "err": {}}
+
+    def dump(stage):                                      # C's minor on #480: the results written as they come
+        json.dump(dict(R, stage=stage), open(out + ".partial", "w"), ensure_ascii=False,
+                  default=lambda x: float(x) if np.isscalar(x) else str(x))
+        print("stage=%s" % stage, flush=True)
     # (G0) the tools: T3 grows; T1's order p0
     R["norm"]["T3"] = {r: op_norm(r, 0.0, "B1", 4, cut=False)[0] for r in RATIOS}
     e = [run_err(n, 1.0, "B1", 0, force=False)[0].max() for n in (512, 1024)]
     p0 = float(np.log2(e[0] / e[1]))
     R["p0"] = p0
+    dump("G0_tools")
     # (G0) the guard rows (spec 3, 補足 2): T2 against T1, and T2's long time
     R["norm"]["T1"] = op_norm(1.0, 0.0, "B1", 4, force=False)[0]
     for kb in BANDS:
         for k in KS:
             R["long"]["T2|%s|%d" % (kb, k)] = op_norm(1.0, 0.0, kb, k, steps=4096)[1]
+    dump("G0_guard")
     # (Ga) the density-ratio scan (k = 4)
     for kb in BANDS:
         for r in SCAN:
@@ -231,6 +238,7 @@ def main(argv):
             R["long"]["%s|%d" % (kb, k)] = op_norm(1e3, 0.0, kb, k, steps=4096)[1]
             R["growth"]["%s|%d" % (kb, k)] = {r: growth(kb, k, r) for r in RATIOS}
             R["growth"]["T2|%s|%d" % (kb, k)] = growth(kb, k, 1.0)
+    dump("Ga")
     # (Gb), (Gc)
     for kb in BANDS:
         for k in KS:
@@ -241,6 +249,7 @@ def main(argv):
                     rows[n] = {"max": float(err.max()), "L1": float(err.mean()),
                                **{"d%d" % d: float(err[dist >= d].max()) if (dist >= d).any() else None for d in DS}}
                 R["err"]["%s|%d|%g" % (kb, k, r)] = rows
+                dump("Gb_%s_%d_%g" % (kb, k, r))
     od = lambda a, b: float(np.log2(a / b)) if a and b else float("nan")   # noqa: E731
     W = {}
     g3 = R["norm"]["T3"]
