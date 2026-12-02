@@ -268,3 +268,54 @@ def test_no_new_direct_calls():
                         break
     new = sorted(found - set(ROSTER) - set(NOT_D_READING))
     assert not new, "calls of classify / grid_word outside the roster (use prototypes.time_alignment): %s" % new
+
+
+# Stage 2 (E's dossier method 3): a reading through the TIME gate only (classify_checked / grid_word_checked) bypasses the
+# dossier; only the fixed stage-1 scripts and the dossier module may call them directly.
+STAGE1_ROSTER = {
+    "prototypes/dossier.py": "the dossier gate calls the time-gated readings after check_dossier",
+    "prototypes/mac_v3/v5c_t23_aligned.py": "the stage-1 rerun script (#499; fixed before stage 2)",
+    "prototypes/mac_v3/v5c_t2_rerun.py": "the stage-1 rerun with controls (#499; fixed before stage 2)",
+}
+
+
+GATE_ONLY_PAT = r"\b(?:classify_checked|grid_word_checked)\b"     # any mention: a call, an import, an alias
+
+
+def _time_only_callers(texts, pat=GATE_ONLY_PAT):
+    import re
+    rx = re.compile(pat)
+    return {p for p, txt in texts.items() if p != "prototypes/time_alignment.py" and rx.search(txt)}
+
+
+def _repo_texts():
+    import os
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    out = {}
+    for top in ("prototypes", "design/checks", "cases"):
+        for dp, _, fs in os.walk(os.path.join(root, top)):
+            for fn in fs:
+                if fn.endswith(".py"):
+                    path = os.path.relpath(os.path.join(dp, fn), root).replace(os.sep, "/")
+                    out[path] = open(os.path.join(dp, fn), encoding="utf-8").read()
+    return out
+
+
+SYN = {"prototypes/x_call.py": "w = TA.classify_checked(a, b, dt0, g1, g2, tg)",
+       "prototypes/x_alias.py": "from prototypes.time_alignment import grid_word_checked as gw\nw = gw(f, dt0, 0, g, tg)",
+       "prototypes/x_gated.py": "from prototypes.dossier import classify_gated\nw = classify_gated(a, b, dt0, d1, d2, tg, exp)",
+       "prototypes/time_alignment.py": "def classify_checked(...): ..."}
+
+
+def test_scanner_finds_calls_and_aliases():
+    assert _time_only_callers(SYN) == {"prototypes/x_call.py", "prototypes/x_alias.py"}
+
+
+def test_scanner_mutant_call_only_misses_the_alias():
+    """Instruction 30-2: the earlier pattern (a call 'name(' only) misses an aliased import -- the mutant fails."""
+    assert _time_only_callers(SYN, r"(?:classify_checked|grid_word_checked)\s*\(") != {"prototypes/x_call.py", "prototypes/x_alias.py"}
+
+
+def test_no_new_time_only_readings():
+    new = sorted(_time_only_callers(_repo_texts()) - set(STAGE1_ROSTER))
+    assert not new, "readings through the time gate only (use prototypes.dossier.classify_gated): %s" % new

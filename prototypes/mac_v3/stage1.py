@@ -475,10 +475,25 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t
             "samples": samples, "margin_min": mm, "W_min": wm, "seconds": time.time() - t0,
             "t_end_error": abs(steps * dt - t_end_periods * T),
             # #496 (C's important 1, E's minor 2): the time record for prototypes.time_alignment (the actual values)
+            "dossier": _y5_dossier(I, taken, dt, targets, t_end_periods, T, n, RHO, MU if solver_mu is None else solver_mu,
+                                   uniform_mu, translate, U, tol, nvec, ratio, unconv, status, len(ws), u, v, f),
             "time_record": {"steps": taken, "dt": dt, "t0": 0.0, "t_end_target": t_end_periods * T,
                             "measure_steps": [targets[fr] for fr in sorted(targets) if fr < t_end_periods - 1e-12],
                             "t_measure_target": [fr * T for fr in sorted(targets) if fr < t_end_periods - 1e-12]},
             **({"fields": (f, u, v)} if keep_fields else {})}
+
+
+def _y5_dossier(I, taken, dt, targets, t_end_periods, T, n, RHO, MU, uniform_mu, translate, U, tol, nvec, ratio, unconv,
+                status, nwarn, u, v, f):
+    """#180 stage 2 (E's dossier): written by the running code (the scheme from the integrator instance I)."""
+    from prototypes import dossier as DS
+    ms = [targets[fr] for fr in sorted(targets) if fr < t_end_periods - 1e-12]
+    return DS.make({"steps": taken, "dt": dt, "t0": 0.0, "measure_steps": ms},
+                   {"case": "Y5", "N": n, "rho": list(RHO), "mu": list(MU), "uniform_mu": bool(uniform_mu),
+                    "translate": bool(translate), "U": list(U), "tol": tol, "nvec": list(nvec), "ratio": ratio,
+                    "t_end_periods": t_end_periods, "initial": "cases.r0_shear.Shear exact at t = 0 (y5.exact)"},
+                   DS.scheme_of(I),
+                   {"unconverged": unconv, "status": status, "finite": DS.finite(u, v, f), "warnings": nwarn})
 
 
 # --- Y7 ------------------------------------------------------------------------------------------------------------
