@@ -28,6 +28,7 @@ N, DELTA = 16, 1e-7
 TAPS = ("f0", "u0", "Uh", "f1", "us", "U1")
 SLOTS = [(s, a) for s in ("P", "T", "C1", "C2")
          for a in (("ru", "rv", "f", "fu", "fv") if s != "T" else ("f", "u", "v", "Uh", "Vh"))]
+SLOTS_P1B = SLOTS[:5] + [("Ub", a) for a in ("ru", "rv", "f", "fu", "fv")] + SLOTS[5:]
 _ALL_C = {"%s.%s" % (s, a) for s in ("C1", "C2") for a in ("ru", "rv", "f", "fu", "fv")}
 # The direct reads (E's page 3): P reads f0, u0; T reads f0, u0, Uh; C1 / C2's density, viscosity and force read f1 (and
 # f0 through phi-bar); C1's right side reads u0, u* (au); C2's reads u0, u*, U1 (k1). Followed through the step:
@@ -38,6 +39,20 @@ EXPECTED = {
     "f1": {"C1.f", "C1.fu", "C1.fv", "C2.f", "C2.fu", "C2.fv", "C2.ru", "C2.rv"},   # C2's k1 = (U1 - u) / gd
     "us": {"C1.ru", "C1.rv", "C2.ru", "C2.rv"},
     "U1": {"C2.ru", "C2.rv"},
+}
+
+
+_UB = {"Ub.ru", "Ub.rv", "Ub.f", "Ub.fu", "Ub.fv"}
+# #180 V-5b, P1b (design/180_r2_transport_time_form.md 2.1, 2.2): u~_b = the predictor's solve without the rate, reading
+# f0 (density, viscosity, force) and u0; T carries u~_b (its u, v slots read f0, u0) by Uh; u* = T(u~_b) + (m0/m2)(u0 - u~_b)
+# reads f1 through m2, so C1's right side reads f1 too (the mass of the new configuration); otherwise as EXPECTED.
+EXPECTED_P1B = {
+    "f0": EXPECTED["f0"] | {"Ub.f", "Ub.fu", "Ub.fv", "T.u", "T.v"},
+    "u0": EXPECTED["u0"] | {"Ub.ru", "Ub.rv"},
+    "Uh": set(EXPECTED["Uh"]),
+    "f1": EXPECTED["f1"] | {"C1.ru", "C1.rv"},
+    "us": set(EXPECTED["us"]),
+    "U1": set(EXPECTED["U1"]),
 }
 
 
@@ -69,16 +84,17 @@ def _force(gf, mutant):
     return ff
 
 
-def _step(carry, tap=None, mutant=None, ctx=None):
+def _step(carry, tap=None, mutant=None, ctx=None, form="plain"):
     from prototypes.mac_v3.s1v3 import S1V3
     g, gf, f0, u0, v0, sig = ctx
-    I = S1V3(g, force_ff=_force(gf, mutant), carry=carry, tol=1e-10, uref=1.0)
+    I = S1V3(g, force_ff=_force(gf, mutant), carry=carry, tol=1e-10, uref=1.0, form=form)
+    names = ("P", "C1", "C2") if form == "plain" else ("P", "Ub", "C1", "C2")
     rec, calls = {}, {"n": 0}
     o_solve, o_T = I.S.solve, I.T.step
     cp = (lambda a: None if a is None else np.array(a, copy=True))  # noqa: E731
 
     def solve(ru, rv, f, tau, fu=None, fv=None, **kw):
-        k = ("P", "C1", "C2")[calls["n"]]
+        k = names[calls["n"]]
         calls["n"] += 1
         if mutant == "c1_old_f" and k in ("C1", "C2"):
             f = f_start
@@ -107,15 +123,19 @@ def _step(carry, tap=None, mutant=None, ctx=None):
     return rec
 
 
-def tt2(carry, mutant=None, ctx=None):
+def tt2(carry, mutant=None, ctx=None, form="plain", expected=None):
+    """form "P1b": the slots include u~_b's solve (Ub) and the expectation EXPECTED_P1B; the run's form may differ from
+    the expectation's (a mutant: e.g. form "V1" against EXPECTED_P1B)."""
     ctx = ctx or _setup()
-    base = _step(carry, None, mutant, ctx)
+    exp = expected if expected is not None else (EXPECTED if form == "plain" else EXPECTED_P1B)
+    slots = SLOTS if form == "plain" else SLOTS_P1B
+    base = _step(carry, None, mutant, ctx, form)
     M = {}
     for tp in TAPS:
-        r = _step(carry, tp, mutant, ctx)
-        M[tp] = sorted("%s.%s" % (s, a) for s, a in SLOTS
+        r = _step(carry, tp, mutant, ctx, form)
+        M[tp] = sorted("%s.%s" % (s, a) for s, a in slots
                        if not (base[s][a] is None and r[s][a] is None) and not np.array_equal(base[s][a], r[s][a]))
-    diff = {tp: {"missing": sorted(EXPECTED[tp] - set(M[tp])), "extra": sorted(set(M[tp]) - EXPECTED[tp])}
+    diff = {tp: {"missing": sorted(exp[tp] - set(M[tp])), "extra": sorted(set(M[tp]) - exp[tp])}
             for tp in TAPS}
     return {"matrix": M, "diff": {k: v for k, v in diff.items() if v["missing"] or v["extra"]},
             "pass": all(not v["missing"] and not v["extra"] for v in diff.values())}
@@ -135,7 +155,7 @@ def tt1(mutant=None, ctx=None):
     return {"responds": out, "pass": bool(out["f"] and out["f_old"])}
 
 
-def tt3(carry, mutant=None, ctx=None):
+def tt3(carry, mutant=None, ctx=None, form="plain"):
     """TT-3 (L1 at the call points, E's important 1 on #465): a spy on force_ff inside S1V3.step records each call's
     (f, f_old). The design (design/240 3.2): P with (f^n, None); C1 and C2 with (f^{n+1}, f^n), f^{n+1} the object T
     returned and f^n bitwise the step's input. Mutants "c1_no_fold" / "c2_no_fold": that correction's call drops
@@ -148,7 +168,7 @@ def tt3(carry, mutant=None, ctx=None):
     def spy(t, f, f_old):
         calls.append((f, f_old))
         return base_ff(t, f, f_old)
-    I = S1V3(g, force_ff=spy, carry=carry, tol=1e-10, uref=1.0)
+    I = S1V3(g, force_ff=spy, carry=carry, tol=1e-10, uref=1.0, form=form)
     o_T, o_Fs = I.T.step, I._Fs
 
     def Tstep(*a):
@@ -192,6 +212,14 @@ def run_all():
                   for v in res["TT-2"].values())
           and all(v["design"]["pass"] and not v["mutant c1_no_fold"]["pass"] and not v["mutant c2_no_fold"]["pass"]
                   for v in res["TT-3"].values()))
+    # #180 V-5b: P1b (K-A's carry): TT-2 against EXPECTED_P1B with the mutants V1 (no m0/m2) and c1_old_f; TT-3 as plain
+    with default_ka():
+        p = {"design": tt2("KA", None, ctx, "P1b"), "mutant V1": tt2("KA", None, ctx, "V1", expected=EXPECTED_P1B),
+             "mutant c1_old_f": tt2("KA", "c1_old_f", ctx, "P1b"), "TT-3": tt3("KA", None, ctx, "P1b"),
+             "TT-3 mutant c2_no_fold": tt3("KA", "c2_no_fold", ctx, "P1b")}
+    res["P1b"] = p
+    ok = ok and p["design"]["pass"] and not p["mutant V1"]["pass"] and not p["mutant c1_old_f"]["pass"] \
+        and p["TT-3"]["pass"] and not p["TT-3 mutant c2_no_fold"]["pass"]
     res["pass"] = bool(ok)
     return res
 

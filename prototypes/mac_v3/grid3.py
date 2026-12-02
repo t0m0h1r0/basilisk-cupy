@@ -388,8 +388,9 @@ def advect_rate3(g, f, u, v, consistent=True, carry="donor"):
 class S1Box:
     """S1 (prototypes.mac_v2.s1.S1TwoPhase's step) on Grid3, the force in each coupled stage."""
 
-    def __init__(self, g, force=None, tol=1e-10, uref=1.0, advect=True, carry="donor"):
+    def __init__(self, g, force=None, tol=1e-10, uref=1.0, advect=True, carry="donor", form="plain"):
         self.g, self.force, self.uref = g, force, uref
+        self.form = form                         # #180 V-5b: "plain" (unchanged), "P1b" or "V1" (prototypes/mac_v3/p1b.py)
         self.advect = advect                     # False: the advection dropped (P and T), as S1TwoPhase's flag
         self.S = StageSolver3(g, tol)
         self.carry = carry                       # #449: "donor" (the default) or "KA", the transport and the rate
@@ -413,8 +414,12 @@ class S1Box:
         if self.advect:
             acu, acv = advect_rate3(self.g, f, u, v, carry=self.carry)
             fu, fv = self._F(t + 0.5 * dt, f)
-            Uh, Vh, _ = S.solve(u + 0.5 * dt * acu, v + 0.5 * dt * acv, f, 0.5 * dt, fu, fv, **kw)
-            f1, us, vs = self.T.step(f, u, v, Uh, Vh, dt)
+            Uh, Vh, pP = S.solve(u + 0.5 * dt * acu, v + 0.5 * dt * acv, f, 0.5 * dt, fu, fv, **kw)
+            if self.form == "plain":
+                f1, us, vs = self.T.step(f, u, v, Uh, Vh, dt)
+            else:
+                from prototypes.mac_v3.p1b import transport_step
+                f1, us, vs = transport_step(self.g, S, self.T, f, u, v, Uh, Vh, dt, fu, fv, kw, self.form, pP, (acu, acv))
             au, av = (us - u) / dt, (vs - v) / dt
         else:
             f1, au, av = f, 0.0 * u, 0.0 * v

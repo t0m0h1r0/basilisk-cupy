@@ -382,12 +382,17 @@ def seeded(row, kw):
 
 
 # --- Y5 ------------------------------------------------------------------------------------------------------------
-def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t_end_periods=1.0):
+def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t_end_periods=1.0,
+           uniform_mu=False, keep_fields=False):
     """ratio (V-5's E4 (ii)): the density ratio (None: RHO's 1000, the exact solution of that ratio); t_end_periods:
-    the run's end in periods T (the samples stay at T/4, T/2, T, those before the end)."""
+    the run's end in periods T (the samples stay at T/4, T/2, T, those before the end). #180 V-5b (note 164's T2):
+    uniform_mu -- both phases with the heavy phase's viscosity (the exact solution of that pair); keep_fields -- the
+    final (f, u, v) in the record (key "fields"). Both default to the old behaviour."""
     from cases.r0_shear import MU, RHO, Shear
     if ratio is not None:
         RHO = (1.0, 1.0 / ratio)
+    if uniform_mu:
+        MU = (MU[0], MU[0])
     from prototypes.mac_v2.runs2 import _nsteps
     from prototypes.mac_v3.errors3 import Band, split
     from prototypes.mac_v3.s1v3 import S1V3
@@ -463,7 +468,8 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t
     return {"row": "Y5", "unconverged": unconv, "n": n, "translate": translate, "U": list(U), "dtn": dtn, "dt": dt, "T": T, "tol": tol,
             "steps_planned": steps, "status": status, "blew": blew, "points_ok": status == "DONE",
             "mass": mass, "momentum": mom, "div": div, "cfl_max": cfl, "ke_increase_max": ke_inc,
-            "samples": samples, "margin_min": mm, "W_min": wm, "seconds": time.time() - t0}
+            "samples": samples, "margin_min": mm, "W_min": wm, "seconds": time.time() - t0,
+            **({"fields": (f, u, v)} if keep_fields else {})}
 
 
 # --- Y7 ------------------------------------------------------------------------------------------------------------
