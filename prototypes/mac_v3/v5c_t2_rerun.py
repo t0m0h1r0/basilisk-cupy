@@ -14,8 +14,15 @@ from each run's own time_record):
           dt = (0.125/32) / 2^k), N = 32, k = 0..3: 4 runs. Its group (from the time_record) must be INVALID.
   NC2     the NEGATIVE control of the type: K-A on the single-phase T1, path (ii) (the known dt type, V-5b: (b), a = 2.51),
           y0.y011_run(time_record=True), N = 64, 128, dt = T/64 / 2^k: 8 runs. Expected: the gate OK and "(b) Δt 型".
-Reading (fixed): the controls first -- PC "(0)…", NC1 "INVALID", NC2 "(b)…"; all three as expected -> the T2 / T3 words
-  (v5c_t23_aligned.read's); otherwise "対照が外れた（<which>）：T2・T3 の語は読まない".
+Reading (fixed; E's condition on #499): the controls are RUN and read first, as their own stage -- PC "(0)…", NC1
+  "INVALID", NC2 "(b)…"; all three as expected -> T2 / T3 are run and their words read (v5c_t23_aligned.read's);
+  otherwise T2 / T3 are NOT run: "対照が外れた（<which>）：T2・T3 は流さない".
+PC's expectation, the reason (E's condition): with U = 0 and density ratio 1 there is no transport (the interface and
+  the density do not move; the velocity is parallel to the layer, so the advection is expected to vanish -- A's reading,
+  not checked on the discrete operators) -- then the step is the predictor and the two SDIRK2 corrections of a linear
+  viscous Stokes problem on a fixed configuration, expected second order in time (the same structure as the single-phase
+  V-1 rows, which read "時間 2 次"). Not measured on this configuration before: if PC is not "(0)", the gate, the reading
+  or this expectation is suspected, and T2 / T3 are not run.
 """
 
 from __future__ import annotations
@@ -123,14 +130,16 @@ def main(argv):
     os.makedirs(outdir, exist_ok=True)
     jobs = sorted([(outdir, r) for r in runs()], key=lambda a: -(a[1][1] ** 2) * 2 ** a[1][2])
     jobs_t = sorted([(outdir, r) for r in A.runs()], key=lambda a: -(a[1][3] ** 2) * 2 ** a[1][4])
+    # E's condition on #499: the controls FIRST (PC its own stage); T2 / T3 are run only if all three are as expected
     with ProcessPoolExecutor(int(os.environ.get("WORKERS", "8"))) as ex:
         list(ex.map(_do, jobs))
-        list(ex.map(A._do, jobs_t))
     res = {"controls": read_controls(outdir)}
     bad = [k for k, v in res["controls"]["as_expected"].items() if not v]
     if bad:
-        res["word"] = "対照が外れた（%s）：T2・T3 の語は読まない" % "・".join(bad)
+        res["word"] = "対照が外れた（%s）：T2・T3 は流さない" % "・".join(bad)
     else:
+        with ProcessPoolExecutor(int(os.environ.get("WORKERS", "8"))) as ex:
+            list(ex.map(A._do, jobs_t))
         res.update(A.read(outdir))
     json.dump(res, open(out, "w"), ensure_ascii=False, default=float)
     print("stage=done", json.dumps({k: (v.get("word") if isinstance(v, dict) else v) for k, v in res.items()},
