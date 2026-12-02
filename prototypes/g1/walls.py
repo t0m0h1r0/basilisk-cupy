@@ -113,8 +113,11 @@ def build(n, b):
         A[n:2 * n - 1, n:2 * n - 1] = Av
         A[:2 * n - 1, 2 * n - 1:3 * n - 1] = b * Gm
         A[2 * n - 1:3 * n - 1, :2 * n - 1] = C
-        A[3 * n - 1, 2 * n - 1:3 * n - 1] = 1.0           # border: sum phi = 0 (with a free multiplier column)
-        A[2 * n - 1:3 * n - 1, 3 * n - 1] = 1.0
+        if kx == 0:                                       # border: sum phi = 0 (a multiplier) ONLY at kx = 0 (A's
+            A[3 * n - 1, 2 * n - 1:3 * n - 1] = 1.0       # error in #464's run: on every mode it forced lambda != 0
+            A[2 * n - 1:3 * n - 1, 3 * n - 1] = 1.0       # for kx != 0 -- #464's record is invalid, see #268)
+        else:
+            A[3 * n - 1, 3 * n - 1] = 1.0
         out.append(np.linalg.inv(A))
         divop.append(C)
     return out, divop
