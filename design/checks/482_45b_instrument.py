@@ -38,6 +38,23 @@
     (U5) 見える事の対照（界面を 16 h_n ずらした厳密解との差 ÷ (16 h_n S) が [0.8, 1.2]。読める行の全て。値は出さない）  当たり
     (U6) 通し（値は出さない）：有限 True  当たり
     道具の行：(U1) 当たり  (U2) 当たり  (U3) 当たり  (U4) 当たり  (U5) 当たり  (U6) 当たり
+
+  2 段目（引数なし。門を通る）の見込み（道具の記録のコミット 92db0d9 より後、実行より前に固定。線は動かさない）
+    読むのは、(U4) で「読める」と決まった 4 行だけ（重い相の端から・重い相、軽い相の端から・軽い相。密度比 10・1e3）。残りの 4 行は、値を記録するだけで、読まない。
+    格子は N = 64〜1024 の 5 つ、位置 4 通り、面の係数 2 通り。次数は、位置ごと・最後の 2 組。E = 相の相対の誤差、S = 感度、h_n = h/√2。
+    見込みの根拠（D の導出。未監修）：45° の帰着では、面の ρ を足した物が界面の位置の 1 次式になる（帽子の関数の和 = 1）ので、**法線の向きの抵抗は厳密**。
+      残るのは、**沿う向きの伝導**（β の面の値に 1/ρ̄ を使う。正しくは β の平均）の欠けで、界面を δ_eff = Σ h_n (β̄_f − 1/ρ̄_f)/(r − 1) だけずらした時の、沿う向きの項と同じ。
+      r → ∞ では δ_eff = Σ(1 − f_f) h_n（混ざった面の和）= geo：(1.5 − σ′) h_n（0.5〜1.5）、proto：(2 − σ) h_n（1〜2）。
+      軽い相（β が大きい側）が解を運ぶ配置では、これがそのまま 1 次の誤差。重い相が解を運ぶ配置では、1/r 倍に小さい。
+    (J1) 軽い相の端から・軽い相、密度比 10・1e3：最後の 2 組の次数が全て [0.8, 1.2]（1 次）。
+    (J2) 同、密度比 1e3、N = 1024：E ÷ (S h_n) が、geo で全て [0.4, 1.6]、proto で全て [0.9, 2.1]。
+    (J3) 重い相の端から・重い相、密度比 1e3：最後の 2 組の次数が全て 1.8 以上。E ÷ (S h_n)（N = 1024）が全て 0.03 以下。
+    (J4) 重い相の端から・重い相、密度比 10：最後の 1 組の次数が全て 1.5 以下。E ÷ (S h_n)（N = 1024）が全て [0.02, 0.4]。
+    読み方（先に決める）
+      J1 が当たり → 「前の主張（内部 1 次）は、45° でも、感度の在る読みでは成り立つ。`482_45_recheck.py` の (A1) の外れは、読み方（駆動の向きと、両方の相をまとめた絶対の誤差）による」。
+      J1 の行の次数が全て 1.7 以上 → 「45° の界面では 1 次が見えない。主張 1 の範囲（斜めの界面の全て）を直す」。
+      それ以外 → 「読めない」（もう 1 回だけ、道具から）。
+      J2〜J4 は、D の導出（上の根拠）の当たり外れ。外れても、J1 の読みは変えない。
 """
 
 from __future__ import annotations
@@ -213,7 +230,44 @@ def tools():
 
 
 def main():
-    raise SystemExit("読む行は、見込みを固定してから足す")
+    tab = readable_table(verbose=False)
+    N = NS[-1]
+    hn = 1.0 / N / SQ2
+    rows = {}
+    for drive in DRIVES:
+        for r in RATIOS:
+            for reg in REGIONS:
+                rd = tab[(drive, r, reg)] >= 10
+                for form in FORMS:
+                    for a in PHASES:
+                        e = [solve(n_, r, a, form, drive)[reg] for n_ in NS]
+                        o = orders(e)
+                        rel = e[-1] / (sensitivity(N, r, a, drive)[reg] * hn)
+                        rows[(drive, r, reg, form, a)] = (o, rel)
+                        print("(%s) %s、密度比 %g、%s、%s、a = %.2f：E = %s（次数 %s）｜ E ÷ (S h_n)〔N = 1024〕= %.4g" % (
+                            "読む" if rd else "記録だけ", drive, r, reg, form, a, "・".join("%.3e" % x for x in e), "・".join("%.2f" % x for x in o), rel))
+
+    def sel(drive, r, reg, form=None):
+        return [v for (d_, r_, g_, f_, a_), v in rows.items() if d_ == drive and r_ == r and g_ == reg and (form is None or f_ == form)]
+
+    res = {}
+    j1 = [x for r in RATIOS for (o, _) in sel("軽い相の端から", r, "軽い相") for x in o[-2:]]
+    res["J1"] = all(0.8 <= x <= 1.2 for x in j1)
+    all2 = all(x >= 1.7 for x in j1)
+    j2g = [rel for (_, rel) in sel("軽い相の端から", 1e3, "軽い相", "geo")]
+    j2p = [rel for (_, rel) in sel("軽い相の端から", 1e3, "軽い相", "proto")]
+    res["J2"] = all(0.4 <= x <= 1.6 for x in j2g) and all(0.9 <= x <= 2.1 for x in j2p)
+    j3 = sel("重い相の端から", 1e3, "重い相")
+    res["J3"] = all(x >= 1.8 for (o, _) in j3 for x in o[-2:]) and all(rel <= 0.03 for (_, rel) in j3)
+    j4 = sel("重い相の端から", 10.0, "重い相")
+    res["J4"] = all(o[-1] <= 1.5 for (o, _) in j4) and all(0.02 <= rel <= 0.4 for (_, rel) in j4)
+    print("    (J1) 最後の 2 組の次数：最小 %.3f・最大 %.3f（%d 個）" % (min(j1), max(j1), len(j1)))
+    print("    (J2) E ÷ (S h_n)：geo %s ｜ proto %s" % ("・".join("%.3f" % x for x in j2g), "・".join("%.3f" % x for x in j2p)))
+    print("    (J3) 最後の 2 組の次数の最小 %.3f、E ÷ (S h_n) の最大 %.4f" % (min(x for (o, _) in j3 for x in o[-2:]), max(rel for (_, rel) in j3)))
+    print("    (J4) 最後の 1 組の次数の最大 %.3f、E ÷ (S h_n) の最小 %.4f・最大 %.4f" % (max(o[-1] for (o, _) in j4), min(rel for (_, rel) in j4), max(rel for (_, rel) in j4)))
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v else "外れ") for k_, v in res.items()))
+    print("読み：" + ("前の主張（内部 1 次）は、45° でも、感度の在る読みでは成り立つ。(A1) の外れは読み方による" if res["J1"] else
+                    ("45° の界面では 1 次が見えない。主張 1 の範囲を直す" if all2 else "読めない")))
 
 
 if __name__ == "__main__":
