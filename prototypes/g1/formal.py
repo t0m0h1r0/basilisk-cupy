@@ -92,14 +92,14 @@ def run_P(n, steps, sol="M1"):
             "seconds": time.time() - t0, "field": (ux, uy)}
 
 
-def run_W(n, steps, sol="M1", ops=sbp63.ops):
+def run_W(n, steps, sol="M1", ops=sbp63.ops, border_all=False):
     import cupy as cp
     terms = SOLUTIONS[sol]
     WS.ops = ops
     dt = T_END / steps
     gd = GAM * dt
     t0 = time.time()
-    inv, C = WS.build(n, gd)
+    inv, C = WS.build(n, gd, border_all)
     m = 2 * n - 1
     Ai = cp.asarray(np.stack([a[:m, :m] for a in inv]))          # (n modes, m, m): the (u, v) block of the inverse
     Cg = cp.asarray(np.stack(C))                                   # (n, n, m)
@@ -157,5 +157,22 @@ def tool_check():
     return out
 
 
-if __name__ == "__main__":
+def calibrate(steps=16):
+    """C's important 1 on #469: the divergence of the CORRECT build on short runs (M1, T/16384's dt is not needed: the
+    divergence is a per-step constraint residual) at N = 32..256 (W on the GPU, P on the CPU), and the ERROR's type
+    (the border on every mode, #464) at N = 32 -- before the lines are fixed."""
+    out = {"W": {}, "P": {}, "error_type_W_n32": None}
+    for n in (32, 64, 128, 256):
+        out["W"][n] = run_W(n, steps)["div_max"]
+        out["P"][n] = run_P(n, steps)["div_max"]
+    out["error_type_W_n32"] = run_W(32, steps, border_all=True)["div_max"]
+    out["border_check"] = {n: border_check(n, "W") for n in (32, 64)}
+    return out
+
+
+if __name__ == "__main__" and len(sys.argv) > 1 and sys.argv[1] == "calibrate":
+    with open(sys.argv[2], "w") as fh:
+        json.dump(calibrate(), fh, default=str)
+    print("stage=done", flush=True)
+elif __name__ == "__main__":
     print(json.dumps(tool_check()))

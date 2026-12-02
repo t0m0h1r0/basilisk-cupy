@@ -80,7 +80,7 @@ def y_ops(n):
     return Dy, Gy, pade(d2u), pade(d2v), np.diag(Hc).copy(), np.diag(Hv)[1:n].copy(), float(np.abs(Gy - Dcv[1:n]).max())
 
 
-def build(n, b):
+def build(n, b, border_all=False):
     h = 1.0 / n
     th = 2 * np.pi * np.fft.fftfreq(n)
     d2x = -4 * np.sin(th / 2) ** 2
@@ -101,7 +101,7 @@ def build(n, b):
         A[n:2 * n - 1, n:2 * n - 1] = Av
         A[:2 * n - 1, 2 * n - 1:3 * n - 1] = b * Gm
         A[2 * n - 1:3 * n - 1, :2 * n - 1] = C
-        if kx == 0:                                       # the border (sum phi = 0, a multiplier) only where the
+        if kx == 0 or border_all:                         # the border (sum phi = 0, a multiplier) only where the
             A[3 * n - 1, 2 * n - 1:3 * n - 1] = 1.0       # gradient has a null space (A's error in the first run:
             A[2 * n - 1:3 * n - 1, 3 * n - 1] = 1.0       # on every mode it forced lambda != 0 for kx != 0, i.e. a
         else:                                             # shifted constraint -- div 6.7e-4; record kept as
@@ -111,10 +111,10 @@ def build(n, b):
     return out, divop
 
 
-def run(n, steps):
+def run(n, steps, border_all=False):
     dt = T_END / steps
     gd = GAM * dt
-    inv, C = build(n, gd)
+    inv, C = build(n, gd, border_all)   # border_all=True: the ERROR's type (#464), for the detection check only
     qu, qv = exact(n, 0.0)
     Qu, Qv = np.fft.fft(qu, axis=0), np.fft.fft(qv, axis=0)
     div = 0.0
