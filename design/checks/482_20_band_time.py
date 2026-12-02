@@ -21,6 +21,19 @@
     (H3) donor：同じ Δt での格子の向きの比 R_0・R_1 が [0.7, 1.4]（係数が格子に依らない）（中〜弱）。
     外れが教えること：(H1) 外れ → 帯の提供側の値は、Δt の 1 次の項を作らない（(S1) の導出の誤り）。(H2) 外れ → 半ステップの提供側の値では消えない。
     (H3) が 2 に近い → (S1) の Δt の 1 次の係数は格子とともに減る（帯の端との釣り合いで小さくなる）：T2 の N = 32 → 64 の傾向と同じ側。
+  2 段目の結果（固定 `ba1e753`）：**(H1)・(H2)・(H3) の全てが外れ**。
+    donor：N = 256 の D_0/D_1 = 3.44（密度比 1e3）・2.65（1）。N = 128 は 1.50・1.50。R_0・R_1 = 0.63・1.44、0.76・1.34（不規則）。
+    two：D_0 = 2.000e-02（donor 2.143e-02 の 0.93 倍）：**減らない**。比 3.62・2.21。
+    記録：厳密解との誤差の大きさは、donor で C とともに 3.4 % 変わる（1.127e-01 → 1.165e-01）、two で 0.8 %（1.187e-01 → 1.178e-01）。
+    読み（固定のとおり）：(H2) 外れ →「半ステップの提供側の値では消えない」。Δt を変えた解の差（最大のノルム）は、(S1) とは別の成分が支配している。
+    原因の候補：帯の印の 2 値の切り替え（順 14：印の決め方で解が c·aΔt 変わる。この模型の提供側の帯で、N = 256・C = 0.5 の差 1.7e-02 は、上の D_0 と同じ大きさ）。
+
+3 段目（`--blend`。見込みは実行の前に固定）：帯と内部を、界面からの距離 d（セルの数。連続の値）の重み χ でなめらかに混ぜる
+    χ = 1（d ≤ 2）、0（d ≥ 6）、その間は 3 次のなめらかな階段。面の値 = χ ×（帯の値：donor か two）+ (1 − χ) ×（内部の値：界面から 2 セルで切った N4c）。
+    流束の形はそのまま（面ごとに 1 つの値）なので、保存は厳密。
+    道具の行 `--blend-tools`：一様な場が変わらない、Σ m w の変化が丸め、有限。
+    〔最初の `--blend-tools` は外れ：密度比 1 で Σ m w が 0 に近く、相対の変化が 97 と出た。道具の物差しの誤り（Σ m w で割っていた）。Σ|m w| で割る形に直した。見込みの固定の前。〕
+    直した後の記録：(T4) 一様な場 6.7e-16、Σ m w の変化 9.4e-16・2.8e-15、有限：当たり。
 """
 
 from __future__ import annotations
@@ -78,15 +91,24 @@ def run(args):
         mm, out = G["mm"], G["out"]
         band = gc.band_mask(G, n, a, b, k) if k < n else np.ones(n, bool)
         wh = gc.carried(w, G, C, n, band, "B1")
-        if form == "two":
+        wb = w
+        if form in ("two", "blend-two"):
             mh = mm - 0.5 * out + 0.5 * np.roll(out, 1)
-            w_half = (mm * w - 0.5 * out * w + 0.5 * np.roll(out * w, 1)) / mh
-            wh = np.where(band, w_half, wh)
+            wb = (mm * w - 0.5 * out * w + 0.5 * np.roll(out * w, 1)) / mh
+        if form.startswith("blend"):
+            xf = (np.arange(n) + 1.5) * h
+            d = np.minimum(np.abs(np.mod(xf - a + 0.5, 1.0) - 0.5), np.abs(np.mod(xf - b + 0.5, 1.0) - 0.5)) / h
+            sc = np.clip((6.0 - d) / 4.0, 0.0, 1.0)
+            chi = sc * sc * (3.0 - 2.0 * sc)
+            win = gc.carried(w, G, C, n, gc.band_mask(G, n, a, b, 2), "B1")
+            wh = np.where(G["cut"], wb, chi * wb + (1.0 - chi) * win)
+        elif form == "two":
+            wh = np.where(band, wb, wh)
         if mom0 is None:
-            mom0 = float((mm * w).sum())
+            mom0, scale = float((mm * w).sum()), float(np.abs(mm * w).sum())    # 比べの物差しは Σ|m w|（Σ m w は 0 に近いことがある）
         m1 = mm - out + np.roll(out, 1)
         w = (mm * w - out * wh + np.roll(out * wh, 1)) / m1
-        dmom = max(dmom, abs(float((m1 * w).sum()) - mom0) / abs(mom0) if mom0 else 0.0)
+        dmom = max(dmom, abs(float((m1 * w).sum()) - mom0) / scale)
         mxmax = max(mxmax, float(np.abs(w).max()))
         a, b = a + C * h, b + C * h
         if a >= 1.0:
@@ -140,8 +162,50 @@ def main(jobs):
     print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
 
 
+def blend_tools():
+    ok = {}
+    _, w, _, _ = run((64, 0.4, "blend-two", 0.37, 1e3, dict(uniform=True, steps=64)))
+    _, w2, _, info2 = run((64, 0.4, "blend-donor", 0.37, 1e3, dict(steps=64)))
+    _, w3, _, info3 = run((64, 0.4, "blend-two", 0.37, 1.0, dict(steps=64)))
+    ok["T4"] = float(np.abs(w - 1.0).max()) <= 1e-12 and max(info2["dmom"], info3["dmom"]) <= 1e-12 and bool(np.isfinite(w2).all() and np.isfinite(w3).all())
+    print("(T4) 混ぜる形：一様な場の変化 %.1e、Σ m w の変化 %.1e・%.1e、有限  %s" % (float(np.abs(w - 1.0).max()), info2["dmom"], info3["dmom"], "当たり" if ok["T4"] else "外れ"))
+
+
+def blend_main(jobs):
+    from concurrent.futures import ProcessPoolExecutor
+    forms = ("donor", "blend-donor", "blend-two")
+    todo = [(n, C, form, off, ratio) for n in LEVELS for C in LEVELS[n] for form in forms for off in OFFS for ratio in (1e3, 1.0)]
+    todo += [(64, 0.4, form, 0.37, 1e3, dict(noise=1e-3, steps=256)) for form in forms]
+    with ProcessPoolExecutor(jobs) as ex:
+        out = list(ex.map(run, todo, chunksize=2))
+    res = {a: (w, e, info) for a, w, e, info in out[:-3]}
+    growth = {out[-3 + i][0][2]: out[-3 + i][3]["mx"] for i in range(3)}
+    hit = {"J1": True, "J2": True, "J3": True, "J4": True}
+    D = {}
+    for ratio in (1e3, 1.0):
+        for form in forms:
+            for n in LEVELS:
+                Cs = LEVELS[n]
+                d = [float(np.mean([np.abs(res[(n, Cs[k], form, off, ratio)][0] - res[(n, Cs[k + 1], form, off, ratio)][0]).max() for off in OFFS])) for k in (0, 1)]
+                e = [float(np.mean([res[(n, C, form, off, ratio)][1] for off in OFFS])) for C in Cs]
+                D[(ratio, form, n)] = d
+                print("  密度比 %g、%s、N = %d：D_0・D_1 = %.3e・%.3e（比 %.2f） ｜ 厳密解との誤差 %s" % (ratio, form, n, d[0], d[1], d[0] / d[1], "・".join("%.3e" % a for a in e)))
+            print("    R_0・R_1 = %.2f・%.2f" % tuple(D[(ratio, form, 128)][k] / D[(ratio, form, 256)][k] for k in (0, 1)))
+        bd, bt, dn = D[(ratio, "blend-donor", 256)], D[(ratio, "blend-two", 256)], D[(ratio, "donor", 256)]
+        hit["J1"] &= bd[0] <= 0.5 * dn[0]
+        hit["J2"] &= bt[0] / bt[1] >= 3.0 and bt[0] <= 0.5 * bd[0]
+        hit["J3"] &= 1.7 <= bd[0] / bd[1] <= 2.4
+    hit["J4"] = all(growth[f] <= 1.05 for f in ("blend-donor", "blend-two"))
+    print("  最大値の増え方（N = 64、256 ステップ、乱数 1e-3、密度比 1e3）：" + "  ".join("%s %.3f" % (f, growth[f]) for f in forms))
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
+
+
 if __name__ == "__main__":
-    if "--tools" in sys.argv:
+    if "--blend-tools" in sys.argv:
+        blend_tools()
+    elif "--blend" in sys.argv:
+        blend_main(int(sys.argv[sys.argv.index("--jobs") + 1]) if "--jobs" in sys.argv else 12)
+    elif "--tools" in sys.argv:
         tools()
     else:
         main(int(sys.argv[sys.argv.index("--jobs") + 1]) if "--jobs" in sys.argv else 12)
