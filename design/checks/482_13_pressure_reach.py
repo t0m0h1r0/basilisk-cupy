@@ -1,0 +1,138 @@
+"""#482 順 13 の 8.3 節の「未確認」の確かめ：帯の中の速度の誤差が、圧力の射影を通じて、内部（界面から固定の物理の距離）にどの大きさで届くか。
+2 次元・周期・密度一様の、2 次の MAC の射影（厳密な離散の射影。FFT）の小さい模型。ソルバーは動かさない。
+
+問い  8.3 節の読み「帯の速度の誤差 b が、幅 w = k_b h の帯にあると、内部の速度の誤差は b·w·(界面に沿う向きの波数) の程度。固定の物理の距離での次数は
+      帯の次数 + 1」は、帯の誤差が帯を横切る向きに同じ符号の時の話か。符号が打ち消す時は + 2 か。
+模型  箱 [0, 1)²、格子 N²、面の速度 (u, v)。界面は円（中心 (0.5, 0.5)、半径 R = 0.25）。帯 χ = { |r − R| ≤ 2h }（幅 4 セル）。
+      帯の中に、大きさ 1 の誤差の場 e を置き、射影 P e = e − G φ（D G φ = D e）を取る。帯の外では e = 0 なので、内部に届く誤差は −G φ。
+      読む量：far(δ) = 帯から δ 以上離れた面（|r − R| ≥ δ）の、|G φ| の最大。δ = 1/16・1/8。N = 128・256・512・1024（帯の幅は 4h のまま）。
+      誤差の形：(i) 接線の向き、cos 2θ、帯を横切って同じ符号。(ii) 法線の向き、cos 2θ、同じ符号。(iii) 法線の向き、cos 2θ、r = R で符号が変わる。
+               (iv) 記録：法線の向き、面ごとに乱数の符号。
+      大きさ 1 の誤差に対する far の次数 = 「帯の次数に足される分」。
+
+2 段の実行（道具の行を、見込みの固定より前に流す）
+  1 段目 `--tools`
+    (T1) 射影：発散 0 の場（頂点の流れ関数の回転）は変わらない（丸め）。乱数の場の射影の後の発散が丸め。
+    (T2) 平らな帯（|y − 0.5| ≤ w/2、w = 4h、法線の向きの誤差 cos(kx)、k = 2π·4、N = 256）：帯の中心から距離 d = 0.1・0.2 の |∂_yφ| の最大が、
+         連続の式 sinh(kw/2) e^{−kd} の 5 % 以内（離散の射影の遠方が、連続の式どおりであること）。
+    (T3) 読む行の全ての組が有限の値で通る（値は出さない）。
+  2 段目（見込みを固定してから。引数なし）：(i)〜(iv) の far(δ) と、次数（128 → 256 → 512 → 1024）。
+
+1 段目の記録（`--tools`。最初の実行で全て当たり）：(T1) 9.9e-17・3.6e-15。(T2) 連続の式との比 0.9988・1.0008（面の位置で数えた実効の幅は 5 h）。(T3) 有限。
+"""
+
+from __future__ import annotations
+
+import os
+import sys
+
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
+
+import numpy as np  # noqa: E402
+
+
+def project(u, v):
+    """2 次の MAC の射影（周期）。u[i, j] は面 (i h, (j + ½) h)、v[i, j] は面 ((i + ½) h, j h)、セル (i, j) の中心は ((i + ½) h, (j + ½) h)。"""
+    n = u.shape[0]
+    h = 1.0 / n
+    div = (np.roll(u, -1, 0) - u + np.roll(v, -1, 1) - v) / h
+    k = 2.0 * np.pi * np.fft.fftfreq(n)
+    lam = (2.0 * np.cos(k)[:, None] - 2.0 + 2.0 * np.cos(k)[None, :] - 2.0) / h**2
+    lam[0, 0] = 1.0
+    ph = np.fft.fft2(div) / lam
+    ph[0, 0] = 0.0
+    phi = np.fft.ifft2(ph).real
+    gx, gy = (phi - np.roll(phi, 1, 0)) / h, (phi - np.roll(phi, 1, 1)) / h
+    return u - gx, v - gy, gx, gy
+
+
+def faces(n):
+    h = 1.0 / n
+    c = (np.arange(n) + 0.5) * h
+    f = np.arange(n) * h
+    xu, yu = np.meshgrid(f, c, indexing="ij")
+    xv, yv = np.meshgrid(c, f, indexing="ij")
+    return (xu, yu), (xv, yv)
+
+
+def circle_error(n, kind, seed=0):
+    h = 1.0 / n
+    R, half = 0.25, 2.0 * h
+    out = []
+    rng = np.random.default_rng(seed)
+    for comp, (x, y) in enumerate(faces(n)):
+        dx, dy = x - 0.5, y - 0.5
+        r = np.hypot(dx, dy)
+        th = np.arctan2(dy, dx)
+        chi = (np.abs(r - R) <= half).astype(float)
+        nx, ny = np.cos(th), np.sin(th)
+        dirv = (-ny, nx) if kind == "i" else (nx, ny)
+        amp = np.cos(2.0 * th)
+        if kind == "iii":
+            amp = amp * np.sign(r - R)
+        if kind == "iv":
+            amp = rng.choice([-1.0, 1.0], size=x.shape)
+        out.append(amp * dirv[comp] * chi)
+        out.append(np.abs(r - R))
+    return out[0], out[2], out[1], out[3]                      # u, v, 距離(u の面), 距離(v の面)
+
+
+def far_field(n, kind, deltas=(1.0 / 16, 1.0 / 8)):
+    u, v, du, dv = circle_error(n, kind)
+    _, _, gx, gy = project(u, v)
+    return [float(max(np.abs(gx[du >= d]).max(), np.abs(gy[dv >= d]).max())) for d in deltas]
+
+
+def tools():
+    ok = {}
+    n = 64
+    h = 1.0 / n
+    rng = np.random.default_rng(0)
+    psi = rng.standard_normal((n, n))                          # 頂点 (i h, j h)
+    u0, v0 = (np.roll(psi, -1, 1) - psi) / h, -(np.roll(psi, -1, 0) - psi) / h
+    pu, pv, _, _ = project(u0, v0)
+    d1 = float(max(np.abs(pu - u0).max(), np.abs(pv - v0).max()) / np.abs(u0).max())
+    ru, rv = rng.standard_normal((n, n)), rng.standard_normal((n, n))
+    pu, pv, _, _ = project(ru, rv)
+    d2 = float(np.abs(np.roll(pu, -1, 0) - pu + np.roll(pv, -1, 1) - pv).max())
+    ok["T1"] = d1 <= 1e-12 and d2 <= 1e-11
+    print("(T1) 発散 0 の場の変化 %.1e、射影の後の発散 %.1e  %s" % (d1, d2, "当たり" if ok["T1"] else "外れ"))
+    n = 256
+    h = 1.0 / n
+    k, w = 2.0 * np.pi * 4, 4.0 * h
+    (xu, yu), (xv, yv) = faces(n)
+    v = np.cos(k * xv) * (np.abs(yv - 0.5) <= 0.5 * w + 1e-12)
+    # 面の位置 y = j h では、帯 |y − 0.5| ≤ 2h に 5 つの面が入る：実効の幅は 5 h（面の数 × h）
+    weff = h * float((np.abs(np.arange(n) * h - 0.5) <= 0.5 * w + 1e-12).sum())
+    _, _, gx, gy = project(np.zeros((n, n)), v)
+    rel = []
+    for d in (0.1, 0.2):
+        j = int(round((0.5 + d) / h))
+        rel.append(float(np.abs(gy[:, j]).max() / (np.sinh(0.5 * k * weff) * np.exp(-k * (j * h - 0.5)))))
+    ok["T2"] = all(abs(r - 1.0) <= 0.05 for r in rel)
+    print("(T2) 平らな帯：|∂_yφ| ÷ 連続の式（実効の幅 %.0f h）= %.4f・%.4f  %s" % (weff / h, rel[0], rel[1], "当たり" if ok["T2"] else "外れ"))
+    fin = all(np.isfinite(far_field(128, kind)).all() for kind in ("i", "ii", "iii", "iv"))
+    ok["T3"] = bool(fin)
+    print("(T3) 通し（値は出さない）：有限 %s  %s" % (fin, "当たり" if ok["T3"] else "外れ"))
+    print("道具の行：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in ok.items()))
+
+
+def main():
+    ns = (128, 256, 512, 1024)
+    hit = {}
+    names = {"i": "(i) 接線・同じ符号", "ii": "(ii) 法線・同じ符号", "iii": "(iii) 法線・符号が変わる", "iv": "(iv) 法線・乱数の符号（記録）"}
+    orders = {}
+    for kind in ("i", "ii", "iii", "iv"):
+        vals = np.array([far_field(n, kind) for n in ns])
+        o = np.log2(vals[:-1] / vals[1:])
+        orders[kind] = o
+        for c, d in enumerate(("1/16", "1/8")):
+            print("  %s、δ = %s：far = %s ｜ 次数 %s" % (names[kind], d, "・".join("%.3e" % a for a in vals[:, c]), "・".join("%.2f" % a for a in o[:, c])))
+    hit["Q1"] = bool(((orders["i"] >= 0.8) & (orders["i"] <= 1.2)).all() and ((orders["ii"] >= 0.8) & (orders["ii"] <= 1.2)).all())
+    hit["Q2"] = bool(((orders["iii"] >= 1.7) & (orders["iii"] <= 2.3)).all())
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
+
+
+if __name__ == "__main__":
+    tools() if "--tools" in sys.argv else main()
