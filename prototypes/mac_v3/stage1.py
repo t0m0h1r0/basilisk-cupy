@@ -383,7 +383,7 @@ def seeded(row, kw):
 
 # --- Y5 ------------------------------------------------------------------------------------------------------------
 def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t_end_periods=1.0,
-           uniform_mu=False, keep_fields=False, solver_mu=None, n_steps=None):
+           uniform_mu=False, keep_fields=False, solver_mu=None, n_steps=None, extra_steps=()):
     """ratio (V-5's E4 (ii)): the density ratio (None: RHO's 1000, the exact solution of that ratio); t_end_periods:
     the run's end in periods T (the samples stay at T/4, T/2, T, those before the end). #180 V-5b (note 164's T2):
     uniform_mu -- both phases with the heavy phase's viscosity (the exact solution of that pair); keep_fields -- the
@@ -448,7 +448,9 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t
             if st:
                 status, blew = st, "at step %d" % (s_ + 1)
                 break
-            for fr, k in targets.items():
+            # note 167 5 (#526): extra_steps -- more samples at those step numbers (keys "step<k>"), e.g. a time whose
+            # band position is NOT the initial one relative to the grid; the default () changes nothing
+            for fr, k in list(targets.items()) + [("step%d" % e, e) for e in extra_steps]:
                 if s_ + 1 == k:
                     t = k * dt
                     ue, ve = exact(ex, n, t)
@@ -456,7 +458,7 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t
                     sp_ = split(n, u, v, ue, ve, iface, True, True, 32)
                     m = sp_["mapped"]
                     regs = ("band_phys", "interior_heavy", "interior_light")
-                    samples["t%g" % fr] = {
+                    samples[fr if isinstance(fr, str) else "t%g" % fr] = {
                         "t": t, "split": sp_,
                         "tangential_L2_all": math.sqrt(sum(m[r]["e_tau"]["L2"] ** 2 for r in regs)),
                         "normal_L2_all": math.sqrt(sum(m[r]["e_n"]["L2"] ** 2 for r in regs)),
