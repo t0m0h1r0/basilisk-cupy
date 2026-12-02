@@ -129,6 +129,8 @@ def run(n, steps):
 def main(out, mode="first"):
     if mode == "second":
         return main2(out)
+    if mode == "third":
+        return main3(out)
     space = [run(n, 2048) for n in (16, 32, 64, 128)]
     prem = run(128, 4096)
     time = [run(64, s) for s in (16, 32, 64)] + [space[2]]
@@ -148,6 +150,28 @@ def main(out, mode="first"):
         json.dump(res, fh, ensure_ascii=False)
     print(json.dumps({k: res[k] for k in ("space_slopes", "space_word", "time_ratios", "time_word", "div_max", "div_word",
                                           "premise_rel_change")}, ensure_ascii=False), flush=True)
+    print("stage=done", flush=True)
+
+
+def main3(out):
+    """THIRD RUN (F on #268: one run added for the space premise; dt chosen by an estimate BEFORE the run).
+    Estimate (from the second run): e(128, T/4096) = 1.484e-8, e(128, T/8192) = 1.507e-8; with a time error c dt^2 the
+    change T/8192 -> T/16384 is a quarter of 2.3e-10, i.e. ~5.8e-11 = ~0.4 % of the error: T/16384 is expected to meet
+    the 1 % premise. Premise: |e(T/8192) - e(T/16384)| <= 1 % of e(T/16384); the slope 64 -> 128 uses e(128, T/16384)
+    against e(64, T/2048) (from the second run's record). Words as before."""
+    with open("docs/figures/g1_periodic_second.json") as fh:
+        prev = json.load(fh)
+    r = run(128, 16384)
+    e8192 = prev["space_errors"][3]
+    pr = abs(e8192 - r["error"]) / r["error"]
+    e = prev["space_errors"][:3] + [r["error"]]
+    sl = [math.log2(e[k] / e[k + 1]) for k in range(3)]
+    w = "確かめられない（時間の誤差）" if pr > 0.01 else ("空間 4 次" if sl[-1] >= 3.8 else "空間 4 次ではない")
+    res = {"diagnosis": True, "mode": "third", "e128_T16384": r["error"], "e128_T8192": e8192, "premise_rel_change": pr,
+           "space_errors": e, "space_slopes": sl, "space_word": w, "div_max": r["div_max"]}
+    with open(out, "w") as fh:
+        json.dump(res, fh, ensure_ascii=False)
+    print(json.dumps(res, ensure_ascii=False), flush=True)
     print("stage=done", flush=True)
 
 
