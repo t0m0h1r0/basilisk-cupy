@@ -255,6 +255,9 @@
       circle、密度比 1000、area：内部 1/32：5.78e-02・4.72e-02・2.87e-02（次数 0.29・0.72） ｜ 1/16：1.88e-02・1.51e-02・9.73e-03（次数 0.31・0.64）
     まとめ：(M1) 当たり  (M2) 当たり  (M3) 当たり  (M4) 当たり  (M5) 当たり
     見込み 5 の全てが当たり。記録：円では、area の誤差（9.73e-03）は、面ごとに係数 1 つの形（geo、1.41e-03）より大きい。
+
+補い（`--supplement512`）：2 段目の元の見込み（31108c2）の残りの組 256 → 512 を、メモリの空きが戻った後に流す。線は元のまま（G1：m ± 0.35、G2：0.05 倍以下、H1〜H3）。
+  新しい見込みは置かない。道具の行は 2 段目の物（T1〜T3）と同じ関数。
 """
 
 from __future__ import annotations
@@ -1097,6 +1100,28 @@ def sixth():
     print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
 
 
+def supplement512():
+    """2 段目の、元の見込み（31108c2）の残りの組（256 → 512）。メモリの空きが戻った後に流す。線は元のまま。"""
+    hit = {}
+    go, gv = {}, {}
+    for form in ("2", "3", "4", "alt"):
+        vals = np.array([shift_diff(n, form) for n in (256, 512)])
+        go[form], gv[form] = np.log2(vals[0] / vals[1]), vals
+        print("  (G) ずれ %s：N = 256・512 ｜ 1/32：%.2e・%.2e（次数 %.2f） ｜ 1/16：%.2e・%.2e（次数 %.2f）" % (form, vals[0, 0], vals[1, 0], go[form][0], vals[0, 1], vals[1, 1], go[form][1]), flush=True)
+    hit["G1（256 → 512）"] = all(bool((np.abs(go[str(m)] - m) <= 0.35).all()) for m in (2, 3, 4))
+    hit["G2（N = 512）"] = bool((gv["alt"][1] <= 0.05 * gv["2"][1]).all())
+    print("       alt ÷ 滑らか 2 次（N = 512）：%.2f・%.2f" % tuple(gv["alt"][1] / gv["2"][1]))
+    ho = {}
+    for kind in ("geo", "hinv", "stair"):
+        vals = np.array([base_error(n, 1e3, kind) for n in (256, 512)])
+        ho[kind] = np.log2(vals[0] / vals[1])
+        print("  (H) 密度比 1e3、%s：N = 256・512 ｜ 1/32：%.2e・%.2e（次数 %.2f） ｜ 1/16：%.2e・%.2e（次数 %.2f）" % (kind, vals[0, 0], vals[1, 0], ho[kind][0], vals[0, 1], vals[1, 1], ho[kind][1]), flush=True)
+    hit["H1"] = bool(((ho["geo"] >= 0.6) & (ho["geo"] <= 1.5)).all())
+    hit["H2"] = bool(((ho["stair"] >= 0.5) & (ho["stair"] <= 1.5)).all())
+    hit["H3"] = bool(((ho["hinv"] >= 0.5) & (ho["hinv"] <= 1.5)).all())
+    print("まとめ（256 → 512）：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
+
+
 def tools():
     ok = {}
     n = 128
@@ -1168,6 +1193,8 @@ if __name__ == "__main__":
         tools5()
     elif "--fifth" in sys.argv:
         fifth()
+    elif "--supplement512" in sys.argv:
+        supplement512()
     elif "--sixth-tools" in sys.argv:
         tools6()
     elif "--sixth" in sys.argv:
