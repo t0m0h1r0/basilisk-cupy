@@ -33,6 +33,15 @@ G の調査（ノート159 の 6 節、PR #520）は、動機としてだけ使�
     (T4) 通し（値は出さない）：有限 True  当たり
     道具の行：(T1) 当たり  (T2) 当たり  (T3) 当たり  (S1 感度) 当たり  (T4) 当たり
     （道具の行 T2 で、形 A・D・S の誤差が 3 桁とも同じ値だった。下の (Q3) は、これを見た後に導いた恒等式。）
+
+  2 段目（引数なし。門を通る）の見込み（道具の記録のコミット 6ce3b77 より後、実行より前に固定。線は動かさない。**やり直しは、この 1 回だけ。外れたら、そこで止めて事実を書く**）
+    安定な箱：L_x = 1/2（最小の波数 α_min = 2β。連続の問題は、どの波数でも中立）。N_y = 32・64（N_x = 16・32）、x の格子のモードの全て（m = 1〜N_x/2）。
+    (Q2) 形 A：固有値の実部の最大が、全てのモード・2 つの格子で 1e-6 以下。時間発展の率 ln‖exp(T L)‖/T は、どのモードでも「T = 40 の値 ≤ 0.75 ×（T = 20 の値）」か「T = 40 の値 ≤ 1e-3」
+         （指数の成長が無い。過渡の増幅は、率が T とともに下がる）。根拠：導出 (R)（格子のモードは、波数 α̂ ≥ 0.97 α_min の物理の問題に落ちる）。
+    (Q3) 形 D・S は、発散 0 の部分空間の上で、形 A と同じ作用素（差 ≤ 1e-12）。【証：発散の形の `2 U a u` のうち `U a u` を、連続の式 `s u_j = −(v_{j+1} − v_j)/h` で書き直すと、
+         `c (v_{j+1} Ū_{j+1} − v_j Ū_j)/h − U_c c (v_{j+1} − v_j)/h = c ½[v_j δU_j + v_{j+1} δU_{j+1}]`（Ū_{j+1} − U_c[j] = ½ h δU_{j+1}）】
+    読み方：Q2・Q3 が当たり → 「スタガードの 2 次の MAC では、x に依らないずり流れのまわりの揺らぎは、安定な箱で成長しない。発散・移流・歪対称の形は、発散 0 の上で同じ作用素。
+            格子のモードは、不安定な帯に折り返さない（同じ点に置いた配置との違い）」。外れ → 止める（3 回目はしない）。
 """
 
 from __future__ import annotations
@@ -151,7 +160,27 @@ def tools():
 
 
 def main():
-    raise SystemExit("読む行は、見込みを固定してから足す")
+    res = {}
+    q2, q3 = True, 0.0
+    for Ny in (32, 64):
+        worst = (-1e9, None)
+        wrate = (-1e9, None, None)
+        for th in thetas(Ny, 0.5):
+            lam, rates = growth(Ny, th, "A")
+            LA, Q, _ = reduced(Ny, th, "A")
+            for form in ("D", "S"):
+                Nf, _ = operators(Ny, th, form)
+                q3 = max(q3, float(np.abs(-(Q.conj().T @ Nf @ Q) - LA).max() / max(np.abs(LA).max(), 1e-300)) if np.abs(LA).max() > 0 else float(np.abs(Q.conj().T @ Nf @ Q).max()))
+            okm = (lam <= 1e-6) and (rates[1] <= 0.75 * rates[0] or rates[1] <= 1e-3)
+            q2 = q2 and okm
+            if lam > worst[0]:
+                worst = (lam, th)
+            if rates[1] > wrate[0]:
+                wrate = (rates[1], rates[0], th)
+        print("(安定な箱、N_y = %d) 固有値の実部の最大 %.2e（θ = %.3f）｜ 時間発展の率の最大：T = 40 で %.4e、同じモードの T = 20 で %.4e（θ = %.3f）" % (Ny, worst[0], worst[1], wrate[0], wrate[1], wrate[2]))
+    res["Q2"], res["Q3"] = bool(q2), q3 <= 1e-12
+    print("    (Q3) 形 D・S と形 A の差（相対）の最大 %.1e" % q3)
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in res.items()))
 
 
 if __name__ == "__main__":
