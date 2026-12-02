@@ -55,12 +55,13 @@ from prototypes.mac_v3 import v5b_run as R
 from prototypes.mac_v3 import v5c_t23_aligned as A
 
 NS = (64, 128)
+TOL, TOL_FLOOR = 1e-10, 1e-11          # the runs' and the floor runs' tolerances (#511 as run; v5c_t2_floor sets others)
 REGIONS = ("重い相の内部", "軽い相の内部", "帯")
 
 
 def runs(ns=None):
     ns = NS if ns is None else ns
-    return [("T2", "P1c", "-", n, k, 1e-10) for n in ns for k in range(4)] + [("T2", "P1c", "-", n, 3, 1e-11) for n in ns]
+    return [("T2", "P1c", "-", n, k, TOL) for n in ns for k in range(4)] + [("T2", "P1c", "-", n, 3, TOL_FLOOR) for n in ns]
 
 
 def _do(a):
@@ -163,6 +164,8 @@ def reuse_old_64(old, T):
 
 
 def read(outdir, old, n64="rerun"):
+    """n64: "rerun" (N = 64 run here, compared with old: T2), "reused" (N = 64 read from old), "fresh" (N = 64 run
+    here, no comparison: T2 does not apply -- v5c_t2_floor, where old was run at another tolerance)."""
     from prototypes import dossier as DS
     dc = R._dc()
     T = A.period("T2")
@@ -185,8 +188,8 @@ def read(outdir, old, n64="rerun"):
     res["n64"] = n64
     res["tool"] = {"T1": {"ok": t1_ok, "runs": t1},
                    "T2": {"ok": t2_ok, "max_abs_diff_vs_499": rep, "applies": n64 == "rerun"}}
-    S = {n: [L[("T2", "P1c", "-", n, k, 1e-10)] for k in range(4)] for n in NS}
-    Fl = {n: L[("T2", "P1c", "-", n, 3, 1e-11)] for n in NS}
+    S = {n: [L[("T2", "P1c", "-", n, k, TOL)] for k in range(4)] for n in NS}
+    Fl = {n: L[("T2", "P1c", "-", n, 3, TOL_FLOOR)] for n in NS}
     # E on #511 (minor): the floor run through the gate too -- the same as its group's k = 3 run but the tolerance
     fg = {n: DS.check_dossier([S[n][3]["dossier"], Fl[n]["dossier"]], tg_of(S, T), floor_plan()) for n in NS}
     res["tool"]["T4"] = {"ok": all(c["status"] == "OK" for c in fg.values()),
