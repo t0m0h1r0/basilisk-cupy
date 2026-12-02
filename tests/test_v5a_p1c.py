@@ -78,8 +78,16 @@ NORMAL_WORDS = {"Z1": "退化する", "Z2": "予測の段の率は、輸送の�
 def battery(read):
     """The failed expectations (empty = the judge behaves)."""
     f = []
+    import shutil
     import tempfile
-    tmp = tempfile.mkdtemp()
+    tmp = tempfile.mkdtemp()                                    # removed at the end (a /tmp inode leak on #529)
+    try:
+        return _battery(read, f, tmp)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _battery(read, f, tmp):
     n = 0
 
     def rd(R):
@@ -181,6 +189,71 @@ def battery(read):
 
 def test_battery():
     assert battery(V.read) == []
+
+
+KNOWN_PERIOD = {(1e3, False): 0.49960836664019886, (1e4, False): 0.49930790321744695,
+                (1e5, False): 0.4992781359869166, (1e6, False): 0.49927516201998057,
+                (None, False): 0.49960836664019886, (None, True): 0.5747126436781609}
+
+
+def test_known_periods_and_steps():
+    """E on #529: the expected values written out (cases.r0_shear Shear(...).period(), computed once by A and E apart),
+    not made by the functions under test."""
+    for (ratio, tr), T_ in KNOWN_PERIOD.items():
+        assert abs(V.y5_period(ratio, tr) - T_) <= 1e-15 * T_, (ratio, tr)
+    for ratio in (1e3, 1e4, 1e5, 1e6):
+        T_ = KNOWN_PERIOD[(ratio, False)]
+        assert V.e4ii_steps(32, 0.125, T_) == 128 and V.e4ii_steps(32, 0.25, T_) == 64
+    assert V.e4ii_steps(32, 0.125, 0.5747126436781609) == 148          # the old rule's count (T2's period)
+
+
+def test_period_line_is_tight(tmp_path):
+    """E on #529: a target 1e-9 (relative) off the table's period is refused (a 1e-2 tolerance would pass it)."""
+    R = normal()
+    for n in (32, 64, 128):
+        r = R[("E5", "still_n%d" % n)]
+        Te = KNOWN_PERIOD[(None, False)] * (1 + 1e-9)
+        m = 148 * n // 32
+        r["time_record"].update(steps=m, dt=Te / m, t_end_target=Te, t_measure_target=[Te / 4, Te / 2])
+        r["dossier"]["time"].update(steps=m, dt=Te / m, measure_steps=[m // 4, m // 2])
+    r = R[("E4ii", "r1e+06_dtn0.125")]
+    Te = KNOWN_PERIOD[(1e6, False)] * (1 + 1e-9)
+    r["time_record"].update(steps=128, dt=Te / 128, t_end_target=Te, t_measure_target=[Te / 4, Te / 2])
+    r["dossier"]["time"].update(steps=128, dt=Te / 128, measure_steps=[32, 64])
+    W = words(tmp_path, R)["words"]
+    assert W["E5"]["still"]["word"].startswith("INVALID") and W["E4ii"] == "8 組中 7 組が終わりまで流れる"
+
+
+SRC_MUTANTS = [
+    ("ceil to floor", "return 4 * math.ceil(T * n / (4 * dtn))", "return 4 * math.floor(T * n / (4 * dtn))"),
+    ("plus 4", "return 4 * math.ceil(T * n / (4 * dtn))", "return 4 * math.ceil(T * n / (4 * dtn)) + 4"),
+    ("period tolerance 1e-2 (E4ii)", "abs(trr[\"t_end_target\"] - Tt) <= 1e-12 * Tt", "abs(trr[\"t_end_target\"] - Tt) <= 1e-2 * Tt"),
+    ("period tolerance 1e-2 (E5)", "abs(Tg - Tt) > 1e-12 * Tt", "abs(Tg - Tt) > 1e-2 * Tt"),
+    ("period ignores ratio", "rho = RHO if ratio is None else (1.0, 1.0 / ratio)", "rho = RHO"),
+    ("period ignores translate", "U=(1.0, 0.37) if translate else (0.0, 0.0)", "U=(0.0, 0.0)"),
+]
+
+
+@pytest.mark.parametrize("name,old,new", SRC_MUTANTS)
+def test_known_value_mutants_fail(name, old, new, tmp_path):
+    src = open(V.__file__, encoding="utf-8").read()
+    assert old in src, name
+    mod = type(V)("v5a_mut2")
+    mod.__dict__["__file__"] = V.__file__
+    exec(compile(src.replace(old, new), "v5a_mut2", "exec"), mod.__dict__)
+    failed = False
+    saved = dict(globals())
+    try:
+        globals()["V"] = mod
+        try:
+            test_known_periods_and_steps()
+            test_period_line_is_tight(tmp_path)
+            assert battery(mod.read) == []
+        except AssertionError:
+            failed = True
+    finally:
+        globals()["V"] = saved["V"]
+    assert failed, name
 
 
 def test_shift_keys():
