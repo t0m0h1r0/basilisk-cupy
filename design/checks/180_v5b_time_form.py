@@ -44,8 +44,13 @@ S1     P ：(M⁰ − (τ/2) L⁰) U^h = M⁰ (uⁿ + (τ/2)(−A_P(uⁿ)))。A_
 限界   1 次元・1 回の掃過・格子にそろう界面・一様な並進・横の速度だけ（圧力の射影が無い：連成の段は粘性だけ）。逐次の掃過の T2、射影の拘束、斜めの界面、
        表面張力・重力は、この模型に無い。運ぶ速度は一様で、予測の段の U^h を運ぶ速度に使う所（T4）は、見ていない。
 
-実行：python design/checks/180_v5b_time_form.py [--workers 16]     （数分）
+実行：python design/checks/180_v5b_time_form.py [--workers 12]     （BLAS のスレッド 1 で約 1 分）
 """
+
+import os
+
+for _k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):   # 並列の数だけ BLAS のスレッドが立つと、30 分でも終わらない（記録：design/180 の 6 本目の 4 節）
+    os.environ.setdefault(_k, "1")
 
 import importlib.util
 import itertools
