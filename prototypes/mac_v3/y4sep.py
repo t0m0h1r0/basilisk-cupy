@@ -61,8 +61,10 @@ def main(out):
     with ProcessPoolExecutor(4) as ex:
         runs = dict(ex.map(_job, list(RUNS.items())))
     r0 = runs["R-0"]
-    keys = set(r0) & set(base_rec)
-    same = all(_strip(r0[k]) == _strip(base_rec[k]) for k in keys if k not in ("key", "kwargs"))
+    # the comparison of whole records (A's error in the first run: comparing key by key skipped _strip's drop of the
+    # top-level "seconds"; the only differing field was the run's time -- see #319)
+    keys = (set(r0) & set(base_rec)) - {"key", "kwargs"}
+    same = _strip({k: r0[k] for k in keys}) == _strip({k: base_rec[k] for k in keys})
     P0 = r0.get("parasitic_all")
     res = {"diagnosis": True, "R-0": {"equal_to_record": bool(same), "P": P0}}
 
