@@ -77,6 +77,9 @@
     (Q3) 語は「8 点の内部の補間なら作れる」（弱：H_c・H_v の正と、条件数 10 以下が同時に取れるかは分からない）。
     外れが教えること：(Q1) 外れ → 整合の式の導出の誤り。(Q2) 外れ → 8 点でも、まだ数えていない拘束がある（閉じ方の側の、切り口の形など）。
     (Q3) 外れで (Q2) 当たり → どの線（重みの正・条件数・精度）を外すかを書く。t の最適化が始点の近くの解しか見ないことは、限界として書く。
+  3 段目の結果（固定 `4783807`）：**(Q1)・(Q2)・(Q3) 当たり**。6 点は 5 組とも残差 1.1e-5〜2.0e-5（解けない）。8 点は 5 組とも残差 1.1e-13〜4.5e-13、
+    重みが正（H_c >= 0.579、H_v >= 0.627）、条件数 1.38〜1.55、閉じ方・補間の対とも端 3 次式まで正確。語「8 点の内部の補間なら作れる」。最も小さい塊 (7, 8)。
+  記録（`--record3`。結果の後に足した。見込み無し）：(7, 8) の解の、なめらかな関数に対する端の誤差の次数は I_c 4.01・4.04、I_v 4.03・4.04、D 3.04・3.03、G 3.04・3.03。
 """
 
 from __future__ import annotations
@@ -464,3 +467,32 @@ if __name__ == "__main__":
         main8()
     else:
         main()
+
+
+def record3():
+    """記録（見込み無し。3 段目の結果の後に足した）：最も小さい塊 (7, 8)・8 点の解の、行の大きさと、なめらかな関数に対する端の誤差の次数。"""
+    hc, A, b, x0, info, x, res, t = optimise(7, 8, 3, "p8")
+    sol = unpack(x, hc, info)
+    f, df = (lambda y: np.exp(np.sin(2.0 * y + 0.3))), (lambda y: 2.0 * np.cos(2.0 * y + 0.3) * np.exp(np.sin(2.0 * y + 0.3)))
+    out = {}
+    for n in (64, 128, 256):
+        h = 1.0 / n
+        set_R(8)
+        O = CS.build(n, sol)
+        I, Iv, hcf, hvf = pair_ops(n, sol)
+        xv, xc = np.arange(n + 1) * h, (np.arange(n) + 0.5) * h
+        out[n] = (float(np.abs(I @ f(xv) - f(xc))[:12].max()), float(np.abs(Iv @ f(xc) - f(xv))[1:13].max()),
+                  float(np.abs(O["D"] @ f(xv) - df(xc))[:12].max()), float(np.abs(O["Gy"] @ f(xc) - df(xv[1:n]))[:12].max()),
+                  float(np.abs(I @ f(xv) - f(xc))[n // 2 - 4:n // 2 + 4].max()),
+                  float(np.abs((hcf * h * xc ** 6).sum() - (hvf * h * xv ** 6).sum())), float(np.abs((hcf * h * xc ** 5).sum() - (hvf * h * xv ** 5).sum())))
+    print("記録：(K_c, R) = (7, 8)、8 点の内部。残差 %.1e、補間の壁の側の行の成分の最大 %.2f、B の成分の最大 %.2f" % (res, float(np.abs(sol["rows"]).max()), float(np.abs(sol["B"]).max())))
+    for n in (64, 128, 256):
+        print("  N = %3d：端の誤差 I_c %.2e  I_v %.2e  D %.2e  G %.2e ｜ 内部の I_c %.2e ｜ 求積の差（H_c − H_v、両端）6 次式 %.1e・5 次式 %.1e" % ((n,) + out[n]))
+    od = lambda j: "・".join("%.2f" % np.log2(out[n][j] / out[2 * n][j]) for n in (64, 128))   # noqa: E731
+    print("  端の誤差の次数（64 → 128 → 256）：I_c %s、I_v %s、D %s、G %s" % (od(0), od(1), od(2), od(3)))
+    skew = float(np.abs((I.T * hcf) - (Iv * hvf[:, None])).max())
+    print("  随伴の関係 I_c^T H_c − H_v I_v の最大 = %.1e" % skew)
+
+
+if "--record3" in sys.argv:
+    record3()
