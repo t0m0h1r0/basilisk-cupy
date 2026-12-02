@@ -335,3 +335,54 @@ def test_group_from_records_keeps_dts_and_last_dt():
     assert check_time_alignment(old, {"t_end": T, "t_measure": []})["status"] == "INVALID"
     assert group_from_records([{"time_record": {"steps": 2, "dt": 0.5, "t0": 0.0}}])[0].keys() == {
         "steps", "dt", "t0", "measure_steps"}                                           # absent keys stay absent
+
+
+T_FORMS = {   # E on #519: the five forms of a time entry (T = 1, the intermediate targets 1/4 and 1/2 where measured)
+    "fixed dt": ({"steps": 8, "dt": 0.125, "t0": 0.0, "measure_steps": [2, 4]}, {"t_end": 1.0, "t_measure": [0.25, 0.5]}),
+    "dts uniform": ({"steps": 4, "dts": [0.25] * 4, "dt": 0.25, "t0": 0.0, "measure_steps": [1, 2]},
+                    {"t_end": 1.0, "t_measure": [0.25, 0.5]}),
+    "dts non-uniform": ({"steps": 4, "dts": [0.25, 0.25, 0.3, 0.2], "dt": 0.25, "t0": 0.0, "measure_steps": [1, 2]},
+                        {"t_end": 1.0, "t_measure": [0.25, 0.5]}),
+    "last_dt": ({"steps": 4, "dt": 0.3, "last_dt": 0.1, "t0": 0.0, "measure_steps": []}, {"t_end": 1.0, "t_measure": []}),
+    "t0 != 0": ({"steps": 8, "dt": 0.125, "t0": 0.5, "measure_steps": [2, 4]}, {"t_end": 1.5, "t_measure": [0.75, 1.0]}),
+}
+
+
+@pytest.mark.parametrize("form", sorted(T_FORMS))
+def test_group_from_records_loses_nothing(form):
+    """E on #519 (hole 1): every form goes through group_from_records unchanged -- the same entry and the same gate
+    result as the direct path (OK); and moving the record's t0 or a measure step makes both paths INVALID."""
+    from prototypes.time_alignment import check_time_alignment, group_from_records, time_dict
+    tr, tg = T_FORMS[form]
+    g = group_from_records([{"time_record": tr}, {"time_record": dict(tr)}])
+    for e in g:
+        assert all(e[k] == tr[k] for k in tr), (form, e)
+    assert check_time_alignment([tr, tr], tg)["status"] == check_time_alignment(g, tg)["status"] == "OK"
+    for bad in (dict(tr, t0=tr["t0"] + 0.01), dict(tr, measure_steps=[m + 1 for m in tr["measure_steps"]]) if tr[
+            "measure_steps"] else None):
+        if bad is None:
+            continue
+        gb = group_from_records([{"time_record": bad}, {"time_record": tr}])
+        assert check_time_alignment([bad, tr], tg)["status"] == check_time_alignment(gb, tg)["status"] == "INVALID"
+    rebuilt = time_dict(tr["steps"], tr["dt"], tr["t0"], tr["measure_steps"], tr.get("dts"), tr.get("last_dt"))
+    assert {k: rebuilt[k] for k in tr} == tr
+
+
+def test_drivers_make_both_time_entries_from_one_maker(monkeypatch):
+    """E on #519 (hole 2): y0.y011_run and stage1.y5_run build the time_record and the dossier's time from
+    time_alignment.time_dict -- a maker that adds last_dt reaches both."""
+    import prototypes.time_alignment as TA
+    from prototypes.mac_v3.y0 import y011_run
+    real = TA.time_dict
+    monkeypatch.setattr(TA, "time_dict", lambda *a, **k: dict(real(*a, **k), last_dt=0.123))
+    _, _, tr = y011_run(0.25 / 4, n=8, T=0.25, time_record=True)
+    assert tr["last_dt"] == 0.123 and tr["dossier"]["time"]["last_dt"] == 0.123
+    from prototypes.mac_v3.ka import default_ka
+    from prototypes.mac_v3.p1b import default_form
+    from prototypes.mac_v3.stage1 import y5_run
+    with default_ka(), default_form("P1c"):
+        r = y5_run(n=8, translate=True, uniform_mu=True, n_steps=4, t_end_periods=4 / 148)
+    assert r["time_record"]["last_dt"] == 0.123 and r["dossier"]["time"]["last_dt"] == 0.123
+    monkeypatch.undo()
+    _, _, tr = y011_run(0.25 / 4, n=8, T=0.25, time_record=True)
+    assert "last_dt" not in tr and {k: tr[k] for k in ("steps", "dt", "t0", "measure_steps")} == tr["dossier"]["time"]

@@ -169,6 +169,17 @@ def classify_checked(coarse, fine, dt0, group_coarse, group_fine, targets, floor
     return out
 
 
+def time_dict(steps, dt, t0, measure_steps, dts=None, last_dt=None):
+    """The ONE maker of a run's time entry (E on #519): the drivers build both their time_record and the dossier's
+    "time" from it, so a varying (dts) or shortened last step (last_dt) reaches both or neither."""
+    out = {"steps": steps, "dt": dt, "t0": t0, "measure_steps": list(measure_steps)}
+    if dts is not None:
+        out["dts"] = list(dts)
+    if last_dt is not None:
+        out["last_dt"] = last_dt
+    return out
+
+
 def group_from_records(records):
     """The group from the runs' own time records (stage1.y5_run's "time_record": the actual steps, dt, t0 and
     measure_steps) -- never rebuilt from the target (C's important 1 on #496). A run without the record gives an entry

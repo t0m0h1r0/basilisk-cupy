@@ -416,8 +416,10 @@ def y011_run(dt, n=32, nu=0.01, T=0.25, U=(0.5, 0.3), path="i", no_advection=Fal
     unconv = sum(1 for w in ws if "convergence" in str(w.message) and "not reached" in str(w.message))
     if time_record:                              # #180 (the time gate): the ACTUAL steps / dt / t0 (default unchanged)
         from prototypes import dossier as DS     # stage 2 (E's dossier): written by the running code
-        tr = {"steps": taken, "dt": dt, "t0": 0.0, "measure_steps": [], "t_end_target": T, "t_measure_target": []}
-        tr["dossier"] = DS.make({"steps": taken, "dt": dt, "t0": 0.0, "measure_steps": []},
+        from prototypes.time_alignment import time_dict
+        td = time_dict(taken, dt, 0.0, [])                # one maker for both (E on #519)
+        tr = dict(td, t_end_target=T, t_measure_target=[])
+        tr["dossier"] = DS.make(dict(td),
                                 {"case": "Y0-11", "N": n, "nu": nu, "T": T, "U": list(U), "path": path,
                                  "no_advection": bool(no_advection), "tol": tol, "initial": "y0._tg at t = 0"},
                                 DS.scheme_of(I),
