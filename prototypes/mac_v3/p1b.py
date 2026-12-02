@@ -11,6 +11,8 @@ the default form "plain" is the existing step, unchanged.
 
 from __future__ import annotations
 
+STATS = {"dp_max": 0.0}                       # P1c: the max |p_P - p_b| seen (the tool row (i) of design/180 p1c 5.3)
+
 
 def transport_step(g, S, T, f, u, v, Uh, Vh, dt, fu, fv, kw, form, pP=None, rate=None):
     """Returns f^{n+1}, u*, v* (as Transport.step) for the form. #180 P1c (design/180_r2_p1c_carried_base.md, PR #493):
@@ -27,6 +29,7 @@ def transport_step(g, S, T, f, u, v, Uh, Vh, dt, fu, fv, kw, form, pP=None, rate
         ut, vt, pb = S.solve(u, v, f, 0.5 * dt, fu, fv, **kw)       # u~_b
         if form == "P1c":
             mu0, mv0 = g.face_mass(f)
+            STATS["dp_max"] = max(STATS["dp_max"], float(abs(pP - pb).max()))
             gx, gy = g.grad(pP - pb)
             ut, vt = ut - 0.5 * dt * g.V * gx / mu0, vt - 0.5 * dt * g.V * gy / mv0
             ut, vt = g.zero_walls(ut, vt)
