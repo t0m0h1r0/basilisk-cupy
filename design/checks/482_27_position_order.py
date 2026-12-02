@@ -207,6 +207,21 @@
     まとめ：(J1) 当たり  (J2) 当たり  (J3) 外れ
     (J3) の外れの中身：跳びの項つきの誤差は 2 次だが、係数が密度比にほぼ比例して大きい（N = 256、1/16：密度比 10 で 3.12e-04・4.96e-04、1e3 で 2.97e-02・3.50e-02）。
          密度比 1e3 では、N = 256 で geo（1 次、4.17e-02）の 0.7〜0.8 倍。「0.1 倍以下」の見込みは外れ（係数の密度比への依り方を見積もらなかった）。
+
+6 段目（順 28 の (c)：跳びの条件を課す射影を、答えを使わずに作る。平らな斜めの界面と円）
+  セルの 4 つの角（四半分のセル）ごとに、その角に接する x の面の差・y の面の差から、界面の法線の流束 F_n と沿う向きの勾配 T を解き、面の流束を作る（式はコードの頭の注）。
+  形 3 つ：exact（面の辺の上の平均に厳密。対称でない）、var（角のエネルギー (1/2)(ρ̄_a F_n² + β̄_a T²) の微分。対称・半正定値）、area（面積の割合だけのテンソル。対称）。
+  界面の幾何（法線、線分の上の割合、辺の上の割合、面積の割合）は、厳密な値を入れる（位置の誤差は入れない）。
+  道具の行 `--sixth-tools`
+    (T15) 密度比 1：3 つの形とも、面ごとに係数 1 つの形と同じ答え（1e-10。平面・円）。
+    (T16) 区分的に 1 次の解（F_n・T が定数、密度比 1e3）の点の値を入れると、exact の面の流束が、正しい値 n F_n + β̄_λ s T に一致（1e-9）。area は一致しない（> 1e-3）。
+    (T17) var・area は対称（1e-12）で、−L の 2 次形式が非負。exact は対称でない。
+    (T18) 通し（N = 64、値は出さない）。
+  道具の行の記録（見込みの固定より前。約 4 秒）
+    (T15) 密度比 1：テンソルの形 3 つ（平面・円）と、面ごとに係数 1 つの形の、内部の誤差の差の最大 1.6e-15  当たり
+    (T16) 区分的に 1 次の解（密度比 1e3、斜めの界面）：面の流束の、正しい値との差の最大：exact 1.9e-11、var 1.7e+02、area 8.6e+01  当たり
+    (T17) 対称からのずれ（相対）：exact 1.5e-01、var 2.3e-17、area 2.8e-17。−L の 2 次形式の最小（乱数 5 本）：var 3.28e+10、area 3.14e+10  当たり
+    (T18) 通し（値は出さない）：有限 True、XI の戻し True  当たり
 """
 
 from __future__ import annotations
@@ -819,6 +834,236 @@ def fifth():
     print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
 
 
+# ----------------------------------------------------------- 6 段目：跳びの条件を課す射影（答えを使わない形。順 28 の (c)） -----------------------------------------------------------
+# セル (i, j) の 4 つの角（四半分のセル）ごとに、勾配 g = (その角に接する x の面の差、y の面の差) から、界面の法線の流束 F_n と沿う向きの勾配 T を解く：
+#   g_x = n_x ρ̄_x F_n + s_x T、g_y = n_y ρ̄_y F_n + s_y T（ρ̄_x・ρ̄_y：差を取る線分の上の ρ の平均。s = (−n_y, n_x)）
+# 面の流束 = 1/4 × Σ（その面に接する 4 つの角）の、角の流束の成分。
+#   exact：角の流束 = (n_x F_n + β̄_x s_x T、n_y F_n + β̄_y s_y T)（β̄：面の辺の、その角の側の半分の上の 1/ρ の平均）。区分的に 1 次の解に厳密。対称でない。
+#   var  ：角のエネルギー = (1/2)(ρ̄_a F_n² + β̄_a T²)（ρ̄_a・β̄_a：四半分のセルの面積の割合から）。流束はその微分。対称・半正定値。
+#   area ：線分の上の割合を使わず、面積の割合だけ：M = (1/ρ̄_a) n nᵀ + β̄_a s sᵀ。対称・半正定値。
+class PlaneGeo:
+    name = "plane"
+
+    def __init__(self, theta=0.0):
+        self.theta = theta
+
+    def enter(self, n):
+        h = 1.0 / n
+        set_xi(0.25 + self.theta * h, 0.75 + self.theta * h)
+
+    def leave(self):
+        set_xi(0.25, 0.75)
+
+    def seg(self, x0, y0, axis, length):
+        return _frac1d(A_ * x0 + B_ * y0, (A_ if axis == 0 else B_) * length)
+
+    def area(self, x0, y0, wx, wy):
+        z0 = A_ * x0 + B_ * y0
+        zf = z0 - np.floor(z0)
+        out = np.zeros_like(z0)
+        for m in (-1, 0, 1, 2):
+            out += MT._area_below(XI[1] + m - zf, A_ * wx, B_ * wy) - MT._area_below(XI[0] + m - zf, A_ * wx, B_ * wy)
+        return out
+
+    def normal(self, x, y):
+        return A_ / NORM + 0.0 * x, B_ / NORM + 0.0 * x
+
+    def faceF(self, n, ratio):
+        return face_avg_F(n, ratio)
+
+    def dist(self, n):
+        return MT.dist_phys(n)
+
+
+class CircleGeo:
+    name = "circle"
+
+    def enter(self, n):
+        pass
+
+    def leave(self):
+        pass
+
+    def seg(self, x0, y0, axis, length):
+        a0, c0, off = (x0, CX, y0 - CY) if axis == 0 else (y0, CY, x0 - CX)
+        w = np.sqrt(np.maximum(RC * RC - off * off, 0.0))
+        return np.clip(np.minimum(a0 + length, c0 + w) - np.maximum(a0, c0 - w), 0.0, None) / length
+
+    def area(self, x0, y0, wx, wy):
+        return circle_area(x0, y0, wx + 0.0 * x0, wy + 0.0 * x0) / (wx * wy)
+
+    def normal(self, x, y):
+        r = np.maximum(np.hypot(x - CX, y - CY), 1e-12)
+        return (x - CX) / r, (y - CY) / r
+
+    def faceF(self, n, ratio):
+        return circle_face_F(n, ratio)
+
+    def dist(self, n):
+        return circle_dist(n)
+
+
+def corner_tensors(n, ratio, geo, form):
+    """角ごとの 2 × 2 の係数。戻り値：M[sx][sy] = (Mxx, Mxy, Myx, Myy)（各 n × n）。"""
+    h = 1.0 / n
+    i = np.arange(n)
+    X, Y = np.meshgrid(i * h, i * h, indexing="ij")              # セルの左下
+    rho_of = lambda f: f + (1.0 - f) / ratio                     # noqa: E731
+    beta_of = lambda f: f + (1.0 - f) * ratio                    # noqa: E731
+    M = [[None, None], [None, None]]
+    for sx in (0, 1):
+        for sy in (0, 1):
+            xf, yf = X + sx * h, Y + sy * h                      # 角に接する x の面の x、y の面の y
+            nx, ny = geo.normal(X + (0.25 + 0.5 * sx) * h, Y + (0.25 + 0.5 * sy) * h)
+            fa = geo.area(X + 0.5 * sx * h, Y + 0.5 * sy * h, 0.5 * h, 0.5 * h)
+            ra, ba = rho_of(fa), beta_of(fa)
+            if form == "area":
+                M[sx][sy] = (nx * nx / ra + ny * ny * ba, nx * ny * (1.0 / ra - ba), nx * ny * (1.0 / ra - ba), ny * ny / ra + nx * nx * ba)
+                continue
+            rx = rho_of(geo.seg(xf - 0.5 * h, Y + 0.5 * h, 0, h))        # x の差の線分（セルの中心どうし）
+            ry = rho_of(geo.seg(X + 0.5 * h, yf - 0.5 * h, 1, h))        # y の差の線分
+            det = nx * nx * rx + ny * ny * ry
+            # (F_n, T) = Rinv g、Rinv = (1/det) [[n_x, n_y], [−n_y ρ̄_y, n_x ρ̄_x]]
+            r11, r12, r21, r22 = nx / det, ny / det, -ny * ry / det, nx * rx / det
+            if form == "exact":
+                bx = beta_of(geo.seg(xf, Y + 0.5 * sy * h, 1, 0.5 * h))  # x の面の辺の、角の側の半分
+                by = beta_of(geo.seg(X + 0.5 * sx * h, yf, 0, 0.5 * h))  # y の面の辺の、角の側の半分
+                M[sx][sy] = (nx * r11 - bx * ny * r21, nx * r12 - bx * ny * r22, ny * r11 + by * nx * r21, ny * r12 + by * nx * r22)
+            else:                                                # var：Rinvᵀ diag(ρ̄_a, β̄_a) Rinv
+                M[sx][sy] = (ra * r11 * r11 + ba * r21 * r21, ra * r11 * r12 + ba * r21 * r22, ra * r11 * r12 + ba * r21 * r22, ra * r12 * r12 + ba * r22 * r22)
+    return M
+
+
+def tensor_operators(n, M):
+    """面の流束の作用素：Fu = Pxx Gx φ + Pxy Gy φ、Fv = Pyx Gx φ + Pyy Gy φ（Gx・Gy：面の差。全て n² × n² の疎行列）。"""
+    import scipy.sparse as sp
+    h = 1.0 / n
+    N2 = n * n
+    idx = np.arange(N2).reshape(n, n)
+    eye = sp.identity(N2, format="csr")
+    def shift(di, dj):                                           # (S q)[i, j] = q[i + di, j + dj]
+        return sp.csr_matrix((np.ones(N2), (idx.ravel(), np.roll(np.roll(idx, -di, 0), -dj, 1).ravel())), shape=(N2, N2))
+    Gx = (eye - shift(-1, 0)) / h
+    Gy = (eye - shift(0, -1)) / h
+    Pxx = sp.csr_matrix((N2, N2)); Pxy = sp.csr_matrix((N2, N2)); Pyx = sp.csr_matrix((N2, N2)); Pyy = sp.csr_matrix((N2, N2))
+    for sx in (0, 1):
+        for sy in (0, 1):
+            mxx, mxy, myx, myy = (sp.diags(a.ravel()) for a in M[sx][sy])
+            Eu, Ev = shift(sx, 0), shift(0, sy)                  # セル → その角の x の面・y の面の番号
+            # 面の流束への寄与：x の面 (i + sx, j) に 1/4 (Mxx g_x + Mxy g_y)、y の面 (i, j + sy) に 1/4 (Myx g_x + Myy g_y)
+            Pxx = Pxx + 0.25 * Eu.T @ mxx @ Eu
+            Pxy = Pxy + 0.25 * Eu.T @ mxy @ Ev
+            Pyx = Pyx + 0.25 * Ev.T @ myx @ Eu
+            Pyy = Pyy + 0.25 * Ev.T @ myy @ Ev
+    return Gx, Gy, Pxx, Pxy, Pyx, Pyy
+
+
+def tensor_solve(n, ratio, geo, form, want_ops=False):
+    """跳びの条件を課す射影：D 𝔽(φ) = D F を解き、誤差の場 F − 𝔽(φ) の内部の最大を返す。"""
+    import scipy.sparse as sp
+    import scipy.sparse.linalg as spl
+    h = 1.0 / n
+    geo.enter(n)
+    try:
+        M = corner_tensors(n, ratio, geo, form)
+        Fu, Fv = geo.faceF(n, ratio)
+        dist = geo.dist(n)
+    finally:
+        geo.leave()
+    Gx, Gy, Pxx, Pxy, Pyx, Pyy = tensor_operators(n, M)
+    Au, Av = Pxx @ Gx + Pxy @ Gy, Pyx @ Gx + Pyy @ Gy            # φ → 面の流束
+    L = (-Gx.T @ Au - Gy.T @ Av).tocsr()                        # 発散 = −Gᵀ（周期）
+    if want_ops:
+        return L, Au, Av, (Gx, Gy)
+    rhs = np.asarray(-Gx.T @ Fu.ravel() - Gy.T @ Fv.ravel())
+    Ls = L.tolil()
+    Ls[0, :] = 0.0
+    Ls[0, 0] = 1.0
+    rhs[0] = 0.0
+    phi = spl.spsolve(Ls.tocsc(), rhs)
+    eu, ev = Fu - (Au @ phi).reshape(n, n), Fv - (Av @ phi).reshape(n, n)
+    return [_imax((eu, ev), dist, d) for d in DELTAS]
+
+
+def tools6():
+    ok = {}
+    n = 64
+    h = 1.0 / n
+    # (T15) 密度比 1：3 つの形とも、面ごとに係数 1 つの形（2 段目）と同じ答え
+    d15 = {}
+    for geo in (PlaneGeo(0.0), CircleGeo()):
+        ref = base_error(n, 1.0, "geo") if geo.name == "plane" else circle_error(n, 1.0, "geo", "both")[0]
+        for form in ("exact", "var", "area"):
+            d15[(geo.name, form)] = float(np.max(np.abs(np.array(tensor_solve(n, 1.0, geo, form)) - np.array(ref))))
+    ok["T15"] = max(d15.values()) <= 1e-10
+    print("(T15) 密度比 1：テンソルの形 3 つ（平面・円）と、面ごとに係数 1 つの形の、内部の誤差の差の最大 %.1e  %s" % (max(d15.values()), "当たり" if ok["T15"] else "外れ"))
+    # (T16) 平らな界面・密度比 1e3：区分的に 1 次の解（F_n・T が定数）の点の値を入れると、exact の面の流束は、正しい値 n F_n + β̄_λ s T に丸めで一致（継ぎ目の外）
+    geo = PlaneGeo(0.3)
+    ratio, Fn, T = 1e3, 0.7, -0.4
+    geo.enter(n)
+    try:
+        i = np.arange(n)
+        Xc, Yc = np.meshgrid((i + 0.5) * h, (i + 0.5) * h, indexing="ij")
+        zc = A_ * Xc + B_ * Yc
+        cum = _hcum(zc) + (zc - _hcum(zc)) / ratio               # ∫_0^z ρ dz
+        pl = Fn * cum / NORM + T * (-B_ * Xc + A_ * Yc) / NORM
+        X0, Y0 = np.meshgrid(i * h, i * h, indexing="ij")
+        lam_u, lam_v = geo.seg(X0, Y0, 1, h), geo.seg(X0, Y0, 0, h)
+        ex_u = (A_ / NORM) * Fn + (lam_u + (1 - lam_u) * ratio) * (-B_ / NORM) * T
+        ex_v = (B_ / NORM) * Fn + (lam_v + (1 - lam_v) * ratio) * (A_ / NORM) * T
+        res = {}
+        for form in ("exact", "var", "area"):
+            L, Au, Av, _ = tensor_solve(n, ratio, geo, form, want_ops=True)
+            fu, fv = (Au @ pl.ravel()).reshape(n, n), (Av @ pl.ravel()).reshape(n, n)
+            sl = (slice(3, n - 3), slice(3, n - 3))
+            res[form] = (float(max(np.abs(fu - ex_u)[sl].max(), np.abs(fv - ex_v)[sl].max())), float(abs(L - L.T).max() / abs(L).max()))
+    finally:
+        geo.leave()
+    ok["T16"] = res["exact"][0] <= 1e-9 and res["area"][0] > 1e-3
+    print("(T16) 区分的に 1 次の解（密度比 1e3、斜めの界面）：面の流束の、正しい値との差の最大：exact %.1e、var %.1e、area %.1e  %s" % (res["exact"][0], res["var"][0], res["area"][0], "当たり" if ok["T16"] else "外れ"))
+    # (T17) 対称性と符号：var・area は対称で、−L が半正定値（乱数のベクトル 5 本）。exact の非対称の大きさは記録
+    rng = np.random.default_rng(7)
+    psd = {}
+    geo.enter(n)
+    try:
+        for form in ("var", "area"):
+            L = tensor_solve(n, ratio, geo, form, want_ops=True)[0]
+            psd[form] = min(float(-(x @ (L @ x))) for x in rng.standard_normal((5, n * n)))
+    finally:
+        geo.leave()
+    ok["T17"] = res["var"][1] <= 1e-12 and res["area"][1] <= 1e-12 and min(psd.values()) >= 0.0 and res["exact"][1] > 1e-6
+    print("(T17) 対称からのずれ（相対）：exact %.1e、var %.1e、area %.1e。−L の 2 次形式の最小（乱数 5 本）：var %.2e、area %.2e  %s" % (
+        res["exact"][1], res["var"][1], res["area"][1], psd["var"], psd["area"], "当たり" if ok["T17"] else "外れ"))
+    fin = all(np.isfinite(tensor_solve(n, r, g_, f_)).all() for r in (10.0, 1e3) for g_ in (PlaneGeo(0.4), CircleGeo()) for f_ in ("exact", "var", "area"))
+    ok["T18"] = bool(fin) and XI == (0.25, 0.75)
+    print("(T18) 通し（値は出さない）：有限 %s、XI の戻し %s  %s" % (fin, XI == (0.25, 0.75), "当たり" if ok["T18"] else "外れ"))
+    print("道具の行：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in ok.items()))
+
+
+def sixth():
+    hit = {}
+    ns = (64, 128, 256)
+    to = {}
+    print("(M) 跳びの条件を課す射影（答えを使わない形）：内部の誤差")
+    for geo in (PlaneGeo(0.0), PlaneGeo(0.4), CircleGeo()):
+        for ratio in (10.0, 1e3):
+            for form in ("exact", "var", "area"):
+                vals = np.array([tensor_solve(n, ratio, geo, form) for n in ns])
+                o = np.log2(vals[:-1] / vals[1:])
+                key = (geo.name + ("%.1f" % geo.theta if geo.name == "plane" else ""), ratio, form)
+                to[key] = o[-1]
+                print("  %s、密度比 %g、%s：内部 1/32：%s（次数 %s） ｜ 1/16：%s（次数 %s）" % (
+                    key[0], ratio, form, "・".join("%.2e" % x for x in vals[:, 0]), "・".join("%.2f" % x for x in o[:, 0]),
+                    "・".join("%.2e" % x for x in vals[:, 1]), "・".join("%.2f" % x for x in o[:, 1])), flush=True)
+    planes = ("plane0.0", "plane0.4")
+    hit["M1"] = all(bool((to[(g_, 1e3, "exact")] >= 1.7).all()) for g_ in planes)
+    hit["M2"] = all(bool((to[(g_, 1e3, "var")] >= 1.7).all()) for g_ in planes)
+    hit["M3"] = all(bool((to[(g_, 1e3, "area")] <= 1.5).all()) for g_ in planes)
+    hit["M4"] = bool((to[("circle", 1e3, "exact")] >= 1.6).all())
+    hit["M5"] = bool((to[("circle", 1e3, "var")] >= 1.6).all())
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
+
+
 def tools():
     ok = {}
     n = 128
@@ -890,5 +1135,9 @@ if __name__ == "__main__":
         tools5()
     elif "--fifth" in sys.argv:
         fifth()
+    elif "--sixth-tools" in sys.argv:
+        tools6()
+    elif "--sixth" in sys.argv:
+        sixth()
     else:
         main()
