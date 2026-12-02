@@ -12,7 +12,8 @@ Interior faces (N4c cut per run of consecutive interior faces): 1/4 f_{j-1} + f_
   the run; the run's first face (2 w_j + 5 w_{j+1} - w_{j+2}) / 6, its last face (-w_{j-1} + 5 w_j + 2 w_{j+1}) / 6 (spec);
   a run of fewer than 3 faces -> band faces. The carried value w^ = f_R - (C/2)[Delta - (1 - 2C/3) w6] (180_models.swept)
   with f_L the donor's lower face: for the run's first face, f_L is NOT in the run: A's choice (a question to D) -- the
-  one-sided cubic from the run's volumes, f_L = (11 w_j - 7 w_{j+1} + 2 w_{j+2}) / 6 (no band value enters).
+  three-point one-sided value from the run's volumes, f_L = (11 w_j - 7 w_{j+1} + 2 w_{j+2}) / 6 (exact to quadratics;
+  the same quadratic as the face's f_R: D confirmed on #480; no band value enters).
 Band faces: B1 w^ = w_i (donor); B2 KCp0's value (343_h1_candidate2.step2 with the limiter removed).
 Controls: T1 density ratio 1, no band (the periodic N4c: 180_models.swept "N4c"); T2 density ratio 1, the band forced;
   T3 the UNCUT N4c (periodic faces) for the interior faces + the band B1 (4th model's variant (iv)).
@@ -177,7 +178,8 @@ KS = (2, 4, 8)
 BANDS = ("B1", "B2")
 RATIOS = (1.0, 1e3, 1e6)
 NS = (64, 128, 256, 512, 1024)
-DS = (0, 4, 8, 16)
+DS = (0, 4, 8, 16, 32, 64)                           # 32, 64: a record at N = 1024 (spec 3, 補足 2)
+SCAN = (10.0, 30.0, 100.0, 300.0, 3e3, 1e4, 1e5)   # (Ga) the density-ratio scan, k = 4 (spec 3, 補足 2)
 
 
 def growth(kind_band, k, ratio, force=True, cut=True, steps=None):
@@ -209,6 +211,16 @@ def main(argv):
     e = [run_err(n, 1.0, "B1", 0, force=False)[0].max() for n in (512, 1024)]
     p0 = float(np.log2(e[0] / e[1]))
     R["p0"] = p0
+    # (G0) the guard rows (spec 3, 補足 2): T2 against T1, and T2's long time
+    R["norm"]["T1"] = op_norm(1.0, 0.0, "B1", 4, force=False)[0]
+    for kb in BANDS:
+        for k in KS:
+            R["long"]["T2|%s|%d" % (kb, k)] = op_norm(1.0, 0.0, kb, k, steps=4096)[1]
+    # (Ga) the density-ratio scan (k = 4)
+    for kb in BANDS:
+        for r in SCAN:
+            for off in (0.0, 0.3):
+                R["norm"]["%s|4|%g|%g" % (kb, r, off)] = op_norm(r, off, kb, 4)[0]
     # (Ga)
     for kb in BANDS:
         for k in KS:
@@ -233,6 +245,14 @@ def main(argv):
     W = {}
     g3 = R["norm"]["T3"]
     W["G0"] = bool(g3[1e6] > 2 * g3[1.0] and 2.7 <= p0 <= 3.3)
+    guard = True
+    for kb in BANDS:
+        for k in KS:
+            t2 = R["norm"]["T2|%s|%d" % (kb, k)]
+            guard &= all(t2[off] <= 2 * R["norm"]["T1"] for off in (0.0, 0.3))
+            L2 = R["long"]["T2|%s|%d" % (kb, k)]
+            guard &= all(L2.get(s_, np.inf) <= 1.05 * L2.get(256, np.inf) for s_ in (1024, 4096))
+    W["G0_guard"] = bool(guard)
     ga = True
     for kb in BANDS:
         for k in KS:
@@ -243,6 +263,10 @@ def main(argv):
                 ga &= R["norm"]["%s|%d|%g|%g" % (kb, k, 1e6, off)] <= 1.05 * R["norm"]["%s|%d|%g|%g" % (kb, k, 1e3, off)]
             L = R["long"]["%s|%d" % (kb, k)]
             ga &= all(L.get(s_, np.inf) <= 1.05 * L[256] for s_ in (1024, 4096))
+            if k == 4:
+                for r in SCAN:
+                    for off in (0.0, 0.3):
+                        ga &= R["norm"]["%s|4|%g|%g" % (kb, r, off)] <= 2 * t2[off]
             gr = R["growth"]["%s|%d" % (kb, k)]
             ga &= all(gr[r] <= 1.05 * R["growth"]["T2|%s|%d" % (kb, k)] for r in (1e3, 1e6))
     W["Ga"] = bool(ga)
@@ -265,10 +289,12 @@ def main(argv):
     R["Gb2_orders"] = gb2
     if not W["G0"]:
         word = "道具の誤り：ほかの行を読まない"
+    elif not W["G0_guard"]:
+        word = "区間の端の閉じ方が増える（密度比に依らない）：閉じ方の選び直しが要る"
     elif W["Ga"]:
-        word = "コンパクトな内部を相の区間に切り、帯を低次にした結合は、密度比 1e3〜1e6 で増えない（この模型）"
+        word = "コンパクトな内部を相の区間に切り、帯を低次にした結合は、走査した全ての密度比で増えない（この模型）"
     else:
-        word = "増える：この結合は、そのままでは不成立（どの形・どの k かは記録）"
+        word = "増える：この結合は、そのままでは不成立（どの形・どの k・どの密度比かは記録）"
     R["words"] = W
     R["word"] = word
     R["word_Gb1"] = "内部の次数は保たれる（帯から 8 セル以上）" if W["Gb1"] else "内部の次数は保たれない（記録の d・形）"
