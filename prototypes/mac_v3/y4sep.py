@@ -13,12 +13,14 @@ Runs (stage1.drop_run, curvature "hf" unless said)
   R-c  dt / 2
   R-d  density ratio 1 (rho = (1, 1); the viscosities unchanged; dt as R-0: the capillary limit of ratio 1000)
 Readings (x = P(run) / P(R-0); one line per run; no combination)
-  R-a  x <= 1e-3 -> "曲率の誤差が要る（厳密な曲率では、寄生流は求解の水準）"; otherwise "曲率の誤差だけでは説明できない"
-  R-b  x >= 0.5 -> "界面の動き（位置の変化と、その帰還）は要らない：静止した界面と曲率の誤差だけで出る";
-       x <= 0.1 -> "界面の動きが要る"; otherwise "どちらとも言えない"
+  R-a  (C's minor: Y3's U run must have the same n, dt, steps, tolerance as R-0, else "確かめられない")
+       x <= 1e-3 -> "曲率の誤差が要る（厳密な曲率では、寄生流は求解の水準）"; otherwise "曲率の誤差だけでは説明できない"
+  R-b  (C's important 1: advect=False cuts BOTH the fraction's transport and the momentum advection; not separated)
+       x >= 0.5 -> "移流（体積率の輸送と運動量の移流）は要らない：静止した体積率と曲率の誤差だけで出る";
+       x <= 0.1 -> "移流（体積率の輸送か運動量の移流の、どちらか、または両方）が要る：分けない"; otherwise "どちらとも言えない"
   R-c  0.7 <= x <= 1.4 -> "時間積分（Δt）に依らない"; x <= 0.6 -> "時間積分の誤差が主"; otherwise "どちらとも言えない"
-  R-d  x <= 0.1 -> "密度の跳び（圧力の勾配と力の釣り合いの、跳びのある離散化）が要る"; x >= 0.5 -> "密度比に依らない";
-       otherwise "どちらとも言えない"
+  R-d  (C's minor: the inertia of the light phase changes too) x <= 0.1 -> "密度比 1000 が要る（密度の跳びの離散化か、
+       軽い相の慣性の小ささ：分けない）"; x >= 0.5 -> "密度比に依らない"; otherwise "どちらとも言えない"
 Predictions (A's, weak): R-0 equal; R-a 曲率の誤差が要る (Y3's 8.7e-12 already seen); R-b 界面の動きは要らない;
 R-c 時間積分に依らない; R-d no prediction.
 """
@@ -67,16 +69,21 @@ def main(out):
             return {"P": P, "x": None, "word": "確かめられない"}
         x = P / P0
         return {"P": P, "x": x, "word": words(x)}
-    res["R-a"] = row("R-a", y3.get("parasitic_all"),
-                     lambda x: "曲率の誤差が要る（厳密な曲率では、寄生流は求解の水準）" if x <= 1e-3 else "曲率の誤差だけでは説明できない")
+    same_cfg = all(y3.get(k) == r0.get(k) for k in ("n", "dt", "steps", "tolerance", "steps_planned"))
+    res["R-a"] = (row("R-a", y3.get("parasitic_all"),
+                      lambda x: "曲率の誤差が要る（厳密な曲率では、寄生流は求解の水準）" if x <= 1e-3 else
+                      "曲率の誤差だけでは説明できない") if same_cfg else
+                  {"P": y3.get("parasitic_all"), "x": None, "word": "確かめられない（Y3 の本の設定が R-0 と違う）"})
+    res["R-a"]["config"] = {k: (y3.get(k), r0.get(k)) for k in ("n", "dt", "steps", "tolerance", "steps_planned")}
     res["R-b"] = row("R-b", runs["R-b"].get("parasitic_all"),
-                     lambda x: ("界面の動き（位置の変化と、その帰還）は要らない：静止した界面と曲率の誤差だけで出る" if x >= 0.5 else
-                                "界面の動きが要る" if x <= 0.1 else "どちらとも言えない"))
+                     lambda x: ("移流（体積率の輸送と運動量の移流）は要らない：静止した体積率と曲率の誤差だけで出る" if x >= 0.5 else
+                                "移流（体積率の輸送か運動量の移流の、どちらか、または両方）が要る：分けない" if x <= 0.1 else
+                                "どちらとも言えない"))
     res["R-c"] = row("R-c", runs["R-c"].get("parasitic_all"),
                      lambda x: ("時間積分（Δt）に依らない" if 0.7 <= x <= 1.4 else "時間積分の誤差が主" if x <= 0.6 else
                                 "どちらとも言えない"))
     res["R-d"] = row("R-d", runs["R-d"].get("parasitic_all"),
-                     lambda x: ("密度の跳び（圧力の勾配と力の釣り合いの、跳びのある離散化）が要る" if x <= 0.1 else
+                     lambda x: ("密度比 1000 が要る（密度の跳びの離散化か、軽い相の慣性の小ささ：分けない）" if x <= 0.1 else
                                 "密度比に依らない" if x >= 0.5 else "どちらとも言えない"))
     for name, r in runs.items():
         res.setdefault(name, {}).update({k: r.get(k) for k in ("status", "parasitic", "parasitic_all", "drift_all",
