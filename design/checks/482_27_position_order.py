@@ -1,0 +1,228 @@
+"""#482 順 27（「内部の次数の上限は界面の位置の次数」は、どこまで本当か）の自己点検。2 次元・周期・静的（密度つきの射影 1 回）。ソルバーは動かさない。
+配置は順 23 の模型（`482_23_moment_targets.py`）と同じ：斜めの平らな界面 2 本（法線 (1, 2)、z = a x + b y が 0.25・0.75）、重い相は 0.25 ≤ z < 0.75。
+
+(G) 位置の次数だけを変える対照
+    面の密度は幾何の質量（面の双対のセルの中の、重い相の面積の割合）。界面を法線の向きに δ(w) だけずらした密度と、ずらさない密度で、同じ場を射影した差（内部）。
+    w = −b x + a y は界面に沿う座標。ずれの形：
+      滑らか・m 次：δ = 8h²·(64h)^{m−2}·(1 + 0.5 cos 2πw)、m = 2・3・4（N = 64 で同じ大きさ、格子とともに h^m）。
+      格子の尺度・平均 0：δ = ±8h²（x の向きに 1 セルごとに符号を入れ替える）。
+(H) 1 つの密度で作る射影そのものの、内部の次数
+    正しい解を作る：p = g(w) Q(z)、Q′ = ρ(z) q(z)（p は連続、ρ⁻¹∂_n p は連続、ρ⁻¹∂_s p は界面で跳ぶ：密度の跳びのある圧力の場）。
+    射影の前の場 = 発散 0 の場 + ρ⁻¹∇p の「面の辺の上の平均」（界面で辺を分けて数値の求積）。正しい射影の後の場は、発散 0 の場そのもの。
+    面の密度の作り 3 通り：geo（面積の割合での ρ の算術平均 = 幾何の質量。試作の形）、hinv（面積の割合での 1/ρ の算術平均）、stair（面の中心の相）。
+    密度比 10・1e3。読む量：内部（界面から物理の距離 1/32・1/16 以上）の誤差の最大と次数（N = 64〜512）。
+
+2 段の実行（道具の行を、見込みの固定より前に流す）
+  1 段目 `--tools`
+    (T1) (H) の作り：ρ⁻¹∇p の面の平均の、離散の発散の全ての和が丸め。密度比 1 では、3 通りの密度が同じで、内部の誤差の次数（128 → 256）が [1.8, 2.2]。
+    (T2) (G)：ずれ 0 で差が 0。場所ごとのずれを入れた密度の平均が、厳密な値（重い相の割合 0.5 + 2 × 平均のずれ × |n|）と一致（1e-10）。
+    (T3) 読む行の全ての組が有限の値で通る（N = 64。値は出さない）。
+
+  1 段目の実行の記録（見込みの固定より前。`--tools`、約 4 秒）
+    (T1) (H)：発散の和（相対）7.0e-19、密度比 1 で 3 通りの差 0.0e+00、内部の誤差 9.64e-04・2.41e-04（次数 2.00）  当たり
+    (T2) (G)：重い相の割合の平均 0.5000000000（ずれなし）・0.5021836601（ずれ 2 次。厳密 0.5021836601）、ずれ 0 の差 0  当たり
+    (T3) 通し（値は出さない）：有限 True  当たり
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import os
+import sys
+
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
+
+import numpy as np  # noqa: E402
+
+_here = os.path.dirname(os.path.abspath(__file__))
+_spec = importlib.util.spec_from_file_location("mt", os.path.join(_here, "482_23_moment_targets.py"))
+MT = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(MT)
+A_, B_, XI, NORM, DELTAS = MT.A_, MT.B_, MT.XI, MT.NORM, MT.DELTAS
+GX, GW = np.polynomial.legendre.leggauss(8)
+GX, GW = 0.5 * (GX + 1.0), 0.5 * GW                              # [0, 1] の 8 点の Gauss
+
+
+# ----------------------------------------------------------- 密度 -----------------------------------------------------------
+def dual_corners(n):
+    h = 1.0 / n
+    i = np.arange(n)
+    X, Y = np.meshgrid(i * h, i * h, indexing="ij")
+    return (X - 0.5 * h, Y), (X, Y - 0.5 * h)                    # u の面・v の面の双対のセルの左下
+
+
+def heavy_fraction(n, shift_fun=None):
+    """面の双対のセルの中の、重い相の面積の割合。shift_fun(w)：界面の、法線の向きの外向きのずれ（物理の距離）。"""
+    h = 1.0 / n
+    out = []
+    for x0, y0 in dual_corners(n):
+        z0 = A_ * x0 + B_ * y0
+        zf = z0 - np.floor(z0)
+        sh = 0.0 if shift_fun is None else shift_fun(x0 + 0.5 * h, y0 + 0.5 * h) * NORM
+        frac = np.zeros_like(z0)
+        for m in (-1, 0, 1, 2):
+            frac += MT._area_below(XI[1] + sh + m - zf, A_ * h, B_ * h) - MT._area_below(XI[0] - sh + m - zf, A_ * h, B_ * h)
+        out.append(frac)
+    return out
+
+
+def dens(n, ratio, kind="geo", shift_fun=None):
+    if kind == "stair":
+        return MT.density(n, ratio)
+    fr = heavy_fraction(n, shift_fun)
+    if kind == "geo":
+        return [1.0 / ratio + (1.0 - 1.0 / ratio) * f for f in fr]
+    return [1.0 / (f + (1.0 - f) * ratio) for f in fr]            # hinv：1/ρ の算術平均
+
+
+# ----------------------------------------------------------- (H) の正しい解 -----------------------------------------------------------
+def _rho(z, ratio):
+    z = np.mod(z, 1.0)
+    return np.where((z >= XI[0]) & (z < XI[1]), 1.0, 1.0 / ratio)
+
+
+def _q0(ratio):
+    """∫_0^1 ρ (cos 2πz + q0) dz = 0 となる q0。"""
+    s = lambda t: np.sin(2 * np.pi * t) / (2 * np.pi)            # noqa: E731
+    i_h = s(XI[1]) - s(XI[0])
+    i_l = -i_h
+    m_h, m_l = XI[1] - XI[0], 1.0 - (XI[1] - XI[0])
+    return -(i_h + i_l / ratio) / (m_h + m_l / ratio)
+
+
+def _Q(z, ratio):
+    """Q(z) = ∫_0^z ρ (cos 2πt + q0) dt（周期）。"""
+    q0 = _q0(ratio)
+    P = lambda t: np.sin(2 * np.pi * t) / (2 * np.pi) + q0 * t   # noqa: E731
+    z = np.mod(z, 1.0)
+    out = (P(np.minimum(z, XI[0])) - P(0.0)) / ratio
+    out += P(np.clip(z, XI[0], XI[1])) - P(XI[0])
+    out += (P(np.maximum(z, XI[1])) - P(XI[1])) / ratio
+    return out
+
+
+def grad_over_rho(x, y, ratio):
+    """ρ⁻¹∇p、p = g(w) Q(z)、g = 1 + 0.5 sin 2πw。"""
+    z, w = A_ * x + B_ * y, -B_ * x + A_ * y
+    g, dg = 1.0 + 0.5 * np.sin(2 * np.pi * w), np.pi * np.cos(2 * np.pi * w)
+    rho = _rho(z, ratio)
+    qz = np.cos(2 * np.pi * z) + _q0(ratio)                      # ρ⁻¹ Q′
+    Qr = _Q(z, ratio) / rho
+    return dg * Qr * (-B_) + g * qz * A_, dg * Qr * A_ + g * qz * B_
+
+
+def face_avg_F(n, ratio):
+    """ρ⁻¹∇p の、面の辺の上の平均（界面の横切る点で辺を 2 つに分けて Gauss）。"""
+    h = 1.0 / n
+    i = np.arange(n)
+    X, Y = np.meshgrid(i * h, i * h, indexing="ij")
+    out = []
+    for comp, L, (dx, dy) in ((0, B_ * h, (0.0, 1.0)), (1, A_ * h, (1.0, 0.0))):
+        z0 = A_ * X + B_ * Y
+        zf = z0 - np.floor(z0)
+        levels = np.array([XI[0], XI[1], XI[0] + 1.0, XI[1] + 1.0])
+        nxt = np.min(np.where(levels[None, None, :] > zf[:, :, None] + 1e-15, levels[None, None, :], np.inf), axis=2)
+        t1 = np.clip((nxt - zf) / L, 0.0, 1.0)
+        acc = np.zeros_like(z0)
+        for (ta, tb) in ((np.zeros_like(t1), t1), (t1, np.ones_like(t1))):
+            for gx, gw in zip(GX, GW):
+                t = ta + (tb - ta) * gx
+                val = grad_over_rho(X + dx * h * t, Y + dy * h * t, ratio)[comp]
+                acc += gw * (tb - ta) * val
+        out.append(acc)
+    return out
+
+
+def base_error(n, ratio, kind):
+    ut, vt = MT.true_field(n)
+    Fu, Fv = face_avg_F(n, ratio)
+    ru, rv = dens(n, ratio, kind)
+    pu, pv = MT.project_rho(ut + Fu, vt + Fv, ru, rv)
+    du, dv = MT.dist_phys(n)
+    return [float(max(np.abs(pu - ut)[du >= d].max(), np.abs(pv - vt)[dv >= d].max())) for d in DELTAS]
+
+
+# ----------------------------------------------------------- (G) 位置のずれ -----------------------------------------------------------
+def test_field(n):
+    h = 1.0 / n
+    ut, vt = MT.true_field(n)
+    i = np.arange(n)
+    X, Y = np.meshgrid((i + 0.5) * h, (i + 0.5) * h, indexing="ij")
+    phi = np.cos(2 * np.pi * X) * np.sin(2 * np.pi * Y) + 0.5 * np.sin(4 * np.pi * (X + Y))
+    return ut + (phi - np.roll(phi, 1, 0)) / h, vt + (phi - np.roll(phi, 1, 1)) / h
+
+
+def shift_fun(n, form):
+    h = 1.0 / n
+    if form == "alt":
+        return lambda x, y: 8.0 * h * h * np.where(np.round(x / h * 2.0).astype(int) // 2 % 2 == 0, 1.0, -1.0)
+    m = int(form)
+    return lambda x, y: 8.0 * h * h * (64.0 * h) ** (m - 2) * (1.0 + 0.5 * np.cos(2 * np.pi * (-B_ * x + A_ * y)))
+
+
+def shift_diff(n, form, ratio=1e3):
+    us, vs = test_field(n)
+    p0 = MT.project_rho(us, vs, *dens(n, ratio, "geo"))
+    p1 = MT.project_rho(us, vs, *dens(n, ratio, "geo", shift_fun(n, form)))
+    du, dv = MT.dist_phys(n)
+    return [float(max(np.abs(p0[0] - p1[0])[du >= d].max(), np.abs(p0[1] - p1[1])[dv >= d].max())) for d in DELTAS]
+
+
+def tools():
+    ok = {}
+    n = 128
+    h = 1.0 / n
+    Fu, Fv = face_avg_F(n, 1e3)
+    dsum = float(abs((np.roll(Fu, -1, 0) - Fu + np.roll(Fv, -1, 1) - Fv).sum()) / np.abs(Fu).sum())
+    e = {k: [base_error(m, 1.0, k)[0] for m in (128, 256)] for k in ("geo", "hinv", "stair")}
+    o = float(np.log2(e["geo"][0] / e["geo"][1]))
+    same = max(abs(e[k][0] - e["geo"][0]) for k in e)
+    ok["T1"] = dsum <= 1e-12 and same <= 1e-12 and 1.8 <= o <= 2.2
+    print("(T1) (H)：発散の和（相対）%.1e、密度比 1 で 3 通りの差 %.1e、内部の誤差 %.2e・%.2e（次数 %.2f）  %s" % (dsum, same, e["geo"][0], e["geo"][1], o, "当たり" if ok["T1"] else "外れ"))
+    f0 = heavy_fraction(n)
+    f1 = heavy_fraction(n, shift_fun(n, "2"))
+    mean0, mean1 = float(0.5 * (f0[0].mean() + f0[1].mean())), float(0.5 * (f1[0].mean() + f1[1].mean()))
+    exact1 = 0.5 + 2.0 * 8.0 * h * h * NORM                       # 2 本の界面が、平均 8h² ずつ外へ
+    zero = MT.project_rho(*test_field(64), *dens(64, 1e3, "geo"))
+    zero2 = MT.project_rho(*test_field(64), *dens(64, 1e3, "geo", lambda x, y: 0.0 * x))
+    ok["T2"] = abs(mean0 - 0.5) <= 1e-10 and abs(mean1 - exact1) <= 1e-7 and float(np.abs(zero[0] - zero2[0]).max()) == 0.0
+    print("(T2) (G)：重い相の割合の平均 %.10f（ずれなし）・%.10f（ずれ 2 次。厳密 %.10f）、ずれ 0 の差 0  %s" % (mean0, mean1, exact1, "当たり" if ok["T2"] else "外れ"))
+    fin = all(np.isfinite(shift_diff(64, f)).all() for f in ("2", "3", "4", "alt")) and all(np.isfinite(base_error(64, r, k)).all() for r in (10.0, 1e3) for k in ("geo", "hinv", "stair"))
+    ok["T3"] = bool(fin)
+    print("(T3) 通し（値は出さない）：有限 %s  %s" % (fin, "当たり" if ok["T3"] else "外れ"))
+    print("道具の行：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in ok.items()))
+
+
+def main():
+    ns = (64, 128, 256, 512)
+    hit = {}
+    print("(G) 界面の位置のずれへの、内部の解の感度（密度比 1e3、幾何の密度）")
+    go = {}
+    gvals = {}
+    for form in ("2", "3", "4", "alt"):
+        vals = np.array([shift_diff(n, form) for n in ns])
+        o = np.log2(vals[:-1] / vals[1:])
+        go[form], gvals[form] = o, vals
+        print("  ずれ %s：内部 1/32：%s（次数 %s） ｜ 1/16：%s（次数 %s）" % (
+            "格子の尺度・平均 0（±8h²）" if form == "alt" else "滑らか・%s 次" % form, "・".join("%.2e" % x for x in vals[:, 0]), "・".join("%.2f" % x for x in o[:, 0]),
+            "・".join("%.2e" % x for x in vals[:, 1]), "・".join("%.2f" % x for x in o[:, 1])), flush=True)
+    hit["G1"] = all(bool((np.abs(go[str(m)][1:] - m) <= 0.35).all()) for m in (2, 3, 4))
+    hit["G2"] = bool((gvals["alt"][2:] <= 0.05 * gvals["2"][2:]).all())
+    print("(H) 1 つの密度で作る射影の、内部の誤差")
+    ho = {}
+    for ratio in (10.0, 1e3):
+        for kind in ("geo", "hinv", "stair"):
+            vals = np.array([base_error(n, ratio, kind) for n in ns])
+            o = np.log2(vals[:-1] / vals[1:])
+            ho[(ratio, kind)] = o
+            print("  密度比 %g、%s：内部 1/32：%s（次数 %s） ｜ 1/16：%s（次数 %s）" % (
+                ratio, kind, "・".join("%.2e" % x for x in vals[:, 0]), "・".join("%.2f" % x for x in o[:, 0]),
+                "・".join("%.2e" % x for x in vals[:, 1]), "・".join("%.2f" % x for x in o[:, 1])), flush=True)
+    hit["H1"] = bool(((ho[(1e3, "geo")][1:] >= 0.6) & (ho[(1e3, "geo")][1:] <= 1.5)).all())
+    hit["H2"] = bool(((ho[(1e3, "stair")][1:] >= 0.5) & (ho[(1e3, "stair")][1:] <= 1.5)).all())
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
+
+
+if __name__ == "__main__":
+    tools() if "--tools" in sys.argv else main()
