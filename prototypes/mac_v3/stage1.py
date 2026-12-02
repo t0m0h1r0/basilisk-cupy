@@ -383,7 +383,7 @@ def seeded(row, kw):
 
 # --- Y5 ------------------------------------------------------------------------------------------------------------
 def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t_end_periods=1.0,
-           uniform_mu=False, keep_fields=False, solver_mu=None):
+           uniform_mu=False, keep_fields=False, solver_mu=None, n_steps=None):
     """ratio (V-5's E4 (ii)): the density ratio (None: RHO's 1000, the exact solution of that ratio); t_end_periods:
     the run's end in periods T (the samples stay at T/4, T/2, T, those before the end). #180 V-5b (note 164's T2):
     uniform_mu -- both phases with the heavy phase's viscosity (the exact solution of that pair); keep_fields -- the
@@ -407,6 +407,8 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t
     u, v = exact(ex, n, 0.0)
     T = ex.period()
     dt = dtn / n
+    if n_steps is not None:                      # #180 (F 7346945187, C on #496): the end time aligned to t_end exactly
+        dt = t_end_periods * T / n_steps         # (dtn ignored); T/4, T/2 samples align only if n_steps is a multiple of 4
     h = 1.0 / n
     I = S1V3(g, tol=tol, uref=1.0)
     sf0 = float(f.sum())
@@ -417,7 +419,7 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t
     ke_init = ke_min = 0.5 * float((mu_ * u * u).sum() + (mv * v * v).sum())
     div0 = h * float(np.abs(g.div(u, v)).max()) / uref          # t = 0 included
     targets = {fr: _nsteps(fr * T, dt) for fr in (0.25, 0.5, 1.0) if fr <= t_end_periods + 1e-12}
-    steps = _nsteps(t_end_periods * T, dt)
+    steps = _nsteps(t_end_periods * T, dt) if n_steps is None else int(n_steps)
     mass = mom = cfl = 0.0
     div = div0
     ke_inc = -np.inf
@@ -469,6 +471,7 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t
             "steps_planned": steps, "status": status, "blew": blew, "points_ok": status == "DONE",
             "mass": mass, "momentum": mom, "div": div, "cfl_max": cfl, "ke_increase_max": ke_inc,
             "samples": samples, "margin_min": mm, "W_min": wm, "seconds": time.time() - t0,
+            "t_end_error": abs(steps * dt - t_end_periods * T),
             **({"fields": (f, u, v)} if keep_fields else {})}
 
 
