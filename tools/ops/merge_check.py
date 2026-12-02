@@ -1,9 +1,18 @@
-"""The user's instruction 30 item 3 (#180 F 7347809305; A implements): the merge condition checked by the machine.
-decide(head_sha, comments) -> (ok, reasons): for each of C (【C …) and E (【E …), the LATEST comment carrying a verdict word
-must be an OK, and it must name the PR's current head by its short hash (the first 7 hex characters, as `abc1234` or
-the full sha); otherwise the merge is refused. A push after the review request needs the OK again (a stale head).
-Verdict words: OK -- "判定：OK" or "**OK**" or "：OK" or "OK（"; not OK -- "要修正", "不成立", "NG", "差し戻し".
-Usage: python tools/ops/merge_check.py <pr-number>   (reads the PR's head and issue comments with `gh api`)
+"""The user's instruction 30 item 3 (#180; A implements; C and E's review of #501 applied): the merge condition checked by
+the machine. decide(head_sha, comments) -> (ok, reasons). Per reviewer C (【C …) and E (【E …):
+  counted   only comments by the repository's people (author_association OWNER, MEMBER or COLLABORATOR); anyone can
+            write "【C 監修】…判定：OK" on a public repository.
+  verdict   (F 7348017470: the format is fixed) read from the FIRST LINE only: the word right after the first "判定：" (bold
+            marks and spaces between are allowed). OK followed by the end, "（", "(", "。", "、", "*" or "`" -> OK;
+            要修正・不成立・NG・差し戻し・保留・取り下げ -> NG; anything else ("OK ではない", "PC の期待の語は…", no
+            "判定：" on the first line) -> UNREAD, which counts as NOT OK (fail-closed).
+            A comment is a verdict comment if its body has the word 判定 or a 7+ hex hash anywhere; others (hand-offs)
+            are skipped. So a 判定：要修正 on the second line makes an UNREAD verdict, never lets an older OK stand.
+  latest    the latest verdict comment of each reviewer must be OK and must name the head on its first line (the short
+            hash, 7+ hex characters, a prefix of the head sha).
+The format (docs/operations.md §8): first line `【C 監修】#N … head `abc1234` …：**判定：OK**` (or 判定：要修正), the
+head's 7 characters on the same line. Lines not in this format are not counted as OK (the safe side).
+Usage: python tools/ops/merge_check.py <pr-number>  -> prints JSON with the FULL head sha it checked; exit 0 iff ok.
 """
 
 from __future__ import annotations
@@ -13,46 +22,66 @@ import re
 import subprocess
 import sys
 
+REPO = "repos/t0m0h1r0/basilisk-cupy"
 REVIEWERS = {"C": "【C", "E": "【E"}
-OK_PAT = re.compile(r"判定：\s*\**\s*OK|\*\*OK\*\*|：\s*\**OK\b|\bOK（")
-NG_PAT = re.compile(r"要修正|不成立|\bNG\b|差し戻し")
+PEOPLE = {"OWNER", "MEMBER", "COLLABORATOR"}
+JUDGE = re.compile(r"判定[：:][\s*]*(.*)")
+HEX = re.compile(r"(?<![0-9a-fA-F])[0-9a-f]{7,40}(?![0-9a-fA-F])")
+OK_RE = re.compile(r"^OK(?:$|[（(。、*`])")
+NG_RE = re.compile(r"^(要修正|不成立|NG|差し戻し|保留|取り下げ)")
+
+
+def counted(c):
+    return c.get("author_association") in PEOPLE
 
 
 def verdict(body):
-    head = body[:600]                                    # the verdict is stated at the top of a review comment
-    ng, ok = NG_PAT.search(head), OK_PAT.search(head)
-    if ng and (not ok or ng.start() < ok.start()):
-        return "NG"
-    if ok:
+    """'OK' | 'NG' | 'UNREAD' | None (not a verdict comment)."""
+    if "判定" not in body and not HEX.search(body):
+        return None
+    first = body.lstrip().split("\n", 1)[0]
+    m = JUDGE.search(first)
+    if not m:
+        return "UNREAD"
+    w = m.group(1)
+    if OK_RE.match(w):
         return "OK"
-    return None
+    if NG_RE.match(w):
+        return "NG"
+    return "UNREAD"
+
+
+def names_head(body, head_sha):
+    first = body.lstrip().split("\n", 1)[0]
+    return any(head_sha.lower().startswith(h) for h in HEX.findall(first.lower()))
 
 
 def decide(head_sha, comments):
     reasons = []
-    short = head_sha[:7].lower()
+    short = head_sha[:7]
     for who, prefix in REVIEWERS.items():
-        mine = [c for c in comments if c.get("body", "").lstrip().startswith(prefix) and verdict(c["body"]) is not None]
+        mine = [c for c in comments if c.get("body", "").lstrip().startswith(prefix) and counted(c)
+                and verdict(c["body"]) is not None]
         if not mine:
             reasons.append("%s：判定のコメントが無い" % who)
             continue
         last = max(mine, key=lambda c: c["created_at"])
         v = verdict(last["body"])
-        hexes = {h.lower() for h in re.findall(r"\b[0-9a-f]{7,40}\b", last["body"])}
         if v != "OK":
-            reasons.append("%s：最新の判定が OK でない（%s）" % (who, last["created_at"]))
-        elif not any(head_sha.lower().startswith(h) for h in hexes if len(h) >= 7) and short not in hexes:
-            reasons.append("%s：最新の OK（%s）が今の head %s を名指していない（名指し：%s）"
-                           % (who, last["created_at"], short, ", ".join(sorted(h[:7] for h in hexes)) or "なし"))
+            reasons.append("%s：最新の判定（%s）が OK でない（%s）" % (who, last["created_at"], "読めない" if v == "UNREAD" else "NG"))
+        elif not names_head(last["body"], head_sha):
+            first = last["body"].lstrip().split("\n", 1)[0].lower()
+            reasons.append("%s：最新の OK（%s）の 1 行目が今の head %s を名指していない（名指し：%s）"
+                           % (who, last["created_at"], short, ", ".join(sorted(h[:7] for h in HEX.findall(first))) or "なし"))
     return not reasons, reasons
 
 
 def main(argv):
     n = argv[0]
-    head = json.loads(subprocess.check_output(["gh", "api", "repos/t0m0h1r0/basilisk-cupy/pulls/%s" % n, "--jq", "{sha: .head.sha}"]))["sha"]
-    comments = json.loads(subprocess.check_output(["gh", "api", "--paginate", "repos/t0m0h1r0/basilisk-cupy/issues/%s/comments" % n]))
+    head = subprocess.check_output(["gh", "api", "%s/pulls/%s" % (REPO, n), "--jq", ".head.sha"], text=True).strip()
+    comments = json.loads(subprocess.check_output(["gh", "api", "--paginate", "%s/issues/%s/comments" % (REPO, n)]))
     ok, reasons = decide(head, comments)
-    print(json.dumps({"pr": n, "head": head[:7], "ok": ok, "reasons": reasons}, ensure_ascii=False))
+    print(json.dumps({"pr": n, "head": head, "ok": ok, "reasons": reasons}, ensure_ascii=False))
     return 0 if ok else 1
 
 

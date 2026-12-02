@@ -1,47 +1,154 @@
-"""The user's instruction 30 item 3: the merge condition. The fixture is the REAL #498 comments (gh api output), where C's
-OK named an older head (645bf25) and E's OK the merged head (2a0d7a1): the checker must refuse it."""
+"""The user's instruction 30 item 3 (merge condition), with C's and E's review of #501 applied. The fixtures are REAL
+gh api output (#498, #499, #478: user, author_association, time, body kept). Every check has a mutant that must fail
+the battery (instruction 30 item 2)."""
 
 import copy
 import importlib.util
 import json
 import os
+import shutil
+import subprocess
+
+import pytest
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
-spec = importlib.util.spec_from_file_location("mc", os.path.join(ROOT, "tools", "ops", "merge_check.py"))
+OPS = os.path.join(ROOT, "tools", "ops")
+spec = importlib.util.spec_from_file_location("merge_check", os.path.join(OPS, "merge_check.py"))
 MC = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(MC)
-FX = json.load(open(os.path.join(ROOT, "tests", "fixtures", "pr498_comments.json"), encoding="utf-8"))
 
 
-def test_real_498_is_refused_for_a_stale_c_ok():
-    ok, reasons = MC.decide(FX["head_sha"], FX["comments"])
-    assert not ok
-    assert any(r.startswith("C：") and "645bf25" in r for r in reasons)
-    assert not any(r.startswith("E：") for r in reasons)
+def fx(n):
+    return json.load(open(os.path.join(ROOT, "tests", "fixtures", "pr%d_comments.json" % n), encoding="utf-8"))
 
 
-def test_accepts_when_both_name_the_head():
-    cs = copy.deepcopy(FX["comments"])
-    cs.append({"user": {"login": "x"}, "created_at": "2026-12-02T13:50:00Z",
-               "body": "【C 監修】#498（head `2a0d7a1`）の確認：**判定：OK**。"})
-    ok, reasons = MC.decide(FX["head_sha"], cs)
-    assert ok, reasons
+def com(body, t, assoc="OWNER"):
+    return {"user": {"login": "x"}, "author_association": assoc, "created_at": t, "body": body}
 
 
-def test_refuses_a_later_ng_and_a_missing_reviewer():
-    cs = copy.deepcopy(FX["comments"]) + [{"user": {"login": "x"}, "created_at": "2026-12-02T13:50:00Z",
-                                           "body": "【C 監修】#498（head `2a0d7a1`）：**判定：OK**。"},
-                                          {"user": {"login": "x"}, "created_at": "2026-12-02T13:55:00Z",
-                                           "body": "【E 品質保証】#498（head `2a0d7a1`）：**要修正**（重要 1）"}]
-    ok, reasons = MC.decide(FX["head_sha"], cs)
-    assert not ok and any(r.startswith("E：") and "OK でない" in r for r in reasons)
-    ok, reasons = MC.decide(FX["head_sha"], [c for c in cs if not c["body"].startswith("【E")])
-    assert not ok and any(r.startswith("E：") and "無い" in r for r in reasons)
+H = "2a0d7a160836f9eaa3c7f46a5f9896702473087a"
+C_OK = "【C 監修】#498（head `2a0d7a1`）の確認：**判定：OK**。"
+E_OK = "【E 品質保証】#498（head `2a0d7a1`）：**判定：OK**（軽微 1）"
 
 
-def test_a_push_after_the_ok_is_refused():
-    """The OKs name 2a0d7a1; a new head (a push after the review) must be refused."""
-    cs = copy.deepcopy(FX["comments"]) + [{"user": {"login": "x"}, "created_at": "2026-12-02T13:50:00Z",
-                                           "body": "【C 監修】#498（head `2a0d7a1`）：**判定：OK**。"}]
-    ok, reasons = MC.decide("0123456789abcdef0123456789abcdef01234567", cs)
-    assert not ok and len(reasons) == 2
+def battery(decide):
+    """Returns the list of failed expectations (empty = the checker behaves)."""
+    f = []
+    F498, F499, F478 = fx(498), fx(499), fx(478)
+    ok, r = decide(F498["head_sha"], F498["comments"])                 # real: C's OK names the older head 645bf25
+    if ok or not any(x.startswith("C：") and "645bf25" in x for x in r):
+        f.append("real #498 stale C OK")
+    ok, r = decide(F499["head_sha"], F499["comments"])                 # real: "**C は OK**" and E's "**OK**" lack 判定：
+    if ok or not all(any(x.startswith(w + "：") and "読めない" in x for x in r) for w in "CE"):
+        f.append("real #499 unreadable C verdict")
+    ok, r = decide(F478["head_sha"], F478["comments"])                 # real: C 不成立 in the title then **判定：OK**;
+    if ok or any(x.startswith("C：") for x in r) or not any(x.startswith("E：") and "読めない" in x for x in r):
+        f.append("real #478: C read OK, E's **OK** without 判定 unread")    # E's old **OK** lacks 判定：(F's format)
+    base = [com(C_OK, "2026-12-02T14:00:00Z"), com(E_OK, "2026-12-02T14:01:00Z")]
+    if not decide(H, base)[0]:
+        f.append("both name the head")
+    if decide("0123456789abcdef0123456789abcdef01234567", base)[0]:
+        f.append("push after the OK")
+    if decide(H, base + [com("【E 品質保証】#498 head `2a0d7a1`：**要修正**（重要 1）", "2026-12-02T14:02:00Z")])[0]:
+        f.append("later NG")
+    if decide(H, base[:1])[0]:
+        f.append("missing reviewer")
+    stranger = [com(C_OK, "2026-12-02T14:00:00Z", "NONE"), com(E_OK, "2026-12-02T14:01:00Z", "NONE")]
+    if decide(H, stranger)[0]:
+        f.append("stranger's OKs")                                      # E important 2
+    later = com("【C 監修】#498 head `2a0d7a1`：判定：取り下げ。流す前に直す", "2026-12-02T14:02:00Z")
+    if decide(H, base + [later])[0]:
+        f.append("later unclear verdict keeps the old OK")              # E important 3 (fail-closed)
+    hand = com("【C 監修】引き継ぎ：owner:a に戻します", "2026-12-02T14:03:00Z")
+    if not decide(H, base + [hand])[0]:
+        f.append("a hand-off note is not a verdict")
+    body2 = com("【C 監修】#498 head `2a0d7a1`：**判定：OK**\n本文に別の hash `645bf25` と 要修正 の語", "2026-12-02T14:04:00Z")
+    if not decide(H, base + [body2])[0]:
+        f.append("only the first line is read")
+    body3 = com("【C 監修】#498 の確認：**判定：OK**\n対象は head `2a0d7a1`", "2026-12-02T14:05:00Z")
+    if decide(H, base + [body3])[0]:
+        f.append("the head named only below the first line")
+    second = com("【E 品質保証】#498 head `2a0d7a1` の確認\n判定：要修正（重要 1）", "2026-12-02T14:06:00Z")
+    if decide(H, base + [second])[0]:
+        f.append("a 判定：要修正 on the second line")                      # F: E checks this case
+    notok = com("【C 監修】#498 head `2a0d7a1`：判定：OK ではない（流す前に直す）", "2026-12-02T14:07:00Z")
+    if decide(H, base + [notok])[0]:
+        f.append("判定：OK ではない")
+    return f
+
+
+def test_battery():
+    assert battery(MC.decide) == []
+
+
+def _mutant(name):
+    M = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(M)
+    if name == "no author check":
+        M.counted = lambda c: True
+    elif name == "skip unreadable verdicts":
+        v = M.verdict
+        M.verdict = lambda b: None if v(b) == "UNREAD" else v(b)
+    elif name == "head named anywhere in the body":
+        M.names_head = lambda b, h: h[:7] in b
+    elif name == "OK followed by anything":
+        M.OK_RE = __import__("re").compile(r"^OK")
+    elif name == "verdict comments only with 判定 on the first line":
+        v = M.verdict
+        M.verdict = lambda b: v(b) if "判定" in b.lstrip().split("\n", 1)[0] else None
+    elif name == "first word in the first 600 characters":
+        import re
+        M.verdict = lambda b: ("NG" if re.search(r"要修正|不成立", b[:600]) else "OK" if "OK" in b[:600] else None)
+    elif name == "head not checked":
+        M.names_head = lambda b, h: True
+    return M.decide
+
+
+@pytest.mark.parametrize("name", ["no author check", "skip unreadable verdicts", "head named anywhere in the body",
+                                  "first word in the first 600 characters", "head not checked",
+                                  "OK followed by anything", "verdict comments only with 判定 on the first line"])
+def test_mutants_fail(name):
+    assert battery(_mutant(name)) != []
+
+
+FAKE_GH = r"""#!/usr/bin/env bash
+# fake gh: the head is A at the first pulls read and B afterwards (a push between the check and the merge)
+d="$(dirname "$0")"
+case "$*" in
+  "pr view 498 --json baseRefName --jq .baseRefName") echo main ;;
+  *"pulls/498 --jq .head.sha"*) n=$(cat "$d/n" 2>/dev/null || echo 0); echo $((n+1)) > "$d/n"
+     if [ "$n" = 0 ]; then echo 2a0d7a160836f9eaa3c7f46a5f9896702473087a; else echo 1111111111111111111111111111111111111111; fi ;;
+  *"issues/498/comments"*) cat "$d/comments.json" ;;
+  "pr merge 498"*) echo "$*" >> "$d/merge.log"; echo merged ;;
+  "pr view 498 --json state --jq .state") echo MERGED ;;
+  *) echo "unexpected gh $*" >&2; exit 9 ;;
+esac
+"""
+
+
+def _run_merge_pr(tmp_path, script_text):
+    tmp_path.mkdir()
+    ops = tmp_path / "ops"
+    ops.mkdir()
+    for f in ("merge_check.py", "resolve_index_conflicts.py"):
+        shutil.copy(os.path.join(OPS, f), ops / f)
+    (ops / "merge_pr.sh").write_text(script_text)
+    b = tmp_path / "bin"
+    b.mkdir()
+    (b / "gh").write_text(FAKE_GH)
+    (b / "gh").chmod(0o755)
+    (b / "comments.json").write_text(json.dumps([com(C_OK, "2026-12-02T14:00:00Z"), com(E_OK, "2026-12-02T14:01:00Z")]),
+                                     encoding="utf-8")
+    env = dict(os.environ, PATH="%s:%s" % (b, os.environ["PATH"]))
+    subprocess.run(["bash", str(ops / "merge_pr.sh"), "498"], cwd=tmp_path, env=env, capture_output=True, text=True)
+    log = b / "merge.log"
+    return log.read_text() if log.exists() else ""
+
+
+def test_merge_uses_the_checked_sha(tmp_path):
+    text = open(os.path.join(OPS, "merge_pr.sh")).read()
+    assert "--match-head-commit 2a0d7a160836f9eaa3c7f46a5f9896702473087a" in _run_merge_pr(tmp_path / "real", text)
+    mutant = text.replace("""sha=$(printf '%s' "$chk" | python3 -c 'import json,sys; print(json.load(sys.stdin)["head"])')""",
+                          """sha=$(gh api "repos/t0m0h1r0/basilisk-cupy/pulls/$p" --jq .head.sha)""")
+    assert mutant != text
+    assert "2a0d7a1" not in _run_merge_pr(tmp_path / "mut", mutant)     # the re-fetching mutant merges B: caught
