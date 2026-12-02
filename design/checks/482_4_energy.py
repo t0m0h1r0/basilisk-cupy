@@ -11,6 +11,8 @@
   T3  1 ステップの形（掃過の質量、提供側の値、𝓜 <= m）：Σ m' u'^2 <= Σ m u^2
   T4  質量の流束つきの歪対称の形 `M φ_t + ½ M_t φ = −H N(𝓜; φ)`（2 点の作用素と、6 点の補間 + 4 次の差分）：φ^T H N = 0（丸め）。
       運動量の和の変化 = ½ Σ φ (H div 𝓜 + M_t)（直の値との差が丸め）
+最初の実行の記録（消さない）  (S1)〜(S3)・(T2)〜(T4) は当たり。(T1) は「外れ（inf）」：確かめの作りの誤り（相対の差の分母を Σ|面ごとの値| にしたので、
+    面ごとの値が全て 0 の算術平均の形で 0 割りになった）。分母を Σ|𝓜||Δu| × max|u| に直した。式と線は変えていない。
 """
 
 from __future__ import annotations
@@ -138,7 +140,7 @@ def two_phase(n=64, seed=1):
         dm = -(Mf - np.roll(Mf, 1))
         direct = float((u * dmu - 0.5 * u * u * dm).sum())
         face = Mf * (uR - uL) * (c - 0.5 * (uL + uR))
-        worst = max(worst, abs(direct - face.sum()) / np.abs(face).sum())
+        worst = max(worst, abs(direct - face.sum()) / float((np.abs(Mf) * np.abs(uR - uL)).sum() * np.abs(u).max()))   # 直し：最初の版は Σ|面ごとの値| で割り、算術平均（全て 0）で 0 割りになった
         prod[name] = face
     expect("(T1)", worst <= 1e-12, "面ごとの式と直の値の相対の差 %.1e" % worst)
     Mu_ = np.full(n, 2.0)                                      # uniform positive flux: N3 is dissipative in the sum
