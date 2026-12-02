@@ -51,8 +51,14 @@
   (L4) (G′)：次数 [1.5, 2.5]（中：解は、密度の場の界面の位置に 1 次で依る）。
   外れが教えること：(L2) が密度比 1e3 だけ外れ → 相ごとの和でも足りない（切れた面の扱い）。(L3) 外れ → 界面の位置の精度が 1 次で効く。
   (L4) が 3 以上 → 幾何の質量なら、位置の誤差は内部に弱くしか効かない。1 に近い → 幾何の質量でも h の程度の不確かさが残る。
-  3 段目の道具の行（`--second-tools`。見込み (L1)〜(L4) は、この行より前のコミットで文として固定済み。読む行はこの後）：
+  3 段目の道具の行（`--second-tools`。見込み (L1)〜(L4) は、道具の行を流す前に書き、道具の行の記録と同じコミット `a83bea0` で、読む行の前に固定した）：
     (T5) 幾何の密度の平均 0.5005（厳密）、密度比 1 で一様、範囲 [0.001, 1]：当たり。(T6) PM0・PM1 が通る、誤差を足さない場への変化 3.18e-02（目標の誤差 4.54e-02、N = 64）：当たり。
+  3 段目の結果（固定 `a83bea0`）：(L1)・(L4) 当たり。**(L2)・(L3) 外れ**（密度比 1e3）。
+    密度比 1：PM0 4.02〜4.38、PM1 4.56〜5.34、位置の誤差つきの PM0 3.99〜4.34（N = 128 以上の組）。
+    **密度比 1e3：PM0 1.72〜1.96、PM1 1.66〜1.95、位置の誤差つきの PM0 1.74〜1.96**（相ごとの和でも 2 次のまま。誤差は none の 1/16〜1/20）。
+    (G′) 幾何の密度の位置のずれ 8h²：次数 2.11〜2.19。N = 512 で差 2.86e-03（ずれ 3.05e-05：内部の解は、界面の位置 1 あたり約 94 変わる。場の大きさは 14.6）。
+  切り分け（見込み無し。`--diag`）：PM1 の次数（N = 128 → 256）は、階段状の密度で 1.63（密度比 10）・1.70（1e3）、幾何の密度で 3.03・2.33。
+    全て置き換え（R）は、どの密度の作り・密度比でも 4.63〜4.69。→ 密度が跳ぶと、和が 0 の誤差でも内部に届く。効くのは、帯の値そのものを点ごとに目標に合わせた時だけ。
 """
 
 from __future__ import annotations
@@ -464,8 +470,28 @@ def second():
     print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
 
 
+def diag():
+    """記録（見込み無し。3 段目の後に足した）：密度の作り（階段・幾何）と密度比での、PM1・R の内部の次数。R に界面の位置の誤差を入れた場合。"""
+    def run(n, mode, ratio, dens, dfac=0.0):
+        ut, vt = true_field(n)
+        uc, vc, _, _ = corrupt(n, ut, vt)
+        a, b = (uc, vc) if mode == "none" else correct(n, uc, vc, mode, dxi=dfac / n**2)[:2]
+        pu, pv = project_rho(a, b, *dens(n, ratio))
+        du, dv = dist_phys(n)
+        return float(max(np.abs(pu - ut)[du >= DELTAS[0]].max(), np.abs(pv - vt)[dv >= DELTAS[0]].max()))
+    for ratio in (10.0, 1e3):
+        for dname, dens in (("階段", density), ("幾何", density_geo)):
+            out = []
+            for mode, dfac in (("none", 0.0), ("PM1", 0.0), ("R", 0.0), ("R", 8.0)):
+                v = [run(n, mode, ratio, dens, dfac) for n in (128, 256)]
+                out.append("%s%s %.2e・%.2e（%.2f）" % (mode, "+位置の誤差" if dfac else "", v[0], v[1], np.log2(v[0] / v[1])))
+            print("  密度比 %g、%sの密度：" % (ratio, dname) + "  ".join(out), flush=True)
+
+
 if __name__ == "__main__":
-    if "--tools" in sys.argv:
+    if "--diag" in sys.argv:
+        diag()
+    elif "--tools" in sys.argv:
         tools()
     elif "--second-tools" in sys.argv:
         second_tools()
