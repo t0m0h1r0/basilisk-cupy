@@ -26,6 +26,11 @@
     (Q4) 発散の最大は、1 ステップ分に等しい（1 ± 1e-8。発散は積もらない）。
     (Q5) 丸めの床：float32 の発散の残り（相対）は N = 128 で [1e-6, 1e-3]、N を 2 倍にするごとに 2.5〜6 倍。float64 は N = 128 で 1e-11 以下。
          根拠：直接解の後ろ向きの誤差 ε_mach ‖L‖‖φ‖。相対の残りは約 0.2 ε_mach N²/m²（m = 2）。
+
+  2 段目の実行の記録
+    1 回目（6b84c9a の後）：最初の組で止まった（運ぶ速度が一様の時に、U が配列でなく数になっていて、`C.max()` で失敗）。**値は 1 つも出ていない。**
+      原因：道具の行に「通し」（読む行の全ての組を小さい大きさで流す行）を入れていなかった（D の手順の抜け）。U を配列に直し、通しの行 (T4) を足して、道具の行を流し直した：
+      (T4) 通し（値は出さない）：有限 True  当たり（T1〜T3 は前と同じ）。見込みの線は変えていない。
 """
 
 from __future__ import annotations
@@ -73,7 +78,7 @@ def accumulate(n, nsteps, shear, coherent, seed=0):
     h = 1.0 / n
     tau = 0.5 / nsteps
     y = (np.arange(n) + 0.5) * h
-    U = 1.0 + (0.5 * np.sin(2 * np.pi * y) if shear else 0.0)
+    U = 1.0 + (0.5 * np.sin(2 * np.pi * y) if shear else np.zeros(n))
     C = U * tau / h
     assert C.max() <= 1.0
     rng = np.random.default_rng(seed)
@@ -160,6 +165,9 @@ def tools():
     t3 = float(max(np.abs(u1 - fu).max(), np.abs(v1 - fv).max()))
     ok["T3"] = t3 <= 1e-10
     print("(T3) 疎行列の直接解と FFT の射影の差 %.1e（float64、N = 32。発散の残り %.1e）  %s" % (t3, r64, "当たり" if ok["T3"] else "外れ"))
+    fin = all(np.isfinite(accumulate(16, 8, sh_, co_)[0]) for sh_ in (False, True) for co_ in (False, True)) and np.isfinite(floor_test(16, np.float32)[0])
+    ok["T4"] = bool(fin)
+    print("(T4) 通し（値は出さない）：有限 %s  %s" % (fin, "当たり" if ok["T4"] else "外れ"))
     print("道具の行：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in ok.items()))
 
 
