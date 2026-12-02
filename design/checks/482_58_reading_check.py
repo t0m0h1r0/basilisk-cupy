@@ -39,6 +39,12 @@
     **H5：当たり。**
     H2 の外れの後の切り分け（見込み G1。この記録のコミットの後、実行の前に固定）：道具の形 LIN（一様な遅れ τ/2）は、終わりの時刻の直前（τ/2 より近く）に事象が在る配置で、その事象の遅れを打ち切る
       （順 57 の P1 と同じ。打ち切られた分は τ に比例しない）。実際の形（集合をステップの始めで取る）には、この打ち切りは無い。遅れを「進み」に替えた形 LINa = L(−τ/2) で読み直す。
+    (C)（LINa = 進みの形。語の数は 18 配置のうち。「最大 ‖ 2 乗平均」の順。束ねた語 = 位置 9 通りの場をつないで 1 つの語にした物：重い相の内部・帯・軽い相の内部）
+      N = 32・LINa：LINEAR 17・8・13 ‖ 17・12・14。束ねた語：基 148 で LINEAR・UNSETTLED・UNSETTLED ‖ LINEAR・LINEAR・UNSETTLED、基 151 で全て UNSETTLED
+      N = 32・KA1：LINEAR 0・3・8 ‖ 0・5・6。N = 32・S0：0・0・0 ‖ 0・0・4。N = 32・F：全て UNSETTLED。束ねた語は、KA1・S0・F とも、基 148・151、最大・2 乗平均の全てで UNSETTLED
+      N = 64・LINa：LINEAR 16・5・10 ‖ 16・11・10。N = 64・KA1：0・8・5 ‖ 1・9・12。N = 64・S0：1・1・0 ‖ 1・1・4。N = 64・F：全て UNSETTLED
+      **G1 切り分け：外れ**（N = 64・LINa・最大のノルム：重い相の内部 16/18、帯 5/18）。打ち切りは、H2 の外れの理由ではなかった。帯で LINEAR と読まれない理由は、分かっていない。
+    (D) 記録だけ（見込みなし）：下の実行の記録。
 """
 
 from __future__ import annotations
@@ -265,9 +271,31 @@ def part_c():
         sys.stdout.flush()
 
 
+def part_d():
+    """記録だけ（見込みなし）：N = 64 の 18 配置での、逐次の差の比 ρ_0 = d_0/d_1・ρ = d_1/d_2 の範囲（最大のノルムと 2 乗平均）。語を、比の帯で決める形の材料。"""
+    N = 64
+    forms = ("LINa", "KA1", "S0", "F")
+    jobs = [(N, 1000.0, a, m0, f, int(round(m0 / 4))) for a in A_LIST for m0 in M0_LIST for f in forms]
+    with Pool(9) as pool:
+        R = pool.map(_job_c, jobs)
+    for f in forms:
+        for kind in ("max", "L2"):
+            out = []
+            for r in ("重い相の内部", "帯"):
+                rho = []
+                for args, fr, dt0 in R:
+                    if args[4] != f:
+                        continue
+                    d = [DC.norm(fr[r][k] - fr[r][k + 1], None, kind) for k in range(3)]
+                    rho.append((d[0] / d[1], d[1] / d[2]))
+                a = np.array(rho)
+                out.append("%s ρ_0 %.2f〜%.2f（中央 %.2f）、ρ %.2f〜%.2f（中央 %.2f）" % (r, a[:, 0].min(), a[:, 0].max(), np.median(a[:, 0]), a[:, 1].min(), a[:, 1].max(), np.median(a[:, 1])))
+            print("(D) N = 64・%s・%s：%s" % (f, "最大" if kind == "max" else "2 乗平均", " ｜ ".join(out)))
+
+
 def main():
     part = sys.argv[sys.argv.index("--part") + 1] if "--part" in sys.argv else "A"
-    {"A": part_a, "B": part_b, "C": part_c}[part]()
+    {"A": part_a, "B": part_b, "C": part_c, "D": part_d}[part]()
 
 
 if __name__ == "__main__":
