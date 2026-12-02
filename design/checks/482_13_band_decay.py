@@ -29,6 +29,23 @@
   限界：(K) は単相・周期・巡回行列（区間の端の行、帯の形、格子との位相の高調波は入れない）。源の形は 3 通りだけ。
 
 実行：python design/checks/482_13_band_decay.py        （numpy。1 分以内）
+
+1 回目の結果（固定 `451159b`）：(F0)・(F1)・(F3)・(F5) 当たり、**(F2)・(F4) 外れ**。語は固定のとおり（読み替えない）。
+  見えたこと：(K) の核は振動する（4 階の拡散の核）。固定の d の比は単調でない。|x| ≥ 32 に、n に依らない 1/|x| 型の裾が出る。
+  裾の原因の候補：この台本の作りの誤り（分数のずらし e^{iCθ} を (−π, π] の枝で掛けたので、θ = ±π で記号が不連続になる）。
+
+2 回目（`--second`。見込みは実行の前に固定）：源を格子の整数の位置 j_m = floor(C m) に置き、実験室の座標の記号 g だけで進める（分数のずらし無し）。
+  距離 y は、最後の源の位置から測る。E_上(d)・E_下(d) は、y ≤ −d・y ≥ d の最大。E(d) は両方の大きい方。
+  上限（証明つき。周期・単相・この形）：複素の波数 θ = α ± iβ で、μ±(β) = e^{∓Cβ} max_α |g(α ± iβ)|。
+      k ステップ前の源の寄与は e^{β} e^{−βd} μ±(β)^k 以下。よって E_±(d) ≤ B_±(d, n) = S e^{β} min_β [e^{−βd} max(1, μ±(β))^n]、S = Σ|s(m)|。
+      小さい β では μ ≈ exp(8κβ⁴)、最小は β³ = d/(32κn) で、指数は −(3/8)(d⁴/(4κn))^{1/3}（鞍点の式と同じ）。
+  (G1) 1/|x| 型の裾は消える：主（H）の E(64)/E(0) は、N = 1024・2048 で 1e-8 未満。外れ → 裾は形の性質（作りの誤りではない）。
+  (G2) （(F4) のやり直し）δ = 1/32 で、主（H）の E(δN)/E(0) は、N = 256 → 512 → 1024 → 2048 の各倍で、1/8 より小さい比で減る。
+  (G3) 式 exp(−(3/8)(d⁴/(4κn))^{1/3}) との比べ（1 回目で見ていない点）：N = 4096（n = 3788）、主（H）、d = 8・16・24・32 で、
+       E(d)/E(0) は式の値（0.164・1.04e-2・3.97e-4・1.02e-5）の 1/5〜5 倍の内。外れ → 式は、この形の前線の大きさを表さない（上限だけを使う）。
+  (G4) 上限の確かめ：E_±(d) ≤ B_±(d, n)（d = 4・8・16・32・64、N = 256・1024・4096、源 H・M、両側）。外れ → 導出か台本の誤り。
+  (G5) 固定の物理の距離 δ = 1/32 の上限 B(δN, n)/S は、N = 256 → 512 → 1024 → 2048 → 4096 の各倍で、1/8 より小さい比で減る。
+実行：python design/checks/482_13_band_decay.py --second
 """
 
 import importlib.util
@@ -179,5 +196,105 @@ def main():
     print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v else "外れ") for k_, v in hit.items()))
 
 
+def lab_kernel(g, th, n, kind):
+    """源は格子の整数の位置 j_k = floor(C k)。返り値は、最後の源の位置から測った並び（y = 0 が添字 0）。"""
+    s = np.arange(1, n + 1) ** -0.75 if kind == "H" else np.ones(n)
+    e = np.zeros(M, complex)
+    jk = 0
+    for k in range(n):
+        jk = int(np.floor(C * k + 1e-12))
+        e = e * g + s[k] * np.exp(-1j * th * jk)
+    return np.roll(np.fft.ifft(e).real, -jk), float(np.abs(s).sum())
+
+
+def sides(x, ds):
+    j = np.arange(M)
+    y = np.where(j < M // 2, j, j - M)
+    return [float(np.abs(x[y <= -d]).max()) for d in ds], [float(np.abs(x[y >= d]).max()) for d in ds]
+
+
+def mu_table(col, betas, trunc=24):
+    """μ±(β) = e^{∓Cβ} max_α |g(α ± iβ)|、g(α + iβ) = Σ_m c_m e^{βm} e^{−iαm}（|m| ≤ trunc。切った分の余裕 1e-7 を足す）。"""
+    j = np.arange(M)
+    m = np.where(j < M // 2, j, j - M)
+    c = np.where(np.abs(m) <= trunc, col, 0.0)
+    up, dn = [], []
+    for b in betas:
+        dn.append(np.exp(-C * b) * np.abs(np.fft.fft(c * np.exp(b * m))).max() + 1e-7)
+        up.append(np.exp(C * b) * np.abs(np.fft.fft(c * np.exp(-b * m))).max() + 1e-7)
+    return np.array(up), np.array(dn)
+
+
+def second():
+    d0 = np.zeros(M)
+    d0[0] = 1.0
+    wh = d0 + MO.swept(d0, C, "N4c")
+    col = d0 - C * (wh - np.roll(wh, 1))
+    th = 2.0 * np.pi * np.fft.fftfreq(M)
+    g = np.fft.fft(col)
+    gt = g * np.exp(1j * C * th)
+    sel = (th >= 0.05) & (th <= 0.2)
+    slope, icpt = np.polyfit(np.log(th[sel]), np.log(1.0 - np.abs(gt[sel])), 1)
+    kappa = float(np.exp(icpt))
+    betas = np.linspace(0.0, 0.6, 121)
+    mu_up, mu_dn = mu_table(col, betas)
+    print("κ = %.5f（指数 %.3f）  μ±(β)：β = 0.1 で 上流 %.7f 下流 %.7f（exp(8κβ⁴) = %.7f）、β = 0.3 で %.5f・%.5f（%.5f）"
+          % (kappa, slope, mu_up[20], mu_dn[20], np.exp(8 * kappa * 1e-4), mu_up[60], mu_dn[60], np.exp(8 * kappa * 0.3**4)))
+
+    def bound(d, n, S, mu):
+        return float(S * np.min(np.exp(betas) * np.exp(-betas * d) * np.maximum(1.0, mu) ** n))
+
+    hit = {}
+    ds = (0, 4, 8, 16, 24, 32, 64)
+    res = {}
+    for N in (256, 512, 1024, 2048, 4096):
+        n = int(0.37 * N / C)
+        for kind in ("H", "M"):
+            x, S = lab_kernel(g, th, n, kind)
+            up, dn = sides(x, ds)
+            res[(N, kind)] = (n, S, dict(zip(ds, up)), dict(zip(ds, dn)), x)
+    print("主（H）の E(d)/E(0)（上流・下流の大きい方）")
+    for N in (256, 512, 1024, 2048, 4096):
+        n, S, up, dn, _ = res[(N, "H")]
+        E0 = max(up[0], dn[0])
+        print("  N = %4d（n = %4d） " % (N, n) + "  ".join("d = %d：%.2e" % (d, max(up[d], dn[d]) / E0) for d in ds[1:]))
+    hit["G1"] = all(max(res[(N, "H")][2][64], res[(N, "H")][3][64]) / max(res[(N, "H")][2][0], res[(N, "H")][3][0]) < 1e-8 for N in (1024, 2048))
+    print("  (G1) %s" % ("当たり" if hit["G1"] else "外れ"))
+
+    def e_at(N, kind, d):
+        n, S, _, _, x = res[(N, kind)]
+        up, dn = sides(x, (0, d))
+        return max(up[1], dn[1]) / max(up[0], dn[0])
+    v = [e_at(N, "H", N // 32) for N in (256, 512, 1024, 2048)]
+    hit["G2"] = all(v[i + 1] < v[i] / 8.0 for i in range(3))
+    print("  δ = 1/32：" + "  ".join("%.2e" % a for a in v) + "   (G2) %s" % ("当たり" if hit["G2"] else "外れ"))
+    n = res[(4096, "H")][0]
+    rr = []
+    for d in (8, 16, 24, 32):
+        f = float(np.exp(-0.375 * (d**4 / (4.0 * kappa * n)) ** (1.0 / 3.0)))
+        rr.append(e_at(4096, "H", d) / f)
+    hit["G3"] = all(0.2 <= a <= 5.0 for a in rr)
+    print("  N = 4096、d = 8・16・24・32 の E(d)/E(0) ÷ 式：" + "  ".join("%.2f" % a for a in rr) + "   (G3) %s" % ("当たり" if hit["G3"] else "外れ"))
+    g4, worst = True, 0.0
+    for N in (256, 1024, 4096):
+        for kind in ("H", "M"):
+            n, S, up, dn, _ = res[(N, kind)]
+            for d in (4, 8, 16, 32, 64):
+                bu, bd = bound(d, n, S, mu_up), bound(d, n, S, mu_dn)
+                g4 &= up[d] <= bu and dn[d] <= bd
+                worst = max(worst, up[d] / bu, dn[d] / bd)
+    hit["G4"] = g4
+    print("  上限：E_± ÷ B_± の最大 = %.3e   (G4) %s" % (worst, "当たり" if g4 else "外れ"))
+    b5 = []
+    for N in (256, 512, 1024, 2048, 4096):
+        n = int(0.37 * N / C)
+        b5.append(max(bound(N // 32, n, 1.0, mu_up), bound(N // 32, n, 1.0, mu_dn)))
+    hit["G5"] = all(b5[i + 1] < b5[i] / 8.0 for i in range(4))
+    print("  δ = 1/32 の上限 B/S：" + "  ".join("%.2e" % a for a in b5) + "   (G5) %s" % ("当たり" if hit["G5"] else "外れ"))
+    print("  記録：固定の d = 16 の上限 B/S：" + "  ".join("N = %d：%.2e" % (N, max(bound(16, int(0.37 * N / C), 1.0, mu_up), bound(16, int(0.37 * N / C), 1.0, mu_dn))) for N in (256, 1024, 4096)))
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+    second() if "--second" in sys.argv else main()
