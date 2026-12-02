@@ -37,6 +37,11 @@
          → 帯を横切る 0 次のモーメントが O(h) → 内部は 1 次（順 19 のモーメントの法則で帯の次数 0）。
          H1 が外れて 1.7 以上の時の読み：幾何の質量 1 つで、この配置の内部は 2 次（1 密度の射影の内部の上限は、位置の次数より前に、形式の次数 2）。
     密度比 10 の行は、記録（線なし）。
+
+  実行の前の変更（読む行の値は 1 つも見ていない）
+    見込みの固定（31108c2）の後、2 段目を 2 回流したが、N = 512 の疎行列の直接解がメモリ不足で強制終了（exit 137。記録は 1 行も出ていない。研究ホストの空きが約 1 GB）。
+    読む組を、N = 64 → 128 と 128 → 256 の 2 組に変える。(G2) は N = 256 だけで読む（N = 128 は記録）。線の値は変えない。
+    弱くなる点：内部の距離 1/32 は、N = 64 で 2 セル、N = 128 で 4 セル。漸近の域の手前の恐れがあるので、1/16 の列を主に読み、1/32 は並べて出す。
 """
 
 from __future__ import annotations
@@ -210,7 +215,7 @@ def tools():
 
 
 def main():
-    ns = (64, 128, 256, 512)
+    ns = (64, 128, 256)
     hit = {}
     print("(G) 界面の位置のずれへの、内部の解の感度（密度比 1e3、幾何の密度）")
     go = {}
@@ -222,7 +227,7 @@ def main():
         print("  ずれ %s：内部 1/32：%s（次数 %s） ｜ 1/16：%s（次数 %s）" % (
             "格子の尺度・平均 0（±8h²）" if form == "alt" else "滑らか・%s 次" % form, "・".join("%.2e" % x for x in vals[:, 0]), "・".join("%.2f" % x for x in o[:, 0]),
             "・".join("%.2e" % x for x in vals[:, 1]), "・".join("%.2f" % x for x in o[:, 1])), flush=True)
-    hit["G1"] = all(bool((np.abs(go[str(m)][1:] - m) <= 0.35).all()) for m in (2, 3, 4))
+    hit["G1"] = all(bool((np.abs(go[str(m)] - m) <= 0.35).all()) for m in (2, 3, 4))
     hit["G2"] = bool((gvals["alt"][2:] <= 0.05 * gvals["2"][2:]).all())
     print("(H) 1 つの密度で作る射影の、内部の誤差")
     ho = {}
@@ -234,9 +239,9 @@ def main():
             print("  密度比 %g、%s：内部 1/32：%s（次数 %s） ｜ 1/16：%s（次数 %s）" % (
                 ratio, kind, "・".join("%.2e" % x for x in vals[:, 0]), "・".join("%.2f" % x for x in o[:, 0]),
                 "・".join("%.2e" % x for x in vals[:, 1]), "・".join("%.2f" % x for x in o[:, 1])), flush=True)
-    hit["H1"] = bool(((ho[(1e3, "geo")][1:] >= 0.6) & (ho[(1e3, "geo")][1:] <= 1.5)).all())
-    hit["H2"] = bool(((ho[(1e3, "stair")][1:] >= 0.5) & (ho[(1e3, "stair")][1:] <= 1.5)).all())
-    hit["H3"] = bool(((ho[(1e3, "hinv")][1:] >= 0.5) & (ho[(1e3, "hinv")][1:] <= 1.5)).all())
+    hit["H1"] = bool(((ho[(1e3, "geo")] >= 0.6) & (ho[(1e3, "geo")] <= 1.5)).all())
+    hit["H2"] = bool(((ho[(1e3, "stair")] >= 0.5) & (ho[(1e3, "stair")] <= 1.5)).all())
+    hit["H3"] = bool(((ho[(1e3, "hinv")] >= 0.5) & (ho[(1e3, "hinv")] <= 1.5)).all())
     print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
 
 
