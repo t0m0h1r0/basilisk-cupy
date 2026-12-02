@@ -6,15 +6,17 @@ Rows (P1c with K-A, the time gate inside every reading: prototypes.time_alignmen
 from each run's own time_record):
   T2, T3  as prototypes/mac_v3/v5c_t23_aligned.py (Y5 moving; N = 32, 64; dt = T / (m0 2^k), m0 = 148; floors k = 3 at
           tol / 10): 20 runs.
+  (C on #499, before the run: PC's expectation "(0) or (a)" -- V-5b / P1c's "無い"; NC1 at N = 16; NC2 with floors.)
   PC      the POSITIVE control -- an answer known to be second order in time: Y5's drive with the interface STILL
           (U = 0), density ratio 1, uniform viscosity (no advection: the viscous SDIRK2 and the projection only);
           aligned, m0 = 4 ceil(ceil(T / (0.125/32)) / 4) (a multiple of 4: the T/4, T/2 samples align); N = 32, 64,
-          k = 0..3 + floors: 10 runs. Expected word "(0) 2 次".
+          k = 0..3 + floors: 10 runs. Expected word "(0)" or "(a)" (C: the discrete advection of the shear is not exactly
+          0; a small h^p term in dt appears, C measured slope ~2.9 in h: "(a) hΔt 型").
   NC1     the NEGATIVE control of the time: T2's configuration with the OLD ceil steps (y5_run without n_steps;
-          dt = (0.125/32) / 2^k), N = 32, k = 0..3: 4 runs. Its group (from the time_record) must be INVALID.
+          dt = (0.125/32) / 2^k), N = 16, k = 0..3: 4 runs. Its group (from the time_record) must be INVALID.
   NC2     the NEGATIVE control of the type: K-A on the single-phase T1, path (ii) (the known dt type, V-5b: (b), a = 2.51),
-          y0.y011_run(time_record=True), N = 64, 128, dt = T/64 / 2^k: 8 runs. Expected: the gate OK and "(b) Δt 型".
-Reading (fixed; E's condition on #499): the controls are RUN and read first, as their own stage -- PC "(0)…", NC1
+          y0.y011_run(time_record=True), N = 64, 128, dt = T/64 / 2^k: 8 runs + floors k = 3 at tol 1e-13: 2 runs. Expected: the gate OK and "(b) Δt 型".
+Reading (fixed; E's condition on #499): the controls are RUN and read first, as their own stage -- PC "(0)" or "(a)", NC1
   "INVALID", NC2 "(b)…"; all three as expected -> T2 / T3 are run and their words read (v5c_t23_aligned.read's);
   otherwise T2 / T3 are NOT run: "対照が外れた（<which>）：T2・T3 は流さない".
 PC's expectation, the reason (E's condition): with U = 0 and density ratio 1 there is no transport (the interface and
@@ -51,8 +53,8 @@ def pc_m0():
 
 def runs():
     out = [("PC", n, k, 1e-10) for n in (32, 64) for k in range(4)] + [("PC", n, 3, 1e-11) for n in (32, 64)]
-    out += [("NC1", 32, k, 1e-10) for k in range(4)]
-    out += [("NC2", n, k, 1e-12) for n in (64, 128) for k in range(4)]
+    out += [("NC1", 16, k, 1e-10) for k in range(4)]                       # C on #499: N = 16 suffices (the cost)
+    out += [("NC2", n, k, 1e-12) for n in (64, 128) for k in range(4)] + [("NC2", n, 3, 1e-13) for n in (64, 128)]
     return out
 
 
@@ -103,22 +105,20 @@ def read_controls(outdir):
     out = {}
     for row, ns, tgt in (("PC", (32, 64), None), ("NC2", (64, 128), 0.25)):
         S = {n: [_load(outdir, (row, n, k, 1e-10 if row == "PC" else 1e-12)) for k in range(4)] for n in ns}
-        if row == "PC":
-            Fl = {n: _load(outdir, ("PC", n, 3, 1e-11)) for n in ns}
-            fl = [dc.noise_floor(S[n][3]["q"], Fl[n]["q"]) for n in ns]
-        else:
-            fl = [dc.noise_floor(S[n][3]["q"], S[n][3]["q"]) for n in ns]
+        Fl = {n: _load(outdir, (row, n, 3, 1e-11 if row == "PC" else 1e-13)) for n in ns}   # NC2's floors (C)
+        fl = [dc.noise_floor(S[n][3]["q"], Fl[n]["q"]) for n in ns]
         tr0 = S[ns[0]][0]["time_record"]
         tg = {"t_end": tr0["t_end_target"], "t_measure": tr0.get("t_measure_target", [])}
         c = classify_checked([x["q"] for x in S[ns[0]]], [x["q"] for x in S[ns[1]]], tr0["dt"],
                              group_from_records(S[ns[0]]), group_from_records(S[ns[1]]), tg, floors=fl, kind="max")
         out[row] = {"word": c["word"], "s": c.get("s"), "time_check": c["time_check"]["status"]}
-    S = [_load(outdir, ("NC1", 32, k, 1e-10)) for k in range(4)]
+    S = [_load(outdir, ("NC1", 16, k, 1e-10)) for k in range(4)]
     tr0 = S[0]["time_record"]
     chk = check_time_alignment(group_from_records(S), {"t_end": tr0["t_end_target"],
                                                        "t_measure": tr0.get("t_measure_target", [])})
     out["NC1"] = {"status": chk["status"], "max_mismatch": chk["max_mismatch"]}
-    ok = {"PC": out["PC"]["word"].startswith("(0)"), "NC1": out["NC1"]["status"] == "INVALID",
+    ok = {"PC": R._regword({"word": out["PC"]["word"], "coarse": None, "fine": None}) == "無い",   # (0) or (a): C on #499
+          "NC1": out["NC1"]["status"] == "INVALID",
           "NC2": out["NC2"]["word"].startswith("(b)")}
     out["as_expected"] = ok
     return out
