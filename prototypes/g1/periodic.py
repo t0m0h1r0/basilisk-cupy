@@ -24,6 +24,14 @@ Words (light, fixed here)
          T/16 / T/32 / T/64): both in [3.3, 4.7] -> "時間 2 次"; otherwise "時間 2 次ではない".
   divergence: max |D0 T q| over all steps and runs <= 1e-12 -> "離散の発散ゼロ（丸め）"; otherwise the value.
 Prediction (A's, weak): 空間 4 次, 時間 2 次, 離散の発散ゼロ.
+
+SECOND RUN (fixed after the first run, before the second; the first's record kept: docs/figures/g1_periodic_first.json).
+A's design errors in the first: (1) its second time ratio divided by |u(T/64) - u(T/2048)| -- not a halving sequence
+(for e = c dt^2 that ratio is 3, so "時間 2 次ではない" came from the construction); (2) its space premise (6.6 %) failed
+at dt = T/2048. Second run (2 more runs, 10 in all): time N = 64 at dt = T/16, 32, 64, 128 (two ratios of a halving
+sequence, both in [3.3, 4.7] -> "時間 2 次"); space at N = 128 with dt = T/8192: premise |e(T/4096) - e(T/8192)| <= 1 %
+of e(T/8192), then the slope 64 -> 128 uses e(128) at T/8192 (N = 16, 32, 64 stay at T/2048, their premise recorded
+only). The same words and lines otherwise.
 """
 
 from __future__ import annotations
@@ -118,7 +126,9 @@ def run(n, steps):
             "div_max": div, "field": (ux, uy)}
 
 
-def main(out):
+def main(out, mode="first"):
+    if mode == "second":
+        return main2(out)
     space = [run(n, 2048) for n in (16, 32, 64, 128)]
     prem = run(128, 4096)
     time = [run(64, s) for s in (16, 32, 64)] + [space[2]]
@@ -141,5 +151,29 @@ def main(out):
     print("stage=done", flush=True)
 
 
+def main2(out):
+    space = [run(n, 2048) for n in (16, 32, 64)]
+    r4096, r8192 = run(128, 4096), run(128, 8192)
+    pr = abs(r4096["error"] - r8192["error"]) / r8192["error"]
+    e = [r["error"] for r in space] + [r8192["error"]]
+    sl = [math.log2(e[k] / e[k + 1]) for k in range(3)]
+    w_space = "確かめられない（時間の誤差）" if pr > 0.01 else ("空間 4 次" if sl[-1] >= 3.8 else "空間 4 次ではない")
+    time = [run(64, s_) for s_ in (16, 32, 64, 128)]
+    d = [float(max(np.abs(time[k]["field"][c] - time[k + 1]["field"][c]).max() for c in (0, 1))) for k in range(3)]
+    rt = [d[0] / d[1], d[1] / d[2]]
+    w_time = "時間 2 次" if all(3.3 <= x <= 4.7 for x in rt) else "時間 2 次ではない"
+    dv = max(r["div_max"] for r in space + time + [r4096, r8192])
+    w_div = "離散の発散ゼロ（丸め）" if dv <= 1e-12 else "離散の発散 %.2e" % dv
+    res = {"diagnosis": True, "candidate": "(a) adjoint", "mode": "second", "space_errors": e, "space_slopes": sl,
+           "premise_rel_change": pr, "e128_T4096": r4096["error"], "space_word": w_space, "time_differences": d,
+           "time_ratios": rt, "time_errors": [r["error"] for r in time], "time_word": w_time, "div_max": dv,
+           "div_word": w_div}
+    with open(out, "w") as fh:
+        json.dump(res, fh, ensure_ascii=False)
+    print(json.dumps({k: res[k] for k in ("space_slopes", "space_word", "time_ratios", "time_word", "div_max", "div_word",
+                                          "premise_rel_change")}, ensure_ascii=False), flush=True)
+    print("stage=done", flush=True)
+
+
 if __name__ == "__main__":
-    main(sys.argv[1])
+    main(*sys.argv[1:3])
