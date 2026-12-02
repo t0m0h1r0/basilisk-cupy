@@ -228,7 +228,11 @@ def main(argv):
                   default=lambda x: float(x) if np.isscalar(x) else str(x))
         print("stage=%s" % stage, flush=True)
     # (G0) the tools: T3 grows; T1's order p0
-    R["norm"]["T3"] = {r: op_norm(r, 0.0, "B1", 4, cut=False)[0] for r in RATIOS}
+    # T3 per band width (spec PR #481, "道具の行 T3 の直し"): k = 2 (1, 1e3, 1e6) is (G0); k = 8 (1, 1e6) and
+    # k = 4 (1, 1e6, 1e8) are recorded with their words, read even if they miss
+    R["norm"]["T3"] = {"k2": {r: op_norm(r, 0.0, "B1", 2, cut=False)[0] for r in (1.0, 1e3, 1e6)},
+                       "k8": {r: op_norm(r, 0.0, "B1", 8, cut=False)[0] for r in (1.0, 1e6)},
+                       "k4": {r: op_norm(r, 0.0, "B1", 4, cut=False)[0] for r in (1.0, 1e6, 1e8)}}
     e = [run_err(n, 1.0, "B1", 0, force=False)[0].max() for n in (512, 1024)]
     p0 = float(np.log2(e[0] / e[1]))
     R["p0"] = p0
@@ -269,7 +273,9 @@ def main(argv):
     od = lambda a, b: float(np.log2(a / b)) if a and b else float("nan")   # noqa: E731
     W = {}
     g3 = R["norm"]["T3"]
-    W["G0"] = bool(g3[1e6] > 2 * g3[1.0] and 2.7 <= p0 <= 3.3)
+    W["G0"] = bool(g3["k2"][1e6] > 2 * g3["k2"][1.0] and 2.7 <= p0 <= 3.3)
+    W["T3_k8_within_1.05"] = bool(g3["k8"][1e6] <= 1.05 * g3["k8"][1.0])          # recorded (spec: read even if it misses)
+    W["T3_k4_1e8_over_2"] = bool(g3["k4"][1e8] > 2 * g3["k4"][1.0])              # recorded
     guard = True
     for kb in BANDS:
         for k in KS:
@@ -313,7 +319,8 @@ def main(argv):
     W["Gc"] = bool(gc)
     R["Gb2_orders"] = gb2
     if not W["G0"]:
-        word = "道具の誤り：ほかの行を読まない"
+        word = ("切らない形の増加を再現できない：道具の誤り。ほかの行を読まない" if 2.7 <= p0 <= 3.3 else
+                "道具の誤り（内部の形の作りが 4 本目と違う）：ほかの行を読まない")
     elif not W["G0_guard"]:
         word = "区間の端の閉じ方が増える（密度比に依らない）：閉じ方の選び直しが要る"
     elif W["Ga"]:
