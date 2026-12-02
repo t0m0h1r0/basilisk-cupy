@@ -81,7 +81,17 @@ def jobs():
     return out
 
 
-def e4ii_steps(n, dtn, T=T_Y5):
+@__import__("functools").lru_cache(maxsize=None)
+def y5_period(ratio=None, translate=False):
+    """The period of stage1.y5_run's configuration (the same construction: Shear, nvec (1, 2), RHO / ratio, MU).
+    #528: E4 (ii) and the still E5 are NOT T2's period (the viscosity ratio 55 and U = 0)."""
+    from cases.r0_shear import MU, RHO, Shear
+    rho = RHO if ratio is None else (1.0, 1.0 / ratio)
+    return Shear(n=(1, 2), U=(1.0, 0.37) if translate else (0.0, 0.0), rho=rho, mu=MU).period()
+
+
+def e4ii_steps(n, dtn, T):
+    """The table's rule (note 167 2): n_steps = 4 ceil(T N / (4 dtN)) with the run's OWN period T (#528)."""
     return 4 * math.ceil(T * n / (4 * dtn))
 
 
@@ -151,7 +161,7 @@ def run_one(item, key, kw):
         elif item == "E4i":
             r = S.y7_run(ratio=kw["ratio"], ic=kw["ic"])
         elif item == "E4ii":
-            m = e4ii_steps(32, kw["dtn"])
+            m = e4ii_steps(32, kw["dtn"], y5_period(kw["ratio"]))
             r = S.y5_run(n=32, ratio=kw["ratio"], n_steps=m)
         elif item == "E5":
             m = 148 * kw["n"] // 32
@@ -296,10 +306,14 @@ def read(outdir):
         r = R[("E4ii", k)]
         d = (r or {}).get("dossier")
         trr = (r or {}).get("time_record") or {}                 # the run's own declared target (its period)
+        Tt = y5_period(kw["ratio"])                              # #422 F: the period and dtN as the fixed table says
+        table_ok = (trr.get("t_end_target") is not None and abs(trr["t_end_target"] - Tt) <= 1e-12 * Tt
+                    and trr.get("steps") == e4ii_steps(32, kw["dtn"], Tt))
         g = DS.check_dossier([d], {"t_end": trr.get("t_end_target"), "t_measure": trr.get("t_measure_target", [])},
                              {"free": [], "required": REQ}) if d else {"status": "確かめられない"}
-        det[k] = {"status": (r or {}).get("status"), "gate": g["status"]}
-        m += int(done(r) and g["status"] == "OK")
+        det[k] = {"status": (r or {}).get("status"), "gate": g["status"], "table": table_ok,
+                  "dtN": (trr.get("dt") or 0) * 32}
+        m += int(done(r) and g["status"] == "OK" and table_ok)
     W["E4ii"] = "8 組中 %d 組が終わりまで流れる" % m
     out["E4ii_detail"] = det
     # E5
@@ -314,6 +328,10 @@ def read(outdir):
             continue
         tr = rs[0]["time_record"]
         Tg = tr.get("t_end_target")                              # the group's own period (still / moving differ)
+        Tt = y5_period(None, t)                                  # #422 F: the table's period and m = 148 N / 32
+        if Tg is None or abs(Tg - Tt) > 1e-12 * Tt or [r["time_record"].get("steps") for r in rs] != [148 * n // 32 for n in (32, 64, 128)]:
+            E5[name] = {"word": "INVALID（表の値と合わない）"}
+            continue
         if any(r["time_record"].get("t_end_target") != Tg for r in rs):
             E5[name] = {"word": "確かめられない（目標の時刻が本で違う）"}
             continue
