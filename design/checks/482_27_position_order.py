@@ -59,6 +59,19 @@
          N = 64 では 3 つのずれが同じ大きさ（作りの通り）で、差が 0.26〜0.42（場の大きさ並み）。線形の域の外。元の見込みの 256 → 512 の組は、流せていない。
     (G2) の外れの中身：N = 256 で、格子の尺度のずれの差は、滑らかな 2 次のずれの 0.49 倍（1/32）・0.55 倍（1/16）。N = 128 では 0.54・0.60。次数は 2.2〜2.3。
          「線形の応答は消える」の見込みは外れ。原因は、まだ言わない（3 段目で分ける）。
+
+3 段目（原因の切り分け。新しい直しは足さない）
+  (G3〜G5) 格子の尺度のずれが内部に届く原因：ずれの符号を反転（alt-）、振幅を半分（half：±4h²）、列ごとの符号を乱数（rand：＋と−は同じ数）。
+      奇の部分 = (alt − alt-)/2、偶の部分 = (alt + alt-)/2。
+  (H4・H5) 1 密度の射影が 1 次になる原因：圧力の場を、法線の向きだけ（g ≡ 1）と、沿う向きだけ（Q ≡ 1。ρ⁻¹∂_s p だけが跳ぶ）に分ける。
+  道具の行 `--third-tools`
+    (T4) 場の形 normal・tangent：離散の発散の和が丸め。密度比 1 で geo と hinv が同じ、内部の次数 [1.8, 2.2]。
+    (T5) alt・alt-・half・rand：重い相の割合の平均が、ずれなしと同じ（1e-6）。alt と alt- の割合の変化が、ほぼ逆の符号（和の最大が、変化の最大の 0.2 以下）。
+    (T6) 通し（N = 64、値は出さない）。
+  道具の行の記録（見込みの固定より前。約 5 秒）
+    (T4) 場の形 normal・tangent：発散の和（相対）8.6e-18・1.3e-18、密度比 1 での geo と hinv の差 0.0e+00・0.0e+00、内部の次数 2.00・2.00  当たり
+    (T5) 平均 0 のずれ：重い相の割合の平均の変化 alt 1.2e-14・alt- 8.3e-14・half 2.4e-14・rand 4.8e-14、alt と alt- の割合の変化の和（相対、最大）1.40e-01  当たり
+    (T6) 通し（値は出さない）：有限 True  当たり
 """
 
 from __future__ import annotations
@@ -139,6 +152,9 @@ def _Q(z, ratio):
     return out
 
 
+MODE = "both"                                                    # 圧力の場の形：both／normal（g ≡ 1：法線の向きだけ）／tangent（Q ≡ 1：沿う向きだけ）
+
+
 def grad_over_rho(x, y, ratio):
     """ρ⁻¹∇p、p = g(w) Q(z)、g = 1 + 0.5 sin 2πw。"""
     z, w = A_ * x + B_ * y, -B_ * x + A_ * y
@@ -146,6 +162,10 @@ def grad_over_rho(x, y, ratio):
     rho = _rho(z, ratio)
     qz = np.cos(2 * np.pi * z) + _q0(ratio)                      # ρ⁻¹ Q′
     Qr = _Q(z, ratio) / rho
+    if MODE == "normal":
+        g, dg = np.ones_like(z), np.zeros_like(z)
+    elif MODE == "tangent":
+        qz, Qr = np.zeros_like(z), 1.0 / rho
     return dg * Qr * (-B_) + g * qz * A_, dg * Qr * A_ + g * qz * B_
 
 
@@ -171,10 +191,13 @@ def face_avg_F(n, ratio):
     return out
 
 
-def base_error(n, ratio, kind):
+def base_error(n, ratio, kind, mode="both"):
+    global MODE
+    MODE = mode
     ut, vt = MT.true_field(n)
     Fu, Fv = face_avg_F(n, ratio)
     ru, rv = dens(n, ratio, kind)
+    MODE = "both"
     pu, pv = MT.project_rho(ut + Fu, vt + Fv, ru, rv)
     du, dv = MT.dist_phys(n)
     return [float(max(np.abs(pu - ut)[du >= d].max(), np.abs(pv - vt)[dv >= d].max())) for d in DELTAS]
@@ -190,10 +213,18 @@ def test_field(n):
     return ut + (phi - np.roll(phi, 1, 0)) / h, vt + (phi - np.roll(phi, 1, 1)) / h
 
 
+def _col(x, h):
+    return np.round(x / h * 2.0).astype(int) // 2                 # 双対のセルの中心の x → 列の番号（u の面・v の面とも）
+
+
 def shift_fun(n, form):
     h = 1.0 / n
-    if form == "alt":
-        return lambda x, y: 8.0 * h * h * np.where(np.round(x / h * 2.0).astype(int) // 2 % 2 == 0, 1.0, -1.0)
+    if form in ("alt", "alt-", "half"):
+        amp = {"alt": 8.0, "alt-": -8.0, "half": 4.0}[form] * h * h
+        return lambda x, y: amp * np.where(_col(x, h) % 2 == 0, 1.0, -1.0)
+    if form == "rand":                                           # 列ごとの符号を乱数で（＋と−は同じ数。種は n で固定）
+        sg = np.random.default_rng(1000 + n).permutation(np.repeat([1.0, -1.0], n // 2))
+        return lambda x, y: 8.0 * h * h * sg[_col(x, h) % n]
     m = int(form)
     return lambda x, y: 8.0 * h * h * (64.0 * h) ** (m - 2) * (1.0 + 0.5 * np.cos(2 * np.pi * (-B_ * x + A_ * y)))
 
@@ -204,6 +235,84 @@ def shift_diff(n, form, ratio=1e3):
     p1 = MT.project_rho(us, vs, *dens(n, ratio, "geo", shift_fun(n, form)))
     du, dv = MT.dist_phys(n)
     return [float(max(np.abs(p0[0] - p1[0])[du >= d].max(), np.abs(p0[1] - p1[1])[dv >= d].max())) for d in DELTAS]
+
+
+def shift_fields(n, form, ratio=1e3):
+    """ずれた密度での射影 − ずれない密度での射影（u・v の面）と、界面からの距離。"""
+    us, vs = test_field(n)
+    p0 = MT.project_rho(us, vs, *dens(n, ratio, "geo"))
+    p1 = MT.project_rho(us, vs, *dens(n, ratio, "geo", shift_fun(n, form)))
+    return (p1[0] - p0[0], p1[1] - p0[1]), MT.dist_phys(n)
+
+
+def _imax(f, dist, d):
+    return float(max(np.abs(f[0])[dist[0] >= d].max(), np.abs(f[1])[dist[1] >= d].max()))
+
+
+def tools3():
+    """3 段目の道具の行。"""
+    global MODE
+    ok = {}
+    n = 128
+    res = {}
+    for mode in ("normal", "tangent"):
+        MODE = mode
+        Fu, Fv = face_avg_F(n, 1e3)
+        MODE = "both"
+        dsum = float(abs((np.roll(Fu, -1, 0) - Fu + np.roll(Fv, -1, 1) - Fv).sum()) / np.abs(Fu).sum())
+        e = {k: [base_error(m, 1.0, k, mode)[1] for m in (128, 256)] for k in ("geo", "hinv")}
+        res[mode] = (dsum, abs(e["geo"][0] - e["hinv"][0]), float(np.log2(e["geo"][0] / e["geo"][1])))
+    ok["T4"] = all(r[0] <= 1e-12 and r[1] <= 1e-12 and 1.8 <= r[2] <= 2.2 for r in res.values())
+    print("(T4) 場の形 normal・tangent：発散の和（相対）%.1e・%.1e、密度比 1 での geo と hinv の差 %.1e・%.1e、内部の次数 %.2f・%.2f  %s" % (
+        res["normal"][0], res["tangent"][0], res["normal"][1], res["tangent"][1], res["normal"][2], res["tangent"][2], "当たり" if ok["T4"] else "外れ"))
+    f0 = heavy_fraction(n)
+    dev = {}
+    for form in ("alt", "alt-", "half", "rand"):
+        f1 = heavy_fraction(n, shift_fun(n, form))
+        dev[form] = float(abs(0.5 * (f1[0].mean() + f1[1].mean()) - 0.5 * (f0[0].mean() + f0[1].mean())))
+    fa, fb = heavy_fraction(n, shift_fun(n, "alt")), heavy_fraction(n, shift_fun(n, "alt-"))
+    anti = float(np.abs((fa[0] - f0[0]) + (fb[0] - f0[0])).max() / np.abs(fa[0] - f0[0]).max())
+    ok["T5"] = max(dev.values()) <= 1e-6 and anti <= 0.2
+    print("(T5) 平均 0 のずれ：重い相の割合の平均の変化 %s、alt と alt- の割合の変化の和（相対、最大）%.2e  %s" % (
+        "・".join("%s %.1e" % kv for kv in dev.items()), anti, "当たり" if ok["T5"] else "外れ"))
+    fin = all(np.isfinite(_imax(*shift_fields(64, f), DELTAS[0])) for f in ("alt-", "half", "rand")) and all(
+        np.isfinite(base_error(64, 1e3, k, m)).all() for k in ("geo", "hinv") for m in ("normal", "tangent"))
+    ok["T6"] = bool(fin)
+    print("(T6) 通し（値は出さない）：有限 %s  %s" % (fin, "当たり" if ok["T6"] else "外れ"))
+    print("道具の行：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in ok.items()))
+
+
+def third():
+    ns = (64, 128, 256)
+    hit = {}
+    print("(G3〜G5) 格子の尺度のずれの、原因の切り分け（密度比 1e3、幾何の密度）")
+    rec = {}
+    for n in ns[1:]:
+        (dp, dist), (dm, _), (dh, _), (dr, _), (d2, _) = (shift_fields(n, f) for f in ("alt", "alt-", "half", "rand", "2"))
+        odd = (0.5 * (dp[0] - dm[0]), 0.5 * (dp[1] - dm[1]))
+        even = (0.5 * (dp[0] + dm[0]), 0.5 * (dp[1] + dm[1]))
+        rec[n] = [[_imax(f, dist, d) for d in DELTAS] for f in (dp, odd, even, dh, dr, d2)]
+        r = rec[n]
+        print("  N = %d：内部 1/32・1/16 ｜ alt %.2e・%.2e ｜ 奇の部分 %.2e・%.2e ｜ 偶の部分 %.2e・%.2e ｜ 半分の振幅 %.2e・%.2e ｜ 乱数の符号 %.2e・%.2e ｜ 滑らか 2 次 %.2e・%.2e" % (
+            n, *r[0], *r[1], *r[2], *r[3], *r[4], *r[5]), flush=True)
+    r = np.array(rec[256])
+    hit["G3"] = bool((r[1] >= 0.8 * r[0]).all() and (r[2] <= 0.35 * r[0]).all())
+    hit["G4"] = bool(((r[3] / r[0] >= 0.4) & (r[3] / r[0] <= 0.6)).all())
+    hit["G5"] = bool((r[4] <= 0.25 * r[5]).all())
+    print("       N = 256 の比：奇／alt %.2f・%.2f、偶／alt %.2f・%.2f、半分／alt %.2f・%.2f、乱数／滑らか 2 次 %.2f・%.2f" % (*(r[1] / r[0]), *(r[2] / r[0]), *(r[3] / r[0]), *(r[4] / r[5])))
+    print("(H4・H5) 圧力の場の形を分けた、1 密度の射影の内部の誤差（密度比 1e3）")
+    ho = {}
+    for mode in ("normal", "tangent"):
+        for kind in ("geo", "hinv"):
+            vals = np.array([base_error(n, 1e3, kind, mode) for n in ns])
+            o = np.log2(vals[:-1] / vals[1:])
+            ho[(mode, kind)] = o[-1]
+            print("  %s、%s：内部 1/32：%s（次数 %s） ｜ 1/16：%s（次数 %s）" % (
+                {"normal": "法線の向きだけ", "tangent": "沿う向きだけ"}[mode], kind, "・".join("%.2e" % x for x in vals[:, 0]), "・".join("%.2f" % x for x in o[:, 0]),
+                "・".join("%.2e" % x for x in vals[:, 1]), "・".join("%.2f" % x for x in o[:, 1])), flush=True)
+    hit["H4"] = bool((ho[("normal", "geo")] >= 1.7).all() and (ho[("normal", "hinv")] <= 1.4).all())
+    hit["H5"] = bool((ho[("tangent", "hinv")] >= 1.7).all() and (ho[("tangent", "geo")] <= 1.4).all())
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
 
 
 def tools():
@@ -263,4 +372,11 @@ def main():
 
 
 if __name__ == "__main__":
-    tools() if "--tools" in sys.argv else main()
+    if "--tools" in sys.argv:
+        tools()
+    elif "--third-tools" in sys.argv:
+        tools3()
+    elif "--third" in sys.argv:
+        third()
+    else:
+        main()
