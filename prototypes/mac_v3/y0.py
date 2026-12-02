@@ -385,7 +385,7 @@ def _tg(n, t, nu, U):
     return ((P[:, 1:] - P[:, :-1]) / h)[:-1, :] + U[0], (-(P[1:, :] - P[:-1, :]) / h)[:, :-1] + U[1]
 
 
-def y011_run(dt, n=32, nu=0.01, T=0.25, U=(0.5, 0.3), path="i", no_advection=False, tol=1e-12):
+def y011_run(dt, n=32, nu=0.01, T=0.25, U=(0.5, 0.3), path="i", no_advection=False, tol=1e-12, time_record=False):
     """C's configuration (#420): density 1 (f = 1), periodic, the Taylor-Green carried by U (psi above), the exact face
     averages at t = 0, S1 of the V-3 prototype to T with the fixed dt. path "i": V-2's grid + S1V3 (A_T, PLIC, area
     node viscosity); "ii": Grid3 + S1Box (no viscosity: nu must be 0). no_advection: the predictor's rate 0 and no
@@ -404,8 +404,12 @@ def y011_run(dt, n=32, nu=0.01, T=0.25, U=(0.5, 0.3), path="i", no_advection=Fal
         I = S1Box(g, tol=tol, uref=1.0, advect=not no_advection)     # PR #420 C's minor 2: an explicit flag
     u, v = _tg(n, 0.0, nu, U)
     f = np.ones((n, n))
+    taken = 0
     for s_ in range(int(round(T / dt))):
         f, u, v = I.step(f, u, v, s_ * dt, dt)
+        taken = s_ + 1
+    if time_record:                              # #180 (the time gate): the ACTUAL steps / dt / t0 (default unchanged)
+        return u, v, {"steps": taken, "dt": dt, "t0": 0.0, "measure_steps": [], "t_end_target": T, "t_measure_target": []}
     return u, v
 
 
