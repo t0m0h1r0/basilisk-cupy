@@ -91,9 +91,16 @@
            符号が変わる近くでは、1 組の傾きが 2 から外れる。先に決めた読み方のとおり、「位置・密度比に依らず 2 次」とは、この読みからは書かない。
       記録だけの行の事実：
         V1（sharp3）は、密度比 1 では 2 次（1.96〜2.00、|e ÷ θ²| ≤ 0.22）だが、密度比 10・1e3 では、小さい 1 次の項が残る（e ÷ θ = −0.039〜+0.037。次数は不規則）。重みは密度比 1 の式で作った物。
-        **V3（作用素だけを跳びの条件の形にして、力と読みは hat のまま）は、密度比 1e3 で e ÷ θ = +11.7〜+33.6**（128 点で、振動数が 0.6〜1.7 倍ずれる）。密度比 10 でも −0.08〜+0.39 の 1 次。
+        **V3（作用素だけを跳びの条件の形にして、力と読みは hat のまま）は、密度比 1e3 で e ÷ θ = +11.7〜+33.6**（128 点で、振動数が 58〜165 % 大きい）。密度比 10 でも −0.08〜+0.39 の 1 次。
         V4（作用素は V2、力 = 読み = 相の重み）は、1 次（e ÷ θ = −0.10〜−0.43）。
         V0 は、密度比 1e3 では 2 次に近い（1.85〜1.96、|e ÷ θ²| ≤ 0.25）：順 41 の記録と同じ。
+
+  3 段目（`--bound`。門を通る）の見込み（上の記録のコミット 1cc63fe より後、実行より前に固定。**128 点の e ÷ θ² は、既に見ている**。16〜64 点と 256・512 点の値は見ていない）
+    Q3 は「1 組の傾き」の線で外れた。同じ形を、**大きさの上界**で読み直す（別の読み。Q3 の当たり外れは変えない）。
+    (Q3b) V2 の 25 行の全てで、点の数 16・32・64・128・256・512 での |e| ÷ θ² の最大が 0.6 以下。
+    (Q3c) 対照：V0・毛管・密度比 1・a = 0.2〜0.9 の 4 行は、512 点で |e| ÷ θ² ≥ 5（1 次なので、θ² で割ると大きくなる）。
+    読み方：Q3b・Q3c が当たり → 「跳びの条件を課す形の誤差は、16〜512 点で 0.6 θ² 以下（位置・密度比に依らず、2 次の大きさ）。1 組の傾きは、符号の変わり目で 2 から外れる」。
+            Q3b が外れ → Q3 の外れのまま。
 """
 
 from __future__ import annotations
@@ -317,6 +324,27 @@ def main():
     print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in res.items()))
 
 
+def bound():
+    res = {}
+    pp = (16, 32, 64, 128, 256, 512)
+    worst, where = 0.0, None
+    for kind, rs in (("sigma", RATIOS), ("grav", RATIOS[1:])):
+        for ratio in rs:
+            row = []
+            for a in POS:
+                v = [abs(freq_error(p_, ratio, a, kind, "V2")) / (2.0 * math.pi / p_) ** 2 for p_ in pp]
+                row.append(max(v))
+                if max(v) > worst:
+                    worst, where = max(v), (kind, ratio, a, pp[int(np.argmax(v))])
+            print("(V2) %s、密度比 %g：|e| ÷ θ² の最大（16〜512 点）、a = %s：%s" % ("毛管" if kind == "sigma" else "重力", ratio, "・".join("%g" % a for a in POS), "・".join("%.3f" % x for x in row)))
+    res["Q3b"] = worst <= 0.6
+    c = [abs(freq_error(512, 1.0, a, "sigma", "V0")) / (2.0 * math.pi / 512) ** 2 for a in POS[1:]]
+    res["Q3c"] = all(x >= 5.0 for x in c)
+    print("    (Q3b) 最大 %.3f（%s）" % (worst, where))
+    print("    (Q3c) V0・毛管・密度比 1 の 512 点での |e| ÷ θ²：%s" % "・".join("%.1f" % x for x in c))
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in res.items()))
+
+
 if __name__ == "__main__":
     from _template import entry
-    entry(tools, main)
+    entry(tools, bound if "--bound" in sys.argv else main)
