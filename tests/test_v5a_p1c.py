@@ -1,0 +1,196 @@
+"""#527 (E's important 1): read() of prototypes/mac_v3/v5a_p1c.py -- the judge of the 28 V-5a runs -- on synthetic
+records of every run's shape: the normal set gives every word; each line is tested on both sides; a missing / not
+DONE / gate-failing run gives no word; failing controls stop E3. Mutants of the lines are in test_mutants_fail."""
+
+import copy
+import json
+import os
+
+import pytest
+
+from prototypes import dossier as DS
+from prototypes.mac_v3 import v5a_p1c as V
+from prototypes.time_alignment import time_dict
+
+EPS = V.EPS
+T = V.T_Y5
+SCH = {"integrator": "S1V3", "form": "P1c", "carry": "KA", "advect": True, "code": "abc"}
+CONV = {"unconverged": 0, "status": "DONE", "finite": True, "warnings": 0}
+
+
+def _dos(steps, dt, settings, ms=(), **over):
+    d = DS.make(time_dict(steps, dt, 0.0, list(ms)), dict(settings), dict(SCH), dict(CONV))
+    for path, v in over.items():
+        part, key = path.split("__")
+        d[part][key] = v
+    return d
+
+
+def normal():
+    """{(item, key): record} -- every run as it should read."""
+    R = {}
+    for n in (32, 64):
+        R[("Z1", "n%d" % n)] = {"max_relative_difference": 1e-9, "scheme": dict(SCH)}
+    R[("Z2", "y010f")] = {"rows": [{"ok": True}] * 52}
+    R[("Z3", "k011_share")] = {"k011": {"worst_rel": 0.0}, "ratio1_interior_share": 1.0}
+    for item, key, kw in V.jobs():
+        if item in ("E3", "C+", "C-"):
+            dev = {"E3": 1e-14, "C+": 0.0, "C-": 1e-6}[item]
+            R[(item, key)] = {"status": "DONE", "dev_max": dev, "t_target": 1.0,
+                              "dossier": _dos(128, 1.0 / 128, {"case": item, "N": 32, "ratio": kw["ratio"]})}
+        elif item == "E4i":
+            R[(item, key)] = {"status": "DONE", "r_max": 1.0, "margin_min": 1e-3, "W_min": 1e-3, "t_target": 1024 * 0.25 / 64,
+                              "dossier": _dos(1024, 0.25 / 64, {"case": "Y7", "N": 64})}
+        elif item == "E4ii":
+            m = V.e4ii_steps(32, kw["dtn"])
+            R[(item, key)] = {"status": "DONE", "time_record": {"t_measure_target": [T / 4, T / 2]},
+                              "dossier": _dos(m, T / m, {"case": "Y5", "N": 32}, (m // 4, m // 2))}
+        elif item == "E5":
+            n = kw["n"]
+            m = 148 * n // 32
+            base = {32: 0.1, 64: 0.05, 128: 0.025}[n]
+            R[(item, key)] = {"status": "DONE", "time_record": {"t_measure_target": [T / 4, T / 2]},
+                              "dossier": _dos(m, T / m, {"case": "Y5", "N": n, "translate": kw["translate"]}, (m // 4, m // 2)),
+                              "samples": {k: {"tangential_L2_all": base} for k in ("t0.25", "t0.5", "t1", V.e5_shift_key(n))}}
+    return R
+
+
+def write(d, R):
+    os.makedirs(d, exist_ok=True)
+    for (item, key), r in R.items():
+        if r is not None:
+            json.dump(r, open(os.path.join(d, "%s_%s.json" % (item, key)), "w"))
+    return d
+
+
+def words(tmp_path, R, name="x"):
+    return V.read(write(str(tmp_path / name), R))
+
+
+NORMAL_WORDS = {"Z1": "退化する", "Z2": "予測の段の率は、輸送の作用素と同じ", "Z3": "1 ステップが別の式と一致",
+                "E4ii": "8 組中 8 組が終わりまで流れる", "Z4・E1": "G2 待ち"}
+
+
+def battery(read):
+    """The failed expectations (empty = the judge behaves)."""
+    f = []
+    import tempfile
+    tmp = tempfile.mkdtemp()
+    n = 0
+
+    def rd(R):
+        nonlocal n
+        n += 1
+        d = os.path.join(tmp, "c%d" % n)
+        return read(write(d, R))
+
+    def chk(name, cond):
+        if not cond:
+            f.append(name)
+    W = rd(normal())["words"]
+    for k, v in NORMAL_WORDS.items():
+        chk("normal " + k, W[k] == v)
+    chk("normal E3", set(W["E3"].values()) == {"自由流を保つ"} and len(W["E3"]) == 4)
+    chk("normal E4i", set(W["E4i"].values()) == {"過渡の増幅は無い"} and len(W["E4i"]) == 4)
+    chk("normal E5", all(W["E5"][t]["word"] == "格子で減る" for t in ("moving", "still")))
+
+    def one(mod):
+        R = normal()
+        mod(R)
+        return rd(R)
+    # Z1: 1e-6 on both sides; the scheme mark
+    chk("Z1 at 1e-6", one(lambda R: R[("Z1", "n32")].update(max_relative_difference=1e-6))["words"]["Z1"] == "退化する")
+    chk("Z1 above", one(lambda R: R[("Z1", "n32")].update(max_relative_difference=1.01e-6))["words"]["Z1"] == "退化しない")
+    chk("Z1 scheme", one(lambda R: R[("Z1", "n64")]["scheme"].update(form="P1b"))["words"]["Z1"].startswith("確かめられない"))
+    chk("Z1 missing", one(lambda R: R.update({("Z1", "n64"): None}))["words"]["Z1"].startswith("確かめられない"))
+    # Z2: a row not ok, a row missing
+    chk("Z2 not ok", one(lambda R: R[("Z2", "y010f")].update(rows=[{"ok": True}] * 51 + [{"ok": False}]))["words"]["Z2"].startswith("同じでない"))
+    chk("Z2 rows", one(lambda R: R[("Z2", "y010f")].update(rows=[{"ok": True}] * 51))["words"]["Z2"].startswith("確かめられない"))
+    # Z3: 1e-12 on both sides, the share
+    chk("Z3 at 1e-12", one(lambda R: R[("Z3", "k011_share")]["k011"].update(worst_rel=1e-12))["words"]["Z3"] == "1 ステップが別の式と一致")
+    chk("Z3 above", one(lambda R: R[("Z3", "k011_share")]["k011"].update(worst_rel=1.01e-12))["words"]["Z3"].startswith("一致しない"))
+    chk("Z3 share", one(lambda R: R[("Z3", "k011_share")].update(ratio1_interior_share=0.99))["words"]["Z3"].startswith("一致しない"))
+    # E3: 10 r eps on both sides (r = 1e3)
+    line = 10 * 1e3 * EPS
+    chk("E3 at line", one(lambda R: R[("E3", "drop_r1000")].update(dev_max=line))["words"]["E3"]["drop_r1000"] == "自由流を保つ")
+    chk("E3 above", one(lambda R: R[("E3", "drop_r1000")].update(dev_max=line * 1.01))["words"]["E3"]["drop_r1000"] == "保たない")
+    chk("E3 r1e6 line", one(lambda R: R[("E3", "drop_r1e+06")].update(dev_max=line * 100))["words"]["E3"]["drop_r1e+06"] == "自由流を保つ")
+    # the controls
+    chk("C+ at 10 eps", one(lambda R: R[("C+", "drop_r1")].update(dev_max=10 * EPS))["controls"]["C+"]["ok"])
+    chk("C+ above", one(lambda R: R[("C+", "drop_r1")].update(dev_max=11 * EPS))["words"]["E3"]["drop_r1000"] == "読めない：対照")
+    chk("C- at 1e-7", one(lambda R: R[("C-", "drop_r1000_eps")].update(dev_max=1e-7))["controls"]["C-"]["ok"])
+    chk("C- below", one(lambda R: R[("C-", "drop_r1000_eps")].update(dev_max=0.99e-7))["words"]["E3"]["band12_r1000"] == "読めない：対照")
+    chk("C- not DONE", one(lambda R: R[("C-", "drop_r1000_eps")].update(status="STOPPED"))["words"]["E3"]["drop_r1000"] == "読めない：対照")
+    # E4i: 1 + 1e-6 on both sides, the premises
+    chk("E4i at line", one(lambda R: R[("E4i", "r1000_L")].update(r_max=1 + 1e-6))["words"]["E4i"]["r1000_L"] == "過渡の増幅は無い")
+    chk("E4i above", one(lambda R: R[("E4i", "r1000_L")].update(r_max=1 + 1.1e-6))["words"]["E4i"]["r1000_L"].startswith("増幅がある"))
+    chk("E4i margin<0", one(lambda R: R[("E4i", "r1000_S")].update(margin_min=-1e-9))["words"]["E4i"]["r1000_S"] == "確かめられない（前提）")
+    chk("E4i W missing", one(lambda R: R[("E4i", "r1000_S")].update(W_min=None))["words"]["E4i"]["r1000_S"] == "確かめられない（前提）")
+    chk("E4i STOPPED", one(lambda R: R[("E4i", "r1e+06_L")].update(status="STOPPED"))["words"]["E4i"]["r1e+06_L"].startswith("確かめられない（本が"))
+    chk("E4i gate", one(lambda R: R[("E4i", "r1000_L")]["dossier"]["scheme"].update(form="P1b"))["words"]["E4i"]["r1000_L"].startswith("INVALID"))
+    # E4ii: one run not DONE, one with the wrong scheme
+    chk("E4ii one STOPPED", one(lambda R: R[("E4ii", "r1e+06_dtn0.25")].update(status="STOPPED"))["words"]["E4ii"] == "8 組中 7 組が終わりまで流れる")
+    chk("E4ii P1b", one(lambda R: R[("E4ii", "r1000_dtn0.125")]["dossier"]["scheme"].update(form="P1b"))["words"]["E4ii"] == "8 組中 7 組が終わりまで流れる")
+    # E5: strictly decreasing at each of the 4 times; the shifted key; the gate
+    for tk in ("t0.25", "t0.5", "t1", "shift"):
+        for name, vals in (("equal", (0.1, 0.05, 0.05)), ("increase", (0.1, 0.05, 0.06))):
+            def mod(R, tk=tk, vals=vals):
+                for n, v in zip((32, 64, 128), vals):
+                    k = V.e5_shift_key(n) if tk == "shift" else tk
+                    R[("E5", "moving_n%d" % n)]["samples"][k]["tangential_L2_all"] = v
+            w = one(mod)["words"]["E5"]["moving"]["word"]
+            chk("E5 %s %s" % (tk, name), w.startswith("減らない"))
+    chk("E5 shift key missing", one(lambda R: R[("E5", "still_n64")]["samples"].pop(V.e5_shift_key(64)))["words"]["E5"]["still"]["word"].startswith("減らない"))
+    chk("E5 time gate", one(lambda R: R[("E5", "moving_n64")]["dossier"]["time"].update(dt=T / 296 * 1.001))["words"]["E5"]["moving"]["word"].startswith(("INVALID", "確かめられない")))
+    chk("E5 scheme", one(lambda R: R[("E5", "still_n32")]["dossier"]["scheme"].update(form="P1b"))["words"]["E5"]["still"]["word"].startswith("INVALID"))
+    def all_s1box(R):
+        for n in (32, 64, 128):
+            R[("E5", "moving_n%d" % n)]["dossier"]["scheme"]["integrator"] = "S1Box"
+    chk("E5 integrator", one(all_s1box)["words"]["E5"]["moving"]["word"].startswith("INVALID"))
+    chk("E5 not DONE", one(lambda R: R[("E5", "still_n128")].update(status="UNCONVERGED"))["words"]["E5"]["still"]["word"].startswith("確かめられない"))
+    # E3: missing run, gate
+    chk("E3 missing", one(lambda R: R.update({("E3", "band12_r1e+06"): None}))["words"]["E3"]["band12_r1e+06"].startswith("確かめられない"))
+    chk("E3 gate", one(lambda R: R[("E3", "drop_r1000")]["dossier"]["scheme"].update(carry="donor"))["words"]["E3"]["drop_r1000"].startswith("INVALID"))
+    return f
+
+
+def test_battery():
+    assert battery(V.read) == []
+
+
+def test_shift_keys():
+    assert [V.e5_shift_key(n) for n in (32, 64, 128)] == ["step39", "step76", "step150"]
+    assert V.stage0_z2_rows() == 52
+
+
+MUTANTS = [
+    ("Z1 line", "r[\"max_relative_difference\"] <= 1e-6", "r[\"max_relative_difference\"] < 1e-6"),
+    ("Z1 scheme", "r[\"scheme\"].get(\"form\") == \"P1c\"", "True"),
+    ("Z2 rows", "elif len(z2[\"rows\"]) != stage0_z2_rows():", "elif False:"),
+    ("Z3 line", "wr <= 1e-12", "wr <= 1e-11"),
+    ("Z3 share", "sh == 1.0)", "True)"),
+    ("E3 line", "r[\"dev_max\"] <= 10 * kw[\"ratio\"] * EPS", "r[\"dev_max\"] <= 100 * kw[\"ratio\"] * EPS"),
+    ("C+ line", "cp[\"dev_max\"] <= 10 * EPS", "cp[\"dev_max\"] <= 100 * EPS"),
+    ("C- line", "cm[\"dev_max\"] >= 1e-7", "cm[\"dev_max\"] >= 1e-8"),
+    ("controls all", "if not all(ctl.values()):", "if not any(ctl.values()):"),
+    ("E4i line", "r[\"r_max\"] <= 1 + 1e-6", "r[\"r_max\"] <= 1 + 1e-5"),
+    ("E4i premise", "r[\"margin_min\"] >= 0) and", "True) and"),
+    ("E5 strict", "v[0] > v[1] > v[2]", "v[0] >= v[1] >= v[2]"),
+    ("E5 shifted", "vals[\"shifted\"] = shifted", "pass"),
+    ("E5 key", "return \"step%d\" % (148 * n // 32 // 4 + 2)", "return \"step%d\" % (148 * n // 32 // 4)"),
+    ("gate required", "REQ = {\"scheme.form\": \"P1c\", \"scheme.carry\": \"KA\"}", "REQ = {}"),
+    ("E4ii gate", "m += int(done(r) and g[\"status\"] == \"OK\")", "m += int(done(r))"),
+    ("E4i gate", "        g = gate_one(r)\n        if g[\"status\"] != \"OK\":\n            E4[k]", "        g = {\"status\": \"OK\"}\n        if g[\"status\"] != \"OK\":\n            E4[k]"),
+    ("E5 integrator", "\"required\": dict(REQ, **{\"scheme.integrator\": \"S1V3\"})}", "\"required\": dict(REQ)}"),
+]
+
+
+@pytest.mark.parametrize("name,old,new", MUTANTS)
+def test_mutants_fail(name, old, new):
+    import importlib.util
+    src = open(V.__file__, encoding="utf-8").read()
+    assert old in src, name
+    mod = type(V)("v5a_mut")
+    mod.__dict__["__file__"] = V.__file__
+    exec(compile(src.replace(old, new), "v5a_mut", "exec"), mod.__dict__)
+    assert battery(mod.read) != [], name
