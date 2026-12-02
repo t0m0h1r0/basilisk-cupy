@@ -405,11 +405,25 @@ def y011_run(dt, n=32, nu=0.01, T=0.25, U=(0.5, 0.3), path="i", no_advection=Fal
     u, v = _tg(n, 0.0, nu, U)
     f = np.ones((n, n))
     taken = 0
-    for s_ in range(int(round(T / dt))):
-        f, u, v = I.step(f, u, v, s_ * dt, dt)
-        taken = s_ + 1
+    import warnings
+    with warnings.catch_warnings(record=True) as ws:      # the dossier's convergence is COUNTED (stage 2), not assumed
+        warnings.simplefilter("always")
+        for s_ in range(int(round(T / dt))):
+            f, u, v = I.step(f, u, v, s_ * dt, dt)
+            taken = s_ + 1
+            if time_record and not (np.isfinite(u).all() and np.isfinite(v).all()):
+                break                            # E on #508: the dossier records a run stopped by a non-finite field
+    unconv = sum(1 for w in ws if "convergence" in str(w.message) and "not reached" in str(w.message))
     if time_record:                              # #180 (the time gate): the ACTUAL steps / dt / t0 (default unchanged)
-        return u, v, {"steps": taken, "dt": dt, "t0": 0.0, "measure_steps": [], "t_end_target": T, "t_measure_target": []}
+        from prototypes import dossier as DS     # stage 2 (E's dossier): written by the running code
+        tr = {"steps": taken, "dt": dt, "t0": 0.0, "measure_steps": [], "t_end_target": T, "t_measure_target": []}
+        tr["dossier"] = DS.make({"steps": taken, "dt": dt, "t0": 0.0, "measure_steps": []},
+                                {"case": "Y0-11", "N": n, "nu": nu, "T": T, "U": list(U), "path": path,
+                                 "no_advection": bool(no_advection), "tol": tol, "initial": "y0._tg at t = 0"},
+                                DS.scheme_of(I),
+                                {"unconverged": unconv, "status": "DONE" if taken == int(round(T / dt)) else "NONFINITE",
+                                 "finite": DS.finite(u, v), "warnings": len(ws)})   # an exception leaves no record
+        return u, v, tr
     return u, v
 
 
