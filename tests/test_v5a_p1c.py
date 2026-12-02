@@ -43,14 +43,16 @@ def normal():
                               "dossier": _dos(1024, 0.25 / 64, {"case": "Y7", "N": 64})}
         elif item == "E4ii":
             m = V.e4ii_steps(32, kw["dtn"])
-            R[(item, key)] = {"status": "DONE", "time_record": {"t_measure_target": [T / 4, T / 2]},
-                              "dossier": _dos(m, T / m, {"case": "Y5", "N": 32}, (m // 4, m // 2))}
+            Te = 0.4993                                          # the Y5 (viscosity ratio 55) period, not T2's
+            R[(item, key)] = {"status": "DONE", "time_record": {"t_end_target": Te, "t_measure_target": [Te / 4, Te / 2]},
+                              "dossier": _dos(m, Te / m, {"case": "Y5", "N": 32}, (m // 4, m // 2))}
         elif item == "E5":
             n = kw["n"]
             m = 148 * n // 32
             base = {32: 0.1, 64: 0.05, 128: 0.025}[n]
-            R[(item, key)] = {"status": "DONE", "time_record": {"t_measure_target": [T / 4, T / 2]},
-                              "dossier": _dos(m, T / m, {"case": "Y5", "N": n, "translate": kw["translate"]}, (m // 4, m // 2)),
+            Te = T if kw["translate"] else 0.4996                # each group's own period (still differs)
+            R[(item, key)] = {"status": "DONE", "time_record": {"t_end_target": Te, "t_measure_target": [Te / 4, Te / 2]},
+                              "dossier": _dos(m, Te / m, {"case": "Y5", "N": n, "translate": kw["translate"]}, (m // 4, m // 2)),
                               "samples": {k: {"tangential_L2_all": base} for k in ("t0.25", "t0.5", "t1", V.e5_shift_key(n))}}
     return R
 
@@ -147,6 +149,7 @@ def battery(read):
         for n in (32, 64, 128):
             R[("E5", "moving_n%d" % n)]["dossier"]["scheme"]["integrator"] = "S1Box"
     chk("E5 integrator", one(all_s1box)["words"]["E5"]["moving"]["word"].startswith("INVALID"))
+    chk("E5 targets differ", one(lambda R: R[("E5", "still_n64")]["time_record"].update(t_end_target=0.5))["words"]["E5"]["still"]["word"].startswith("確かめられない"))
     chk("E5 not DONE", one(lambda R: R[("E5", "still_n128")].update(status="UNCONVERGED"))["words"]["E5"]["still"]["word"].startswith("確かめられない"))
     # E3: missing run, gate
     chk("E3 missing", one(lambda R: R.update({("E3", "band12_r1e+06"): None}))["words"]["E3"]["band12_r1e+06"].startswith("確かめられない"))
@@ -181,6 +184,8 @@ MUTANTS = [
     ("gate required", "REQ = {\"scheme.form\": \"P1c\", \"scheme.carry\": \"KA\"}", "REQ = {}"),
     ("E4ii gate", "m += int(done(r) and g[\"status\"] == \"OK\")", "m += int(done(r))"),
     ("E4i gate", "        g = gate_one(r)\n        if g[\"status\"] != \"OK\":\n            E4[k]", "        g = {\"status\": \"OK\"}\n        if g[\"status\"] != \"OK\":\n            E4[k]"),
+    ("E5 own period", "plan_g = dict(plan, relations=[DS.product(\"dt\", \"N\"), DS.product(\"dt\", \"steps\", Tg)])", "plan_g = dict(plan, relations=[DS.product(\"dt\", \"N\"), DS.product(\"dt\", \"steps\", T_Y5)])"),
+    ("E4ii own period", "g = DS.check_dossier([d], {\"t_end\": trr.get(\"t_end_target\")", "g = DS.check_dossier([d], {\"t_end\": T_Y5"),
     ("E5 integrator", "\"required\": dict(REQ, **{\"scheme.integrator\": \"S1V3\"})}", "\"required\": dict(REQ)}"),
 ]
 

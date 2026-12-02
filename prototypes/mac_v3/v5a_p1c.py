@@ -295,7 +295,8 @@ def read(outdir):
     for _, k, kw in [j for j in jobs() if j[0] == "E4ii"]:
         r = R[("E4ii", k)]
         d = (r or {}).get("dossier")
-        g = DS.check_dossier([d], {"t_end": T_Y5, "t_measure": (r or {}).get("time_record", {}).get("t_measure_target", [])},
+        trr = (r or {}).get("time_record") or {}                 # the run's own declared target (its period)
+        g = DS.check_dossier([d], {"t_end": trr.get("t_end_target"), "t_measure": trr.get("t_measure_target", [])},
                              {"free": [], "required": REQ}) if d else {"status": "確かめられない"}
         det[k] = {"status": (r or {}).get("status"), "gate": g["status"]}
         m += int(done(r) and g["status"] == "OK")
@@ -312,7 +313,12 @@ def read(outdir):
             E5[name] = {"word": "確かめられない（本が %s）" % [(r or {}).get("status") for r in rs]}
             continue
         tr = rs[0]["time_record"]
-        g = DS.check_dossier([r["dossier"] for r in rs], {"t_end": T_Y5, "t_measure": tr.get("t_measure_target", [])}, plan)
+        Tg = tr.get("t_end_target")                              # the group's own period (still / moving differ)
+        if any(r["time_record"].get("t_end_target") != Tg for r in rs):
+            E5[name] = {"word": "確かめられない（目標の時刻が本で違う）"}
+            continue
+        plan_g = dict(plan, relations=[DS.product("dt", "N"), DS.product("dt", "steps", Tg)])
+        g = DS.check_dossier([r["dossier"] for r in rs], {"t_end": Tg, "t_measure": tr.get("t_measure_target", [])}, plan_g)
         if g["status"] != "OK":
             E5[name] = {"word": "%s（門）" % g["status"], "gate": g}
             continue
