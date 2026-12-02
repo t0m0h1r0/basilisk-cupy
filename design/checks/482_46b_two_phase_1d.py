@@ -1,0 +1,366 @@
+"""#482 順 46 の (II)・(III)：時間の形の比べ（1 次元・二相・動く界面の模型。圧力なし）と、固定の格子での時間の次数の「不規則」の出所。門つき（`_template.entry`）。
+
+何を確かめるか
+  (II) 質量と粘度が時間とともに変わる時の、時間の形ごとの (a) 質量のノルムでの 1 ステップ・窓の積の増幅、(b) 局所の誤差の τ² の係数（欠け）と固定の格子での時間の次数、(c) 運動量。
+  (III) 順 35（#518 の 8.3 節）の「√質量の輸送の対称な鎖は、係数が動くと、固定の格子での時間の次数が 1.5〜2.2 で不規則」の出所：
+        界面がセルの面・中心を通る時刻（係数の折れ・跳び）が、ステップの中に入るかどうか。
+
+模型（D の小さい模型。試作のコードではない。順 35 の台本は読み込まない）
+  周期の区間 [0, 1)、n セル、h = 1/n。重い相（ρ = 1）の板（幅 0.5）が速度 V = 1 で動く。軽い相 ρ_l = 1/密度比。板の始めの位置 0.25 + a h（a：セルの中の位置）。
+  質量 m_i(t) = セルの中の密度の積分（厳密）。面を通る質量 = 掃過の積分（厳密）。粘性：面の伝導 = 1/(∫ dy/μ)（中心から中心。抵抗の形）、K = 差分ᵀ·伝導·差分。
+  輸送：d1 = 提供側の値の 1 ステップ（保存の形。順 35 の補題 1）、s1 = √質量の時間平均の 1 ステップ（等長。順 35 の補題 2）、
+        dm・sm = それぞれを δ = h/256 の小さいステップの積にした物（δ は、折れ・跳びの時刻に合う）、ex = 提供側の値の、時間について連続な式 w′ = A(t)w の流れ（RK4）。
+  段：𝒮(r; t, θ) = (M(t) + θK(t))⁻¹ M(t) r。SDIRK(r; t, s)・S1 の補正は `482_46a` と同じ形（γ = 1 − 1/√2）。
+  時間の形（1 ステップ t → t + τ。T = 輸送）
+    plain：a = (T uⁿ − uⁿ)/τ、S1 の補正（終わりの配置）。
+    P1b  ：ũ_b = 𝒮(uⁿ; t, τ/2)、u⋆ = T ũ_b + (m⁰/m²)(uⁿ − ũ_b)、S1 の補正（終わりの配置）。圧力が無いので、P1c はこの模型では P1b と同じ。
+    R1   ：u⋆ は P1b と同じ、uⁿ⁺¹ = SDIRK(u⋆; t + τ, τ)。
+    R1p  ：uⁿ⁺¹ = SDIRK(T uⁿ; t + τ, τ)。
+    R2   ：uⁿ⁺¹ = SDIRK(T · SDIRK(uⁿ; t, τ/2); t + τ, τ/2)（対称な鎖）。
+
+導出（頭の注に固定する式。L(t) = −M⁻¹K、A(t)：輸送の生成子、˙ は時間の微分。輸送は時間について厳密〔ex〕。局所の誤差 = d τ² + O(τ³)。折れの無い区間で）
+    plain：d = ½[L̇ − A L] u
+    P1b  ：d = ½[L̇ + (ṁ/m) L] u = −½ M⁻¹ K̇ u      （質量の変化の分は、(m⁰/m²) の掛け戻しで消える。残るのは、補正の段が終わりの配置の粘度に凍結している分）
+    R1   ：d = ½[L A − M⁻¹ K̇] u
+    R1p  ：d = ½[L̇ + L A − A L] u
+    R2   ：d = 0
+
+2 段の実行
+  1 段目 `--tools`（答えの分かっている行・感度の行・通し。値は、道具の物だけ）
+    (U1) 幾何：m(t + τ) = m(t) + 掃過_i − 掃過_{i+1}（1e-13）。d1：一様を保つ、運動量 Σ m′u′ = Σ m u、‖·‖_{M → M′} ≤ 1 + 1e-12。s1：一様を保つ、運動量、特異値が全て 1（1e-9）。
+    (U2) 段：‖𝒮‖_M ≤ 1 + 1e-12。界面が動かない時（V = 0）、どの形も、固定の格子で 2 次（[1.9, 2.1]。厳密解は行列の指数）。
+    (U3) 生成子：折れの無い区間で、dm（δ を半分にして 2 通り）と ex の差が δ に比例（比 [1.8, 2.2]）。
+    (U4) 比べる時刻：全ての（格子・位置・j）で n τ = T（1e-13）、終わりの界面の位置が同じ（1e-13）。小さいステップ δ が、折れの時刻に合う（a·256 が整数）。
+    (S1 感度) 局所の欠けの読み：P1b の掛け戻しを (m⁰/m²)^η にした族で、欠けの行列の、η = 1 との差が、η = 0.5 で η = 0 の [0.45, 0.55] 倍。η = 0 と η = 1 の差が、式の値 ½(ṁ/m)L と 3 % 以内。
+    (S2 感度) ノルムの読み：R2（d1）の窓の積の上限の読みは 1（1e-9）。輸送を 1 + 1e-6 倍すると、長さ 10 の窓の積の読みが 1 + 5e-6 を超える。
+    (S3 感度) 折れの読み：密度比 1・粘度比 1（係数が動かない）に、粘性の係数に人工の折れを 1 回だけ（時刻 t_k から傾き β/h で増える）入れた式で、R2（dm）の誤差 ÷ τ² の、
+         j = 2〜16 での最大 ÷ 最小が、折れの時刻がステップの境に合う時は 1.1 以下、合わない時（3 通り）は 1.3 以上。
+         （最初の形〔周期 h の三角波：向きが交互の折れ〕は、合う時 1.174、合わない時 1.122・1.122・1.034 で、読みが変わらず、感度の行が外れた。
+           向きが交互で、どの折れもステップの中の同じ位置に来る折れは、打ち消し合って読みに現れない。下調べ〔1 回だけの折れ〕で、合う時 1.02〜1.03、合わない時 1.4〜25 を確かめて、この形に替えた。
+           あわせて、セルの中の位置 32/256・96/256 は j ≥ 4 で境に合ってしまうと分かったので、33/256・95/256・181/256 に替えた〔j = 128 まで合わない〕。）
+    (U5) 通し（値は出さない）：読む行の全ての組を最も小さい大きさで。
+
+  1 段目の実行の記録（見込みの固定より前。`--tools` を単独の命令で流し、終了の値 0 を確かめた。約 4 秒。1 回目は (S3 感度) が外れ〔上の注〕、作り直した後の 2 回目）
+    (U1) 幾何 5.6e-17 ｜ d1：一様 1.1e-14、運動量 0.0e+00、ノルム − 1 = 2.2e-16 ｜ s1：一様 7.7e-15、運動量 1.0e-17、特異値 − 1 の最大 5.6e-15  当たり
+    (U2) 段のノルム − 1 = 4.4e-16。界面が動かない時の次数（最後の 2 組）：plain 2.00・2.00、P1b 2.00・2.00、R1 2.00・2.00、R1p 2.00・2.00、R2 2.00・2.00  当たり
+    (U3) 生成子：dm − ex の最大（δ・δ/2）1.397e-04・6.974e-05（比 2.00）  当たり
+    (U4) 比べる時刻と終わりの界面の位置の食い違いの最大 0.0e+00、a·256 の整数からのずれ 0.0e+00  当たり
+    (S1 感度) 掛け戻しの族：欠けの差の比（η = 0.5 ÷ η = 0）0.500、η = 1 と 0 の差と式 ½(ṁ/m)L の食い違い（相対）2.63e-05  当たり
+    (S2 感度) R2（d1）の窓の積の上限 − 1 = 5.1e-15。輸送を 1 + 1e-6 倍すると 1.00e-05  当たり
+    (S3 感度) 人工の折れ（1 回、β = 2）：誤差 ÷ τ² の最大 ÷ 最小（j = 2〜16）：折れ無し 1.017、境に合う 1.025、合わない 5.640・5.786・1.598  当たり
+    (U5) 通し（値は出さない）：有限 True  当たり
+    道具の行：(U1) 当たり  (U2) 当たり  (U3) 当たり  (U4) 当たり  (S1 感度) 当たり  (S2 感度) 当たり  (S3 感度) 当たり  (U5) 当たり
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import sys
+
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
+
+import numpy as np  # noqa: E402
+from scipy.linalg import expm  # noqa: E402
+
+GAMMA = 1.0 - 1.0 / math.sqrt(2.0)
+CC = (1.0 - GAMMA) / GAMMA
+WIDTH = 0.5
+MU_H = 0.02
+T_END = 0.25
+MICRO = 256
+PHASES = (0.0, 33 / 256, 95 / 256, 181 / 256)
+JS = (1, 2, 4, 8, 16)
+JREF = 128
+GRIDS = (16, 24, 32, 48)
+FORMS = ("plain", "P1b", "R1", "R1p", "R2")
+
+
+class M1D:
+    def __init__(self, n, ratio, mu_ratio, a, V=1.0, kink=None):
+        self.n, self.h, self.V = n, 1.0 / n, V
+        self.rho_l, self.mu_h, self.mu_l = 1.0 / ratio, MU_H, MU_H / mu_ratio
+        self.y0 = 0.25 + a / n
+        self.kink = kink                                             # (β, t_k)：K に掛ける人工の折れ（t_k から傾き β/h。1 回だけ）
+        self.eye = np.eye(n)
+        self.i = np.arange(n)
+        self.delta = self.h / MICRO
+        self._cache = {}
+
+    def pos(self, t):
+        return self.y0 + self.V * t
+
+    def _heavy(self, p, q, t):
+        """区間 [p, q]（q − p ≤ 1）の中の、重い相の長さ。"""
+        a = self.pos(t)
+
+        def hc(s):
+            f = np.floor(s)
+            return f * WIDTH + np.clip(s - f, 0.0, WIDTH)
+        return hc(q - a) - hc(p - a)
+
+    def mass(self, t):
+        return self.rho_l * self.h + (1.0 - self.rho_l) * self._heavy(self.i * self.h, (self.i + 1) * self.h, t)
+
+    def swept(self, t, tau):
+        d = self.V * tau
+        return self.rho_l * d + (1.0 - self.rho_l) * self._heavy(self.i * self.h - d, self.i * self.h, t)
+
+    def face_rho(self, t):
+        s = np.mod(self.i * self.h - self.pos(t), 1.0)
+        return np.where(s < WIDTH, 1.0, self.rho_l)
+
+    def K(self, t):
+        lh = self._heavy((self.i - 0.5) * self.h, (self.i + 0.5) * self.h, t)
+        cond = 1.0 / (lh / self.mu_h + (self.h - lh) / self.mu_l)
+        if self.kink is not None:
+            beta, tk = self.kink
+            cond = cond * (1.0 + beta * max(0.0, t - tk) / self.h)
+        Km = np.diag(cond + np.roll(cond, -1))
+        Km[self.i, (self.i - 1) % self.n] -= cond
+        Km[(self.i - 1) % self.n, self.i] -= cond
+        return Km
+
+    def L(self, t):
+        return -self.K(t) / self.mass(t)[:, None]
+
+    def A(self, t):
+        """提供側の値の輸送の生成子：m u̇_i = 𝓜̇_i (u_{i−1} − u_i)。"""
+        r = self.V * self.face_rho(t) / self.mass(t)
+        Am = np.diag(-r)
+        Am[self.i, (self.i - 1) % self.n] += r
+        return Am
+
+    def Td(self, t, tau):
+        m, mf, m2 = self.mass(t), self.swept(t, tau), self.mass(t + tau)
+        T = np.diag((m - np.roll(mf, -1)) / m2)
+        T[self.i, (self.i - 1) % self.n] += mf / m2
+        return T
+
+    def Ts(self, t, tau):
+        m, mf, m2 = self.mass(t), self.swept(t, tau), self.mass(t + tau)
+        s, s2 = np.sqrt(m), np.sqrt(m2)
+        P, Q = np.diag(s / (s + s2)), np.diag(s2 / (s + s2))
+        F = 0.5 * (self.eye + np.roll(self.eye, -1, axis=1))          # 面 i の値 = ½(セル i − 1 + セル i)
+        Dm = np.roll(self.eye, 1, axis=1) * np.roll(mf, -1)[:, None] - np.diag(mf)   # (Dm x)_i = 𝓜_{i+1} x_{i+1} − 𝓜_i x_i
+        return np.linalg.solve(np.diag(m2) + Dm @ F @ Q, np.diag(m) - Dm @ F @ P)
+
+    def flow(self, t, tau, with_L, nsub=8):
+        """Φ′ = G(t)Φ（G = A か A + L）の、[t, t + τ] の流れ（RK4）。折れの無い区間で使う。"""
+        G = (lambda s: self.A(s) + self.L(s)) if with_L else self.A
+        Phi, dt = self.eye.copy(), tau / nsub
+        for k in range(nsub):
+            s = t + k * dt
+            k1 = G(s) @ Phi
+            k2 = G(s + 0.5 * dt) @ (Phi + 0.5 * dt * k1)
+            k3 = G(s + 0.5 * dt) @ (Phi + 0.5 * dt * k2)
+            k4 = G(s + dt) @ (Phi + dt * k3)
+            Phi = Phi + dt / 6.0 * (k1 + 2 * k2 + 2 * k3 + k4)
+        return Phi
+
+    def transport(self, kind, t, tau, delta=None):
+        if kind == "d1":
+            return self.Td(t, tau)
+        if kind == "s1":
+            return self.Ts(t, tau)
+        if kind == "ex":
+            return self.flow(t, tau, with_L=False)
+        if kind == "id":
+            return self.eye
+        dl = self.delta if delta is None else delta
+        nm = int(round(tau / dl))
+        assert abs(nm * dl - tau) <= 1e-12 and nm >= 1, (tau, dl)
+        k0 = int(round(t / dl))
+        assert abs(k0 * dl - t) <= 1e-12
+        key = (kind, k0, nm, delta)
+        if key not in self._cache:
+            one = self.Td if kind == "dm" else self.Ts
+            T = self.eye
+            for k in range(nm):
+                ck = (kind, k0 + k, 1, delta)
+                if ck not in self._cache:
+                    self._cache[ck] = one((k0 + k) * dl, dl)
+                T = self._cache[ck] @ T
+            self._cache[key] = T
+        return self._cache[key]
+
+    def stage(self, t, theta):
+        m = self.mass(t)
+        return np.linalg.solve(np.diag(m) + theta * self.K(t), np.diag(m))
+
+    def sd(self, t, s):
+        S = self.stage(t, GAMMA * s)
+        return S @ (self.eye + CC * (S - self.eye))
+
+    def corr(self, t2, tau, Am):
+        S = self.stage(t2, GAMMA * tau)
+        U1 = S @ (self.eye + GAMMA * tau * Am)
+        k1 = (U1 - self.eye) / (GAMMA * tau)
+        return S @ (self.eye + (1.0 - GAMMA) * tau * k1 + GAMMA * tau * Am)
+
+    def step(self, form, t, tau, Tm, eta=1.0):
+        eye = self.eye
+        if form == "plain":
+            return self.corr(t + tau, tau, (Tm - eye) / tau)
+        if form in ("P1b", "R1"):
+            ub = self.stage(t, 0.5 * tau)
+            us = Tm @ ub + ((self.mass(t) / self.mass(t + tau)) ** eta)[:, None] * (eye - ub)
+            return self.sd(t + tau, tau) @ us if form == "R1" else self.corr(t + tau, tau, (us - eye) / tau)
+        if form == "R1p":
+            return self.sd(t + tau, tau) @ Tm
+        if form == "R2":
+            return self.sd(t + tau, 0.5 * tau) @ Tm @ self.sd(t, 0.5 * tau)
+        raise ValueError(form)
+
+    def mnorm(self, S, t0, t1):
+        return float(np.linalg.norm((np.sqrt(self.mass(t1))[:, None] * S) / np.sqrt(self.mass(t0))[None, :], 2))
+
+    def u0(self):
+        y = (self.i + 0.5) * self.h
+        return 0.3 + np.sin(2 * np.pi * y) + 0.5 * np.cos(4 * np.pi * y + 0.4)
+
+    def run(self, form, j, kind, t_end=T_END, inflate=0.0):
+        tau = self.h / (2.0 * j)
+        ns = int(round(t_end / tau))
+        assert abs(ns * tau - t_end) <= 1e-13
+        u = self.u0()
+        for s in range(ns):
+            u = (1.0 + inflate) * (self.step(form, s * tau, tau, self.transport(kind, s * tau, tau)) @ u)
+        return u
+
+    def err(self, u, ref, t_end=T_END):
+        return float(np.sqrt((self.mass(t_end) * (u - ref) ** 2).sum()))
+
+
+def orders(e):
+    return [math.log2(e[i] / e[i + 1]) for i in range(len(e) - 1)]
+
+
+def local_defect(md, form, t0, tau1, eta=1.0):
+    out = []
+    for tau in (tau1, 0.5 * tau1):
+        out.append((md.step(form, t0, tau, md.transport("ex", t0, tau), eta=eta) - md.flow(t0, tau, with_L=True)) / tau**2)
+    return 2.0 * out[1] - out[0]
+
+
+def defect_formulas(md, t0, eps=1e-7):
+    A, L = md.A(t0), md.L(t0)
+    Ld = (md.L(t0 + eps) - md.L(t0 - eps)) / (2 * eps)
+    Kd = (md.K(t0 + eps) - md.K(t0 - eps)) / (2 * eps)
+    mk = -Kd / md.mass(t0)[:, None]                                  # −M⁻¹ K̇
+    md_m = (md.mass(t0 + eps) - md.mass(t0 - eps)) / (2 * eps) / md.mass(t0)
+    return {"plain": 0.5 * (Ld - A @ L), "P1b": 0.5 * mk, "R1": 0.5 * (L @ A + mk), "R1p": 0.5 * (Ld + L @ A - A @ L), "R2": np.zeros_like(A),
+            "_mass_term": 0.5 * md_m[:, None] * L}
+
+
+def smooth_t0(md):
+    """折れ・跳びの無い時刻（界面が、面・中心から 0.2 h 以上離れている）。"""
+    t0 = 0.3 * md.h
+    for _ in range(8):
+        x = np.mod(md.pos(t0) / (0.5 * md.h), 1.0)
+        if 0.3 <= x <= 0.7:
+            return t0
+        t0 += 0.07 * md.h
+    raise RuntimeError("smooth_t0")
+
+
+def window_sup(md, form, kind, C=0.37, starts=30, length=60, inflate=0.0):
+    """1 ステップのノルムの最大と、窓の積のノルムの上限（始め `starts` 通り × 長さ `length` まで）。d1・s1 だけ（刻みが δ の倍数でないので）。"""
+    tau = C * md.h
+    one, sup = 0.0, 0.0
+    S = [(1.0 + inflate) * md.step(form, k * tau, tau, md.transport(kind, k * tau, tau)) for k in range(starts + length)]
+    for k in range(starts + length):
+        one = max(one, md.mnorm(S[k], k * tau, (k + 1) * tau))
+    for s in range(starts):
+        Pm = md.eye
+        for k in range(s, s + length):
+            Pm = S[k] @ Pm
+            sup = max(sup, md.mnorm(Pm, s * tau, (k + 1) * tau))
+    return one, sup
+
+
+def kink_ratio(md, js=(2, 4, 8, 16)):
+    ref = md.run("R2", JREF, "dm")
+    e = [md.err(md.run("R2", j, "dm"), ref) / (md.h / (2.0 * j)) ** 2 for j in js]
+    return max(e) / min(e), e
+
+
+# ----------------------------------------------------------- 道具の行 -----------------------------------------------------------
+def tools():
+    ok = {}
+    md = M1D(32, 1e3, 55.0, PHASES[1])
+    w = []
+    for t, tau in ((0.0, 0.37 * md.h), (0.011, 0.9 * md.h), (0.2, 0.05 * md.h)):
+        m, mf, m2 = md.mass(t), md.swept(t, tau), md.mass(t + tau)
+        Td, Ts = md.Td(t, tau), md.Ts(t, tau)
+        sv = np.linalg.svd((np.sqrt(m2)[:, None] * Ts) / np.sqrt(m)[None, :], compute_uv=False)
+        w.append((float(np.abs(m2 - (m + mf - np.roll(mf, -1))).max()), float(np.abs(Td.sum(1) - 1).max()), float(np.abs(m2 @ Td - m).max()),
+                  md.mnorm(Td, t, t + tau) - 1.0, float(np.abs(Ts.sum(1) - 1).max()), float(np.abs(m2 @ Ts - m).max()), float(np.abs(sv - 1).max())))
+    w = np.array(w).max(0)
+    ok["U1"] = w[0] <= 1e-13 and w[1] <= 1e-12 and w[2] <= 1e-13 and w[3] <= 1e-12 and w[4] <= 1e-9 and w[5] <= 1e-12 and w[6] <= 1e-9
+    print("(U1) 幾何 %.1e ｜ d1：一様 %.1e、運動量 %.1e、ノルム − 1 = %.1e ｜ s1：一様 %.1e、運動量 %.1e、特異値 − 1 の最大 %.1e  %s" % (*w, "当たり" if ok["U1"] else "外れ"))
+    sn = max(md.mnorm(md.stage(t, th), t, t) for t in (0.0, 0.013) for th in (1e-4, 1e-2, 1.0)) - 1.0
+    ms = M1D(32, 10.0, 55.0, PHASES[1], V=0.0)
+    ex = expm(T_END * ms.L(0.0)) @ ms.u0()
+    od = {f: orders([ms.err(ms.run(f, j, "id"), ex) for j in JS])[-2:] for f in FORMS}
+    ok["U2"] = sn <= 1e-12 and all(1.9 <= o <= 2.1 for v in od.values() for o in v)
+    print("(U2) 段のノルム − 1 = %.1e。界面が動かない時の次数（最後の 2 組）：%s  %s" % (sn, "、".join("%s %.2f・%.2f" % (k, *v) for k, v in od.items()), "当たり" if ok["U2"] else "外れ"))
+    t0 = smooth_t0(md)
+    tw = 8 * md.delta
+    k0 = round(t0 / md.delta)
+    t0 = k0 * md.delta
+    exm = md.flow(t0, tw, with_L=False, nsub=64)
+    d1 = float(np.abs(md.transport("dm", t0, tw) - exm).max())
+    d2 = float(np.abs(md.transport("dm", t0, tw, delta=md.delta / 2) - exm).max())
+    ok["U3"] = 1.8 <= d1 / d2 <= 2.2
+    print("(U3) 生成子：dm − ex の最大（δ・δ/2）%.3e・%.3e（比 %.2f）  %s" % (d1, d2, d1 / d2, "当たり" if ok["U3"] else "外れ"))
+    u4 = 0.0
+    for n in GRIDS:
+        for a in PHASES:
+            mm = M1D(n, 10.0, 55.0, a)
+            for j in JS + (JREF,):
+                tau = mm.h / (2.0 * j)
+                u4 = max(u4, abs(round(T_END / tau) * tau - T_END), abs(mm.pos(round(T_END / tau) * tau) - (0.25 + a / n + T_END)))
+    al = max(abs(a * MICRO - round(a * MICRO)) for a in PHASES)
+    ok["U4"] = u4 <= 1e-13 and al <= 1e-12
+    print("(U4) 比べる時刻と終わりの界面の位置の食い違いの最大 %.1e、a·256 の整数からのずれ %.1e  %s" % (u4, al, "当たり" if ok["U4"] else "外れ"))
+    t0 = smooth_t0(md)
+    tau1 = 2.5e-7
+    D1, Dh, D0 = (local_defect(md, "P1b", t0, tau1, eta=e) for e in (1.0, 0.5, 0.0))
+    fm = defect_formulas(md, t0)
+    lin = float(np.linalg.norm(Dh - D1) / np.linalg.norm(D0 - D1))
+    mt = float(np.linalg.norm((D1 - D0) - fm["_mass_term"]) / np.linalg.norm(fm["_mass_term"]))
+    ok["S1 感度"] = 0.45 <= lin <= 0.55 and mt <= 0.03
+    print("(S1 感度) 掛け戻しの族：欠けの差の比（η = 0.5 ÷ η = 0）%.3f、η = 1 と 0 の差と式 ½(ṁ/m)L の食い違い（相対）%.2e  %s" % (lin, mt, "当たり" if ok["S1 感度"] else "外れ"))
+    _, s0 = window_sup(md, "R2", "d1", starts=4, length=10)
+    _, s1 = window_sup(md, "R2", "d1", starts=4, length=10, inflate=1e-6)
+    ok["S2 感度"] = abs(s0 - 1.0) <= 1e-9 and s1 > 1.0 + 5e-6
+    print("(S2 感度) R2（d1）の窓の積の上限 − 1 = %.1e。輸送を 1 + 1e-6 倍すると %.2e  %s" % (s0 - 1.0, s1 - 1.0, "当たり" if ok["S2 感度"] else "外れ"))
+    beta = 2.0
+    ra, _ = kink_ratio(M1D(32, 1.0, 1.0, 0.0, kink=(beta, 3.0 / 32.0)))
+    rm = [kink_ratio(M1D(32, 1.0, 1.0, 0.0, kink=(beta, (3.0 + sh) / 32.0)))[0] for sh in PHASES[1:]]
+    r0, _ = kink_ratio(M1D(32, 1.0, 1.0, 0.0))
+    ok["S3 感度"] = ra <= 1.1 and r0 <= 1.1 and min(rm) >= 1.3
+    print("(S3 感度) 人工の折れ（1 回、β = %g）：誤差 ÷ τ² の最大 ÷ 最小（j = 2〜16）：折れ無し %.3f、境に合う %.3f、合わない %s  %s" % (
+        beta, r0, ra, "・".join("%.3f" % x for x in rm), "当たり" if ok["S3 感度"] else "外れ"))
+    fin = True
+    mm = M1D(16, 1e3, 55.0, PHASES[1])
+    for f in FORMS:
+        for kind in ("d1", "dm", "s1", "sm"):
+            fin = fin and bool(np.isfinite(mm.run(f, 1, kind)).all())
+        fin = fin and bool(np.isfinite(local_defect(mm, f, smooth_t0(mm), 2.5e-7)).all())
+        fin = fin and all(math.isfinite(x) for x in window_sup(mm, f, "d1", starts=2, length=3))
+    ok["U5"] = bool(fin)
+    print("(U5) 通し（値は出さない）：有限 %s  %s" % (fin, "当たり" if ok["U5"] else "外れ"))
+    print("道具の行：" + "  ".join("(%s) %s" % (k_, "当たり" if v else "外れ") for k_, v in ok.items()))
+    return ok
+
+
+def main():
+    raise SystemExit("読む行は、見込みを固定してから足す")
+
+
+if __name__ == "__main__":
+    from _template import entry
+    entry(tools, main)
