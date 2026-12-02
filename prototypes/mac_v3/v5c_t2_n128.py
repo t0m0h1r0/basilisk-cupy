@@ -5,30 +5,39 @@ OK and F's go (a formal run over the diagnosis cap, F).
 Runs (P1c with K-A, Y5 moving, density ratio 1e3, uniform viscosity; dt = T / (148 2^k), k = 0..3, tol 1e-10; floors
   k = 3 at tol 1e-11 -- the #499 configuration exactly, v5c_t23_aligned._do's arguments):
   N = 128: 4 runs + 1 floor.
-  N = 64: 4 runs + 1 floor RUN AGAIN with the dossier (A's proposal, for C / E / F to decide: #499's N = 64 records were
-          made before the dossier existed, so the dossier gate (#508) reads them "確かめられない"; the rerun runs in
-          parallel with N = 128 and costs about a quarter of it, the wall time unchanged). Its fields are compared with
-          #499's N = 64 records (the reproduction row below).
+  N = 64: #499's records if they pass the gate (T0), otherwise 4 runs + 1 floor run again with the dossier (F allows
+          it; in parallel with N = 128, about a quarter of its cost, the wall time unchanged). A rerun's fields are
+          compared with #499's N = 64 records (the reproduction row T2).
 Tool rows (read first; if any is not as stated, the reading stops: "道具を先に"):
   (T1) every run: status DONE, |end time - T| <= 1e-12, the T/4, T/2 samples aligned (steps % 4 == 0);
-  (T2) the reproduction: the rerun N = 64 fields equal #499's N = 64 fields, max |diff| <= 1e-12 x max |q| per run
+  (T0) #499's N = 64 records through the dossier gate (plan within a group, below): OK -> reused, else rerun;
+  (T2) the reproduction (only if rerun): the rerun N = 64 fields equal #499's N = 64 fields, max |diff| <= 1e-12 x max |q| per run
        (the computation is deterministic; the dossier only records);
   (T3) the dossier gate (prototypes.dossier.classify_gated) OK for each region: plan within a group = free dt, steps,
        relation dt * steps = T, required scheme S1V3 / P1c / KA; plan between the groups = free N, dt, steps with the same
        relation. Its INVALID / 確かめられない stops the reading of that region (word "確かめられない（門）").
-Reading (fixed; #493 5.4's words and lines unchanged, the pair is N = 64 -> 128 instead of 32 -> 64):
-  per region (重い相の内部・軽い相の内部・帯, masks of v5b_run._regions on each grid) the classify word through the
-  gate, mapped by v5b_run._regword to 無い ((0)・(a)) / 残る ((b)・(c)) / 定まらない / 床より小さい.
-  The row's word (#493 5.4, as v5c_t23_aligned.read for T2).
-  G2a's branch (B 15:31, exhaustive, in this order):
-    (G-i)   any region 定まらない, 確かめられない or 領域が小さい, or any tool row not as stated
+Reading (fixed; #493 5.4's words and lines unchanged, the pair is N = 64 -> 128 instead of 32 -> 64). Two results,
+  written apart (F その 36):
+  (i)  the time order on a FIXED grid, per region and N: the grid word of 319_dt_coefficient.grid_word through the gate
+       (QUADRATIC -> "時間 2 次", LINEAR -> "時間 1 次", NOISE -> "床より小さい", UNSETTLED -> "定まらない");
+  (ii) how the dt coefficient depends on the grid, per region: the classify word through the gate ((0) / (a) hΔt /
+       (b) Δt / (c) / 定まらない), its class: "(0)", "(a)", 残る ((b)・(c)), 床より小さい (both grids NOISE), 定まらない.
+  The row's word (#493 5.4, as v5c_t23_aligned.read for T2, through v5b_run._regword).
+  G2a's branch (B 15:31 as corrected by F その 36 before the run: (a) is NOT "成立"; exhaustive, in this order):
+    (G-i)   any tool row not as stated, or any region 定まらない / 確かめられない（門） / 領域が小さい
             -> "読めない：道具（床・漸近）を先に"
-    (G-ii)  every region 無い or 床より小さい, at least one 無い -> "粘度一様の二相で成立の側（次は T3 を同じ形で）"
-    (G-iii) 軽い相の内部 残る, the other two 無い or 床より小さい -> "軽い相だけ (b) の側：軽い相だけを対象に源の診断"
+    (G-ii0) every region (0) or 床より小さい, at least one (0)
+            -> "(0)：時間 2 次の側（固定の格子でも Δt の 1 次が読めない大きさ）"
+    (G-iia) every region (0), (a) or 床より小さい, at least one (a)
+            -> "(a)：合成の 2 次の見込み。固定の格子では時間 1 次（G2 の行の成立とは書かない）"
+    (G-iii) 軽い相の内部 残る, the other two (0), (a) or 床より小さい -> "軽い相だけ (b) の側：軽い相だけを対象に源の診断"
     (G-iv)  otherwise (重い相の内部 or 帯 残る, or every region 床より小さい) -> "B の分け方の外：F に上申（残る領域を併記）"
   Diagnostic (not a word; B's table form): per region, d_k = max |q_k - q_{k+1}| on the region (k = 0, 1, 2) for N = 64
   and 128, and the ratio d_k(64) / d_k(128) at the same dt (about 2: the dt coefficient ~ h, "hΔt"; about 1: "Δt").
   The floors (noise_floor per region and grid) are written to the record (C's minor on #499).
+N = 64 (F その 36): #499's N = 64 records are put through the same gate first (tool row T0: the dossier gate with the
+  plan below, the N = 128 runs' code and settings); if OK they are reused, otherwise N = 64 is run again with the
+  dossier. Which one was done is written to the record ("n64": "reused" | "rerun") and to the PR.
 Usage: python -m prototypes.mac_v3.v5c_t2_n128 <outdir> <out.json> <dir of #499's runs>
 """
 
@@ -48,8 +57,8 @@ NS = (64, 128)
 REGIONS = ("重い相の内部", "軽い相の内部", "帯")
 
 
-def runs():
-    return [("T2", "P1c", "-", n, k, 1e-10) for n in NS for k in range(4)] + [("T2", "P1c", "-", n, 3, 1e-11) for n in NS]
+def runs(ns=NS):
+    return [("T2", "P1c", "-", n, k, 1e-10) for n in ns for k in range(4)] + [("T2", "P1c", "-", n, 3, 1e-11) for n in ns]
 
 
 def _do(a):
@@ -89,33 +98,66 @@ def _load(d, r):
 
 def plans(T):
     from prototypes import dossier as DS
+    m0 = int(math.ceil(T / A.DTREF))
     rel = [DS.product("dt", "steps", T)]
+    col = DS.table(["steps"], [[m0 * 2 ** k] for k in range(4)], complete=True)   # F その 36: the dt column whole
     req = {"scheme.integrator": "S1V3", "scheme.form": "P1c", "scheme.carry": "KA"}
-    return ({"free": ["dt", "steps"], "relations": rel, "required": req},
+    return ({"free": ["dt", "steps"], "relations": rel + [col], "required": req},
             {"free": ["N", "dt", "steps"], "relations": rel, "required": req})
 
 
-def branch(rws, tools_ok):
-    """G2a's branch (B 15:31), exhaustive in the order of the docstring."""
-    v = [rws[k] for k in REGIONS]
-    if not tools_ok or any(x in ("定まらない", "確かめられない（門）", "領域が小さい") or x.startswith("確かめられない")
-                           for x in v):
+GRID = {"QUADRATIC": "時間 2 次", "LINEAR": "時間 1 次", "NOISE": "床より小さい", "UNSETTLED": "定まらない"}
+
+
+def rclass(c):
+    """The class of a region's classify result (through the gate): (0), (a), 残る, 床より小さい, 定まらない,
+    確かめられない（門）."""
+    w = c["word"]
+    if w.startswith(("INVALID", "確かめられない")):
+        return "確かめられない（門）"
+    if w.startswith("(0)"):
+        return "(0)"
+    if w.startswith("(a)"):
+        return "(a)"
+    if w.startswith(("(b)", "(c)")):
+        return "残る"
+    if c.get("coarse") == "NOISE" and c.get("fine") == "NOISE":
+        return "床より小さい"
+    return "定まらない"
+
+
+def branch(cls, tools_ok):
+    """G2a's branch (B 15:31, corrected by F その 36), exhaustive in the order of the docstring."""
+    v = [cls[k] for k in REGIONS]
+    if not tools_ok or any(x in ("定まらない", "確かめられない（門）", "領域が小さい") for x in v):
         return "G-i", "読めない：道具（床・漸近）を先に"
-    ok = ("無い", "床より小さい")
-    if all(x in ok for x in v) and "無い" in v:
-        return "G-ii", "粘度一様の二相で成立の側（次は T3 を同じ形で）"
-    if rws["軽い相の内部"] == "残る" and rws["重い相の内部"] in ok and rws["帯"] in ok:
+    if all(x in ("(0)", "床より小さい") for x in v) and "(0)" in v:
+        return "G-ii0", "(0)：時間 2 次の側（固定の格子でも Δt の 1 次が読めない大きさ）"
+    if all(x in ("(0)", "(a)", "床より小さい") for x in v) and "(a)" in v:
+        return "G-iia", "(a)：合成の 2 次の見込み。固定の格子では時間 1 次（G2 の行の成立とは書かない）"
+    ok = ("(0)", "(a)", "床より小さい")
+    if cls["軽い相の内部"] == "残る" and cls["重い相の内部"] in ok and cls["帯"] in ok:
         return "G-iii", "軽い相だけ (b) の側：軽い相だけを対象に源の診断"
-    return "G-iv", "B の分け方の外：F に上申（残る領域：%s）" % "・".join(k for k in REGIONS if rws[k] == "残る")
+    return "G-iv", "B の分け方の外：F に上申（残る領域：%s）" % "・".join(k for k in REGIONS if cls[k] == "残る")
 
 
-def read(outdir, old):
+def reuse_old_64(old, T):
+    """T0: #499's N = 64 records through the dossier gate (plan within a group). Returns (ok, check)."""
+    from prototypes import dossier as DS
+    grp = [_load(old, ("T2", "P1c", "-", NS[0], k, 1e-10)) for k in range(4)]
+    tr0 = (grp[0] or {}).get("time_record") or {}
+    c = DS.check_dossier([g and g.get("dossier") for g in grp], {"t_end": T, "t_measure": tr0.get("t_measure_target", [])},
+                         plans(T)[0])
+    return c["status"] == "OK", c
+
+
+def read(outdir, old, n64="rerun"):
     from prototypes import dossier as DS
     dc = R._dc()
     T = A.period("T2")
     m0 = int(math.ceil(T / A.DTREF))
     dt0 = T / m0
-    L = {r: _load(outdir, r) for r in runs()}
+    L = {r: _load(old if (n64 == "reused" and r[3] == NS[0]) else outdir, r) for r in runs()}
     res = {"missing": [R._name(r) for r, x in L.items() if x is None]}
     if res["missing"]:
         res["branch"] = ("G-i", "読めない：本が欠けている")
@@ -124,12 +166,14 @@ def read(outdir, old):
           for r, x in L.items()}
     t1_ok = all(v["status"] == "DONE" and v["t_end_error"] <= 1e-12 and v["steps_mod4"] == 0 for v in t1.values())
     rep = {}
-    for r, x in L.items():
+    for r, x in (L.items() if n64 == "rerun" else ()):
         if r[3] == NS[0]:
             o = _load(old, r)
             rep[R._name(r)] = (None if o is None else float(np.abs(x["q"] - o["q"]).max()), float(np.abs(x["q"]).max()))
     t2_ok = all(d is not None and d <= 1e-12 * qm for d, qm in rep.values())
-    res["tool"] = {"T1": {"ok": t1_ok, "runs": t1}, "T2": {"ok": t2_ok, "max_abs_diff_vs_499": rep}}
+    res["n64"] = n64
+    res["tool"] = {"T1": {"ok": t1_ok, "runs": t1},
+                   "T2": {"ok": t2_ok, "max_abs_diff_vs_499": rep, "applies": n64 == "rerun"}}
     S = {n: [L[("T2", "P1c", "-", n, k, 1e-10)] for k in range(4)] for n in NS}
     Fl = {n: L[("T2", "P1c", "-", n, 3, 1e-11)] for n in NS}
     Rg = {n: R._regions(n, S[n][3]["f"]) for n in NS}
@@ -148,7 +192,10 @@ def read(outdir, old):
         gate = c.get("gate") or {}
         d = [[float(np.abs(cf[i][j] - cf[i][j + 1]).max()) for j in range(3)] for i in range(2)]
         rw = ("確かめられない（門）" if c["word"].startswith(("INVALID", "確かめられない")) else R._regword(c))
-        regs[reg] = {"classify": c["word"], "gate": gate.get("status"), "gate_reasons": gate.get("reasons", []),
+        gated = not c["word"].startswith(("INVALID", "確かめられない"))
+        regs[reg] = {"i_time_order": {str(n): (GRID.get(c.get(g), "定まらない") if gated else "確かめられない（門）")
+                                      for n, g in zip(NS, ("coarse", "fine"))},
+                     "ii_class": rclass(c), "gate_axes": gate.get("axes"), "classify": c["word"], "gate": gate.get("status"), "gate_reasons": gate.get("reasons", []),
                      "s": c.get("s"), "a_fine": ((c.get("info") or ({}, {}))[1] or {}).get("a"), "faces_coarse": cnt,
                      "rw": rw, "differences": {str(NS[0]): d[0], str(NS[1]): d[1]},
                      "ratio_64_over_128": [d[0][j] / d[1][j] if d[1][j] > 0 else None for j in range(3)],
@@ -168,7 +215,8 @@ def read(outdir, old):
         word = "判定できた領域は (0)・(a)、残りは時間の誤差が床より小さい（%s）" % "・".join(
             k for k, v in rws.items() if v == "床より小さい")
     res["T2"] = {"regions": regs, "word": word, "dt0": dt0}
-    res["branch"] = branch(rws, t1_ok and t2_ok)
+    cls = {k: (v["ii_class"] if "ii_class" in v else v["rw"]) for k, v in regs.items()}
+    res["branch"] = branch(cls, t1_ok and t2_ok)
     return res
 
 
@@ -177,9 +225,14 @@ def main(argv):
     outdir, out, old = argv[0], argv[1], argv[2]
     os.makedirs(outdir, exist_ok=True)
     jobs = sorted([(outdir, r) for r in runs()], key=lambda a: -(a[1][3] ** 2) * 2 ** a[1][4] / a[1][5] ** 0.01)
+    ok64, t0 = reuse_old_64(old, A.period("T2"))
+    n64 = "reused" if ok64 else "rerun"
+    print("T0 #499 の N = %d：%s（門 %s：%s）" % (NS[0], n64, t0["status"], "；".join(t0["reasons"])[:300]), flush=True)
+    jobs = [j for j in jobs if not (ok64 and j[1][3] == NS[0])]
     with ProcessPoolExecutor(int(os.environ.get("WORKERS", "10"))) as ex:
         list(ex.map(_do, jobs))
-    res = read(outdir, old)
+    res = read(outdir, old, n64)
+    res.setdefault("tool", {})["T0"] = {"n64": n64, "gate": t0}
     json.dump(res, open(out, "w"), ensure_ascii=False, default=float)
     print("stage=done", json.dumps({"T2": (res.get("T2") or {}).get("word"), "branch": res.get("branch"),
                                     "tool_ok": {k: v.get("ok") for k, v in (res.get("tool") or {}).items()}},
