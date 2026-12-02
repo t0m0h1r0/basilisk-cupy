@@ -209,3 +209,14 @@ def test_v5_read_keeps_e3_and_survives_crashed(tmp_path):
 def test_v5_ratio_zero_denominator():
     from prototypes.mac_v3.v5 import _ratio
     assert _ratio(1.0, 0.0) is None and _ratio(None, 1.0) is None and _ratio(2.0, 4.0) == 0.5
+
+
+def test_time_tap_tt1_tt2():
+    """#319 F's order 4: the two time-tap tests for V-5 (E's method page): the design passes, every mutant fails."""
+    from prototypes.mac_v3.timetap import run_all
+
+    r = run_all()
+    assert r["TT-1"]["design"]["pass"] and not r["TT-1"]["mutant no_fold"]["pass"]
+    for carry, v in r["TT-2"].items():
+        assert v["design"]["pass"], (carry, v["design"]["diff"])
+        assert not v["mutant c1_old_f"]["pass"] and not v["mutant force_fn_only"]["pass"], carry
