@@ -60,23 +60,94 @@ def names_head(body, head_sha):
     return any(head_sha.lower().startswith(h) for h in HEX.findall(first.lower()))
 
 
-def decide(head_sha, comments):
+# harness #144 の場所の規則（F：研究の側にも同じ規則。ai-research-harness の tools/ops/verdict.py の PATH_RULES を写した）。
+# 上から順に、最初に当たった行を使う。"C"・"E"＝その担当、"C,E"＝両方、"C|E"＝どちらか 1 人の OK で足りる（ただし、もう一方が
+# 判定を書いていれば、その最新も OK であること）。当たらない場所は両方。ラベル needs:・本文の「要る監修：」は、担当を足すだけ。
+# 1 行目は F（#520）の足し：外部の調べのノートは C 1 人。"*" を含む行は fnmatch、他は場所の頭の一致。
+PATH_RULES = (
+    ("docs/notes/*_external_survey*.md", "C"),
+    ("basilisk_cupy/", "C"),
+    ("design/", "C"), ("docs/checks/", "C"), ("tools/derive_", "C"),
+    (".github/", "E"), ("tools/ops/", "E"), ("tests/", "E"),
+    ("docs/notes/", "C,E"), ("docs/figures/", "C,E"),
+    ("docs/operations.md", "C|E"), ("docs/development.md", "C|E"), ("README.md", "C|E"),
+)
+BODY_NEED = re.compile(r"^\s*要る監修\s*[：:]\s*(.+)$", re.M)
+
+
+def _hit(path, pat):
+    import fnmatch
+    if "*" in pat:
+        return fnmatch.fnmatchcase(path, pat)
+    return path == pat or path.startswith(pat)
+
+
+def rule_for(path):
+    for pat, need in PATH_RULES:
+        if _hit(path, pat):
+            return need
+    return "C,E"
+
+
+def required(files=None, extra=()):
+    """The slots of the reviews needed ("C", "E", "C|E"). files unknown -> both. extra (labels, body) only adds."""
+    slots = set()
+    for f in (files or [""]):
+        need = rule_for(f) if files else "C,E"
+        slots |= set(need.split(",")) if "|" not in need else {need}
+    slots |= {x for x in extra if x in REVIEWERS}
+    if "C" in slots and "E" in slots:
+        slots.discard("C|E")
+    return [x for x in ("C", "E", "C|E") if x in slots]
+
+
+def changed_paths(entries):
+    """The changed files; a rename counts its old place too (harness #144, E's important 1)."""
+    out = []
+    for e in entries:
+        out.append(e["filename"])
+        if e.get("previous_filename"):
+            out.append(e["previous_filename"])
+    return out
+
+
+def extra_from(labels, body):
+    out = [l.split(":", 1)[1].upper() for l in labels if l.startswith("needs:")]
+    for m in BODY_NEED.finditer(body or ""):
+        out += [x for x in ("C", "E") if x in m.group(1)]
+    return tuple(x for x in out if x in REVIEWERS)
+
+
+def one(head_sha, comments, who):
+    """(good, reason): who's latest verdict comment is an OK naming the head."""
+    prefix = REVIEWERS[who]
+    mine = [c for c in comments if c.get("body", "").lstrip().startswith(prefix) and counted(c)
+            and verdict(c["body"]) is not None]
+    if not mine:
+        return False, "%s：判定のコメントが無い" % who
+    last = max(mine, key=lambda c: c["created_at"])
+    v = verdict(last["body"])
+    if v != "OK":
+        return False, "%s：最新の判定（%s）が OK でない（%s）" % (who, last["created_at"], "読めない" if v == "UNREAD" else "NG")
+    if not names_head(last["body"], head_sha):
+        first = last["body"].lstrip().split("\n", 1)[0].lower()
+        return False, ("%s：最新の OK（%s）の 1 行目が今の head %s を名指していない（名指し：%s）"
+                       % (who, last["created_at"], head_sha[:7], ", ".join(sorted(h[:7] for h in HEX.findall(first))) or "なし"))
+    return True, ""
+
+
+def decide(head_sha, comments, files=None, extra=()):
     reasons = []
-    short = head_sha[:7]
-    for who, prefix in REVIEWERS.items():
-        mine = [c for c in comments if c.get("body", "").lstrip().startswith(prefix) and counted(c)
-                and verdict(c["body"]) is not None]
-        if not mine:
-            reasons.append("%s：判定のコメントが無い" % who)
+    for slot in required(files, extra):
+        if slot == "C|E":
+            res = {w: one(head_sha, comments, w) for w in ("C", "E")}
+            spoke = {w: r for w, r in res.items() if not r[1].endswith("判定のコメントが無い")}
+            if not (any(g for g, _ in res.values()) and all(g for g, _ in spoke.values())):
+                reasons.append("C か E（どちらか 1 人）：通さない（" + "／".join(r for _, r in res.values() if r) + "）")
             continue
-        last = max(mine, key=lambda c: c["created_at"])
-        v = verdict(last["body"])
-        if v != "OK":
-            reasons.append("%s：最新の判定（%s）が OK でない（%s）" % (who, last["created_at"], "読めない" if v == "UNREAD" else "NG"))
-        elif not names_head(last["body"], head_sha):
-            first = last["body"].lstrip().split("\n", 1)[0].lower()
-            reasons.append("%s：最新の OK（%s）の 1 行目が今の head %s を名指していない（名指し：%s）"
-                           % (who, last["created_at"], short, ", ".join(sorted(h[:7] for h in HEX.findall(first))) or "なし"))
+        good, why = one(head_sha, comments, slot)
+        if not good:
+            reasons.append(why)
     return not reasons, reasons
 
 
@@ -101,8 +172,20 @@ def section(files):
     return DEL_HEAD + "\n" + ("\n".join("- `%s` −%d 行" % r for r in rows) if rows else "- なし")
 
 
+def _get_all(path):
+    """Every page (per_page=100&page=N: --paginate can stop after the first page)."""
+    out, page = [], 1
+    while True:
+        sep = "&" if "?" in path else "?"
+        got = json.loads(subprocess.check_output(["gh", "api", "%s%sper_page=100&page=%d" % (path, sep, page)]))
+        out += got
+        if len(got) < 100:
+            return out
+        page += 1
+
+
 def _files(n):
-    return json.loads(subprocess.check_output(["gh", "api", "--paginate", "%s/pulls/%s/files" % (REPO, n)]))
+    return _get_all("%s/pulls/%s/files" % (REPO, n))
 
 
 def main(argv):
@@ -110,13 +193,18 @@ def main(argv):
         print(section(_files(argv[1])))
         return 0
     n = argv[0]
-    pr = json.loads(subprocess.check_output(["gh", "api", "%s/pulls/%s" % (REPO, n), "--jq", "{sha: .head.sha, body: .body}"]))
+    pr = json.loads(subprocess.check_output(["gh", "api", "%s/pulls/%s" % (REPO, n), "--jq",
+                                             "{sha: .head.sha, body: .body, labels: [.labels[].name]}"]))
     head = pr["sha"]
-    comments = json.loads(subprocess.check_output(["gh", "api", "--paginate", "%s/issues/%s/comments" % (REPO, n)]))
-    ok, reasons = decide(head, comments)
-    reasons += deletions_listed(_files(n), pr["body"])
+    comments = _get_all("%s/issues/%s/comments" % (REPO, n))
+    entries = _files(n)
+    files = changed_paths(entries)
+    extra = extra_from(pr["labels"], pr["body"])
+    ok, reasons = decide(head, comments, files, extra)
+    reasons += deletions_listed(entries, pr["body"])
     ok = not reasons
-    print(json.dumps({"pr": n, "head": head, "ok": ok, "reasons": reasons}, ensure_ascii=False))
+    print(json.dumps({"pr": n, "head": head, "ok": ok, "required": required(files, extra), "reasons": reasons},
+                     ensure_ascii=False))
     return 0 if ok else 1
 
 
