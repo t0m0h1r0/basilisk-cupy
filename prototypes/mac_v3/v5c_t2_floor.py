@@ -69,6 +69,15 @@ def old_tolerance_part(outdir, old):
     return out
 
 
+def not_done(outdir):
+    out = []
+    for r in M.runs():
+        x = M._load(outdir, r)
+        if x is None or x["status"] != "DONE":
+            out.append({"run": M.R._name(r), "status": None if x is None else x["status"]})
+    return out
+
+
 def main(argv):
     from concurrent.futures import ProcessPoolExecutor
     _set()
@@ -81,6 +90,7 @@ def main(argv):
     res["tol"] = {"runs": TOL, "floor_runs": TOL_FLOOR}
     res["floor_rows"] = floor_rows(res) if "T2" in res else None
     res["old_tolerance_part"] = old_tolerance_part(outdir, old)
+    res["not_done"] = not_done(outdir)          # E's minor on #521: the names of the runs not DONE
     json.dump(res, open(out, "w"), ensure_ascii=False, default=float)
     print("stage=done", json.dumps({"T2": (res.get("T2") or {}).get("word"), "branch": res.get("branch"),
                                     "floor": {k: {n: v[n]["floor"] for n in map(str, M.NS)} if "64" in v else v
