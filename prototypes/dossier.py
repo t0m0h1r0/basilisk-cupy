@@ -12,13 +12,16 @@ A run's VIEW (the names a plan uses): the settings' keys, "scheme.<key>" for the
 PLAN (declared by each reading): {"free": [names], "relations": [relation], "required": {name: value}}
   free       the names that may differ between the runs (e.g. ["dt", "steps"], ["N", "dt", "steps"])
   relations  product(a, b[, value]) -- a*b equal in all runs (and = value if given): dt*N const (CFL), dt*steps = T;
-             table(keys, rows) -- each run's (view[k] for k in keys) is one of the rows
+             table(keys, rows[, complete]) -- each run's (view[k] for k in keys) is one of the rows; complete: every row
+             exactly once (F その 36: a dt column with a run missing, or a run twice, is INVALID)
   required   values every run must have, e.g. {"scheme.form": "P1c", "scheme.integrator": "S1V3"}
-check_dossier(group, targets, plan) -> {"status": OK | INVALID | 確かめられない, "reasons": [...]}
+check_dossier(group, targets, plan) -> {"status": OK | INVALID | 確かめられない, "reasons": [...]} (+ "axes": the counts of
+  every axis the reading uses, when not OK -- F その 36)
   0 no plan -> 確かめられない; a missing dossier or part, a key absent in a run, or a name the plan uses being None
     -> 確かめられない (a None of another setting, e.g. ratio when uniform_mu, is a value: compared exactly)
   1 every name NOT in free equal in all runs (floats rtol 1e-9, others exact), else INVALID (the name and values)
-  2 every relation holds, else INVALID;  3 every required value equal, else INVALID
+  2 no two runs with the same values of all free names (the same run twice), else INVALID; every relation holds,
+    else INVALID;  3 every required value equal, else INVALID
   4 time: prototypes.time_alignment.check_time_alignment (unchanged): its INVALID -> INVALID, its 確かめられない -> same
   5 convergence: every run unconverged 0, status DONE, finite -> else 確かめられない (the runs listed)
 classify_gated (plan within each group and plan_between for both) / grid_word_gated: check_dossier first; not OK -> no type word. OK -> time_alignment.classify_checked /
@@ -30,6 +33,7 @@ Limits: the warning count is recorded but not a condition (only the convergence 
 from __future__ import annotations
 
 import hashlib
+import json
 import inspect
 import math
 
@@ -87,8 +91,10 @@ def product(a, b, value=None):
     return {"kind": "product", "keys": [a, b], "value": value, "name": "%s*%s 一定" % (a, b)}
 
 
-def table(keys, rows):
-    return {"kind": "table", "keys": list(keys), "rows": [list(r) for r in rows], "name": "(%s) が表の組" % ", ".join(keys)}
+def table(keys, rows, complete=False):
+    """complete=True (F その 36 on #508): every row must appear exactly once in the group (no row missing, none twice)."""
+    return {"kind": "table", "keys": list(keys), "rows": [list(r) for r in rows], "complete": bool(complete),
+            "name": "(%s) が表の組%s" % (", ".join(keys), "（全ての組を 1 回ずつ）" if complete else "")}
 
 
 def view(d):
@@ -106,11 +112,38 @@ def _rel_ok(rel, views):
         return ok, "%s：%s" % (rel["name"], ", ".join("%.12g" % q for q in p))
     if rel["kind"] == "table":
         bad = [x for x in vals if not any(_same(x, r) for r in rel["rows"])]
-        return not bad, "%s：表に無い組 %s" % (rel["name"], bad)
+        if bad:
+            return False, "%s：表に無い組 %s" % (rel["name"], bad)
+        if rel.get("complete"):
+            cnt = [sum(1 for x in vals if _same(x, r)) for r in rel["rows"]]
+            miss = [r for r, c in zip(rel["rows"], cnt) if c == 0]
+            twice = [r for r, c in zip(rel["rows"], cnt) if c > 1]
+            if miss or twice:
+                return False, "%s：欠けた組 %s、2 回以上の組 %s" % (rel["name"], miss, twice)
+        return True, rel["name"]
     return False, "関係の種類が不明：%r" % rel.get("kind")
 
 
+def _axes(group, plan):
+    """The counts of every axis the reading uses (F その 36: shown when no word is returned)."""
+    try:
+        views = [view(d) for d in group if d is not None and all(k in d for k in ("time", "settings", "scheme"))]
+        names = sorted(set((plan or {}).get("free", [])) | {k for r in (plan or {}).get("relations", []) for k in r["keys"]})
+        ax = {k: sorted({json.dumps(v.get(k), default=str) for v in views}) for k in names}
+        return {"runs": len(group or []), "runs_with_dossier": len(views),
+                "distinct": {k: {"count": len(v), "values": [json.loads(x) for x in v]} for k, v in ax.items()}}
+    except Exception as e:                                         # the counts are a report; never a reason to pass
+        return {"runs": len(group or []), "error": repr(e)}
+
+
 def check_dossier(group, targets, plan):
+    out = _check_dossier(group, targets, plan)
+    if out["status"] != "OK":
+        out["axes"] = _axes(group, plan)
+    return out
+
+
+def _check_dossier(group, targets, plan):
     if not isinstance(plan, dict) or "free" not in plan:
         return {"status": "確かめられない", "reasons": ["計画（free・relations・required）が宣言されていない"]}
     if not group or any((d is None) or not all(k in d for k in ("time", "settings", "scheme", "convergence")) for d in group):
@@ -128,6 +161,14 @@ def check_dossier(group, targets, plan):
         vals = [v[k] for v in views]
         if not all(_same(vals[0], x) for x in vals[1:]):
             reasons.append("計画の外の差：%s = %s" % (k, vals))
+    fk = sorted(free)
+    seen = {}
+    for i, v in enumerate(views):                                  # F その 36: the same run twice is INVALID
+        key = json.dumps([v[k] for k in fk], default=str, sort_keys=True)
+        seen.setdefault(key, []).append(i)
+    dup = [ix for ix in seen.values() if len(ix) > 1]
+    if dup:
+        reasons.append("同じ本が 2 回以上（free の値が全て同じ）：本 %s" % dup)
     for r in rels:
         ok, why = _rel_ok(r, views)
         if not ok:

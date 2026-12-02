@@ -19,13 +19,13 @@
    "hit": true
   },
   {
-   "row": "R2 合成の 47 例（陽性 4：dt だけ・CFL 固定の格子の組・表の組・rtol の内）",
+   "row": "R2 合成の 52 例（陽性 5：dt だけ・CFL 固定の格子の組・表の組・rtol の内）",
    "expected": "外れ 0",
    "got": "外れ 0 []",
    "hit": true
   },
   {
-   "row": "R2b 機械の変異 76 件（check_dossier・_same・_rel_ok・view の各比較の反転・真・偽、and/or、not）",
+   "row": "R2b 機械の変異 88 件（check_dossier・_check_dossier・_same・_rel_ok・view の各比較の反転・真・偽、and/or、not）",
    "expected": "外れ 0",
    "got": "外れ 0 []",
    "hit": true

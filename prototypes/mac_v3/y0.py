@@ -411,6 +411,8 @@ def y011_run(dt, n=32, nu=0.01, T=0.25, U=(0.5, 0.3), path="i", no_advection=Fal
         for s_ in range(int(round(T / dt))):
             f, u, v = I.step(f, u, v, s_ * dt, dt)
             taken = s_ + 1
+            if time_record and not (np.isfinite(u).all() and np.isfinite(v).all()):
+                break                            # E on #508: the dossier records a run stopped by a non-finite field
     unconv = sum(1 for w in ws if "convergence" in str(w.message) and "not reached" in str(w.message))
     if time_record:                              # #180 (the time gate): the ACTUAL steps / dt / t0 (default unchanged)
         from prototypes import dossier as DS     # stage 2 (E's dossier): written by the running code
@@ -419,7 +421,7 @@ def y011_run(dt, n=32, nu=0.01, T=0.25, U=(0.5, 0.3), path="i", no_advection=Fal
                                 {"case": "Y0-11", "N": n, "nu": nu, "T": T, "U": list(U), "path": path,
                                  "no_advection": bool(no_advection), "tol": tol, "initial": "y0._tg at t = 0"},
                                 DS.scheme_of(I),
-                                {"unconverged": unconv, "status": "DONE" if taken == int(round(T / dt)) else "SHORT",
+                                {"unconverged": unconv, "status": "DONE" if taken == int(round(T / dt)) else "NONFINITE",
                                  "finite": DS.finite(u, v), "warnings": len(ws)})   # an exception leaves no record
         return u, v, tr
     return u, v

@@ -32,7 +32,7 @@ def main():
     rows.append({"row": "R2 合成の %d 例（陽性 %d：dt だけ・CFL 固定の格子の組・表の組・rtol の内）" % (len(TD.cases()), n_ok),
                  "expected": "外れ 0", "got": "外れ %d %s" % (len(fails), fails)})
     sv = TD.survivors()
-    rows.append({"row": "R2b 機械の変異 %d 件（check_dossier・_same・_rel_ok・view の各比較の反転・真・偽、and/or、not）" % len(TD._sites()),
+    rows.append({"row": "R2b 機械の変異 %d 件（check_dossier・_check_dossier・_same・_rel_ok・view の各比較の反転・真・偽、and/or、not）" % len(TD._sites()),
                  "expected": "外れ 0", "got": "外れ %d %s" % (len(sv), sv)})
     from prototypes.mac_v3.ka import default_ka
     from prototypes.mac_v3.p1b import default_form
