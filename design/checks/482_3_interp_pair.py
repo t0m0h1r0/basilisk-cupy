@@ -154,11 +154,11 @@ def second():
     hcf, hvf = np.ones(n), np.ones(n + 1)
     hcf[:5], hcf[-5:] = hc, hc[::-1]
     hvf[1:7], hvf[-7:-1] = hv, hv[::-1]
-    hvf[0] = hvf[n] = 0.0
+    hvf[0] = hvf[n] = CS.select(hc, "acc")["hv0"]      # 直し：最初の記録は両方の壁の頂点を落とし、右の壁の項（x_N^m）が抜けていた（記録の作りの誤り）
     xc, xv = np.arange(n) + 0.5, np.arange(n + 1.0)
     for m in range(1, 7):
         qc, qv, ex = float(hcf @ xc ** m), float(hvf @ xv ** m), n ** (m + 1) / (m + 1.0)
-        print("   求積（%d 次式、壁の頂点を除く）：H_c − 厳密 = %.3e、H_v − 厳密 = %.3e、H_c − H_v = %.3e（相対 %.1e）" % (m, qc - ex, qv - ex, qc - qv, abs(qc - qv) / ex))
+        print("   求積（%d 次式、壁の頂点の重み H_v,0 を含む）：H_c − 厳密 = %.3e、H_v − 厳密 = %.3e、H_c − H_v = %.3e（相対 %.1e）" % (m, qc - ex, qv - ex, qc - qv, abs(qc - qv) / ex))
 
 
 if __name__ == "__main__":
