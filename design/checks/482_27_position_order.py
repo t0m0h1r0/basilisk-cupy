@@ -103,6 +103,28 @@
       沿う向きの場の大きさ：ρ⁻¹∂_s p は軽い相で約 1e3 × π。誤差 1.47（hinv、N = 256）は、軽い相の場の約 0.05 %、重い相の場（π）の約 47 %。
     読めない点：この模型の界面（z = 0.25・0.75）は、N = 64・128・256 の全てで格子の節を通る（界面とセルの並びの位相が N で変わらない）。
       1 次が、この位相に固有か、一般かは、ここまででは分けられない → 4 段目（位相をずらす対照と、曲がった界面）。
+
+4 段目（位相をずらす対照と、曲がった界面。誤差の場は「ρ⁻¹∇p の面の平均」だけの射影で、正しい答えは 0）
+  (H6) 平らな界面を、z の向きに θh ずらす（θ = 0・0.2・0.4・0.6・0.8。並びの周期は z で h）。θ ごとの内部の誤差と、θ で平均した場。
+  (K)  円の界面（半径 0.25、中心 (0.5137, 0.4929)、内側が重い）。p = g(θ) Q(r)、g = 1 + 0.5 cos 2θ、Q′ = ρ q、台は r ∈ [0.1, 0.4]。
+       沿う向きだけ：q を界面の両側に離した 2 山にする（界面で ρ⁻¹∂_r p = 0、ρ⁻¹∂_θ p だけが跳ぶ）。面の密度は、円と双対のセルの重なりの厳密な面積から。
+  道具の行 `--fourth-tools`
+    (T7) 円と双対のセルの面積：全ての和 = πR²（1e-12）。切れたセル 1 つを 600² 点の数え上げと比べる（5e-3）。割合が [0, 1]。
+    (T8) 辺の平均の 8 点と 16 点の Gauss の差：界面から 2h 以内で 1e-12 以下（界面での辺の分けの確かめ）、全体で 1e-7 以下。Q(R1) = 0（1e-12）。発散の和が丸め。
+    (T9) 円、密度比 1：geo と hinv が同じ、内部の次数 [1.8, 2.2]（both・tangent）。
+    (T10) 位相をずらす：重い相の割合の平均が 0.5（1e-10）、割合は変わる、密度比 1 で内部の次数 [1.8, 2.2]、XI を元に戻している。
+    (T11) 通し（N = 64、値は出さない）。
+  道具の行の記録（見込みの固定より前。約 43 秒）
+    1 回目：(T8) が外れ（線は全体で 1e-9。値は both 4.5e-11、tangent 1.1e-09）。他は当たり。
+      原因の確かめ（場所ごとの差。N = 128）：界面から 2h 以内は 3.2e-16・4.7e-17。差は、場の台の端・山の端（r = 0.1・0.3・0.4。sin⁴ の山のつなぎ目で、4 階の微分が跳ぶ）だけ
+      （tangent：0.3 で 1.1e-09、0.4 で 1.0e-09）。界面での辺の分けは合っている。線の置き方（全体で 1e-9）が、つなぎ目の滑らかさを見積もらずに置いた物だった。
+      (T8) を「界面から 2h 以内 1e-12、全体 1e-7」に分けて、流し直した（読む誤差は場の 1e-4 以上なので、1e-9 の求積の差は効かない）。
+    2 回目：
+    (T7) 円と双対のセルの面積：全ての和 − πR² = 0.0e+00・0.0e+00、切れたセル 1 つの割合 0.36901（600² 点の数え上げ 0.36901）、範囲 [0, 1] True  当たり
+    (T8) 円の場（both・tangent）：辺の平均の 8 点と 16 点の差（相対）全体 4.5e-11・1.1e-09、界面から 2h 以内 3.2e-16・4.7e-17、Q(R1)/Q(R) 1.5e-13・1.9e-16、発散の和（相対）2.7e-18・0.0e+00  当たり
+    (T9) 円、密度比 1：geo と hinv の差 0.0e+00・0.0e+00、内部の次数（128 → 256）2.00・1.99  当たり
+    (T10) 位相をずらす（θ = 0.3）：重い相の割合の平均 − 0.5 = -3.8e-13、割合の変化の最大 0.150、密度比 1 の内部の次数 2.00、XI の戻し True  当たり
+    (T11) 通し（値は出さない）：有限 True  当たり
 """
 
 from __future__ import annotations
@@ -346,6 +368,273 @@ def third():
     print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
 
 
+# ----------------------------------------------------------- 4 段目：位相をずらす対照（平らな界面） -----------------------------------------------------------
+def set_xi(lo, hi):
+    global XI
+    XI = (lo, hi)
+    MT.XI = XI
+
+
+def plane_error_field(n, ratio, kind, mode, theta):
+    """界面を z の向きに θh ずらした配置での、射影の誤差の場（= F の射影。正しい答えは 0）と、界面からの距離。"""
+    global MODE
+    h = 1.0 / n
+    set_xi(0.25 + theta * h, 0.75 + theta * h)
+    try:
+        MODE = mode
+        Fu, Fv = face_avg_F(n, ratio)
+        MODE = "both"
+        ru, rv = dens(n, ratio, kind)
+        pu, pv = MT.project_rho(Fu, Fv, ru, rv)
+        dist = MT.dist_phys(n)
+    finally:
+        MODE = "both"
+        set_xi(0.25, 0.75)
+    return (pu, pv), dist
+
+
+# ----------------------------------------------------------- 4 段目：曲がった界面（円） -----------------------------------------------------------
+CX, CY, RC = 0.5 + 0.0137, 0.5 - 0.0071, 0.25                     # 円の中心（格子とそろえない）・半径。重い相は内側
+R0, R1 = 0.1, 0.4                                                # 圧力の場の台
+GX16, GW16 = np.polynomial.legendre.leggauss(16)
+GX16, GW16 = 0.5 * (GX16 + 1.0), 0.5 * GW16
+CMODE = "both"
+NG = 8
+_SSTAR = {}
+
+
+def _bump(sig):
+    return np.where((sig > 0.0) & (sig < 1.0), np.sin(np.pi * np.clip(sig, 0.0, 1.0)) ** 4, 0.0)
+
+
+def _cq(r, ratio):
+    """q(r) = ρ⁻¹ Q′。both／normal：台 [R0, R1] の 1 山（∫ρq = 0 に合わせる）。tangent：界面の両側に離した 2 山（界面では q = 0）。"""
+    if CMODE == "tangent":
+        return _bump((r - R0) / 0.1) - ratio * _bump((r - 0.3) / 0.1)
+    sg = (r - R0) / (R1 - R0)
+    if ratio not in _SSTAR:
+        num = den = 0.0
+        for a, b, w in ((R0, RC, 1.0), (RC, R1, 1.0 / ratio)):
+            rr = a + (b - a) * GX16
+            ss = (rr - R0) / (R1 - R0)
+            num += w * (b - a) * float((GW16 * _bump(ss) * ss).sum())
+            den += w * (b - a) * float((GW16 * _bump(ss)).sum())
+        _SSTAR[ratio] = num / den
+    return _bump(sg) * (sg - _SSTAR[ratio])
+
+
+def _cQ(r, ratio):
+    """Q(r) = ∫_{R0}^{r} ρ q。区間ごとの 16 点の Gauss。"""
+    r = np.clip(r, R0, R1)
+    out = np.zeros_like(r)
+    for a, b in ((R0, 0.2), (0.2, RC), (RC, 0.3), (0.3, R1)):
+        w = 1.0 if b <= RC else 1.0 / ratio
+        top = np.clip(r, a, b)
+        acc = np.zeros_like(r)
+        for gx, gw in zip(GX16, GW16):
+            acc += gw * _cq(a + (top - a) * gx, ratio)
+        out += w * (top - a) * acc
+    return out
+
+
+def circle_F(x, y, ratio):
+    """ρ⁻¹∇p、p = g(θ) Q(r)、g = 1 + 0.5 cos 2θ。"""
+    dx, dy = x - CX, y - CY
+    r = np.maximum(np.hypot(dx, dy), 1e-12)
+    rho = np.where(r < RC, 1.0, 1.0 / ratio)
+    c2, s2 = (dx * dx - dy * dy) / r**2, 2.0 * dx * dy / r**2
+    g, dg = 1.0 + 0.5 * c2, -s2
+    if CMODE == "normal":
+        g, dg = np.ones_like(r), np.zeros_like(r)
+    fr = g * _cq(r, ratio)
+    ft = dg * _cQ(r, ratio) / (rho * r)
+    return (fr * dx - ft * dy) / r, (fr * dy + ft * dx) / r
+
+
+def circle_face_F(n, ratio):
+    """ρ⁻¹∇p の、面の辺の上の平均（円を横切る点で辺を分けて Gauss）。"""
+    h = 1.0 / n
+    gx_, gw_ = (GX, GW) if NG == 8 else (GX16, GW16)
+    i = np.arange(n)
+    X, Y = np.meshgrid(i * h, i * h, indexing="ij")
+    out = []
+    for comp in (0, 1):
+        if comp == 0:                                            # u の面：x = X、y ∈ [Y, Y + h]
+            D, s0, c0 = RC**2 - (X - CX) ** 2, Y, CY
+        else:                                                    # v の面：y = Y、x ∈ [X, X + h]
+            D, s0, c0 = RC**2 - (Y - CY) ** 2, X, CX
+        rt = np.sqrt(np.maximum(D, 0.0))
+        t1 = np.where(D > 0.0, np.clip((c0 - rt - s0) / h, 0.0, 1.0), 0.0)
+        t2 = np.where(D > 0.0, np.clip((c0 + rt - s0) / h, 0.0, 1.0), 0.0)
+        acc = np.zeros_like(X)
+        for ta, tb in ((np.zeros_like(t1), t1), (t1, t2), (t2, np.ones_like(t1))):
+            for gx, gw in zip(gx_, gw_):
+                t = ta + (tb - ta) * gx
+                xx, yy = (X, Y + h * t) if comp == 0 else (X + h * t, Y)
+                acc += gw * (tb - ta) * circle_F(xx, yy, ratio)[comp]
+        out.append(acc)
+    return out
+
+
+def _G(t):
+    t = np.clip(t, -RC, RC)
+    return 0.5 * (t * np.sqrt(RC * RC - t * t) + RC * RC * np.arcsin(t / RC))
+
+
+def circle_area(x0, y0, wx, wy):
+    """長方形 [x0, x0 + wx] × [y0, y0 + wy] と、円の内側の、重なりの面積（厳密な積分）。"""
+    x1, y1 = x0 + wx, y0 + wy
+    cand = [x0, x1, CX - RC + 0.0 * x0, CX + RC + 0.0 * x0]
+    for yy in (y0, y1):
+        d = RC * RC - (yy - CY) ** 2
+        rt = np.sqrt(np.maximum(d, 0.0))
+        cand += [np.where(d > 0.0, CX - rt, x0), np.where(d > 0.0, CX + rt, x0)]
+    xs = np.sort(np.clip(np.stack(cand, axis=-1), x0[..., None], x1[..., None]), axis=-1)
+    area = np.zeros_like(x0)
+    for k in range(xs.shape[-1] - 1):
+        a, b = xs[..., k], xs[..., k + 1]
+        tm = 0.5 * (a + b) - CX
+        sm = np.sqrt(np.maximum(RC * RC - tm * tm, 0.0))
+        top, bot = CY + sm, CY - sm
+        dG = _G(b - CX) - _G(a - CX)
+        tp = np.where(top >= y1, y1 * (b - a), CY * (b - a) + dG)
+        bp = np.where(bot <= y0, y0 * (b - a), CY * (b - a) - dG)
+        live = (np.abs(tm) < RC) & (top > y0) & (bot < y1) & (b > a)
+        area += np.where(live, tp - bp, 0.0)
+    return area
+
+
+def circle_fraction(n):
+    h = 1.0 / n
+    return [circle_area(x0, y0, h + 0.0 * x0, h + 0.0 * x0) / h**2 for x0, y0 in dual_corners(n)]
+
+
+def circle_dist(n):
+    h = 1.0 / n
+    i = np.arange(n)
+    X, Y = np.meshgrid(i * h, i * h, indexing="ij")
+    return [np.abs(np.hypot(X - CX, Y + 0.5 * h - CY) - RC), np.abs(np.hypot(X + 0.5 * h - CX, Y - CY) - RC)]
+
+
+def circle_error(n, ratio, kind, mode):
+    global CMODE
+    CMODE = mode
+    try:
+        Fu, Fv = circle_face_F(n, ratio)
+    finally:
+        CMODE = "both"
+    fr = circle_fraction(n)
+    if kind == "geo":
+        ru, rv = [1.0 / ratio + (1.0 - 1.0 / ratio) * f for f in fr]
+    else:
+        ru, rv = [1.0 / (f + (1.0 - f) * ratio) for f in fr]
+    pu, pv = MT.project_rho(Fu, Fv, ru, rv)
+    dist = circle_dist(n)
+    return [_imax((pu, pv), dist, d) for d in DELTAS], float(max(np.abs(Fu).max(), np.abs(Fv).max()))
+
+
+def tools4():
+    """4 段目の道具の行。"""
+    global NG, CMODE
+    ok = {}
+    n = 128
+    h = 1.0 / n
+    fr = circle_fraction(n)
+    tot = [float(f.sum() * h * h) for f in fr]
+    j = int(np.argmin(np.abs(fr[0] - 0.37)))
+    iu, ju = np.unravel_index(j, fr[0].shape)
+    sub = (np.arange(600) + 0.5) / 600.0
+    xs, ys = np.meshgrid((iu - 0.5 + sub) * h, (ju + sub) * h, indexing="ij")
+    brute = float((np.hypot(xs - CX, ys - CY) < RC).mean())
+    rng_ok = float(min(fr[0].min(), fr[1].min())) >= -1e-13 and float(max(fr[0].max(), fr[1].max())) <= 1.0 + 1e-13
+    ok["T7"] = max(abs(t - np.pi * RC**2) for t in tot) <= 1e-12 and abs(brute - fr[0][iu, ju]) <= 5e-3 and rng_ok
+    print("(T7) 円と双対のセルの面積：全ての和 − πR² = %.1e・%.1e、切れたセル 1 つの割合 %.5f（600² 点の数え上げ %.5f）、範囲 [0, 1] %s  %s" % (
+        tot[0] - np.pi * RC**2, tot[1] - np.pi * RC**2, fr[0][iu, ju], brute, rng_ok, "当たり" if ok["T7"] else "外れ"))
+    res = {}
+    for mode in ("both", "tangent"):
+        CMODE = mode
+        NG = 8
+        a = circle_face_F(n, 1e3)
+        NG = 16
+        b = circle_face_F(n, 1e3)
+        NG = 8
+        qend = float(abs(_cQ(np.array([R1]), 1e3)[0]) / abs(_cQ(np.array([RC]), 1e3)[0]))
+        dsum = float(abs((np.roll(a[0], -1, 0) - a[0] + np.roll(a[1], -1, 1) - a[1]).sum()) / np.abs(a[0]).sum())
+        near = [d_ < 2.0 * h for d_ in circle_dist(n)]
+        dn = float(max(np.abs(a[c] - b[c])[near[c]].max() for c in (0, 1)) / np.abs(a[0]).max())
+        res[mode] = (float(max(np.abs(a[0] - b[0]).max(), np.abs(a[1] - b[1]).max()) / np.abs(a[0]).max()), qend, dsum, dn)
+    CMODE = "both"
+    ok["T8"] = all(r[0] <= 1e-7 and r[1] <= 1e-12 and r[2] <= 1e-12 and r[3] <= 1e-12 for r in res.values())
+    print("(T8) 円の場（both・tangent）：辺の平均の 8 点と 16 点の差（相対）全体 %.1e・%.1e、界面から 2h 以内 %.1e・%.1e、Q(R1)/Q(R) %.1e・%.1e、発散の和（相対）%.1e・%.1e  %s" % (
+        res["both"][0], res["tangent"][0], res["both"][3], res["tangent"][3], res["both"][1], res["tangent"][1], res["both"][2], res["tangent"][2], "当たり" if ok["T8"] else "外れ"))
+    od = {}
+    for mode in ("both", "tangent"):
+        e = {k: [circle_error(m, 1.0, k, mode)[0][1] for m in (128, 256)] for k in ("geo", "hinv")}
+        od[mode] = (abs(e["geo"][0] - e["hinv"][0]), float(np.log2(e["geo"][0] / e["geo"][1])))
+    ok["T9"] = all(v[0] <= 1e-12 and 1.8 <= v[1] <= 2.2 for v in od.values())
+    print("(T9) 円、密度比 1：geo と hinv の差 %.1e・%.1e、内部の次数（128 → 256）%.2f・%.2f  %s" % (od["both"][0], od["tangent"][0], od["both"][1], od["tangent"][1], "当たり" if ok["T9"] else "外れ"))
+    f0 = heavy_fraction(n)
+    set_xi(0.25 + 0.3 * h, 0.75 + 0.3 * h)
+    f1 = heavy_fraction(n)
+    set_xi(0.25, 0.75)
+    e1 = [_imax(*plane_error_field(m, 1.0, "geo", "both", 0.3), DELTAS[1]) for m in (128, 256)]
+    back = XI == (0.25, 0.75) and MT.XI == (0.25, 0.75)
+    o1 = float(np.log2(e1[0] / e1[1]))
+    ok["T10"] = abs(0.5 * (f1[0].mean() + f1[1].mean()) - 0.5) <= 1e-10 and float(np.abs(f1[0] - f0[0]).max()) > 1e-3 and 1.8 <= o1 <= 2.2 and back
+    print("(T10) 位相をずらす（θ = 0.3）：重い相の割合の平均 − 0.5 = %.1e、割合の変化の最大 %.3f、密度比 1 の内部の次数 %.2f、XI の戻し %s  %s" % (
+        0.5 * (f1[0].mean() + f1[1].mean()) - 0.5, float(np.abs(f1[0] - f0[0]).max()), o1, back, "当たり" if ok["T10"] else "外れ"))
+    fin = all(np.isfinite(circle_error(64, 1e3, k, m)[0]).all() for k in ("geo", "hinv") for m in ("both", "normal", "tangent")) and all(
+        np.isfinite(_imax(*plane_error_field(64, 1e3, k, m, 0.4), DELTAS[0])) for k, m in (("hinv", "tangent"), ("geo", "both")))
+    ok["T11"] = bool(fin)
+    print("(T11) 通し（値は出さない）：有限 %s  %s" % (fin, "当たり" if ok["T11"] else "外れ"))
+    print("道具の行：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in ok.items()))
+
+
+THETAS = (0.0, 0.2, 0.4, 0.6, 0.8)
+
+
+def fourth():
+    hit = {}
+    print("(H6) 平らな界面：界面をセルの中で θh ずらす（密度比 1e3）。内部は、界面から 1/16 + h 以上（θ = 0 の界面で測る）")
+    rec = {}
+    for kind, mode in (("hinv", "tangent"), ("geo", "both")):
+        for n in (128, 256):
+            fields = []
+            for th in THETAS:
+                f, dist = plane_error_field(n, 1e3, kind, mode, th)
+                fields.append(f)
+            dist0 = MT.dist_phys(n)
+            d = DELTAS[1] + 1.0 / n
+            each = [_imax(f, dist0, d) for f in fields]
+            mean = (sum(f[0] for f in fields) / len(fields), sum(f[1] for f in fields) / len(fields))
+            rec[(kind, mode, n)] = (each, _imax(mean, dist0, d))
+            print("  %s・%s、N = %d：θ ごとの内部の誤差 %s ｜ θ で平均した場の内部の最大 %.2e" % (kind, {"tangent": "沿う向きだけ", "both": "両方"}[mode], n, "・".join("%.2e" % x for x in each), rec[(kind, mode, n)][1]), flush=True)
+    sp = {k: max(rec[k + (256,)][0]) / min(rec[k + (256,)][0]) for k in (("hinv", "tangent"), ("geo", "both"))}
+    om = {k: float(np.log2(rec[k + (128,)][1] / rec[k + (256,)][1])) for k in sp}
+    oe = {k: [float(np.log2(a / b)) for a, b in zip(rec[k + (128,)][0], rec[k + (256,)][0])] for k in sp}
+    for k in sp:
+        print("  %s・%s：θ ごとの次数 %s、θ の間の最大 ÷ 最小（N = 256）%.2f、平均の場の次数 %.2f" % (k[0], k[1], "・".join("%.2f" % x for x in oe[k]), sp[k], om[k]))
+    hit["H6a"] = bool(sp[("hinv", "tangent")] >= 3.0 and om[("hinv", "tangent")] >= 1.6)
+    hit["H6b"] = bool(sp[("geo", "both")] <= 2.0 and om[("geo", "both")] <= 1.4)
+    print("(K) 曲がった界面（円、半径 0.25、中心は格子とそろえない）：1 密度の射影の内部の誤差")
+    ko = {}
+    for ratio in (10.0, 1e3):
+        for mode in ("both", "normal", "tangent"):
+            for kind in ("geo", "hinv"):
+                got = [circle_error(n, ratio, kind, mode) for n in (64, 128, 256)]
+                vals = np.array([g_[0] for g_ in got])
+                o = np.log2(vals[:-1] / vals[1:])
+                ko[(ratio, mode, kind)] = o[-1]
+                print("  密度比 %g、%s、%s（場の最大 %.2e）：内部 1/32：%s（次数 %s） ｜ 1/16：%s（次数 %s）" % (
+                    ratio, {"both": "両方", "normal": "法線の向きだけ", "tangent": "沿う向きだけ"}[mode], kind, got[-1][1], "・".join("%.2e" % x for x in vals[:, 0]), "・".join("%.2f" % x for x in o[:, 0]),
+                    "・".join("%.2e" % x for x in vals[:, 1]), "・".join("%.2f" % x for x in o[:, 1])), flush=True)
+    hit["K1"] = bool((ko[(1e3, "normal", "geo")] >= 1.7).all())
+    hit["K2"] = bool((ko[(1e3, "both", "geo")] <= 1.5).all())
+    hit["K3"] = bool((ko[(1e3, "tangent", "hinv")] >= 1.3).all())
+    hit["K4"] = bool((ko[(1e3, "both", "hinv")] <= 1.5).all())
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
+
+
 def tools():
     ok = {}
     n = 128
@@ -409,5 +698,9 @@ if __name__ == "__main__":
         tools3()
     elif "--third" in sys.argv:
         third()
+    elif "--fourth-tools" in sys.argv:
+        tools4()
+    elif "--fourth" in sys.argv:
+        fourth()
     else:
         main()
