@@ -69,6 +69,15 @@ def cases():
     c.append(("関係：表に無い組", [_d(0, n=32), _d(0, n=64, m0=148)], TG, tab, "INVALID"))
     c.append(("関係：種類が不明", G(), TG, dict(PLAN, relations=[{"kind": "bogus", "keys": ["dt"], "name": "?"}]),
               "INVALID"))
+    col = DS.table(["steps"], [[148 * 2 ** k] for k in range(4)], complete=True)
+    pc = dict(PLAN, relations=PLAN["relations"] + [col])
+    c.append(("正：dt の列が全てそろう（complete の表）", G(), TG, pc, "OK"))
+    c.append(("関係：dt の列の 1 本が欠ける（complete の表）", [_d(0), _d(1), _d(3)], TG, pc, "INVALID"))
+    c.append(("関係：同じ本が 2 回（complete の表）", [_d(0), _d(1), _d(1), _d(2), _d(3)], TG, pc, "INVALID"))
+    pcf = dict(pc, free=["dt", "steps", "floor"])
+    c.append(("関係：表の組が 2 回（free の他の値は違う）", [_d(0), _d(1), _d(1, settings__floor=2e-13), _d(2), _d(3)],
+              TG, pcf, "INVALID"))
+    c.append(("重複：同じ本が 2 回（表なし）", [_d(0), _d(1), _d(1), _d(2)], TG, PLAN, "INVALID"))
     c.append(("free の中の差でも計画外（dt だけ free で N が違う）", [_d(0, n=32), _d(1, n=64)], TG, PLAN, "INVALID"))
     # required (the scheme mark)
     c.append(("方式の印：動いたのは P1b", [_d(k, scheme__form="P1b") for k in range(4)], TG, PLAN, "INVALID"))
@@ -100,8 +109,13 @@ def cases():
 
 
 def battery(check):
-    return [(name, want, check(copy.deepcopy(g), t, p)["status"]) for name, g, t, p, want in cases()
-            if check(copy.deepcopy(g), t, p)["status"] != want]
+    """Every case's status, and the axes counts present exactly when no word (F その 36)."""
+    out = []
+    for name, g, t, p, want in cases():
+        r = check(copy.deepcopy(g), t, p)
+        if r["status"] != want or (("axes" in r) != (want != "OK")):
+            out.append((name, want, r["status"], "axes" in r))
+    return out
 
 
 def test_battery():
@@ -116,7 +130,7 @@ def test_every_clause_has_a_pass_and_a_fail():
 
 
 # ---- mechanical mutants (E 4.: generated, not chosen) -------------------------------------------------------------
-TARGETS = ("check_dossier", "_same", "_rel_ok", "view")
+TARGETS = ("check_dossier", "_check_dossier", "_same", "_rel_ok", "view")
 FLIP = {ast.Eq: ast.NotEq, ast.NotEq: ast.Eq, ast.Lt: ast.GtE, ast.GtE: ast.Lt, ast.Gt: ast.LtE, ast.LtE: ast.Gt,
         ast.In: ast.NotIn, ast.NotIn: ast.In, ast.Is: ast.IsNot, ast.IsNot: ast.Is}
 
@@ -281,3 +295,51 @@ def test_code_hash_tells_same_named_sources_apart(tmp_path):
     assert DS.check_dossier([mk(0, sa), mk(1, sb), mk(2, sa), mk(3, sa)], TG, PLAN)["status"] == "INVALID"
     assert DS.check_dossier([mk(0, sa), mk(1, sa2), mk(2, sa), mk(3, sa)], TG, PLAN)["status"] == "OK"
     assert DS.check_dossier([mk(0, dict(sa, code=None))] + [mk(k, sa) for k in (1, 2, 3)], TG, PLAN)["status"] == "確かめられない"
+
+
+def test_unreadable_source_gives_no_hash_and_the_gate_refuses():
+    """E on #508: a class with no readable source (its module is not importable) -> code None -> 確かめられない;
+    the mutant that keeps the empty hash would make two such schemes 'equal' (OK)."""
+    Ghost = type("S1V3", (), {"form": "P1c", "carry": "KA", "advect": True})
+    Ghost.__module__ = "no_such_module_for_the_dossier_test"
+    assert DS._hash_modules([Ghost()]) is None
+    sc = DS.scheme_of(Ghost())
+    assert sc["integrator"] == "S1V3" and sc["code"] is None
+    g = [dict(_d(k), scheme=dict(sc)) for k in range(4)]
+    assert DS.check_dossier(g, TG, PLAN)["status"] == "確かめられない"
+
+
+def test_y011_records_a_run_stopped_by_a_non_finite_field(monkeypatch):
+    """E on #508: y011_run's status from the run -- a fake integrator whose step makes NaN at the 2nd step: the run
+    stops there, the dossier says NONFINITE, steps 2, finite False, and the gate reads 確かめられない."""
+    import prototypes.mac_v3.s1v3 as s1v3
+    from prototypes.mac_v3.y0 import y011_run
+
+    class FakeS1V3:
+        form, carry, advect = "plain", None, True
+
+        def __init__(self, g, tol=None, uref=None, advect=True):
+            self.k = 0
+
+        def step(self, f, u, v, t, dt):
+            self.k += 1
+            return f, (u * np.nan if self.k == 2 else u), v
+
+    monkeypatch.setattr(s1v3, "S1V3", FakeS1V3)
+    u, v, tr = y011_run(0.25 / 8, n=8, T=0.25, time_record=True)
+    d = tr["dossier"]
+    assert d["convergence"]["status"] == "NONFINITE" and d["time"]["steps"] == 2 and d["convergence"]["finite"] is False
+    assert DS.check_dossier([d, d], {"t_end": 0.25, "t_measure": []}, {"free": ["dt", "steps"]})["status"] in (
+        "確かめられない", "INVALID")
+    monkeypatch.undo()
+    u, v, tr = y011_run(0.25 / 8, n=8, T=0.25, time_record=True)                  # the real one: DONE, 8 steps
+    assert tr["dossier"]["convergence"]["status"] == "DONE" and tr["dossier"]["time"]["steps"] == 8
+
+
+def test_axes_are_reported_when_no_word():
+    """F その 36: when the gate returns no word, the counts of every axis the reading uses are in the result."""
+    col = DS.table(["steps"], [[148 * 2 ** k] for k in range(4)], complete=True)
+    r = DS.check_dossier([_d(0), _d(1), _d(3)], TG, dict(PLAN, relations=PLAN["relations"] + [col]))
+    assert r["status"] == "INVALID" and r["axes"]["runs"] == 3
+    assert r["axes"]["distinct"]["steps"]["count"] == 3 and r["axes"]["distinct"]["dt"]["count"] == 3
+    assert "axes" not in DS.check_dossier(G(), TG, PLAN)
