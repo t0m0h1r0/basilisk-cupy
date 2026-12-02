@@ -46,6 +46,10 @@
   (G4) 上限の確かめ：E_±(d) ≤ B_±(d, n)（d = 4・8・16・32・64、N = 256・1024・4096、源 H・M、両側）。外れ → 導出か台本の誤り。
   (G5) 固定の物理の距離 δ = 1/32 の上限 B(δN, n)/S は、N = 256 → 512 → 1024 → 2048 → 4096 の各倍で、1/8 より小さい比で減る。
 実行：python design/checks/482_13_band_decay.py --second
+
+2 回目の結果（固定 `aaa8960`）：(G1)・(G2)・(G3) 当たり。**(G4)・(G5) は外れ（台本の作りの誤り）**：`mu_table` が、切った外の |m| でも
+  e^{βm} を作り、あふれた値に 0 を掛けて NaN になった。上限 B が NaN で、比べが全て偽になった。固定の読み「外れ → 導出か台本の誤り」のとおり。
+  直し（この版）：切った外では指数を作らない。**(G4)・(G5) の見込みと線は変えない**で、同じ `--second` を流し直す（(G1)〜(G3) の値は変わらない）。
 """
 
 import importlib.util
@@ -217,11 +221,13 @@ def mu_table(col, betas, trunc=24):
     """μ±(β) = e^{∓Cβ} max_α |g(α ± iβ)|、g(α + iβ) = Σ_m c_m e^{βm} e^{−iαm}（|m| ≤ trunc。切った分の余裕 1e-7 を足す）。"""
     j = np.arange(M)
     m = np.where(j < M // 2, j, j - M)
-    c = np.where(np.abs(m) <= trunc, col, 0.0)
+    keep = np.abs(m) <= trunc
+    c = np.where(keep, col, 0.0)
+    mk = np.where(keep, m, 0)                    # 2 回目の誤りの直し：切った外では指数を作らない（あふれて NaN になっていた）
     up, dn = [], []
     for b in betas:
-        dn.append(np.exp(-C * b) * np.abs(np.fft.fft(c * np.exp(b * m))).max() + 1e-7)
-        up.append(np.exp(C * b) * np.abs(np.fft.fft(c * np.exp(-b * m))).max() + 1e-7)
+        dn.append(np.exp(-C * b) * np.abs(np.fft.fft(c * np.exp(b * mk))).max() + 1e-7)
+        up.append(np.exp(C * b) * np.abs(np.fft.fft(c * np.exp(-b * mk))).max() + 1e-7)
     return np.array(up), np.array(dn)
 
 
