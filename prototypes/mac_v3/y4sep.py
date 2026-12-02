@@ -83,7 +83,7 @@ def main(out):
     res["R-a"]["config"] = {k: (y3.get(k), r0.get(k)) for k in ("n", "dt", "steps", "tolerance", "steps_planned")}
     res["R-b"] = row("R-b", runs["R-b"].get("parasitic_all"),
                      lambda x: ("移流（体積率の輸送と運動量の移流）は要らない：静止した体積率と曲率の誤差だけで出る（体積率が動かないので、力の φ̄ の新旧の差も無い）" if x >= 0.5 else
-                                "移流（体積率の輸送か運動量の移流の、どちらか、または両方）が要る：分けない" if x <= 0.1 else
+                                "移流（体積率の輸送か運動量の移流の、どちらか、または両方）、または力の φ̄ の新旧の差が要る：分けない（体積率を止めると 3 つとも消える）" if x <= 0.1 else
                                 "どちらとも言えない"), runs["R-b"].get("status"))
     res["R-c"] = row("R-c", runs["R-c"].get("parasitic_all"),
                      lambda x: ("時間積分（Δt）に依らない" if 0.7 <= x <= 1.4 else "時間積分の誤差が主" if x <= 0.6 else
