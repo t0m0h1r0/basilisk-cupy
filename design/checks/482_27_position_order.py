@@ -169,6 +169,19 @@
       (K3) 線では当たり（1.99・1.99）だが、読めない：沿う向きだけの場の行は、内部の 1/32 と 1/16 の値が同じで、誤差は場の最大の約 0.1 %（密度比 10 でも 1e3 でも同じ割合）。
            外側に置いた山（軽い相の側、密度比倍の大きさ）の、普通の 2 次の打ち切りの誤差が占めていて、界面から来る分は、その下に隠れている。場の作りの不備（山の大きさを見積もらなかった）。
            言えるのは「hinv では、界面から来る分は、場の最大の 0.1 % 以下」「geo では、それを超える分が在る（次数 1.59・1.62）」まで。
+
+5 段目（1 次の原因の確かめ。平らな斜めの界面、場は両方）
+  仮説 E：切れた面の流束の正しい形は、辺の上の平均 λ β_h ∂p^h + (1 − λ) β_l ∂p^l で、相ごとの勾配は ∂p^h − ∂p^l = J（= [ρ] × (ρ⁻¹∂_n p) × 法線の成分）だけ違う。
+    セルの中心の差 1 つ（Gφ = ℓ ∂p^h + (1 − ℓ) ∂p^l）に、面ごとの係数 1 つを掛ける形では、J の項 S = J [λ β_h (1 − ℓ) − (1 − λ) β_l ℓ] が表せない。これが内部の 1 次の原因。
+  確かめ方：J を正しい解から取って S を入れた形（跳びの項つき）と、係数だけ辺の平均にして S を入れない形を比べる。
+  道具の行 `--fifth-tools`
+    (T12) λ・ℓ が [0, 1]、平均が 0.5（1e-10）。界面から 2h より遠い面で S = 0、帯の中では S が在る。
+    (T13) 密度比 1：S = 0、内部の誤差が 2 段目の形と同じ（1e-12）。
+    (T14) 通し（N = 64、値は出さない）、XI を元に戻している。
+  道具の行の記録（見込みの固定より前。約 2 秒）
+    (T12) 割合 λ・ℓ：範囲 [0, 1] True、平均 − 0.5 の最大 0.0e+00、界面から 2h より遠い面の S の最大 0.0e+00、帯の中の S の最大 4.76e+02  当たり
+    (T13) 密度比 1：S の最大 0.0e+00、内部の誤差が 2 段目の形と同じ（差 2.2e-16・0.0e+00。次数 2.00）  当たり
+    (T14) 通し（値は出さない）：有限 True、XI の戻し True  当たり
 """
 
 from __future__ import annotations
@@ -679,6 +692,108 @@ def fourth():
     print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
 
 
+# ----------------------------------------------------------- 5 段目：跳びの項つきの面の流束（答えを使う形） -----------------------------------------------------------
+def _hcum(t):
+    m = XI[1] - XI[0]
+    f = np.floor(t)
+    return f * m + np.clip(t - f - XI[0], 0.0, m)
+
+
+def _frac1d(z0, length):
+    return (_hcum(z0 + length) - _hcum(z0)) / length
+
+
+def jump_parts(n, ratio):
+    """面ごとの：辺の上の重い相の割合 λ、セルの中心を結ぶ線分の上の割合 ℓ、跳びの項 S、辺の平均の係数 β_e。
+    面の流束の正しい形（辺の上の平均）：λ β_h ∂p^h + (1 − λ) β_l ∂p^l。セルの中心の差 Gφ = ℓ ∂p^h + (1 − ℓ) ∂p^l。
+    ∂p^h − ∂p^l = J（= [ρ] × (ρ⁻¹∂_n p) × 法線の成分。ここでは正しい解から取る）なので、流束 = β_e Gφ + S、S = J [λ β_h (1 − ℓ) − (1 − λ) β_l ℓ]。"""
+    h = 1.0 / n
+    i = np.arange(n)
+    X, Y = np.meshgrid(i * h, i * h, indexing="ij")
+    out = []
+    for comp in (0, 1):
+        if comp == 0:
+            lam = _frac1d(A_ * X + B_ * Y, B_ * h)
+            ell = _frac1d(A_ * (X - 0.5 * h) + B_ * (Y + 0.5 * h), A_ * h)
+            xc, yc, nc = X, Y + 0.5 * h, A_
+        else:
+            lam = _frac1d(A_ * X + B_ * Y, A_ * h)
+            ell = _frac1d(A_ * (X + 0.5 * h) + B_ * (Y - 0.5 * h), B_ * h)
+            xc, yc, nc = X + 0.5 * h, Y, B_
+        zc, wc = A_ * xc + B_ * yc, -B_ * xc + A_ * yc
+        d0 = np.abs(np.mod(zc - XI[0] + 0.5, 1.0) - 0.5)
+        d1 = np.abs(np.mod(zc - XI[1] + 0.5, 1.0) - 0.5)
+        zs = np.where(d0 <= d1, XI[0], XI[1])
+        g = 1.0 + 0.5 * np.sin(2 * np.pi * wc)
+        J = (1.0 - 1.0 / ratio) * g * (np.cos(2 * np.pi * zs) + _q0(ratio)) * nc
+        S = J * (lam * (1.0 - ell) - (1.0 - lam) * ratio * ell)
+        out.append((lam, ell, S, lam + (1.0 - lam) * ratio))
+    return out
+
+
+def jump_error(n, ratio, variant, theta=0.0):
+    """variant：oracle（β_e と S）／edge（β_e だけ）。場は both。"""
+    h = 1.0 / n
+    set_xi(0.25 + theta * h, 0.75 + theta * h)
+    try:
+        Fu, Fv = face_avg_F(n, ratio)
+        (lu, eu, Su, bu), (lv, ev, Sv, bv) = jump_parts(n, ratio)
+        if variant == "edge":
+            Su, Sv = 0.0 * Su, 0.0 * Sv
+        pu, pv = MT.project_rho(Fu - Su, Fv - Sv, 1.0 / bu, 1.0 / bv)
+        dist = MT.dist_phys(n)
+    finally:
+        set_xi(0.25, 0.75)
+    return [_imax((pu, pv), dist, d) for d in DELTAS]
+
+
+def tools5():
+    ok = {}
+    n = 128
+    h = 1.0 / n
+    (lu, eu, Su, bu), (lv, ev, Sv, bv) = jump_parts(n, 1e3)
+    dist = MT.dist_phys(n)
+    rng = all(float(a.min()) >= -1e-13 and float(a.max()) <= 1.0 + 1e-13 for a in (lu, eu, lv, ev))
+    means = [float(a.mean()) for a in (lu, eu, lv, ev)]
+    far = float(max(np.abs(Su)[dist[0] > 2.0 * h].max(), np.abs(Sv)[dist[1] > 2.0 * h].max()))
+    live = float(max(np.abs(Su).max(), np.abs(Sv).max()))
+    ok["T12"] = rng and max(abs(m_ - 0.5) for m_ in means) <= 1e-10 and far == 0.0 and live > 1.0
+    print("(T12) 割合 λ・ℓ：範囲 [0, 1] %s、平均 − 0.5 の最大 %.1e、界面から 2h より遠い面の S の最大 %.1e、帯の中の S の最大 %.2e  %s" % (
+        rng, max(abs(m_ - 0.5) for m_ in means), far, live, "当たり" if ok["T12"] else "外れ"))
+    s1 = jump_parts(n, 1.0)
+    e1 = [jump_error(m, 1.0, "oracle")[1] for m in (128, 256)]
+    e0 = [base_error(m, 1.0, "geo")[1] for m in (128, 256)]
+    ok["T13"] = float(max(np.abs(s1[0][2]).max(), np.abs(s1[1][2]).max())) == 0.0 and abs(e1[0] - e0[0]) <= 1e-12 and abs(e1[1] - e0[1]) <= 1e-12
+    print("(T13) 密度比 1：S の最大 %.1e、内部の誤差が 2 段目の形と同じ（差 %.1e・%.1e。次数 %.2f）  %s" % (
+        float(max(np.abs(s1[0][2]).max(), np.abs(s1[1][2]).max())), abs(e1[0] - e0[0]), abs(e1[1] - e0[1]), float(np.log2(e1[0] / e1[1])), "当たり" if ok["T13"] else "外れ"))
+    fin = all(np.isfinite(jump_error(64, r, v_, th)).all() for r in (10.0, 1e3) for v_ in ("oracle", "edge") for th in (0.0, 0.4))
+    ok["T14"] = bool(fin) and XI == (0.25, 0.75)
+    print("(T14) 通し（値は出さない）：有限 %s、XI の戻し %s  %s" % (fin, XI == (0.25, 0.75), "当たり" if ok["T14"] else "外れ"))
+    print("道具の行：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in ok.items()))
+
+
+def fifth():
+    hit = {}
+    ns = (64, 128, 256)
+    print("(J) 平らな斜めの界面、場は両方：面の流束に跳びの項を入れた形（跳びの大きさは正しい解から）と、入れない形")
+    jo, jv = {}, {}
+    for ratio in (10.0, 1e3):
+        for variant in ("oracle", "edge"):
+            for th in (0.0, 0.4):
+                vals = np.array([jump_error(n, ratio, variant, th) for n in ns])
+                o = np.log2(vals[:-1] / vals[1:])
+                jo[(ratio, variant, th)], jv[(ratio, variant, th)] = o[-1], vals[-1]
+                print("  密度比 %g、%s、θ = %.1f：内部 1/32：%s（次数 %s） ｜ 1/16：%s（次数 %s）" % (
+                    ratio, {"oracle": "跳びの項つき", "edge": "辺の平均の係数だけ"}[variant], th, "・".join("%.2e" % x for x in vals[:, 0]), "・".join("%.2f" % x for x in o[:, 0]),
+                    "・".join("%.2e" % x for x in vals[:, 1]), "・".join("%.2f" % x for x in o[:, 1])), flush=True)
+    geo = np.array(base_error(256, 1e3, "geo"))
+    print("  比べる値：geo（2 段目の形）、密度比 1e3、N = 256：%.2e・%.2e" % (geo[0], geo[1]))
+    hit["J1"] = all(bool((jo[(1e3, "oracle", th)] >= 1.7).all()) for th in (0.0, 0.4))
+    hit["J2"] = all(bool((jo[(1e3, "edge", th)] <= 1.4).all()) for th in (0.0, 0.4))
+    hit["J3"] = all(bool((jv[(1e3, "oracle", th)] <= 0.1 * geo).all()) for th in (0.0, 0.4))
+    print("まとめ：" + "  ".join("(%s) %s" % (k_, "当たり" if v_ else "外れ") for k_, v_ in hit.items()))
+
+
 def tools():
     ok = {}
     n = 128
@@ -746,5 +861,9 @@ if __name__ == "__main__":
         tools4()
     elif "--fourth" in sys.argv:
         fourth()
+    elif "--fifth-tools" in sys.argv:
+        tools5()
+    elif "--fifth" in sys.argv:
+        fifth()
     else:
         main()
