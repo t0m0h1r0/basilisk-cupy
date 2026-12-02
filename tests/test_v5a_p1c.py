@@ -127,6 +127,7 @@ def battery(read):
     chk("E4i margin<0", one(lambda R: R[("E4i", "r1000_S")].update(margin_min=-1e-9))["words"]["E4i"]["r1000_S"] == "確かめられない（前提）")
     chk("E4i W missing", one(lambda R: R[("E4i", "r1000_S")].update(W_min=None))["words"]["E4i"]["r1000_S"] == "確かめられない（前提）")
     chk("E4i STOPPED", one(lambda R: R[("E4i", "r1e+06_L")].update(status="STOPPED"))["words"]["E4i"]["r1e+06_L"].startswith("確かめられない（本が"))
+    chk("E4i gate", one(lambda R: R[("E4i", "r1000_L")]["dossier"]["scheme"].update(form="P1b"))["words"]["E4i"]["r1000_L"].startswith("INVALID"))
     # E4ii: one run not DONE, one with the wrong scheme
     chk("E4ii one STOPPED", one(lambda R: R[("E4ii", "r1e+06_dtn0.25")].update(status="STOPPED"))["words"]["E4ii"] == "8 組中 7 組が終わりまで流れる")
     chk("E4ii P1b", one(lambda R: R[("E4ii", "r1000_dtn0.125")]["dossier"]["scheme"].update(form="P1b"))["words"]["E4ii"] == "8 組中 7 組が終わりまで流れる")
@@ -142,6 +143,10 @@ def battery(read):
     chk("E5 shift key missing", one(lambda R: R[("E5", "still_n64")]["samples"].pop(V.e5_shift_key(64)))["words"]["E5"]["still"]["word"].startswith("減らない"))
     chk("E5 time gate", one(lambda R: R[("E5", "moving_n64")]["dossier"]["time"].update(dt=T / 296 * 1.001))["words"]["E5"]["moving"]["word"].startswith(("INVALID", "確かめられない")))
     chk("E5 scheme", one(lambda R: R[("E5", "still_n32")]["dossier"]["scheme"].update(form="P1b"))["words"]["E5"]["still"]["word"].startswith("INVALID"))
+    def all_s1box(R):
+        for n in (32, 64, 128):
+            R[("E5", "moving_n%d" % n)]["dossier"]["scheme"]["integrator"] = "S1Box"
+    chk("E5 integrator", one(all_s1box)["words"]["E5"]["moving"]["word"].startswith("INVALID"))
     chk("E5 not DONE", one(lambda R: R[("E5", "still_n128")].update(status="UNCONVERGED"))["words"]["E5"]["still"]["word"].startswith("確かめられない"))
     # E3: missing run, gate
     chk("E3 missing", one(lambda R: R.update({("E3", "band12_r1e+06"): None}))["words"]["E3"]["band12_r1e+06"].startswith("確かめられない"))
@@ -175,6 +180,8 @@ MUTANTS = [
     ("E5 key", "return \"step%d\" % (148 * n // 32 // 4 + 2)", "return \"step%d\" % (148 * n // 32 // 4)"),
     ("gate required", "REQ = {\"scheme.form\": \"P1c\", \"scheme.carry\": \"KA\"}", "REQ = {}"),
     ("E4ii gate", "m += int(done(r) and g[\"status\"] == \"OK\")", "m += int(done(r))"),
+    ("E4i gate", "        g = gate_one(r)\n        if g[\"status\"] != \"OK\":\n            E4[k]", "        g = {\"status\": \"OK\"}\n        if g[\"status\"] != \"OK\":\n            E4[k]"),
+    ("E5 integrator", "\"required\": dict(REQ, **{\"scheme.integrator\": \"S1V3\"})}", "\"required\": dict(REQ)}"),
 ]
 
 
