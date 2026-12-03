@@ -110,19 +110,20 @@ PRED = {
 class Mode:
     """Y7 の型の配置（帯 [n/8, 3n/8)、U = (1, 0)、dt = 0.25 h）での、y の波数 m の成分の上の作用素。試作の関数を呼んで作る。"""
 
-    def __init__(self, n, ratio, m, carry="KA"):
+    def __init__(self, n, ratio, m, carry="KA", C=0.25):
         from prototypes.mac_v3.grid3 import Grid3, Transport3Box
         self.n, self.m, self.ratio, self.carry = n, m, ratio, carry
         self.g = Grid3(n, True, True, rho=(1.0, 1.0 / ratio))
         self.T = Transport3Box(self.g, carry=carry)
-        self.dt = 0.25 / n
+        self.C, self.ncyc = C, int(round(1.0 / C))      # 帯が 1 セル進むステップの数（C = 0.25 で 4。余裕の診断〔12-03〕で C = 0.5 を足した）
+        self.dt = C / n
         th = 2 * math.pi * m * np.arange(n) / n
         self.c, self.s = np.cos(th), np.sin(th)
         f = np.zeros((n, n))
         f[n // 8: 3 * n // 8, :] = 1.0
         self.f = [f]
         one, zero = np.ones((n, n)), np.zeros((n, n))
-        for _ in range(4):
+        for _ in range(self.ncyc):
             f1, _, _ = self.T.step(self.f[-1], one.copy(), zero.copy(), one.copy(), zero.copy(), self.dt)
             self.f.append(np.asarray(f1, float))
         self.nz = 4 * n
@@ -210,13 +211,14 @@ class Mode:
         return S
 
     def build(self):
-        Ps = [self.P(k) for k in range(4)]
+        nc = self.ncyc
+        Ps = [self.P(k) for k in range(nc)]
         Ps.append(None)
         Lp, Lc, parts = [], [], []
         Sb = self.shift_back()
-        for k in range(4):
+        for k in range(nc):
             P0 = Ps[k]
-            P2 = Ps[k + 1] if k < 3 else Sb.T @ Ps[0] @ Sb          # f₄ = f₀ を 1 セル進めた物
+            P2 = Ps[k + 1] if k < nc - 1 else Sb.T @ Ps[0] @ Sb     # 周期の終わりの配置 = f₀ を 1 セル進めた物
             Ak, Tk = self.A(k), self.Tm(k)
             Gk = 0.5 * self.dt * (np.eye(self.nz) - P0) @ Ak
             Lp.append(P2 @ Tk)
@@ -228,15 +230,17 @@ class Mode:
     def wnorm(self, B, k_in, k_out):
         """‖B‖（入力は M(f_k_in)、出力は M(f_k_out) のノルム）。k = 4 は f₀ を 1 セル進めた配置。"""
         def w(k):
-            if k == 4:
+            if k == self.ncyc:
                 return self.Sb.T @ self.mass(0)
             return self.mass(k)
         return float(np.linalg.norm(np.sqrt(w(k_out))[:, None] * B / np.sqrt(w(k_in))[None, :], 2))
 
     def floquet(self, form):
         Ls = self.Lc if form == "P1c" else self.Lp
-        F = self.Sb @ Ls[3] @ Ls[2] @ Ls[1] @ Ls[0]
-        return float(np.abs(np.linalg.eigvals(F)).max())
+        F = np.eye(self.nz)
+        for k in range(self.ncyc):
+            F = Ls[k] @ F
+        return float(np.abs(np.linalg.eigvals(self.Sb @ F)).max())
 
     def y7_init(self, ic, eps=1e-6, mx=4):
         """`eprime.y7_fields` の擾乱（一様な流れを引いた物）を、この配置（N、帯）に移した物。L：帯の前の縁の 1 つ先の節の列。"""
@@ -253,15 +257,16 @@ class Mode:
         """線形の列。戻り値：r（`E′` の比、毎ステップ。質量は基の流れの物）。"""
         Ls = self.Lc if form == "P1c" else self.Lp
         z = self.coords(*self.y7_init(ic))
-        ms = [self.mass(k) for k in range(4)]
+        nc = self.ncyc
+        ms = [self.mass(k) for k in range(nc)]
         e0 = float((ms[0] * z * z).sum())
         r = [1.0]
         for s_ in range(steps):
-            k = s_ % 4
+            k = s_ % nc
             z = Ls[k] @ z
-            if k == 3:
+            if k == nc - 1:
                 z = self.Sb @ z
-            r.append(float((ms[(k + 1) % 4] * z * z).sum()) / e0)
+            r.append(float((ms[(k + 1) % nc] * z * z).sum()) / e0)
         return np.array(r)
 
 
@@ -293,7 +298,7 @@ def tools():
     for carry in ("KA", "donor"):
         md = Mode(32, 1e3, 2, carry)
         n = md.n
-        w1 = max(w1, float(np.abs(md.f[4] - np.roll(md.f[0], 1, 0)).max()))
+        w1 = max(w1, float(np.abs(md.f[md.ncyc] - np.roll(md.f[0], 1, 0)).max()))
         from prototypes.mac_v3.grid3 import advect_rate3
         one, zero = np.ones((n, n)), np.zeros((n, n))
         rng = np.random.default_rng(5)
@@ -357,6 +362,8 @@ def main():
         return main_scan()
     if "--first" in sys.argv:
         return main_first()
+    if "--margin" in sys.argv:
+        return main_margin()
     # K1
     good = True
     for ratio in (1e3, 1e6):
@@ -409,6 +416,31 @@ def main_first():
             md = Mode(64, ratio, m, "donor").build()
             print("    提供側・密度比 %g・m = %d：4 ステップ周期の固有値の最大 P1c %.9f・素 %.9f ｜ 1 ステップのノルムの最大 P1c %.9f"
                   % (ratio, m, md.floquet("P1c"), md.floquet("plain"), max(md.wnorm(md.Lc[k], k, k + 1) for k in range(4))), flush=True)
+
+
+def main_margin():
+    """測るだけ（#145 の F 7366996949 の「余裕の診断」の見込みの材料）：P1c・K-A、N = 64、Y7。密度比 2e3・3e3・5e3（C = 0.25）と、密度比 1e3・C = 0.5。
+    線形の列（m = 4、擾乱 L・S、1024 ステップ）の r(1)・r_max、周期ごとの固有値の最大（m の走査）、最初のステップの予測の速度の擾乱の最大。"""
+    md = Mode(32, 1e3, 2, "KA", C=0.5).build()
+    du, dv = md.y7_init("L", eps=1.0)
+    au, av = actual_response(md, "P1c", 0, du, dv, 1e-5)
+    print("    （照合）C = 0.5・N = 32・密度比 1e3・擾乱 L・k = 0：式の L₀δu と、試作の 1 ステップの差分の応答の差 %.1e" % rel_m(md, 1, md.Lc[0] @ md.coords(du, dv), md.coords(au, av)), flush=True)
+    for ratio, C in ((2e3, 0.25), (3e3, 0.25), (5e3, 0.25), (1e3, 0.5)):
+        fl = {}
+        for m in (1, 2, 4, 8, 16, 24, 31):
+            mm = Mode(64, ratio, m, "KA", C=C).build()
+            fl[m] = (mm.floquet("P1c"), max(mm.wnorm(mm.Lc[k], k, k + 1) for k in range(mm.ncyc)))
+            if m == 4:
+                md4 = mm
+        print("    密度比 %g・C = %g：周期ごとの固有値の最大（m = 1・2・4・8・16・24・31）%s ｜ 1 ステップのノルムの最大 %s"
+              % (ratio, C, "・".join("%.6f" % fl[m][0] for m in sorted(fl)), "・".join("%.3f" % fl[m][1] for m in sorted(fl))), flush=True)
+        P0, P2, Ak, Tk, Gk = md4.parts[0]
+        for ic in ("L", "S"):
+            r = md4.march("P1c", ic, 1024)
+            z0 = md4.coords(*md4.y7_init(ic))
+            zU = z0 + 0.5 * md4.dt * (P0 @ (Ak @ z0))
+            print("        擾乱 %s：線形の列 r(1) %.4e ｜ r_max（1024 まで）%.4e〔ステップ %d〕｜ r(1024) %.3e ｜ 最初のステップの max|δU^h| %.2e"
+                  % (ic, r[1], r.max(), int(np.argmax(r)), r[-1], float(max(np.abs(f_).max() for f_ in md4.fields(zU)))), flush=True)
 
 
 def main_scan():
