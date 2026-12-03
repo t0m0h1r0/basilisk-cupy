@@ -548,6 +548,8 @@ def main():
         return main_drop64()
     if "--diag" in sys.argv:
         return main_diag()
+    if "--norms" in sys.argv:
+        return main_norms()
     # F1・F2
     for kind, name, lim in (("g", "F1 重力", 1e-4), ("t", "F2 表面張力", 1e-3)):
         good = True
@@ -643,6 +645,24 @@ def main():
             for th in (0.5, 0.55, 0.75, 1.0):
                 row.append(rho_max(y, dr * y, th) ** (per / y) / amp_ex - 1.0)
             print("    d/Ω = %.2f・y = %.2f：θ = 0.5・0.55・0.75・1.0 → %s" % (dr, y, "・".join("%+.4f" % v for v in row)))
+
+
+def main_norms():
+    """(表 3・測るだけ) θ ≠ ½ の時の、固有値の絶対値・エネルギーのノルム（(Ωη, w) の座標のユークリッドのノルム）での冪のノルムの最大・数値域の半径（d = 0）。"""
+    import cmath
+    print("(表 3・測るだけ) d = 0。θ・y：固有値の絶対値の最大 ｜ 冪のノルムの最大（n ≤ 4000）｜ 数値域の半径")
+    for th in (0.5, 0.55, 0.75, 1.0):
+        for y in (0.25, 0.5, 1.0):
+            Mx = matrix_theta(y, 0.0, th)
+            P, mx = np.eye(2), 1.0
+            for _ in range(4000):
+                P = Mx @ P
+                mx = max(mx, float(np.linalg.norm(P, 2)))
+            r = 0.0
+            for j in range(720):
+                H = cmath.exp(1j * 2 * math.pi * j / 720) * Mx
+                r = max(r, float(np.linalg.eigvalsh(0.5 * (H + H.conj().T)).max()))
+            print("    θ = %.2f・y = %.2f：%.6f ｜ %.4f ｜ %.4f" % (th, y, rho_max(y, 0.0, th), mx, r))
 
 
 def main_diag():
