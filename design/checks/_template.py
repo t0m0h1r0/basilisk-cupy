@@ -23,6 +23,11 @@
     python design/checks/_template.py --ack 台本.py <外れの数>   # 読む行の結果を読んだ後に、別の命令で。数が印と合わなければ終了の値 1
     python 台本.py --measure local    # 測るだけの行を 1 つ。読む行の後は、上の --ack が無ければ流さない
   行の種類（--tools・--read・--measure）を 2 つ以上渡す・1 つも渡さない時は、何も流さず、終了の値 2。**読む行と測るだけの行を、1 つの命令につながない**（つないでも、--ack が無いので流れない）。
+**退化の場合の語と、道具の行の長さの根拠（#422 の F の対策 7367227572〔12-03、順 79 の線・順 81 の道具の行〕。次の台本からは `entry5`）**
+    PRED の各行に 5 つ目の欄 "退化"：線が比・差・符号で書かれている時、**分母が 0・両方が 0・無限・符号の反転の場合に、当たり・外れのどちらと読むか**（無ければ「該当しない：理由」）。空なら流さない。
+    TOOLS = {"T1": {"長さ": "…"}, "S1 感度": {"長さ": "…"}}：道具の行ごとに、**答えに届くまでの長さ（ステップの数・反復の数・刻み）の根拠を 1 句**（時間発展でない行は「該当しない：理由」）。
+    tools() が返す鍵の全てに、空でない "長さ" が無ければ、読む行も測るだけの行も流さない。
+    entry5(tools, main, {"名前": 測るだけの関数}, PRED, TOOLS, __file__)   # 起動の引数は entry4 と同じ
 push の手順（別の命令 2 つ。2 つ目は、1 つ目から 120 秒以内でなければ push しない）
     python design/checks/_template.py --pr-state <PR の番号>            # PR の状態を取って、手元の印に書く（OPEN でなければ終了の値 1）
     python design/checks/_template.py --push <枝の名前> <PR の番号>     # 印が新しく OPEN の時だけ git push する
@@ -231,6 +236,31 @@ def entry4(tools, reading, measures, predictions, script, pushed_check=_pushed, 
         sys.argv = saved
 
 
+def entry5(tools, reading, measures, predictions, tool_notes, script, pushed_check=_pushed, argv=None, stamp_dir=None):
+    """entry4 に、見込みの「退化」の欄と、道具の行ごとの「長さ」の根拠の欄を足した物。"""
+    bad = None
+    if isinstance(predictions, dict):
+        for k, v in predictions.items():
+            if not (isinstance(v, dict) and str(v.get("退化", "")).strip()):
+                bad = "%s に 退化 が無い（分母 0・両方 0 などの時の読み方。無ければ「該当しない：理由」）" % k
+                break
+    if bad is None and not isinstance(tool_notes, dict):
+        bad = "道具の行の長さの根拠の表（TOOLS）が無い"
+    if bad is not None:
+        print("流さない（%s）。" % bad)
+        sys.exit(1)
+
+    def tools_checked():
+        ok = tools()
+        if isinstance(ok, dict):
+            miss = [str(k) for k in ok if not (isinstance(tool_notes.get(k), dict) and str(tool_notes[k].get("長さ", "")).strip())]
+            if miss:
+                print("道具の行に、長さの根拠が無い：%s" % "・".join(miss))
+                return dict(ok, **{"長さの根拠": False})
+        return ok
+    return entry4(tools_checked, reading, measures, predictions, script, pushed_check, argv, stamp_dir)
+
+
 def time_phase_table(rows, tol=1e-9):
     """比べる時刻の表。rows：(名前, 界面の始めの位置〔セルの単位〕, 1 ステップに進む距離〔セルの単位 = クーラン数〕, ステップの数) の並び。
     戻り値：{名前: {"切れ始めがステップの境": 真偽, "終わりが面の上": 真偽, "終わりの位置の端数": 値}}。印字もする。"""
@@ -351,6 +381,25 @@ def _selftest():
         ok = c1 == 1 and got1 == [] and code1 == 1 and got2 == ["measure"] and (code2 or 0) == 0
         good = good and ok
         print("  entry4・印：数が合わない時は書かない（終了の値 %s）、合う時だけ測るだけの行が流れる（%s）  %s" % (c1, got2, "当たり" if ok else "外れ"))
+        # entry5：退化の欄と、道具の行の長さの根拠
+        P5 = {"Q1": dict(P3["Q1"], 退化="両方 0 の時は当たり（比を作らない）")}
+        N5 = {"T1": {"長さ": "該当しない：代数"}, "S1 感度": {"長さ": "200 ステップ：減る側の成分が 1e-17 になる長さ"}}
+
+        def run5(pred, notes, av):
+            log.clear()
+            code = 0
+            try:
+                entry5(all_ok, rd, ms, pred, notes, "y.py", pushed_check=yes, argv=av, stamp_dir=td)
+            except SystemExit as e:
+                code = e.code
+            return list(log), code
+        rows5 = (("退化の欄が無い", P3, N5, ["--read"], [], 1), ("道具の行の長さの根拠が 1 つ無い", P5, {"T1": {"長さ": "該当しない：代数"}}, ["--read"], [], 1),
+                 ("長さの根拠の表が無い", P5, None, ["--read"], [], 1), ("そろっている", P5, N5, ["--read"], ["read"], 0))
+        for nm, pr, nt, av, want, wcode in rows5:
+            got, code = run5(pr, nt, av)
+            ok = got == want and (code or 0) == wcode
+            good = good and ok
+            print("  entry5・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
     finally:
         shutil.rmtree(td, ignore_errors=True)
     print("門の確かめ：%s" % ("当たり" if good else "外れ"))
