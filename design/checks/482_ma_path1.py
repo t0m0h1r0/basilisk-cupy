@@ -80,10 +80,13 @@ class ModeI(M74.Mode):
         from prototypes.mac_v3.transport3 import Transport3
         from prototypes.mac_v3.viscosity3 import TwoPhaseGridV3
         self.n, self.m, self.ratio, self.carry, self.kind = n, m, ratio, "KA", kind
+        self.rate_carry = "donor" if kind == "donor" else "KA"       # 〔12-03、B の順 87 の表の為に足した〕提供側の輸送の時は、率も提供側の値
         self.g = TwoPhaseGridV3(n, "periodic", rho=(1.0, 1.0 / ratio), mu=(0.0, 0.0), shear="area")
         if kind == "MA":
             from prototypes.mac_v3.ma import TransportMA
             self.T = TransportMA(self.g, m_w=16)
+        elif kind == "donor":
+            self.T = Transport3(self.g, carry="donor")
         else:
             self.T = Transport3(self.g, carry="KA")
         self.C, self.ncyc = C, int(round(1.0 / C))
@@ -109,8 +112,8 @@ class ModeI(M74.Mode):
             e = np.zeros(4 * n)
             e[j] = 1.0
             du, dv = self.fields(e)
-            ap = advect_rate_T(self.g, self.f[k], one + eps * du, zero + eps * dv, carry="KA")
-            am = advect_rate_T(self.g, self.f[k], one - eps * du, zero - eps * dv, carry="KA")
+            ap = advect_rate_T(self.g, self.f[k], one + eps * du, zero + eps * dv, carry=self.rate_carry)
+            am = advect_rate_T(self.g, self.f[k], one - eps * du, zero - eps * dv, carry=self.rate_carry)
             out[:, j] = self.coords((ap[0] - am[0]) / (2 * eps), (ap[1] - am[1]) / (2 * eps))
         return out
 
@@ -205,5 +208,28 @@ def main_table():
               % (a[0], a[1], a[2], a[3], r1, rc, rm, im, fl, nm, dU), flush=True)
 
 
+def nine_job(args):
+    kind, ratio = args
+    md = ModeI(64, ratio, 4, kind).build()
+    out = {}
+    for form in ("plain", "P1c"):
+        Ls = md.Lc if form == "P1c" else md.Lp
+        out[form] = (float(md.march(form, "L", 1)[1]), float(md.march(form, "S", 1)[1]), md.floquet(form), max(md.wnorm(Ls[k], k, k + 1) for k in range(md.ncyc)))
+    return args, out
+
+
+def main_nine():
+    """測るだけ（#482 の B の 7368129823：順 87 の表の列 (i)）：輸送 3 つ（提供側・K-A・MA）× 形 2 つ（素の形・P1c）× 密度比 1e3・3e3・1e4 の、線形の `r(1)`（擾乱 L・S）。
+    R2c は、非粘性・力なしでは P1c と同じ式（土台は `u − g`、掛け戻しは無い：15.1 節の定義と 36.1 節 (iii)）なので、P1c の値を写す。"""
+    from multiprocessing import Pool
+    jobs = [(kind, r) for kind in ("donor", "KA", "MA") for r in (1e3, 3e3, 1e4)]
+    with Pool(9) as pool:
+        res = pool.map(nine_job, jobs)
+    for (kind, r), out in res:
+        for form in ("plain", "P1c"):
+            rl, rs, fl, nm = out[form]
+            print("    輸送 %s・形 %s・密度比 %g：r(1) L %.4e ｜ S %.4e ｜ 周期ごとの固有値（m = 4）%.6f ｜ 1 ステップのノルムの最大 %.4f" % (kind, form, r, rl, rs, fl, nm), flush=True)
+
+
 if __name__ == "__main__":
-    entry5(tools, main, {"table": main_table}, PRED, TOOLS, __file__)
+    entry5(tools, main, {"table": main_table, "nine": main_nine}, PRED, TOOLS, __file__)
