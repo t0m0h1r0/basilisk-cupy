@@ -354,3 +354,29 @@ def test_cli_command_only_after_double_dash(tmp_path, capsys):
         with pytest.raises(SystemExit) as e:
             J.main(argv)
         assert e.value.code == 2 and not os.path.exists(d)
+
+
+def test_every_script_is_checked(tmp_path):
+    """E's Major 1 on #534: with several --script, (i) and (iii) hold for each (here the second one fails)."""
+    r, _, c2 = _repo(tmp_path)
+    with open(os.path.join(r, "new.py"), "w") as fh:
+        fh.write("print(1)\n")
+    msg = _refused(tmp_path, str(tmp_path / "j"), [PY, "-c", "1"], cwd=r, commit=c2, scripts=["run.py", "new.py"])
+    assert "(i) new.py" in msg and "(i) run.py" not in msg
+    os.remove(os.path.join(r, "new.py"))
+    with open(os.path.join(r, "lib", "b.py"), "a") as fh:
+        fh.write("x = 2\n")
+    msg = _refused(tmp_path, str(tmp_path / "j"), [PY, "-c", "1"], cwd=r, commit=c2, scripts=["run.py", "lib/b.py"])
+    assert "(iii) lib/b.py" in msg and "(iii) run.py" not in msg
+
+
+def test_cli_command_may_contain_double_dash(tmp_path, capsys):
+    """The command is everything after the FIRST --, so a -- inside the command is kept (passed to the program)."""
+    d = str(tmp_path / "j")
+    code = "import sys; print('ARGS', sys.argv[1:], flush=True)"
+    assert J.main(["launch", d, "--", PY, "-c", code, "--", "x"]) == 0
+    _wait_end(d)
+    with open(os.path.join(d, "job.json")) as fh:
+        assert json.load(fh)["cmd"] == [PY, "-c", code, "--", "x"]
+    with open(os.path.join(d, "log")) as fh:
+        assert "ARGS ['--', 'x']" in fh.read()
