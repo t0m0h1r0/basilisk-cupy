@@ -14,7 +14,13 @@
   `--read`：見込みは PRED。
 
 実行の記録
-  （下に、流した後で足す）
+  `--tools` 1 回目（コミット 9febac2）：(T1) 同期：2 次元の全体 1.651393、波数ごとの最大 1.651393  当たり ｜ **(T2) 外れ（周期からの外れ 2.7e-10）** ｜ (S1 感度) 全ての行が後へ：1.000000・1.000000  当たり
+    切り分け：外れは "rows" だけ（sync・behind は 0、ahead は 6.1e-17）。"rows" は、ずれの向きが替わる行の境の 8 セルで 2.7e-10（ε の 3 %）違い、2 セルで、混ざった・純の区別が替わる：
+    行ごとにずれた配置は、厳密には周期の配置でない（境の行で、PLIC の線が y の向きの成分を持ち、体積率が少し移る）。**読む行は流していない。**
+  〔直し（読む行を流す前）〕"rows" は、周期の写像の冪 `Fⁿ` ではなく、**実際に進む基の状態に沿った 4n ステップの積 `Π_n`** で読む（格子の上を進む帯をそのまま追う。ずらし戻しは使わない）。
+    道具の行 T2 は「sync・behind・ahead が周期（1e-12）」と「同期では、1 周期の積のノルムが `‖F‖` と 1e-8 で同じ」に替えた。線の数（30）と見立ては同じ。**読む長さは 8 周期から 4 周期に縮めた**（1 ステップごとに
+    輸送・率・射影の行列を作り直すので、8 周期は 10 分に収まらない。記録の `r_max` は 17 ステップ目＝約 4 周期。線は、厳しくなる側）。
+  （下に、続きを足す）
 """
 
 from __future__ import annotations
@@ -47,16 +53,16 @@ N, RATIO, C, EPS, MW = 32, 1e4, 0.25, 1e-8, 2
 
 TOOLS = {
     "T1": {"長さ": "該当しない：周期の積の固有値"},
-    "T2": {"長さ": "4 ステップ（1 周期）"},
+    "T2": {"長さ": "4 ステップ（1 周期）：周期の確かめと、1 周期の積の照合"},
     "S1 感度": {"長さ": "該当しない：周期の積の固有値とノルム"},
 }
 
 PRED = {
     "M3 行ごとにずれた基の状態で、周期の写像の冪のノルムが、記録の増幅の桁まで育つ": {
-        "線": "N = 32、密度比 1e4、K-A、P1c、基の状態 \"rows\"（ε = 1e-8、m = 2）：`max_{n ≤ 8} ‖Fⁿ‖_{M₀}` ≥ 30（エネルギーで 900 倍以上）",
+        "線": "N = 32、密度比 1e4、K-A、P1c、基の状態 \"rows\"（ε = 1e-8、m = 2）：実際に進む基の状態に沿った 4n ステップの積 `Π_n` のノルム（入力は始めの質量、出力は終わりの質量）の `max_{n ≤ 4}` ≥ 30（エネルギーで 900 倍以上）〔流す前の直し：`Fⁿ`・n ≤ 8 から。理由は頭の注〕",
         "見積もり": "見立て：縁が面を通るステップごとの過渡の増幅（1 ステップのノルム 4.1：46.3 節の「先へ」の値）が、周期ごとに重なる。#536 の密度比 1e4・擾乱 L：`r` は 8 ステップ目の 13.6 から 17 ステップ目の 1.34e4（約 1e3 倍、振幅で約 30 倍）。重ならなければ、冪のノルムは 4〜6 のまま：外れうる",
         "感度": "S1 感度",
-        "時刻": "周期の終わり（縁が、ずれ ε を除いて面の上に在る時刻）ごとのノルム。8 周期 = 32 ステップ：記録の `r_max` は 17 ステップ目（約 4 周期）",
+        "時刻": "周期の終わり（縁が、ずれ ε を除いて面の上に在る時刻）ごとのノルム。4 周期 = 16 ステップ：記録の `r_max` は 17 ステップ目（約 4 周期）",
         "退化": "ノルムが有限でなければ外れ",
     },
 }
@@ -159,6 +165,62 @@ class Full:
         return out
 
 
+def chain_norms(kind, ncyc, n=N, ratio=RATIO, eps=EPS, report=None):
+    """実際に進む基の状態に沿った、4·ncyc ステップの積のノルム（周期の終わりごと）。ずらし戻しは使わない。"""
+    from prototypes.mac_v3.grid3 import advect_rate3
+    fu = Full(kind, n, ratio, eps)
+    g, nz, nc = fu.g, fu.nz, n * n
+    D = np.zeros((nc, nz))
+    G = np.zeros((nz, nc))
+    for j in range(nz):
+        e = np.zeros(nz)
+        e[j] = 1.0
+        D[:, j] = g.div(*fu.fields(e)).ravel()
+    for j in range(nc):
+        e = np.zeros(nc)
+        e[j] = 1.0
+        G[:, j] = fu.vec(*g.grad(e.reshape(n, n)))
+    one, zero = np.ones((n, n)), np.zeros((n, n))
+    I = np.eye(nz)
+
+    def massv(f):
+        mu, mv = g.face_mass(f)
+        return fu.vec(mu, mv)
+
+    def P(f):
+        c = g.V / massv(f)
+        CG = c[:, None] * G
+        return I - CG @ np.linalg.pinv(D @ CG, rcond=1e-12) @ D
+    f = fu.f[0]
+    w0 = np.sqrt(massv(f))
+    P0 = P(f)
+    Pi = I.copy()
+    out = []
+    for s_ in range(4 * ncyc):
+        Tk = np.zeros((nz, nz))
+        Ak = np.zeros((nz, nz))
+        f1 = None
+        for j in range(nz):
+            e = np.zeros(nz)
+            e[j] = 1.0
+            du, dv = fu.fields(e)
+            f1, tu, tv = fu.T.step(f, du.copy(), dv.copy(), one.copy(), zero.copy(), fu.dt)
+            Tk[:, j] = fu.vec(tu, tv)
+            ap = advect_rate3(g, f, one + 1e-6 * du, zero + 1e-6 * dv, carry="KA")
+            am = advect_rate3(g, f, one - 1e-6 * du, zero - 1e-6 * dv, carry="KA")
+            Ak[:, j] = fu.vec((ap[0] - am[0]) / 2e-6, (ap[1] - am[1]) / 2e-6)
+        f1 = np.asarray(f1, float)
+        P2 = P(f1)
+        Pi = (P2 @ Tk @ (I - 0.5 * fu.dt * (I - P0) @ Ak)) @ Pi
+        f, P0 = f1, P2
+        if s_ % 4 == 3:
+            w1 = np.sqrt(massv(f))
+            out.append(float(np.linalg.norm(w1[:, None] * Pi / w0[None, :], 2)))
+            if report:
+                print("    %s：%d 周期の積のノルム %.4f" % (kind, len(out), out[-1]), flush=True)
+    return out
+
+
 def periodic_dev(fu):
     return float(np.abs(fu.f[4] - np.roll(fu.f[0], 1, 0)).max())
 
@@ -171,9 +233,12 @@ def tools():
     r_modes = max(M74.Mode(N, RATIO, m, "KA").build().floquet("P1c") for m in range(1, 16))
     ok["T1"] = abs(r_full - r_modes) <= 1e-4
     print("(T1) 同期：2 次元の全体の固有値の最大 %.6f、波数ごとの最大 %.6f  %s" % (r_full, r_modes, "当たり" if ok["T1"] else "外れ"))
-    w2 = max(periodic_dev(Full(k)) for k in ("sync", "behind", "ahead", "rows"))
-    ok["T2"] = w2 <= 1e-12
-    print("(T2) 4 つの基の状態の周期からの外れ %.1e  %s" % (w2, "当たり" if ok["T2"] else "外れ"))
+    w2 = max(periodic_dev(Full(k)) for k in ("sync", "behind", "ahead"))
+    c1 = chain_norms("sync", 1)[0]
+    f1n = sync.power_norms(1)[0]
+    ok["T2"] = w2 <= 1e-12 and abs(c1 / f1n - 1.0) <= 1e-8
+    print("(T2) sync・behind・ahead の周期からの外れ %.1e（rows は %.1e：周期でない）。同期の 1 周期の積のノルム %.6f、‖F‖ %.6f  %s"
+          % (w2, periodic_dev(Full("rows")), c1, f1n, "当たり" if ok["T2"] else "外れ"))
     beh = Full("behind").build()
     rb, nb = beh.rho(), beh.power_norms(1)[0]
     ok["S1 感度"] = rb <= 1.0 + 1e-6 and nb <= 1.0 + 1e-6 and r_full >= 1.05
@@ -183,12 +248,7 @@ def tools():
 
 
 def main():
-    res = {}
-    for kind in ("sync", "ahead", "rows"):
-        fu = Full(kind).build()
-        pn = fu.power_norms(8)
-        res[kind] = (fu.rho(), pn)
-        print("    %s：周期ごとの固有値の最大 %.6f ｜ ‖Fⁿ‖（n = 1〜8）%s" % (kind, res[kind][0], "・".join("%.3f" % v for v in pn)), flush=True)
+    res = {"rows": (None, chain_norms("rows", 4, report=True))}
     mx = max(res["rows"][1])
     hit = bool(np.isfinite(mx)) and mx >= 30.0
     out = {"M3 行ごとにずれた基の状態で、周期の写像の冪のノルムが、記録の増幅の桁まで育つ": hit}
@@ -196,5 +256,12 @@ def main():
     return out
 
 
+def main_ref():
+    """測るだけ：同期・全ての行が先へ、の周期の写像の固有値と冪のノルム（n = 1〜8）。"""
+    for kind in ("sync", "ahead"):
+        fu = Full(kind).build()
+        print("    %s：周期ごとの固有値の最大 %.6f ｜ ‖Fⁿ‖（n = 1〜8）%s" % (kind, fu.rho(), "・".join("%.3f" % v for v in fu.power_norms(8))), flush=True)
+
+
 if __name__ == "__main__":
-    entry5(tools, main, {}, PRED, TOOLS, __file__)
+    entry5(tools, main, {"ref": main_ref}, PRED, TOOLS, __file__)
