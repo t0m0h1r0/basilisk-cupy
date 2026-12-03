@@ -249,7 +249,7 @@ def t4(res):
                     o = other[reg][kind]["times"][tn]["d"]
                     devs += [abs(a - b) / abs(a) for a, b in zip(tv["d"], o) if a != 0]
     m = max(devs) if devs else None
-    return {"ok": (m is not None and m <= 0.05), "max_rel_dev": m}
+    return {"ok": None if m is None else m <= 0.05, "max_rel_dev": m}    # nothing compared: not read
 
 
 def t3(outdir, old):

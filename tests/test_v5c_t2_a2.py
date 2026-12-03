@@ -249,6 +249,45 @@ def test_shares_from_known_ratio(tmp_path, env):
         assert abs(t["share_if_rest_2nd"] - s) < 1e-6 and abs(t["share_bound"] - b) < 1e-6
 
 
+def test_shares_use_the_finest_pair(tmp_path, env):
+    """E's S1 on #533 (7366316210): first and second order mixed, R changes with k; the share columns use the finest
+    pair R = d_2/d_3 (hand computed from d), not d_1/d_2."""
+    c = 2.0 / (TAU0 / 2)                                           # c tau_1^2 = 2 a tau_1 with a = 1: R varies with k
+    res = run_case(tmp_path / "mix", env, a=1.0, c=c)
+    t = res["groups"][G]["regions"]["帯"]["max"]["times"]["T"]
+    d = t["d"]
+    R = d[2] / d[3]
+    assert abs(d[1] / d[2] - R) > 0.01 * R                         # the two pairs differ in this record
+    assert abs(t["share_if_rest_2nd"] - (4 - R) / R) < 1e-9 and abs(t["share_bound"] - 2 / R) < 1e-9
+
+
+def test_t4_not_read_is_none(tmp_path, env):
+    """E's T2 on #533: T4 not read -> the record's T4.ok is None (never true): stage A only; and the T4 runs present
+    but no region readable (every region under 10 faces, so no d to compare)."""
+    d = str(tmp_path / "n")
+    write_group(d, env, "MA", 1000.0, 32, a=1.0, c=0.0)
+    write_group(d, env, "MA", 1000.0, 32, a=1.0, c=0.0, mw=8)
+    write_group(d, env, "MA", 1000.0, 32, a=1.0, c=0.0, mw=64)
+    res = A.read(d, ("A",))
+    assert res["T4"]["ok"] is None and res["T4"]["max_rel_dev"] is None
+    from prototypes.mac_v3 import v5b_run as R
+    saved = R._regions
+
+    def tiny(n, f):
+        g = regions(n, f)
+        for key in g:
+            b = np.zeros_like(g[key])
+            b[np.flatnonzero(g[key])[:5]] = True
+            g[key] = b
+        return g
+    R._regions = tiny
+    try:
+        res = A.read(d, ("A", "T4"))
+    finally:
+        R._regions = saved
+    assert res["T4"]["ok"] is None and res["T4"]["max_rel_dev"] is None
+
+
 def test_default_tiers_without_c():
     """F's decision on #533 (7366091265): stage C is not run and e_k not read; the default tiers are A and T4."""
     import inspect
@@ -277,6 +316,9 @@ MUTANTS = [
     ("T1 T4 max only", "for kind in (\"max\", \"L2\"):\n                if kind not in r", "for kind in (\"max\",):\n                if kind not in r"),
     ("T2 T4 None true", "return {\"ok\": None, \"max_rel_dev\": None}", "return {\"ok\": True, \"max_rel_dev\": None}"),
     ("S share bound", "\"share_bound\": 2 / Rr if Rr", "\"share_bound\": d[1] / d[2] if Rr"),
+    ("S1 share bound d1/d2", "Rr = d[2] / d[3] if d[3] > 0 else None", "Rr = d[1] / d[2] if d[2] > 0 else None"),
+    ("T2 T4 None true at the end", "return {\"ok\": None if m is None else m <= 0.05", "return {\"ok\": (m is None or m <= 0.05)"),
+    ("T2' nothing compared is False", "return {\"ok\": None if m is None else m <= 0.05", "return {\"ok\": (m is not None and m <= 0.05)"),
     ("S share", "\"share_if_rest_2nd\": (4 - Rr) / Rr if Rr", "\"share_if_rest_2nd\": (4 - Rr) / 4 if Rr"),
 ]
 
@@ -298,7 +340,8 @@ def test_mutants_fail(name, old, new, tmp_path, monkeypatch):
     for fn in (test_first_order_remains, test_second_order_only, test_split_over_read_times, test_line_at_ten_percent,
                test_gate_T_floor, test_t4_mw, test_width_includes_zero, test_group_gate_mixed_runs,
                test_group_and_floor_gates_decide_the_word, test_not_done_run_is_not_read, test_l2_norm_is_its_own,
-               test_small_region_is_not_read, test_t4_l2_and_none, test_shares_from_known_ratio):
+               test_small_region_is_not_read, test_t4_l2_and_none, test_shares_from_known_ratio,
+               test_shares_use_the_finest_pair, test_t4_not_read_is_none):
         try:
             fn(tmp_path / fn.__name__, env)
         except AssertionError:
