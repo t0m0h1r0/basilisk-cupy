@@ -20,7 +20,8 @@ A prediction row is read from both disturbances: 当たり only if L and S both 
 確かめられない. Recorded beside: the stop step and time, r_max, its time, P (the max of r over each quarter), the
 speed ratio inf_ratio_max, r_step1, unperturbed_dev_max (F: the keys D named for the mechanism), margin_min, W_min
 (not read).
-Usage: python -m prototypes.mac_v3.e4i_boundary <outdir> <out.json>
+The margin set (#145 F 7366996949): see MARGIN, PRED_MARGIN and read_margin below (third argument "margin").
+Usage: python -m prototypes.mac_v3.e4i_boundary <outdir> <out.json> [margin]
 """
 
 from __future__ import annotations
@@ -43,11 +44,17 @@ def jobs():
     return [(form, r, ic) for form in FORMS for r in RATIOS for ic in ICS]
 
 
-def key(form, r, ic):
-    return "%s_r%g_%s" % (form, r, ic)
+def key(form, r, ic, dt_h=0.25):
+    return "%s_r%g_%s%s" % (form, r, ic, "" if dt_h == 0.25 else "_dt%g" % dt_h)
 
 
-def run_one(form, ratio, ic):
+# the margin set (#145 F 7366996949, G3 / G7): (i) where the growth starts, P1c 2e3 / 3e3 / 5e3 x L / S; (ii) the
+# Courant number, P1c 1e3 with dt = 0.5 h x L / S; controls: K-A 5e3 L and K-A 1e3 dt = 0.5 h L (r_max = 1.0 expected)
+MARGIN = ([("P1c", r, ic, 0.25) for r in (2e3, 3e3, 5e3) for ic in ICS] + [("P1c", 1e3, ic, 0.5) for ic in ICS]
+          + [("KA", 5e3, "L", 0.25), ("KA", 1e3, "L", 0.5)])
+
+
+def run_one(form, ratio, ic, dt_h=0.25):
     from prototypes.mac_v3 import stage1 as S
     from prototypes.mac_v3.ka import default_ka
     from prototypes.mac_v3.p1b import default_form
@@ -56,29 +63,31 @@ def run_one(form, ratio, ic):
     ctx = default_form("P1c") if form == "P1c" else contextlib.nullcontext()
     with default_ka(), ctx, capture() as cap, warnings.catch_warnings(record=True) as ws:
         warnings.simplefilter("always")
-        r = S.y7_run(ratio=ratio, ic=ic)
+        r = S.y7_run(ratio=ratio, ic=ic, dt_h=dt_h)
     unconv = sum(1 for w in ws if "convergence" in str(w.message) and "not reached" in str(w.message))
     inst = cap.built[-1] if cap.built else None
     st = str(r.get("status"))
-    r["dossier"] = _dossier(inst, r.get("steps"), r.get("dt"), {"case": "Y7", "N": 64, "ratio": ratio, "ic": ic},
+    r["dossier"] = _dossier(inst, r.get("steps"), r.get("dt"), {"case": "Y7", "N": 64, "ratio": ratio, "ic": ic,
+                                                               "dt_h": dt_h},
                             st, st == "DONE", int(r.get("unconverged") or 0) + unconv)
     r["built"] = [type(b).__name__ for b in cap.built]
     return r
 
 
 def _job(a):
-    outdir, form, ratio, ic = a
-    p = os.path.join(outdir, key(form, ratio, ic) + ".json")
+    outdir, form, ratio, ic = a[:4]
+    dt_h = a[4] if len(a) > 4 else 0.25
+    p = os.path.join(outdir, key(form, ratio, ic, dt_h) + ".json")
     t0 = time.time()
     try:
-        r = run_one(form, ratio, ic)
+        r = run_one(form, ratio, ic, dt_h)
     except Exception as exc:                                  # noqa: BLE001 -- recorded
         r = {"status": "CRASHED", "blew": repr(exc)[:300]}
-    r = dict(r, form=form, wall_seconds=time.time() - t0)
+    r = dict(r, form=form, dt_h=dt_h, wall_seconds=time.time() - t0)
     with open(p + ".tmp", "w") as fh:
         json.dump(r, fh, default=lambda o: o.tolist() if hasattr(o, "tolist") else str(o))
     os.replace(p + ".tmp", p)
-    print("run=%s %s %s %.0fs" % (key(form, ratio, ic), r.get("status"), r.get("blew"), time.time() - t0), flush=True)
+    print("run=%s %s %s %.0fs" % (key(form, ratio, ic, dt_h), r.get("status"), r.get("blew"), time.time() - t0), flush=True)
     return p
 
 
@@ -151,17 +160,95 @@ def read(outdir):
     return out
 
 
+# ---- the margin set's prediction (fixed before the run): D's #482 comment 7367123725, copied as given ----------------
+# per P1c run: D's linear r(1) and linear r_max (reference, not read), prediction 1 r_step1 in [lo, hi] (both sides,
+# r(1) +- 5 %), prediction 2 r_max (one side: "<=" / ">="), prediction 3 the stop ("止まらない"). Grounds as D wrote:
+# 1 (確) the one-step formula matches S1Box.step, (未) #518 36-37; 2 (未) #518 37, (仮) the linear growth lasts to the
+# bound; 3 (仮), not from the formula. K-A's 2 controls: no prediction from D (F: r_max = 1.0 expected; recorded only).
+PRED_MARGIN = {
+    "P1c_r2000_L": {"lin_r1": 0.6286, "r1": (0.597, 0.660), "lin_rmax": 1.0, "rmax": ("<=", 4.0), "stop": "止まらない"},
+    "P1c_r2000_S": {"lin_r1": 0.9931, "r1": (0.943, 1.043), "lin_rmax": 1.0, "rmax": ("<=", 4.0), "stop": "止まらない"},
+    "P1c_r3000_L": {"lin_r1": 1.444, "r1": (1.37, 1.52), "lin_rmax": 3.99e3, "rmax": (">=", 40.0), "stop": "止まらない"},
+    "P1c_r3000_S": {"lin_r1": 0.9931, "r1": (0.943, 1.043), "lin_rmax": 18.8, "rmax": (">=", 1.9), "stop": "止まらない"},
+    "P1c_r5000_L": {"lin_r1": 4.151, "r1": (3.94, 4.36), "lin_rmax": 6.5e12, "rmax": (">=", 40.0), "stop": "止まらない"},
+    "P1c_r5000_S": {"lin_r1": 0.9931, "r1": (0.943, 1.043), "lin_rmax": 5.1e9, "rmax": (">=", 2.0), "stop": "止まらない"},
+    "P1c_r1000_L_dt0.5": {"lin_r1": 0.6621, "r1": (0.629, 0.695), "lin_rmax": 1.1e14, "rmax": (">=", 10.0),
+                          "stop": "止まらない"},
+    "P1c_r1000_S_dt0.5": {"lin_r1": 0.9908, "r1": (0.941, 1.040), "lin_rmax": 5.8e11, "rmax": (">=", 2.0),
+                          "stop": "止まらない"},
+}
+
+
+def gate_expect(r, form, ratio, ic, dt_h):
+    """E's minor 1 on #536: the run against its planned values (expect): case, N, ratio, disturbance, dt_h, dt, the
+    form and carry; the planned steps 1024; the status DONE / STOPPED with the stop step matching the record."""
+    from prototypes import dossier as DS
+    if r is None:
+        return "確かめられない（本が無い）"
+    if r.get("status") not in {"DONE", "STOPPED"}:
+        return "確かめられない（本が %s）" % r.get("status")
+    if r.get("steps_planned") != 1024:
+        return "確かめられない（計画のステップ数）"
+    if r["status"] == "STOPPED" and r.get("steps") != stop_step(r):
+        return "確かめられない（止まったステップが記録と合わない）"
+    if r["status"] == "DONE" and r.get("steps") != 1024:
+        return "確かめられない（ステップ数）"
+    d = r.get("dossier") or {}
+    dg = dict(d, convergence=dict(d.get("convergence") or {}, status="DONE", finite=True))
+    ex = {"case": "Y7", "N": 64, "ratio": ratio, "ic": ic, "dt_h": dt_h, "dt": [dt_h / 64, 1e-12],
+          "scheme.form": "P1c" if form == "P1c" else "plain", "scheme.carry": "KA"}
+    g = DS.check_dossier([dg], {"t_end": r["steps"] * r["dt"], "t_measure": []}, {"free": [], "expect": ex})
+    return "OK" if g["status"] == "OK" else "確かめられない（門：%s）" % g["status"]
+
+
+def _side(x, rel):
+    op, v = rel
+    return "当たり" if (x <= v if op == "<=" else x >= v) else "外れ"
+
+
+def read_margin(outdir):
+    """Per run: the gate, then three columns read apart (F / B): r_step1, r_max (the transient growth, E4 (i)'s line)
+    and the stop with the last r (lasting instability); each prediction's hit / miss in its own column."""
+    out = {"runs": {}}
+    for form, ratio, ic, dt_h in MARGIN:
+        k = key(form, ratio, ic, dt_h)
+        p = os.path.join(outdir, k + ".json")
+        r = json.load(open(p)) if os.path.exists(p) else None
+        g = gate_expect(r, form, ratio, ic, dt_h)
+        rec = {"gate": g}
+        if r is not None:
+            rec.update({x: r.get(x) for x in ("status", "steps", "dt", "r_max", "t_r_max", "P", "r_step1",
+                                              "unperturbed_dev_max", "inf_ratio_max", "margin_min", "W_min", "blew")})
+            rec["r_end"] = (r.get("r") or [None])[-1]
+            rec["stop_step"] = stop_step(r)
+            rec["t_stop"] = None if rec["stop_step"] is None else rec["stop_step"] * r["dt"]
+        pr = PRED_MARGIN.get(k)
+        rec["pred"] = pr
+        if g == "OK" and pr is not None:
+            lo, hi = pr["r1"]
+            rec["hit_r_step1"] = "当たり" if lo <= r["r_step1"] <= hi else "外れ"
+            rec["hit_r_max"] = _side(r["r_max"], pr["rmax"])
+            rec["hit_stop"] = "当たり" if (r["status"] == "DONE") == (pr["stop"] == "止まらない") else "外れ"
+        else:
+            rec["hit_r_step1"] = rec["hit_r_max"] = rec["hit_stop"] = None if pr is None else "確かめられない"
+        out["runs"][k] = rec
+    return out
+
+
 def main(argv):
     from concurrent.futures import ProcessPoolExecutor
     outdir, out = argv[0], argv[1]
     os.makedirs(outdir, exist_ok=True)
     if os.listdir(outdir):
         raise SystemExit("the output directory is not empty: %s" % outdir)
+    margin = len(argv) > 2 and argv[2] == "margin"
+    todo = [(outdir,) + j for j in MARGIN] if margin else [(outdir,) + j for j in jobs()]
     with ProcessPoolExecutor(int(os.environ.get("WORKERS", "8"))) as ex:
-        list(ex.map(_job, [(outdir,) + j for j in jobs()]))
-    res = read(outdir)
+        list(ex.map(_job, todo))
+    res = read_margin(outdir) if margin else read(outdir)
     json.dump(res, open(out, "w"), ensure_ascii=False, default=float)
-    print("stage=done", json.dumps(res["rows"], ensure_ascii=False), flush=True)
+    print("stage=done", json.dumps(res["runs"] if margin else res["rows"], ensure_ascii=False, default=str)[:2000],
+          flush=True)
 
 
 if __name__ == "__main__":
