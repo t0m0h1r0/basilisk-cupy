@@ -259,7 +259,8 @@ MMUTANTS = [
     ("m status", "if r.get(\"status\") not in {\"DONE\", \"STOPPED\"}:", "if False:"),
     ("m stop step", "if r[\"status\"] == \"STOPPED\" and r.get(\"steps\") != stop_step(r):", "if False:"),
     ("hit after gate", "if g == \"OK\" and pr is not None:", "if r is not None and pr is not None:"),
-    ("table 3e3 L r1", "\"r1\": (1.37, 1.52)", "\"r1\": (1.36, 1.52)"),
+    ("table 3e3 L r1", "\"P1c_r3000_L\": {\"lin_r1\": 1.444, \"r1\": (1.37, 1.52)",
+     "\"P1c_r3000_L\": {\"lin_r1\": 1.444, \"r1\": (1.36, 1.52)"),
 ]
 
 
@@ -274,6 +275,166 @@ def test_margin_mutants_fail(name, old, new, tmp_path, monkeypatch):
     monkeypatch.setattr(B, "PRED_MARGIN", mod.PRED_MARGIN)
     failed = False
     for fn in (mtest_all_hit, mtest_columns_apart, mtest_expect_gate, lambda t: test_margin_set_and_table()):
+        try:
+            fn(tmp_path / getattr(fn, "__name__", "t"))
+        except (AssertionError, KeyError, TypeError):
+            failed = True
+    assert failed, name
+
+
+# ---- the MA set on path (i) (#145 F 7367523959; D's prediction 7367691323) ----------------------------------------
+def prec(form, ratio, ic, status="DONE", step=None, r1=None, rmax=None, settings=None, scheme=None, **over):
+    pr = B.PRED_PATH1[B.key(form, ratio, ic)]
+    r = rec("P1c", ratio, ic, status, step)
+    sch = {"integrator": "S1V3", "form": "plain" if form == "iKA" else "P1c", "carry": "KA",
+           "transport": "TransportMA" if form == "iMA" else "Transport3", "code": "abc"}
+    sch.update(scheme or {})
+    st = {"case": "Y7", "N": 64, "ratio": ratio, "ic": ic, "dt_h": 0.25, "path": "i",
+          "m_w": B.M_W if form == "iMA" else None}
+    st.update(settings or {})
+    r["dossier"] = DS.make(time_dict(r["steps"], DT, 0.0, []), st, sch,
+                           {"unconverged": 0, "status": status, "finite": status == "DONE", "warnings": 0})
+    r["r_step1"] = r1 if r1 is not None else sum(pr["r1"]) / 2
+    if rmax is None:
+        rmax = 1.0 if pr["rmax"] is not None and pr["rmax"][0] == "<=" else max(1.0, r["r_step1"])
+    r["r_max"] = rmax
+    r["r_end"] = 0.1
+    r.update(over)
+    return r
+
+
+def pwrite(d, over=None):
+    os.makedirs(d, exist_ok=True)
+    over = over or {}
+    for form, ratio, ic, dt_h in B.PATH1:
+        k = B.key(form, ratio, ic)
+        r = over.get(k, prec(form, ratio, ic))
+        if r is None:
+            continue
+        with open(os.path.join(d, k + ".json"), "w") as fh:
+            json.dump(r, fh)
+    return B.read_path1(d)
+
+
+def test_path1_set_and_table():
+    keys = [B.key(*j[:3]) for j in B.PATH1]
+    assert keys == ["iMA_r1000_L", "iMA_r1000_S", "iMA_r3000_L", "iMA_r3000_S", "iMA_r10000_L", "iMA_r10000_S",
+                    "iKA1_r1000_L", "iKA1_r3000_L", "iKA1_r10000_L", "iKA_r1000_L"]
+    assert sorted(B.PRED_PATH1) == sorted(keys) and B.M_W == 16
+    assert B.PRED_PATH1["iMA_r1000_L"]["r1"] == (21.0, 23.2) and B.PRED_PATH1["iMA_r1000_S"]["rmax"] is None
+    assert B.PRED_PATH1["iKA_r1000_L"]["rmax"] == ("<=", 1.0 + 1e-6)
+
+
+def ptest_all_hit_and_e4i(tmp):
+    res = pwrite(str(tmp / "a"))
+    assert res["tool_row"]["ok"] is True
+    for k, v in res["runs"].items():
+        assert v["hit_r_step1"] == "当たり" and v["hit_stop"] == "当たり", k
+        assert v["hit_r_max"] == (None if B.PRED_PATH1[k]["rmax"] is None else "当たり"), k
+    assert res["runs"]["iMA_r1000_L"]["e4i"] == "増幅がある"
+    assert res["runs"]["iKA1_r1000_L"]["e4i"] == res["runs"]["iKA_r1000_L"]["e4i"] == "過渡の増幅は無い"
+    o = {"iKA_r1000_L": prec("iKA", 1e3, "L", rmax=1.0 + 2e-6), "iKA1_r1000_L": prec("iKA1", 1e3, "L", margin_min=-1e-3)}
+    res = pwrite(str(tmp / "b"), o)
+    assert res["runs"]["iKA_r1000_L"]["e4i"] == "増幅がある" and res["runs"]["iKA_r1000_L"]["hit_r_max"] == "外れ"
+    assert res["runs"]["iKA1_r1000_L"]["e4i"] == "確かめられない（前提）"
+    o = {"iMA_r10000_L": prec("iMA", 1e4, "L", "STOPPED", 600, rmax=1e7)}
+    res = pwrite(str(tmp / "c"), o)
+    v = res["runs"]["iMA_r10000_L"]
+    assert (v["hit_stop"], v["hit_r_max"], v["e4i"][:7]) == ("外れ", "当たり", "確かめられない"[:7])
+
+
+def ptest_tool_row_stops_reading(tmp):
+    for k in B.TOOL_ROW:
+        lo, hi = B.PRED_PATH1[k]["r1"]
+        form, ratio = k.split("_")[0], float(k.split("_")[1][1:])
+        for bad in (lo * 0.999, hi * 1.001):
+            res = pwrite(str(tmp / ("%s%g" % (k, bad))), {k: prec(form, ratio, "L", r1=bad)})
+            assert res["tool_row"]["ok"] is False, (k, bad)
+            assert res["runs"]["iMA_r1000_L"]["hit_r_step1"] == "読まない（道具の行が外れ）", k
+    res = pwrite(str(tmp / "edge"), {"iKA_r1000_L": prec("iKA", 1e3, "L", r1=0.0725)})
+    assert res["tool_row"]["ok"] is True                                # the edge is inside
+
+
+def ptest_columns_apart(tmp):
+    o = {"iMA_r1000_L": prec("iMA", 1e3, "L", r1=20.9, rmax=20.95),
+         "iMA_r3000_L": prec("iMA", 3e3, "L", r1=176.0, rmax=167.9),
+         "iMA_r1000_S": prec("iMA", 1e3, "S", r1=1.0391, rmax=1e3)}
+    res = pwrite(str(tmp / "c"), o)["runs"]
+    assert (res["iMA_r1000_L"]["hit_r_step1"], res["iMA_r1000_L"]["hit_r_max"]) == ("外れ", "外れ")
+    assert (res["iMA_r3000_L"]["hit_r_step1"], res["iMA_r3000_L"]["hit_r_max"]) == ("当たり", "外れ")
+    assert (res["iMA_r1000_S"]["hit_r_step1"], res["iMA_r1000_S"]["hit_r_max"]) == ("外れ", None)
+    assert res["iMA_r1000_S"]["e4i"] == "増幅がある"
+
+
+def ptest_gate(tmp):
+    k = "iMA_r1000_L"
+    bad = {"transport": prec("iMA", 1e3, "L", scheme={"transport": "Transport3"}),
+           "m_w": prec("iMA", 1e3, "L", settings={"m_w": 8}),
+           "path": prec("iMA", 1e3, "L", settings={"path": "ii"}),
+           "integrator": prec("iMA", 1e3, "L", scheme={"integrator": "S1Box"}),
+           "ratio": prec("iMA", 1e3, "L", settings={"ratio": 3000.0}),
+           "ic": prec("iMA", 1e3, "L", settings={"ic": "S"}),
+           "form": prec("iMA", 1e3, "L", scheme={"form": "plain"}),
+           "status": prec("iMA", 1e3, "L", "UNCONVERGED", 1024),
+           "missing": None}
+    for name, r in bad.items():
+        res = pwrite(str(tmp / name), {k: r})
+        assert res["runs"][k]["gate"] != "OK" and res["runs"][k]["hit_r_step1"] == "確かめられない", name
+    res = pwrite(str(tmp / "kaform"), {"iKA_r1000_L": prec("iKA", 1e3, "L", scheme={"form": "P1c"})})
+    assert res["runs"]["iKA_r1000_L"]["gate"] != "OK" and res["tool_row"]["ok"] is False
+    res = pwrite(str(tmp / "ka1tr"), {"iKA1_r3000_L": prec("iKA1", 3e3, "L", scheme={"transport": "TransportMA"})})
+    assert res["runs"]["iKA1_r3000_L"]["gate"] != "OK" and res["tool_row"]["ok"] is False
+
+
+def test_path1_all_hit_and_e4i(tmp_path):
+    ptest_all_hit_and_e4i(tmp_path)
+
+
+def test_path1_tool_row(tmp_path):
+    ptest_tool_row_stops_reading(tmp_path)
+
+
+def test_path1_columns(tmp_path):
+    ptest_columns_apart(tmp_path)
+
+
+def test_path1_gate(tmp_path):
+    ptest_gate(tmp_path)
+
+
+PMUTANTS = [
+    ("tool row ignored", "if rec[\"gate\"] == \"OK\" and out[\"tool_row\"][\"ok\"]:", "if rec[\"gate\"] == \"OK\":"),
+    ("tool row any", "out[\"tool_row\"] = {\"ok\": all(tool.values())", "out[\"tool_row\"] = {\"ok\": any(tool.values())"),
+    ("tool row low", "PRED_PATH1[k][\"r1\"][0] <= r[\"r_step1\"] <= PRED_PATH1[k][\"r1\"][1]", "r[\"r_step1\"] <= PRED_PATH1[k][\"r1\"][1]"),
+    ("tool row high", "PRED_PATH1[k][\"r1\"][0] <= r[\"r_step1\"] <= PRED_PATH1[k][\"r1\"][1]", "PRED_PATH1[k][\"r1\"][0] <= r[\"r_step1\"]"),
+    ("tool row gate", "tool[k] = out[\"runs\"][k][\"gate\"] == \"OK\" and ", "tool[k] = "),
+    ("p r1", "\"当たり\" if pr[\"r1\"][0] <= r[\"r_step1\"] <= pr[\"r1\"][1] else", "\"当たり\" if pr[\"r1\"][0] <= r[\"r_step1\"] else"),
+    ("p stop", "(pr[\"stop\"] == \"止まらない\") == (r[\"status\"] == \"DONE\")", "True"),
+    ("e4i line", "elif r[\"r_max\"] > E4I_LINE:", "elif r[\"r_max\"] > 1.01:"),
+    ("e4i pre", "            elif not pre:\n", "            elif False:\n"),
+    ("e4i done", "            if r[\"status\"] != \"DONE\":\n                rec[\"e4i\"]", "            if False:\n                rec[\"e4i\"]"),
+    ("ex transport", "\"scheme.transport\": \"TransportMA\" if form == \"iMA\" else \"Transport3\"}", "}"),
+    ("ex m_w", "        ex[\"m_w\"] = M_W\n", "        pass\n"),
+    ("ex path", "\"dt\": [0.25 / 64, 1e-12], \"path\": \"i\",", "\"dt\": [0.25 / 64, 1e-12],"),
+    ("ex integrator", "\"scheme.integrator\": \"S1V3\", ", ""),
+    ("ex form", "\"scheme.form\": \"plain\" if form == \"iKA\" else \"P1c\",", "\"scheme.form\": \"plain\" if form == \"iKA\" else \"P1c\"} or {"),
+    ("table MA 1e3 L", "\"iMA_r1000_L\": {\"lin_r1\": 22.14, \"r1\": (21.0, 23.2), \"rmax\": (\">=\", 21.0)",
+     "\"iMA_r1000_L\": {\"lin_r1\": 22.14, \"r1\": (20.9, 23.2), \"rmax\": (\">=\", 20.9)"),
+]
+
+
+@pytest.mark.parametrize("name,old,new", PMUTANTS)
+def test_path1_mutants_fail(name, old, new, tmp_path, monkeypatch):
+    src = open(B.__file__, encoding="utf-8").read()
+    assert src.count(old) == 1, name
+    mod = type(B)("e4p_mut")
+    mod.__dict__["__file__"] = B.__file__
+    exec(compile(src.replace(old, new), "e4p_mut", "exec"), mod.__dict__)
+    monkeypatch.setattr(B, "read_path1", mod.read_path1)
+    monkeypatch.setattr(B, "PRED_PATH1", mod.PRED_PATH1)
+    failed = False
+    for fn in (ptest_all_hit_and_e4i, ptest_tool_row_stops_reading, ptest_columns_apart, ptest_gate,
+               lambda t: test_path1_set_and_table()):
         try:
             fn(tmp_path / getattr(fn, "__name__", "t"))
         except (AssertionError, KeyError, TypeError):
