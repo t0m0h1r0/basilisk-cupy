@@ -24,6 +24,13 @@ again in a new directory (the old one is kept as it is).
     python tools/ops/job_state.py check JOBDIR --wait-start 300 --progress '^stage='   # before saying "started"
     python tools/ops/job_state.py check JOBDIR [--stall 1800] [--progress REGEX] [--done REGEX] [--out FILE]
 
+``launch --commit SHA40 --script PATH [--script PATH ...]`` (#422, F's improvement after the approval slips): before
+anything starts, the working place (the launch's working directory) must (i) hold every PATH in the commit
+(``git cat-file -e SHA:PATH``), (ii) be at that commit (``git rev-parse HEAD``), and (iii) have no change to the
+PATHs from the commit (``git diff --quiet SHA -- PATH``, untracked included through (i)+(iii)). PATHs are from the
+repository's top. If any fails, nothing is started or created and the exit status is 1; the checked commit and
+paths are written to ``job.json`` (``"verified"``). Pass the commit and the paths exactly as the approval names them.
+
 ``--wait-start S`` polls until the job leaves SUBMITTED (at most S seconds), then watches it for ``--grace``
 seconds more (default 10); it succeeds only if the job is then STARTED, RUNNING or DONE (E's Major 2). Give the
 program's own progress line with ``--progress``: the default also matches start-up output.
@@ -128,11 +135,45 @@ class AlreadyUsed(SystemExit):
     pass
 
 
-def launch(jobdir, cmd, cwd=None):
+class NotVerified(SystemExit):
+    pass
+
+
+def _git(cwd, *args):
+    return subprocess.run(["git", "-C", cwd, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def verify(cwd, commit, scripts):
+    """The approved commit and scripts are what will run (see the module text); raises NotVerified with every
+    failed condition, else returns the record written to job.json."""
+    errs = []
+    if not re.fullmatch(r"[0-9a-f]{40}", commit or ""):
+        raise NotVerified("--commit must be the full 40-hex commit, got %r" % commit)
+    if not scripts:
+        raise NotVerified("--commit needs at least one --script")
+    for path in scripts:
+        if _git(cwd, "cat-file", "-e", "%s:%s" % (commit, path)).returncode != 0:          # (i)
+            errs.append("(i) %s is not in commit %s" % (path, commit))
+    head = _git(cwd, "rev-parse", "HEAD")
+    if head.returncode != 0 or head.stdout.strip() != commit:                                # (ii)
+        errs.append("(ii) the working place is at %s, not %s" % (head.stdout.strip() or "?", commit))
+    for path in scripts:
+        if _git(cwd, "diff", "--quiet", commit, "--", ":(top)" + path).returncode != 0:     # (iii)
+            errs.append("(iii) %s differs from commit %s in the working place" % (path, commit))
+    if errs:
+        raise NotVerified("not started: " + "; ".join(errs))
+    return {"commit": commit, "scripts": list(scripts), "cwd": os.path.abspath(cwd)}
+
+
+def launch(jobdir, cmd, cwd=None, commit=None, scripts=()):
     """Start ``cmd`` detached in its own process group; output to ``jobdir/log``, the exit status to ``jobdir/exit``
-    when it ends. ``jobdir`` must be new or empty: one directory, one run (E's Major 1)."""
+    when it ends. ``jobdir`` must be new or empty: one directory, one run (E's Major 1). With ``commit`` (and
+    ``scripts``), :func:`verify` must pass first (nothing is created otherwise)."""
     if os.path.isdir(jobdir) and os.listdir(jobdir):
         raise AlreadyUsed("%s already holds a run: use a new job directory (the old one is kept)" % jobdir)
+    verified = None
+    if commit is not None or scripts:
+        verified = verify(cwd or os.getcwd(), commit, scripts)
     os.makedirs(jobdir, exist_ok=True)
     ex = os.path.join(jobdir, "exit")
     line = "%s; echo $? > %s && mv %s %s" % (" ".join(shlex.quote(c) for c in cmd), shlex.quote(ex + ".tmp"),
@@ -143,6 +184,8 @@ def launch(jobdir, cmd, cwd=None):
                              stdin=subprocess.DEVNULL, start_new_session=True)
     meta = {"cmd": cmd, "cwd": os.path.abspath(cwd or os.getcwd()), "launched": launched, "pid": p.pid,
             "pgid": p.pid, "start_ticks": start_ticks(p.pid)}
+    if verified is not None:
+        meta["verified"] = verified
     with open(os.path.join(jobdir, "job.json"), "w") as fh:
         json.dump(meta, fh)
     with open(os.path.join(jobdir, "pid"), "w") as fh:
@@ -227,7 +270,9 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="what", required=True)
     a = sub.add_parser("launch")
     a.add_argument("jobdir")
-    a.add_argument("cmd", nargs=argparse.REMAINDER)
+    a.add_argument("--commit", help="the approved commit (40 hex); needs --script")
+    a.add_argument("--script", action="append", default=[], help="a path (from the repository top) in the commit")
+    a.add_argument("cmd", nargs="*", help="(none here: the command goes after --)")
     c = sub.add_parser("check")
     c.add_argument("jobdir", nargs="?")
     c.add_argument("--pid", type=int)
@@ -239,14 +284,21 @@ def main(argv=None):
     c.add_argument("--done", help="regex that must be in the log for DONE")
     c.add_argument("--wait-start", type=float, help="poll until not SUBMITTED (at most this many s); then --grace")
     c.add_argument("--grace", type=float, default=10.0, help="seconds watched after the first mark (--wait-start)")
+    argv = list(sys.argv[1:] if argv is None else argv)
+    tail = None
+    if argv[:1] == ["launch"] and "--" in argv:            # the command is everything after the first "--" (options
+        i = argv.index("--")                              # before it, e.g. --commit, are the launch's own)
+        argv, tail = argv[:i], argv[i + 1:]
     a = ap.parse_args(argv)
     if a.what == "launch":
-        cmd = a.cmd[1:] if a.cmd and a.cmd[0] == "--" else a.cmd
+        cmd = tail
+        if a.cmd:
+            ap.error("launch takes the command after -- (got %r before it)" % a.cmd)
         if not cmd:
             ap.error("launch needs a command after --")
         try:
-            pid = launch(a.jobdir, cmd)
-        except AlreadyUsed as exc:
+            pid = launch(a.jobdir, cmd, commit=a.commit, scripts=a.script)
+        except (AlreadyUsed, NotVerified) as exc:
             print(json.dumps({"jobdir": a.jobdir, "error": str(exc)}))
             return 1
         print(json.dumps({"jobdir": a.jobdir, "pid": pid}))
