@@ -169,13 +169,31 @@ def classify_checked(coarse, fine, dt0, group_coarse, group_fine, targets, floor
     return out
 
 
+def time_dict(steps, dt, t0, measure_steps, dts=None, last_dt=None):
+    """The ONE maker of a run's time entry (E on #519): the drivers build both their time_record and the dossier's
+    "time" from it, so a varying (dts) or shortened last step (last_dt) reaches both or neither."""
+    out = {"steps": steps, "dt": dt, "t0": t0, "measure_steps": list(measure_steps)}
+    if dts is not None:
+        out["dts"] = list(dts)
+    if last_dt is not None:
+        out["last_dt"] = last_dt
+    return out
+
+
 def group_from_records(records):
     """The group from the runs' own time records (stage1.y5_run's "time_record": the actual steps, dt, t0 and
     measure_steps) -- never rebuilt from the target (C's important 1 on #496). A run without the record gives an entry
-    that check_time_alignment reports as "確かめられない"."""
+    that check_time_alignment reports as "確かめられない". "dts" and "last_dt" are copied when the record has them
+    (#422 F: without them a run with a shortened last step was judged by steps x dt)."""
     out = []
     for r in records:
         tr = (r or {}).get("time_record") if isinstance(r, dict) else None
-        out.append({} if tr is None else {"steps": tr.get("steps"), "dt": tr.get("dt"), "t0": tr.get("t0"),
-                                          "measure_steps": tr.get("measure_steps", [])})
+        if tr is None:
+            out.append({})
+            continue
+        e = {"steps": tr.get("steps"), "dt": tr.get("dt"), "t0": tr.get("t0"), "measure_steps": tr.get("measure_steps", [])}
+        for k in ("dts", "last_dt"):                  # #422 F: a varying or shortened step must reach the gate
+            if tr.get(k) is not None:
+                e[k] = tr[k]
+        out.append(e)
     return out

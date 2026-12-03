@@ -1,0 +1,44 @@
+[
+ {
+  "filename": "docs/operations.md",
+  "status": "modified",
+  "additions": 1,
+  "deletions": 1
+ },
+ {
+  "filename": "tests/fixtures/pr478_comments.json",
+  "status": "added",
+  "additions": 30,
+  "deletions": 0
+ },
+ {
+  "filename": "tests/fixtures/pr498_comments.json",
+  "status": "added",
+  "additions": 38,
+  "deletions": 0
+ },
+ {
+  "filename": "tests/fixtures/pr499_comments.json",
+  "status": "added",
+  "additions": 62,
+  "deletions": 0
+ },
+ {
+  "filename": "tests/test_merge_check.py",
+  "status": "added",
+  "additions": 154,
+  "deletions": 0
+ },
+ {
+  "filename": "tools/ops/merge_check.py",
+  "status": "added",
+  "additions": 89,
+  "deletions": 0
+ },
+ {
+  "filename": "tools/ops/merge_pr.sh",
+  "status": "modified",
+  "additions": 15,
+  "deletions": 7
+ }
+]

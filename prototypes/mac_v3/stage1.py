@@ -383,7 +383,7 @@ def seeded(row, kw):
 
 # --- Y5 ------------------------------------------------------------------------------------------------------------
 def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t_end_periods=1.0,
-           uniform_mu=False, keep_fields=False, solver_mu=None, n_steps=None):
+           uniform_mu=False, keep_fields=False, solver_mu=None, n_steps=None, extra_steps=()):
     """ratio (V-5's E4 (ii)): the density ratio (None: RHO's 1000, the exact solution of that ratio); t_end_periods:
     the run's end in periods T (the samples stay at T/4, T/2, T, those before the end). #180 V-5b (note 164's T2):
     uniform_mu -- both phases with the heavy phase's viscosity (the exact solution of that pair); keep_fields -- the
@@ -448,7 +448,9 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t
             if st:
                 status, blew = st, "at step %d" % (s_ + 1)
                 break
-            for fr, k in targets.items():
+            # note 167 5 (#526): extra_steps -- more samples at those step numbers (keys "step<k>"), e.g. a time whose
+            # band position is NOT the initial one relative to the grid; the default () changes nothing
+            for fr, k in list(targets.items()) + [("step%d" % e, e) for e in extra_steps]:
                 if s_ + 1 == k:
                     t = k * dt
                     ue, ve = exact(ex, n, t)
@@ -456,7 +458,7 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t
                     sp_ = split(n, u, v, ue, ve, iface, True, True, 32)
                     m = sp_["mapped"]
                     regs = ("band_phys", "interior_heavy", "interior_light")
-                    samples["t%g" % fr] = {
+                    samples[fr if isinstance(fr, str) else "t%g" % fr] = {
                         "t": t, "split": sp_,
                         "tangential_L2_all": math.sqrt(sum(m[r]["e_tau"]["L2"] ** 2 for r in regs)),
                         "normal_L2_all": math.sqrt(sum(m[r]["e_n"]["L2"] ** 2 for r in regs)),
@@ -469,16 +471,32 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t
     if unconv and status == "DONE":
         status = "UNCONVERGED"
     mm, wm = _transport_min(I)
+    from prototypes.time_alignment import time_dict
+    td = time_dict(taken, dt, 0.0, [targets[fr] for fr in sorted(targets) if fr < t_end_periods - 1e-12])
     return {"row": "Y5", "unconverged": unconv, "n": n, "translate": translate, "U": list(U), "dtn": dtn, "dt": dt, "T": T, "tol": tol,
             "steps_planned": steps, "status": status, "blew": blew, "points_ok": status == "DONE",
             "mass": mass, "momentum": mom, "div": div, "cfl_max": cfl, "ke_increase_max": ke_inc,
             "samples": samples, "margin_min": mm, "W_min": wm, "seconds": time.time() - t0,
             "t_end_error": abs(steps * dt - t_end_periods * T),
             # #496 (C's important 1, E's minor 2): the time record for prototypes.time_alignment (the actual values)
-            "time_record": {"steps": taken, "dt": dt, "t0": 0.0, "t_end_target": t_end_periods * T,
-                            "measure_steps": [targets[fr] for fr in sorted(targets) if fr < t_end_periods - 1e-12],
-                            "t_measure_target": [fr * T for fr in sorted(targets) if fr < t_end_periods - 1e-12]},
+            "dossier": _y5_dossier(I, td, n, RHO, MU if solver_mu is None else solver_mu,
+                                   uniform_mu, translate, U, tol, nvec, ratio, t_end_periods, unconv, status, len(ws), u, v, f),
+            "time_record": dict(td, t_end_target=t_end_periods * T,
+                                t_measure_target=[fr * T for fr in sorted(targets) if fr < t_end_periods - 1e-12]),
             **({"fields": (f, u, v)} if keep_fields else {})}
+
+
+def _y5_dossier(I, td, n, RHO, MU, uniform_mu, translate, U, tol, nvec, ratio, t_end_periods, unconv,
+                status, nwarn, u, v, f):
+    """#180 stage 2 (E's dossier): written by the running code (the scheme from the integrator instance I); the time
+    entry td is the same object the time_record is made from (time_alignment.time_dict, E on #519)."""
+    from prototypes import dossier as DS
+    return DS.make(dict(td),
+                   {"case": "Y5", "N": n, "rho": list(RHO), "mu": list(MU), "uniform_mu": bool(uniform_mu),
+                    "translate": bool(translate), "U": list(U), "tol": tol, "nvec": list(nvec), "ratio": ratio,
+                    "t_end_periods": t_end_periods, "initial": "cases.r0_shear.Shear exact at t = 0 (y5.exact)"},
+                   DS.scheme_of(I),
+                   {"unconverged": unconv, "status": status, "finite": DS.finite(u, v, f), "warnings": nwarn})
 
 
 # --- Y7 ------------------------------------------------------------------------------------------------------------

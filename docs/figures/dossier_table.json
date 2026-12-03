@@ -1,0 +1,85 @@
+{
+ "rows": [
+  {
+   "row": "R1 過去の記録 v5b_p1b.json:T2_P1b",
+   "expected": "確かめられない",
+   "got": "確かめられない",
+   "hit": true
+  },
+  {
+   "row": "R1 過去の記録 v5b_p1b.json:T2_KA",
+   "expected": "確かめられない",
+   "got": "確かめられない",
+   "hit": true
+  },
+  {
+   "row": "R1 過去の記録 v5c_p1c_a.json:A",
+   "expected": "確かめられない",
+   "got": "確かめられない",
+   "hit": true
+  },
+  {
+   "row": "R2 合成の 52 例（陽性 5：dt だけ・CFL 固定の格子の組・表の組・rtol の内）",
+   "expected": "外れ 0",
+   "got": "外れ 0 []",
+   "hit": true
+  },
+  {
+   "row": "R2b 機械の変異 88 件（check_dossier・_check_dossier・_same・_rel_ok・view の各比較の反転・真・偽、and/or、not）",
+   "expected": "外れ 0",
+   "got": "外れ 0 []",
+   "hit": true
+  },
+  {
+   "row": "R3 陰性対照：本物の y5、ceil の dt（終わりの時刻の行き過ぎ）",
+   "expected": "INVALID",
+   "got": "INVALID",
+   "reasons": [
+    "関係が成り立たない：dt*steps 一定：0.578125, 0.576171875",
+    "時刻：本 0：終わり 0.578125 は目標 0.57471264367816088 から 3.412e-03",
+    "時刻：本 0：途中の測定 0（0.14453125）は目標 0.14367816091954022 から 8.531e-04",
+    "時刻：本 0：途中の測定 1（0.2890625）は目標 0.28735632183908044 から 1.706e-03",
+    "時刻：本 1：終わり 0.576171875 は目標 0.57471264367816088 から 1.459e-03",
+    "時刻：本 1：途中の測定 0（0.14453125）は目標 0.14367816091954022 から 8.531e-04",
+    "時刻：本 1：途中の測定 1（0.2890625）は目標 0.28735632183908044 から 1.706e-03",
+    "時刻：時刻 0：本どうしの差 1.953e-03"
+   ],
+   "hit": true
+  },
+  {
+   "row": "R4 陽性：本物の y5、dt = T/n",
+   "expected": "OK",
+   "got": "OK",
+   "reasons": [],
+   "scheme": {
+    "integrator": "S1V3",
+    "form": "P1c",
+    "carry": "KA",
+    "advect": true,
+    "transport": "Transport3",
+    "transport_carry": "KA",
+    "stage_solver": "StageSolver",
+    "code": "cbef2bd084832eea"
+   },
+   "hit": true
+  },
+  {
+   "row": "R5 陽性：本物の Y0-11（V-1 の配置、N = 16、dt = T/8・T/16）",
+   "expected": "OK",
+   "got": "OK",
+   "reasons": [],
+   "scheme": {
+    "integrator": "S1V3",
+    "form": "plain",
+    "carry": "donor",
+    "advect": true,
+    "transport": "Transport3",
+    "transport_carry": "donor",
+    "stage_solver": "StageSolver",
+    "code": "cbef2bd084832eea"
+   },
+   "hit": true
+  }
+ ],
+ "all_hit": true
+}
