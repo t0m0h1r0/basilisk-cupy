@@ -3,7 +3,8 @@ transport), KAf (#525: the transport as a product of small steps h_fix = T/(148*
 value), at density ratios 10, 100, 1000; its coefficient and width. NOT "second order or 1.7-1.8" (#518 29.3).
 The runs and the reading are fixed in this commit before the run; run after C / E OK and F's go.
 
-Runs: the plan table of note 169 section 8 (read by machine; the tiers chosen by F: A and C first, T4 the m_w tool row).
+Runs: the plan table of note 169 section 8 (read by machine; the tiers chosen by F: A, and T4 the m_w tool row; stage C
+  is not run and e_k against it not read: F's decision on #533, comment 7366091265).
   Each run: T2 (Y5 moving, uniform viscosity, P1c, K-A), y5_run(n, translate, uniform_mu, ratio, n_steps = steps,
   tol, band_shift_cells, keep_fields, keep_steps = (read2_step,)); the form by context (KA1: none; KAf:
   substep_transport(h_fix); MA: merged_transport(m_w)); the driver writes m_w / h_fix / read2_step from the instance and
@@ -18,7 +19,7 @@ Reading (note 169 4, per form, ratio, N, position, read time, region, norm): d_k
   #532), and (L-i)..(L-iv): (L-ii) B's width excludes 0 and 1/2 |B| tau_0 >= 0.1 d_0 over all of it -> 1 次の項が残る;
   (L-iii) the width includes 0 or 1/2 |B| tau_0 < 0.1 d_0 over all of it -> 見えない; otherwise (L-iv) 読めない;
   any tool row false or under the floor -> (L-i) 読めない. The words of #493 5.4 are recorded beside (unchanged).
-Usage: python -m prototypes.mac_v3.v5c_t2_a2 <outdir> <out.json> <tiers, e.g. A,C,T4> [<#511 runs dir for T3>]
+Usage: python -m prototypes.mac_v3.v5c_t2_a2 <outdir> <out.json> <tiers, e.g. A,T4> [<#511 runs dir for T3>]
 """
 
 from __future__ import annotations
@@ -159,7 +160,7 @@ def group_keys(plan, tiers):
     return groups
 
 
-def read(outdir, tiers=("A", "C", "T4")):
+def read(outdir, tiers=("A", "T4")):
     from prototypes import dossier as DS
     from prototypes.mac_v3 import v5b_run as R
     dc = R._dc()

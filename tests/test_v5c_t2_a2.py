@@ -22,7 +22,7 @@ def regions(n, f):
     return {"重い相の内部": i % 3 == 0, "軽い相の内部": i % 3 == 1, "帯": i % 3 == 2}
 
 
-def write_group(d, plan, form, ratio, n, a, c, a2=None, c2=None, mw=None, floor_eps=1e-14, mod=None):
+def write_group(d, plan, form, ratio, n, a, c, a2=None, c2=None, mw=None, floor_eps=1e-14, mod=None, status=None, W=None):
     """The 5 runs and the floor of one group with q(tau) = base + a tau + c tau^2 at T (a2, c2 at T - j tau0)."""
     os.makedirs(d, exist_ok=True)
     base = np.random.default_rng(1).standard_normal((n, n))
@@ -34,8 +34,9 @@ def write_group(d, plan, form, ratio, n, a, c, a2=None, c2=None, mw=None, floor_
         ex = plan[key]["expect"]
         m = ex["steps"]
         tau = TAU0 / 2 ** kk
-        u = base + a * tau + c * tau ** 2 + (floor_eps if k == "floor" else 0.0)
-        u2 = base + a2 * tau + c2 * tau ** 2 + (floor_eps if k == "floor" else 0.0)
+        w = 1.0 if W is None else np.asarray(W, float).reshape(n, n)      # a spatial weight of the tau terms
+        u = base + w * (a * tau + c * tau ** 2) + (floor_eps if k == "floor" else 0.0)
+        u2 = base + w * (a2 * tau + c2 * tau ** 2) + (floor_eps if k == "floor" else 0.0)
         settings = {"case": "Y5", "N": n, "rho": [1.0, 1.0 / ratio], "mu": [0.01, 0.01], "uniform_mu": True,
                     "translate": True, "U": [1.0, 0.37], "nvec": [1, 2], "tol": ex["tol"], "t_end_periods": 1.0,
                     "band_shift_cells": 0.0, "read2_step": ex["read2_step"], "ratio": ratio}
@@ -50,7 +51,7 @@ def write_group(d, plan, form, ratio, n, a, c, a2=None, c2=None, mw=None, floor_
         if mod:
             mod(k, dos, tr)
         np.savez(os.path.join(d, key + ".npz"), f=np.zeros((n, n)), u=u, v=np.zeros((n, n)), f2=np.zeros((n, n)),
-                 u2=u2, v2=np.zeros((n, n)), status="DONE", time_record=json.dumps(tr), dossier=json.dumps(dos))
+                 u2=u2, v2=np.zeros((n, n)), status=(status or {}).get(k, "DONE"), time_record=json.dumps(tr), dossier=json.dumps(dos))
     return d
 
 
@@ -142,6 +143,118 @@ def test_t4_mw(tmp_path, env):
     assert res["T4"]["ok"] is False and set(words(res, "MA_r1000_n32_p0").values()) == {"L-i"}
 
 
+G = "KA1_r1000_n32_p0"
+
+
+def test_group_gate_mixed_runs(tmp_path, env):
+    """E's (1) on #533: a run of another N / density ratio / position / form in the group makes the group gate fail;
+    a floor run differing in more than tol makes the floor gate fail."""
+    def one(k_bad, change):
+        def mod(k, dos, tr):
+            if k == k_bad:
+                change(dos)
+        return mod
+    changes = {"N": lambda d: d["settings"].update(N=64),
+               "ratio": lambda d: d["settings"].update(rho=[1.0, 0.01], ratio=100.0),
+               "position": lambda d: d["settings"].update(band_shift_cells=1.0 / 3),
+               "form": lambda d: d["scheme"].update(transport="TransportMA")}
+    for name, ch in changes.items():
+        res = run_case(tmp_path / ("g" + name), env, a=1.0, c=0.0, mod=one(2, ch))
+        assert res["groups"][G]["tools"]["group"] != "OK", name
+        res = run_case(tmp_path / ("f" + name), env, a=1.0, c=0.0, mod=one("floor", ch))
+        assert res["groups"][G]["tools"]["floor"] != "OK", name
+        assert set(words(res, G).values()) == {"L-i"}, name
+
+
+def test_group_and_floor_gates_decide_the_word(tmp_path, env):
+    """E's (2): the per-run gates all OK, only the group (or the floor) gate fails (another code) -> (L-i)."""
+    for k_bad, which in ((2, "group"), ("floor", "floor")):
+        def mod(k, dos, tr, k_bad=k_bad):
+            if k == k_bad:
+                dos["scheme"]["code"] = "other"
+        res = run_case(tmp_path / ("c%s" % which), env, a=1.0, c=0.0, mod=mod)
+        t = res["groups"][G]["tools"]
+        assert all(g == "OK" for g in t["gates"].values()) and t[which] != "OK" and t["ok"] is False, which
+        assert set(words(res, G).values()) == {"L-i"}, which
+
+
+def test_not_done_run_is_not_read(tmp_path, env):
+    """E's (3): one run not DONE (stopped / diverged) -> (L-i), though every gate is OK."""
+    for k_bad in (1, "floor"):
+        res = run_case(tmp_path / ("s%s" % k_bad), env, a=1.0, c=0.0, status={k_bad: "STOPPED"})
+        t = res["groups"][G]["tools"]
+        assert all(g == "OK" for g in t["gates"].values()) and t["group"] == "OK" and t["floor"] == "OK"
+        assert t["ok"] is False and set(words(res, G).values()) == {"L-i"}
+
+
+def _w(n, on=1.0, off=0.5):
+    w = np.full(n * n, off)
+    w[:3] = on                                                     # the largest weight once in each region
+    return w
+
+
+def test_l2_norm_is_its_own(tmp_path, env):
+    """E's (4): with a non-uniform difference, the L2 row is the root mean square (not the max)."""
+    res = run_case(tmp_path / "n", env, a=1.0, c=0.0, W=_w(32))
+    r = res["groups"][G]["regions"]["帯"]
+    dmax, dl2 = r["max"]["times"]["T"]["d"][0], r["L2"]["times"]["T"]["d"][0]
+    m = int(regions(32, None)["帯"].sum())
+    nz = (np.arange(32 * 32 * 2)[regions(32, None)["帯"]] < 32 * 32).sum()   # faces carrying u (v is 0)
+    w = _w(32)[np.arange(32 * 32 * 2)[regions(32, None)["帯"]][:nz]]
+    want = dmax * np.sqrt((w ** 2).sum() / m)
+    assert dl2 < 0.9 * dmax and abs(dl2 - want) < 1e-9 * dmax
+
+
+def test_small_region_is_not_read(tmp_path, env):
+    """E's (5): a region of fewer than 10 faces -> (L-i) for that region, the others read."""
+    from prototypes.mac_v3 import v5b_run as R
+    saved = R._regions
+
+    def small(n, f):
+        g = regions(n, f)
+        b = np.zeros_like(g["帯"])
+        b[np.flatnonzero(g["帯"])[:9]] = True
+        g["帯"] = b
+        return g
+    R._regions = small
+    try:
+        res = run_case(tmp_path / "r", env, a=1.0, c=0.0)
+    finally:
+        R._regions = saved
+    r = res["groups"][G]["regions"]
+    assert r["帯"].get("word", (None,))[0] == "L-i" and r["帯"]["faces"] == 9
+    assert r["重い相の内部"]["max"]["word"][0] == "L-ii"
+
+
+def test_t4_l2_and_none(tmp_path, env):
+    """E's (6): T4 looks at L2 too (same max, other root mean square -> not OK); without the T4 runs it is None."""
+    d = str(tmp_path / "w")
+    write_group(d, env, "MA", 1000.0, 32, a=1.0, c=0.0, W=_w(32))
+    res = A.read(d, ("A", "T4"))
+    assert res["T4"]["ok"] is None and res["T4"]["max_rel_dev"] is None
+    write_group(d, env, "MA", 1000.0, 32, a=1.0, c=0.0, mw=8, W=_w(32))
+    write_group(d, env, "MA", 1000.0, 32, a=1.0, c=0.0, mw=64, W=_w(32, off=0.3))
+    res = A.read(d, ("A", "T4"))
+    mx = res["groups"]["MA_r1000_n32_p0_mw64"]["regions"]["帯"]["max"]["times"]["T"]["d"]
+    mx0 = res["groups"]["MA_r1000_n32_p0"]["regions"]["帯"]["max"]["times"]["T"]["d"]
+    assert np.allclose(mx, mx0, rtol=1e-9) and res["T4"]["ok"] is False
+
+
+def test_shares_from_known_ratio(tmp_path, env):
+    """E's (7) (C's minor 2 on #532): R = d_2/d_3 = 2 (first order only) -> (4-R)/R = 1, 2/R = 1; R = 4 (second
+    order only) -> 0 and 1/2."""
+    for (a, c), (s, b) in (((1.0, 0.0), (1.0, 1.0)), ((0.0, 50.0), (0.0, 0.5))):
+        res = run_case(tmp_path / ("q%g" % a), env, a=a, c=c)
+        t = res["groups"][G]["regions"]["帯"]["max"]["times"]["T"]
+        assert abs(t["share_if_rest_2nd"] - s) < 1e-6 and abs(t["share_bound"] - b) < 1e-6
+
+
+def test_default_tiers_without_c():
+    """F's decision on #533 (7366091265): stage C is not run and e_k not read; the default tiers are A and T4."""
+    import inspect
+    assert inspect.signature(A.read).parameters["tiers"].default == ("A", "T4")
+
+
 MUTANTS = [
     ("line 0.1", "all(x >= 0.1 for x in shares)", "all(x >= 0.05 for x in shares)"),
     ("line 0.1 (iii)", "all(x < 0.1 for x in shares)", "all(x < 0.05 for x in shares)"),
@@ -153,6 +266,18 @@ MUTANTS = [
     ("relative weights", "X = np.array([0.75 * t ** 2, 0.5 * t]).T / (t[:, None] ** 2)", "X = np.array([0.75 * t ** 2, 0.5 * t]).T"),
     ("T4 5 %", "m <= 0.05", "m <= 0.5"),
     ("T4 ignored", "    if res[\"T4\"][\"ok\"] is False:", "    if False:"),
+    ("G1 group N free", "{\"free\": [\"dt\", \"steps\", \"read2_step\"], \"relations\"",
+     "{\"free\": [\"dt\", \"steps\", \"read2_step\", \"N\"], \"relations\""),
+    ("G1' floor N free", "{\"free\": [\"tol\"]}", "{\"free\": [\"tol\", \"N\"]}"),
+    ("G2 group ignored", " and grp[\"status\"] == \"OK\"", ""),
+    ("G3 floor ignored", " and flo[\"status\"] == \"OK\"", ""),
+    ("G4 DONE ignored", "all(\n            v[\"status\"] == \"DONE\" for v in L.values())", "True"),
+    ("N1 L2 is max", "dc.norm(q[k] - q[k + 1], None, kind)", "dc.norm(q[k] - q[k + 1], None, \"max\")"),
+    ("R1 small region", "if int(m.sum()) < 10:", "if int(m.sum()) < 0:"),
+    ("T1 T4 max only", "for kind in (\"max\", \"L2\"):\n                if kind not in r", "for kind in (\"max\",):\n                if kind not in r"),
+    ("T2 T4 None true", "return {\"ok\": None, \"max_rel_dev\": None}", "return {\"ok\": True, \"max_rel_dev\": None}"),
+    ("S share bound", "\"share_bound\": 2 / Rr if Rr", "\"share_bound\": d[1] / d[2] if Rr"),
+    ("S share", "\"share_if_rest_2nd\": (4 - Rr) / Rr if Rr", "\"share_if_rest_2nd\": (4 - Rr) / 4 if Rr"),
 ]
 
 
@@ -165,12 +290,15 @@ def test_mutants_fail(name, old, new, tmp_path, monkeypatch):
     exec(compile(src.replace(old, new), "a2_mut", "exec"), mod.__dict__)
     monkeypatch.setattr(A, "read", mod.read)
     monkeypatch.setattr(A, "fit", mod.fit)
+    monkeypatch.setattr(A, "t4", mod.t4)
     env = A.load_plan()
     from prototypes.mac_v3 import v5b_run as R
     monkeypatch.setattr(R, "_regions", regions)
     failed = False
     for fn in (test_first_order_remains, test_second_order_only, test_split_over_read_times, test_line_at_ten_percent,
-               test_gate_T_floor, test_t4_mw, test_width_includes_zero):
+               test_gate_T_floor, test_t4_mw, test_width_includes_zero, test_group_gate_mixed_runs,
+               test_group_and_floor_gates_decide_the_word, test_not_done_run_is_not_read, test_l2_norm_is_its_own,
+               test_small_region_is_not_read, test_t4_l2_and_none, test_shares_from_known_ratio):
         try:
             fn(tmp_path / fn.__name__, env)
         except AssertionError:
