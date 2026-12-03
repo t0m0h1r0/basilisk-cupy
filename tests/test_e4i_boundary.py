@@ -131,3 +131,151 @@ def test_mutants_fail(name, old, new, tmp_path, monkeypatch):
         except (AssertionError, KeyError, TypeError):
             failed = True
     assert failed, name
+
+
+# ---- the margin set (#145 F 7366996949; D's prediction 7367123725) -------------------------------------------------
+def mrec(form, ratio, ic, dt_h, status="DONE", step=None, r1=None, rmax=None, rend=0.5, **over):
+    pr = B.PRED_MARGIN.get(B.key(form, ratio, ic, dt_h))
+    r = rec(form, ratio, ic, status, step)
+    dt = dt_h / 64
+    steps = r["steps"]
+    sch = {"integrator": "S1Box", "form": "P1c" if form == "P1c" else "plain", "carry": "KA", "code": "abc"}
+    settings = {"case": "Y7", "N": 64, "ratio": ratio, "ic": ic, "dt_h": dt_h}
+    settings.update(over.pop("settings", {}))
+    r["dossier"] = DS.make(time_dict(steps, dt, 0.0, []), settings, sch,
+                           {"unconverged": 0, "status": status, "finite": status == "DONE", "warnings": 0})
+    r["dt"] = dt
+    r["r_step1"] = r1 if r1 is not None else (sum(pr["r1"]) / 2 if pr else 1.0)
+    r["r_max"] = rmax if rmax is not None else (pr["rmax"][1] if pr else 1.0)
+    r["r"] = [1.0, r["r_step1"], rend]
+    r.update(over)
+    return r
+
+
+def mwrite(d, over=None):
+    os.makedirs(d, exist_ok=True)
+    over = over or {}
+    for form, ratio, ic, dt_h in B.MARGIN:
+        k = B.key(form, ratio, ic, dt_h)
+        r = over.get(k, mrec(form, ratio, ic, dt_h))
+        if r is None:
+            continue
+        with open(os.path.join(d, k + ".json"), "w") as fh:
+            json.dump(r, fh)
+    return B.read_margin(d)["runs"]
+
+
+def test_margin_set_and_table():
+    """The 10 runs of F 7366996949 and D's table copied (8 P1c rows; K-A's 2 without a prediction)."""
+    keys = [B.key(*j) for j in B.MARGIN]
+    assert keys == ["P1c_r2000_L", "P1c_r2000_S", "P1c_r3000_L", "P1c_r3000_S", "P1c_r5000_L", "P1c_r5000_S",
+                    "P1c_r1000_L_dt0.5", "P1c_r1000_S_dt0.5", "KA_r5000_L", "KA_r1000_L_dt0.5"]
+    assert sorted(B.PRED_MARGIN) == sorted(keys[:8])
+    assert B.PRED_MARGIN["P1c_r3000_L"]["r1"] == (1.37, 1.52) and B.PRED_MARGIN["P1c_r2000_L"]["rmax"] == ("<=", 4.0)
+    assert B.PRED_MARGIN["P1c_r1000_L_dt0.5"]["rmax"] == (">=", 10.0)
+
+
+def mtest_all_hit(tmp):
+    runs = mwrite(str(tmp / "h"))
+    for k in B.PRED_MARGIN:
+        assert (runs[k]["hit_r_step1"], runs[k]["hit_r_max"], runs[k]["hit_stop"]) == ("当たり",) * 3, k
+    assert runs["KA_r5000_L"]["hit_r_max"] is None and runs["KA_r5000_L"]["gate"] == "OK"
+    assert runs["P1c_r2000_L"]["r_end"] == 0.5
+
+
+def mtest_columns_apart(tmp):
+    """r_step1 just outside both sides; r_max on the wrong side (upper bound for 2e3, lower for 3e3); a stop: each
+    column alone."""
+    o = {"P1c_r3000_L": mrec("P1c", 3e3, "L", 0.25, r1=1.369),
+         "P1c_r3000_S": mrec("P1c", 3e3, "S", 0.25, r1=1.044),
+         "P1c_r2000_L": mrec("P1c", 2e3, "L", 0.25, rmax=4.01),
+         "P1c_r5000_L": mrec("P1c", 5e3, "L", 0.25, rmax=39.9),
+         "P1c_r5000_S": mrec("P1c", 5e3, "S", 0.25, "STOPPED", 700, rmax=1e9)}
+    runs = mwrite(str(tmp / "c"), o)
+    assert (runs["P1c_r3000_L"]["hit_r_step1"], runs["P1c_r3000_L"]["hit_r_max"]) == ("外れ", "当たり")
+    assert runs["P1c_r3000_S"]["hit_r_step1"] == "外れ"
+    assert (runs["P1c_r2000_L"]["hit_r_max"], runs["P1c_r2000_L"]["hit_r_step1"]) == ("外れ", "当たり")
+    assert runs["P1c_r5000_L"]["hit_r_max"] == "外れ"
+    s = runs["P1c_r5000_S"]
+    assert (s["hit_stop"], s["hit_r_max"], s["stop_step"]) == ("外れ", "当たり", 700)
+    o = {"P1c_r2000_L": mrec("P1c", 2e3, "L", 0.25, rmax=4.0), "P1c_r3000_L": mrec("P1c", 3e3, "L", 0.25, rmax=40.0),
+         "P1c_r3000_S": mrec("P1c", 3e3, "S", 0.25, r1=1.043), "P1c_r5000_L": mrec("P1c", 5e3, "L", 0.25, r1=3.94)}
+    runs = mwrite(str(tmp / "e"), o)                                  # the lines themselves are hits
+    assert runs["P1c_r2000_L"]["hit_r_max"] == runs["P1c_r3000_L"]["hit_r_max"] == "当たり"
+    assert runs["P1c_r3000_S"]["hit_r_step1"] == runs["P1c_r5000_L"]["hit_r_step1"] == "当たり"
+
+
+def _other_dt(r):
+    """A self-consistent record (time and dt) of dt = 0.25 h under the settings of dt_h = 0.5: only expect's dt sees it."""
+    r["dt"] = 0.25 / 64
+    r["dossier"]["time"] = time_dict(1024, r["dt"], 0.0, [])
+    return r
+
+
+def mtest_expect_gate(tmp):
+    """E's minor 1 on #536: a run of another ratio / disturbance / dt / form / planned steps does not pass."""
+    k = "P1c_r1000_L_dt0.5"
+    bad = {"ratio": mrec("P1c", 1e3, "L", 0.5, settings={"ratio": 2000.0}),
+           "ic": mrec("P1c", 1e3, "L", 0.5, settings={"ic": "S"}),
+           "dt_h": mrec("P1c", 1e3, "L", 0.5, settings={"dt_h": 0.25}),
+           "dt": _other_dt(mrec("P1c", 1e3, "L", 0.5)),
+           "planned": mrec("P1c", 1e3, "L", 0.5, steps_planned=2048),
+           "form": mrec("KA", 1e3, "L", 0.5),
+           "status": mrec("P1c", 1e3, "L", 0.5, "UNCONVERGED", 1024),
+           "stopstep": mrec("P1c", 1e3, "L", 0.5, "STOPPED", 500, blew="at step 501"),
+           "missing": None}
+    for name, r in bad.items():
+        runs = mwrite(str(tmp / name), {k: r})
+        assert runs[k]["gate"] != "OK" and runs[k]["hit_r_max"] == "確かめられない", name
+    runs = mwrite(str(tmp / "kaform"), {"KA_r5000_L": mrec("P1c", 5e3, "L", 0.25)})
+    assert runs["KA_r5000_L"]["gate"] != "OK"
+
+
+def test_margin_all_hit(tmp_path):
+    mtest_all_hit(tmp_path)
+
+
+def test_margin_columns_apart(tmp_path):
+    mtest_columns_apart(tmp_path)
+
+
+def test_margin_expect_gate(tmp_path):
+    mtest_expect_gate(tmp_path)
+
+
+MMUTANTS = [
+    ("r1 low", "lo <= r[\"r_step1\"] <= hi", "lo < r[\"r_step1\"] <= hi"),
+    ("r1 high", "lo <= r[\"r_step1\"] <= hi", "lo <= r[\"r_step1\"]"),
+    ("side le", "x <= v if op == \"<=\"", "x < v if op == \"<=\""),
+    ("side ge", "else x >= v)", "else x > v)"),
+    ("side swapped", "x <= v if op == \"<=\" else x >= v", "x >= v if op == \"<=\" else x <= v"),
+    ("stop", "(r[\"status\"] == \"DONE\") == (pr[\"stop\"] == \"止まらない\")", "True"),
+    ("expect ratio", "\"ratio\": ratio, \"ic\": ic, \"dt_h\": dt_h,", "\"ic\": ic, \"dt_h\": dt_h,"),
+    ("expect ic", "\"ratio\": ratio, \"ic\": ic, \"dt_h\": dt_h,", "\"ratio\": ratio, \"dt_h\": dt_h,"),
+    ("expect dt_h", "\"ratio\": ratio, \"ic\": ic, \"dt_h\": dt_h,", "\"ratio\": ratio, \"ic\": ic,"),
+    ("expect dt", "\"dt\": [dt_h / 64, 1e-12],", ""),
+    ("expect form", "\"scheme.form\": \"P1c\" if form == \"P1c\" else \"plain\", ", ""),
+    ("planned", "if r.get(\"steps_planned\") != 1024:", "if False:"),
+    ("m status", "if r.get(\"status\") not in {\"DONE\", \"STOPPED\"}:", "if False:"),
+    ("m stop step", "if r[\"status\"] == \"STOPPED\" and r.get(\"steps\") != stop_step(r):", "if False:"),
+    ("hit after gate", "if g == \"OK\" and pr is not None:", "if r is not None and pr is not None:"),
+    ("table 3e3 L r1", "\"r1\": (1.37, 1.52)", "\"r1\": (1.36, 1.52)"),
+]
+
+
+@pytest.mark.parametrize("name,old,new", MMUTANTS)
+def test_margin_mutants_fail(name, old, new, tmp_path, monkeypatch):
+    src = open(B.__file__, encoding="utf-8").read()
+    assert src.count(old) == 1, name
+    mod = type(B)("e4m_mut")
+    mod.__dict__["__file__"] = B.__file__
+    exec(compile(src.replace(old, new), "e4m_mut", "exec"), mod.__dict__)
+    monkeypatch.setattr(B, "read_margin", mod.read_margin)
+    monkeypatch.setattr(B, "PRED_MARGIN", mod.PRED_MARGIN)
+    failed = False
+    for fn in (mtest_all_hit, mtest_columns_apart, mtest_expect_gate, lambda t: test_margin_set_and_table()):
+        try:
+            fn(tmp_path / getattr(fn, "__name__", "t"))
+        except (AssertionError, KeyError, TypeError):
+            failed = True
+    assert failed, name

@@ -508,7 +508,7 @@ def _y5_dossier(I, td, n, RHO, MU, uniform_mu, translate, U, tol, nvec, ratio, t
 
 
 # --- Y7 ------------------------------------------------------------------------------------------------------------
-def y7_run(ratio=1e3, ic="L", n=64, steps=1024, tol=TOL):
+def y7_run(ratio=1e3, ic="L", n=64, steps=1024, tol=TOL, dt_h=0.25):
     from prototypes.mac_v3.eprime import band_fraction, eprime, y7_fields
     from prototypes.mac_v3.grid3 import Grid3, S1Box
 
@@ -519,7 +519,7 @@ def y7_run(ratio=1e3, ic="L", n=64, steps=1024, tol=TOL):
     uU, vU = np.ones((n, n)), np.zeros((n, n))
     uS, vS = y7_fields(n, ic)
     IU, IS = S1Box(g, tol=tol, uref=1.0), S1Box(g, tol=tol, uref=1.0)
-    dt = 0.25 / n
+    dt = dt_h / n                                               # dt_h = 0.25: as before (F 7366996949: 0.5)
     mu_, mv = g.face_mass(fU)
     e0 = eprime(uS - uU, vS - vU, mu_, mv)
     r, status, blew = [1.0], "DONE", None
