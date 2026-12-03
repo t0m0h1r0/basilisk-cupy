@@ -54,21 +54,38 @@ MARGIN = ([("P1c", r, ic, 0.25) for r in (2e3, 3e3, 5e3) for ic in ICS] + [("P1c
           + [("KA", 5e3, "L", 0.25), ("KA", 1e3, "L", 0.5)])
 
 
+# the MA set (#145 F 7367509229 / 7367523959, decision (b)): path (i) (S1V3, prototypes.mac_v3.y7_path1), forms
+# "iMA" (P1c, K-A, MA m_w = 16 as (a-2)), "iKA1" (P1c, K-A, the transport Transport3: the control) and "iKA" (K-A's
+# plain form); MA x 1e3 / 3e3 / 1e4 x L / S, KA1 x 1e3 / 3e3 / 1e4 x L, K-A x 1e3 x L. dt = 0.25 h.
+PATH1 = ([("iMA", r, ic, 0.25) for r in (1e3, 3e3, 1e4) for ic in ICS] + [("iKA1", r, "L", 0.25) for r in (1e3, 3e3, 1e4)]
+         + [("iKA", 1e3, "L", 0.25)])
+M_W = 16
+
+
 def run_one(form, ratio, ic, dt_h=0.25):
     from prototypes.mac_v3 import stage1 as S
     from prototypes.mac_v3.ka import default_ka
+    from prototypes.mac_v3.ma import merged_transport
     from prototypes.mac_v3.p1b import default_form
     from prototypes.mac_v3.v5a_p1c import _dossier, capture
+    from prototypes.mac_v3.y7_path1 import y7_path1_run
     import contextlib
-    ctx = default_form("P1c") if form == "P1c" else contextlib.nullcontext()
-    with default_ka(), ctx, capture() as cap, warnings.catch_warnings(record=True) as ws:
+    ctx = default_form("P1c") if form in ("P1c", "iKA1", "iMA") else contextlib.nullcontext()
+    ma = merged_transport(m_w=M_W) if form == "iMA" else contextlib.nullcontext()
+    with default_ka(), ctx, ma, capture() as cap, warnings.catch_warnings(record=True) as ws:
         warnings.simplefilter("always")
-        r = S.y7_run(ratio=ratio, ic=ic, dt_h=dt_h)
+        if form.startswith("i"):
+            r = y7_path1_run(ratio=ratio, ic=ic, dt_h=dt_h)
+        else:
+            r = S.y7_run(ratio=ratio, ic=ic, dt_h=dt_h)
     unconv = sum(1 for w in ws if "convergence" in str(w.message) and "not reached" in str(w.message))
     inst = cap.built[-1] if cap.built else None
     st = str(r.get("status"))
-    r["dossier"] = _dossier(inst, r.get("steps"), r.get("dt"), {"case": "Y7", "N": 64, "ratio": ratio, "ic": ic,
-                                                               "dt_h": dt_h},
+    st_ = {"case": "Y7", "N": 64, "ratio": ratio, "ic": ic, "dt_h": dt_h}
+    if form.startswith("i"):
+        st_["path"] = "i"
+        st_["m_w"] = getattr(getattr(inst, "T", None), "m_w", None)          # from the instance (MA only)
+    r["dossier"] = _dossier(inst, r.get("steps"), r.get("dt"), st_,
                             st, st == "DONE", int(r.get("unconverged") or 0) + unconv)
     r["built"] = [type(b).__name__ for b in cap.built]
     return r
