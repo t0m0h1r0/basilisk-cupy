@@ -27,10 +27,25 @@
     (S3 感度) 事象の減衰の模型：事象を切る（全ての列で θ = ½）と 1 周期の減衰が 0（≤ 1e-10）、全ての列で θ = 1 にすると 1 ステップの固有値の絶対値が √(1 − y²/2)（1e-10）。
   2 段目（引数なし）：見込みは PRED の 7 本。
 
-1 段目の実行の記録
-  （下に、流した後で足す）
-2 段目の実行の記録
-  （下に、流した後で足す）
+    (S4 感度)〔F1・F4 の外れの後に足した〕分解の照合の物差し：位相 0.5 で、落とされた相方の項 ≤ 1e-6・ポテンシャルの道だけで R_both と合う（1e-6）。位相 0.2 で、項の符号を逆にした和は 0.1 以上ずれる。
+  2 段目の後の切り分け `--diag`：見込み F1w・F1p・F4b（F1・F4 が外れた後に、原因の見立てを固定してから流す）。`--drop64`：滴の N = 64 の行（長いので別の命令）。
+
+1 段目の実行の記録（コミット a53f83c。`--tools` を単独の命令で、終了の値 0。1 回で全て当たり）
+    (T1) 密な射影：発散 4.0e-12、2 度目の射影との差 2.1e-12、試作の g.project との差 2.1e-12  当たり
+    (T2) 平らな界面の一様なずれ：射影した加速度の最大 1.5e-11  当たり
+    (T3) θ つきの行列：閉じた式との差 4.4e-16、C の走査の値との差（固有値）4.1e-04、（限界）7.0e-03  当たり
+    (S1 感度) θ の物差し：予測の呼び方 1.000000、補正の呼び方 0.500000  当たり
+    (S2 感度) 切らないずれ（切った列 0）：実際の力と「平均」の差 4.3e-15、「新しい値だけ」との差 5.2e-02  当たり
+    (S3 感度) 事象の模型：事象なし 1.000000、全て θ = 1 の 1 ステップ 0.99749687（式 0.99749687）、1 周期 0.85448（式 0.85394）  当たり
+2 段目の実行の記録（コミット a53f83c。1 回目は、滴の N = 64 の行の途中で時間切れ〔115 秒〕：F1〜F3 と F4 の N = 32 まで）
+    (F1 重力) **外れ**：位相 0.5 の 4 組は θ = 0.500000・式との差 5.5e-09〜1.5e-07。位相 0.2・0.8 の 8 組は θ = 0.539〜0.614、式との差 0.19〜0.61（加法性は 1.1e-08 以下で成り立つ）。
+        原因の切り分け（力の成分を、実際の値と式で比べた）：x が周期の時、`gravity_force` の x 成分は 0（gravity.py 133〜134 行）。縦の成分は式と 8e-11 で合う。
+        式の前提「力は 2 成分とも、跳びの形」が、周期の軸では成り立たない。読み落としは D（133〜134 行は読んでいたが、式に入れなかった）。
+    (F2 表面張力) 当たり：12 組の全てで θ = 0.500000、加法性 7.1e-09 以下、式との差 1.5e-08 以下。
+    (F3) 当たり：切った列 2／16。実際の力と「セルごとの決まり」の差 5.0e-15。切った列の縦の面で (実際 − 全て平均) ÷ ((Φ¹ − Φ⁰)/2 × Δρ/h) は [1.0000, 1.0000]（4 面）。切らない列での差 3.3e-15。
+    (F4) **外れ（線の後ろ半分）**：N = 32、m = 2・3・4 で θ = 0.50167・0.50047・0.50016（|θ − ½| ≤ 0.1 は満たす）。‖R_new − R_old‖/‖R_both‖ = 4.1e-03・1.6e-03・7.4e-04。
+        基の曲率のばらつき 3.5e-03。しかし (R_new − R_old) と「σκ₀ G δf の道」の差は 1.4・2.5・3.3（相対）：ずれの出所は、その道だけではない。
+    （下に、続きを足す）
 """
 
 from __future__ import annotations
@@ -79,6 +94,25 @@ PRED = {
         "見積もり": "離散の円の高さ関数の曲率は一定でない（相対 e_κ ~ 1e-2 と置く：値は未確認）。G δf の道 ÷ ポテンシャルの道 ~ e_κ (R/h)/(m² − 1) ~ 0.02〜0.2。その半分が θ のずれ",
         "感度": "S1 感度",
         "時刻": "該当しない：1 つの配置での 1 次の応答",
+    },
+    "F1w 〔F1 の外れの後に足した切り分け〕重力（hf）、x の向きも壁（Y2 の箱の形）：重みは ½": {
+        "線": "`Grid3(n, False, False)`、N = 16、密度比 10・1000、位相 0.2・0.5・0.8、擾乱 cos(πmx)（m = 1・3）の 12 組の全てで：θ ∈ [0.4999, 0.5001]、式の応答（δΦ̄_Γ G ρ₀ だけ）と実際の応答の差 ≤ 1e-4",
+        "見積もり": "F1 の外れの原因の見立て：`gravity_force` は周期の軸の成分を 0 にする（gravity.py 133〜134 行）ので、x が周期だと 2 つの勾配の項の x 成分が落ち、残った y 成分は勾配でなくなる。壁の軸では 2 成分とも入る（135〜139 行）：35.1 節の式の前提が成り立つ",
+        "感度": "S1 感度",
+        "時刻": "該当しない：1 つの配置での 1 次の応答",
+    },
+    "F1p 〔同〕重力（hf）、x が周期：½ からのずれは、落とされた x 成分の相方（y 成分だけ残った勾配の項。新しい界面だけ）": {
+        "線": "F1 と同じ 12 組の全てで：(R_new − R_old) と、「−G_y(δρ Φ) + Φ_Γ0 G_y δρ(f¹)（y 成分だけ）」の射影の差 ≤ 1e-4（相対。位相 0.5 では両方が R_both の 1e-6 以下）、"
+              "ポテンシャルの道 + この項 と R_both の差 ≤ 1e-4",
+        "見積もり": "縦の面の力の 1 次の変化を手で書くと、下の面 Δρ/h[(s − ½)δη¹ + (s − 1)δη̄]、上の面 −Δρ/h[(s − ½)δη¹ + s δη̄]：(s − ½) の項が、新しい界面だけの道で、位相 0.5 で消える",
+        "感度": "S4 感度",
+        "時刻": "該当しない",
+    },
+    "F4b 〔F4 の外れの後に足した切り分け〕滴：(R_new − R_old) は、σκ₀ G δf の道と、質量の道の和": {
+        "線": "N = 32、m = 2・3・4 の 3 組の全てで：(R_new − R_old) と、「σκ₀ G δf の道」+「基の力 F₀ を固定して、面の質量だけを f¹ で動かした射影の変化」の和との差 ≤ 0.05（相対）",
+        "見積もり": "F4 の外れの原因の見立て：離散の円は厳密なつり合いでない（κ₀ が一定でない）ので、P_m(V F₀/m) ≠ 0 で、その質量（f¹ で取る：s1v3.py 50・53 行）への依り方が、新しい界面だけの道になる。大きさは G δf の道と同じ e_κ の程度",
+        "感度": "S4 感度",
+        "時刻": "該当しない",
     },
     "B1 (η, w) の模型：θ ≠ ½ は、時間の 1 次の偽の成長・減衰を作る": {
         "線": "d = 0、Ω = 1、T = 2π、τ = T/64・T/128・T/256、θ = 0・0.25・0.75・1：T での振幅の比 − 1 が、刻みを半分にすると [1.9, 2.1] 分の 1（1 次）。"
@@ -160,9 +194,9 @@ def band_fraction(n, eta, ylow):
     return col_fraction(n, eta) - col_fraction(n, np.full(n, ylow))
 
 
-def grav_setup(n, ratio):
+def grav_setup(n, ratio, xwall=False):
     from prototypes.mac_v3.grid3 import Grid3
-    g = Grid3(n, True, False, rho=(1.0, 1.0 / ratio))
+    g = Grid3(n, not xwall, False, rho=(1.0, 1.0 / ratio))
     return g, Dense(g)
 
 
@@ -213,7 +247,12 @@ def grav_formula(g, dn, fb, deta, eta0):
     drho = (g.rho1 - g.rho2) * (col_fraction(n, eta0 + deta) - col_fraction(n, eta0 - deta)) / 2.0
     gx, gy = g.grad(float(eta0[0]) * drho)
     b = dn.acc(fb, gx, gy)
-    return a, b
+    # (c) 周期の軸では、力の関数がその成分を 0 にする（gravity.py 133〜134 行）：2 つの勾配の項の y 成分だけが残る
+    x = (np.arange(n) + 0.5) * h
+    Y = np.meshgrid(x, x, indexing="ij")[1]
+    ex, ey = g.grad(float(eta0[0]) * drho - drho * Y)
+    e = dn.acc(fb, 0.0 * ex, ey) if g.px else 0.0 * a
+    return a, b, e
 
 
 def tens_formula(g, dn, fb, deta):
@@ -234,14 +273,14 @@ def flat_cases():
                 yield ratio, s, m
 
 
-def flat_row(kind, n, ratio, s, m, eps_rel=1e-4):
+def flat_row(kind, n, ratio, s, m, eps_rel=1e-4, xwall=False, full=False):
     h = 1.0 / n
     x = (np.arange(n) + 0.5) * h
-    c = np.cos(2 * math.pi * m * x)
+    c = np.cos((1 if xwall else 2) * math.pi * m * x)
     j0 = n // 2 + 1
     eta0 = np.full(n, (j0 + s) * h)
     if kind == "g":
-        g, dn = grav_setup(n, ratio)
+        g, dn = grav_setup(n, ratio, xwall)
         make = lambda e: col_fraction(n, eta0 + e * c)     # noqa: E731
         accf = grav_acc
     else:
@@ -254,9 +293,16 @@ def flat_row(kind, n, ratio, s, m, eps_rel=1e-4):
     th = theta_of(dn, fb, Rn, Rb)
     add = rel(dn, fb, Rn + Ro, Rb)
     if kind == "g":
-        a, b = grav_formula(g, dn, fb, eps * c, eta0)
+        a, b, e = grav_formula(g, dn, fb, eps * c, eta0)
         fm = rel(dn, fb, a / eps, Rb)
         gf = math.sqrt(dn.dot(b, b, fb) / dn.dot(a, a, fb))
+        if full:
+            nb = math.sqrt(dn.dot(Rb, Rb, fb))
+            dif = Rn - Ro
+            d_abs = math.sqrt(dn.dot(dif - e / eps, dif - e / eps, fb))
+            return {"th": th, "add": add, "pot": fm, "tot": rel(dn, fb, (a + e) / eps, Rb), "wrong": rel(dn, fb, (a - e) / eps, Rb),
+                    "dif_rel": d_abs / max(math.sqrt(dn.dot(dif, dif, fb)), 1e-300), "dif_abs": d_abs / nb,
+                    "dif_size": math.sqrt(dn.dot(dif, dif, fb)) / nb, "e_size": math.sqrt(dn.dot(e, e, fb)) / eps / nb}
     else:
         a = tens_formula(g, dn, fb, eps * c)
         fm = rel(dn, fb, a / eps, Rb)
@@ -339,7 +385,13 @@ def drop_row(n, m, ratio=1000.0, eps=2e-5):
     dif = Rn - Ro
     okk = np.isfinite(sk)
     kv = sk[okk]
-    return th, add, rel(dn, fb, path, dif), math.sqrt(dn.dot(dif, dif, fb) / dn.dot(Rb, Rb, fb)), float(kv.std() / abs(kv.mean()))
+    from prototypes.mac_v3.surface import tension_force
+    F0 = tension_force(g, fb, 1.0, "hf", None, f_old=fb)
+    path2 = (dn.acc(make(eps), *F0) - dn.acc(make(-eps), *F0)) / (2 * eps)       # 質量の道：基の力を固定して、質量だけ動かす
+    nb = math.sqrt(dn.dot(Rb, Rb, fb))
+    return (th, add, rel(dn, fb, path, dif), math.sqrt(dn.dot(dif, dif, fb)) / nb, float(kv.std() / abs(kv.mean())),
+            rel(dn, fb, path + path2, dif), math.sqrt(dn.dot(path, path, fb)) / nb, math.sqrt(dn.dot(path2, path2, fb)) / nb,
+            math.sqrt(dn.dot(dn.acc(fb, *F0), dn.acc(fb, *F0), fb)))
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -473,11 +525,29 @@ def tools():
     ok["S3 感度"] = abs(r_half - 1.0) <= 5e-3 and abs(lam1 - math.sqrt(1 - 0.005)) <= 1e-10 and abs(r_new - lam1 ** nst) <= 2e-2
     print("(S3 感度) 事象の模型：事象なし（全て ½）の 1 周期の比 %.6f（直したエネルギーの振れの中）、全て θ = 1 の 1 ステップ %.8f（式 %.8f）、1 周期 %.5f（式 %.5f）  %s"
           % (r_half, lam1, math.sqrt(1 - 0.005), r_new, lam1 ** nst, "当たり" if ok["S3 感度"] else "外れ"))
+    # (S4 感度) 分解の照合の物差し：位相 0.5（落とされた相方の項が 0 になる配置）で、項の大きさ ≤ 1e-6、ポテンシャルの道だけで R_both と合う（1e-6）。
+    #            位相 0.2 で、その項の符号を逆にした和は、R_both と 0.1 以上ずれる（物差しが、項の有無・符号を見分ける）
+    r5 = flat_row("g", 16, 1000.0, 0.5, 1, full=True)
+    r2 = flat_row("g", 16, 1000.0, 0.2, 1, full=True)
+    ok["S4 感度"] = r5["e_size"] <= 1e-6 and r5["pot"] <= 1e-6 and r2["wrong"] >= 0.1
+    print("(S4 感度) 分解の物差し：位相 0.5 で項の大きさ %.1e・ポテンシャルの道との差 %.1e、位相 0.2 で符号を逆にした和との差 %.2f  %s"
+          % (r5["e_size"], r5["pot"], r2["wrong"], "当たり" if ok["S4 感度"] else "外れ"))
     print("道具の行：" + "  ".join("(%s) %s" % (k, "当たり" if v else "外れ") for k, v in ok.items()))
     return ok
 
 
+def main_drop64():
+    for m in (2, 3, 4):
+        r = drop_row(64, m)
+        print("    F4 滴・N = 64・m = %d：θ = %.5f ｜ 加法性 %.1e ｜ (R_new − R_old) と「σκ₀ G δf の道」の差 %.2e ｜ 2 つの道の和との差 %.2e ｜ ‖R_new − R_old‖/‖R_both‖ %.2e ｜ 基の曲率のばらつき %.2e"
+              % (m, r[0], r[1], r[2], r[5], r[3], r[4]), flush=True)
+
+
 def main():
+    if "--drop64" in sys.argv:
+        return main_drop64()
+    if "--diag" in sys.argv:
+        return main_diag()
     # F1・F2
     for kind, name, lim in (("g", "F1 重力", 1e-4), ("t", "F2 表面張力", 1e-3)):
         good = True
@@ -508,14 +578,14 @@ def main():
           % (ncr, g.n, d_cell, min(ratios) if ratios else float("nan"), max(ratios) if ratios else float("nan"), len(ratios), nonc, "当たり" if ok3 else "外れ"))
     # F4
     good = True
-    for n in (32, 64):
+    for n in (32,):                                          # N = 64 は `--drop64`（長いので別の命令で）
         for m in (2, 3, 4):
-            th, add, pm, sh, ek = drop_row(n, m)
+            th, add, pm, sh, ek = drop_row(n, m)[:5]
             hit = abs(th - 0.5) <= 0.1 and pm <= 0.2
             good &= hit
             print("    F4 滴・N = %d・m = %d：θ = %.5f ｜ 加法性 %.1e ｜ (R_new − R_old) と「σκ₀ G δf の道」の差 %.2e ｜ ‖R_new − R_old‖/‖R_both‖ %.2e ｜ 基の曲率のばらつき（標準偏差 ÷ 平均）%.2e  %s"
                   % (n, m, th, add, pm, sh, ek, "○" if hit else "×"))
-    print("(F4) 6 組  %s" % ("当たり" if good else "外れ"))
+    print("(F4) N = 32 の 3 組  %s" % ("当たり" if good else "外れ"))
     # B1
     T = 2 * math.pi
     good = True
@@ -573,6 +643,33 @@ def main():
             for th in (0.5, 0.55, 0.75, 1.0):
                 row.append(rho_max(y, dr * y, th) ** (per / y) / amp_ex - 1.0)
             print("    d/Ω = %.2f・y = %.2f：θ = 0.5・0.55・0.75・1.0 → %s" % (dr, y, "・".join("%+.4f" % v for v in row)))
+
+
+def main_diag():
+    """F1・F4 の外れの後の切り分け（見込み F1w・F1p・F4b）。"""
+    good = True
+    for ratio, s_, m in flat_cases():
+        th, add, fm, gf = flat_row("g", 16, ratio, s_, m, xwall=True)
+        hit = abs(th - 0.5) <= 1e-4 and fm <= 1e-4
+        good &= hit
+        print("    F1w 重力・x も壁・密度比 %g・位相 %.1f・m = %d：θ = %.6f ｜ 加法性 %.1e ｜ 式との差 %.1e  %s" % (ratio, s_, m, th, add, fm, "○" if hit else "×"))
+    print("(F1w) 12 組  %s" % ("当たり" if good else "外れ"))
+    good = True
+    for ratio, s_, m in flat_cases():
+        r = flat_row("g", 16, ratio, s_, m, full=True)
+        hit = (r["dif_rel"] <= 1e-4 or (s_ == 0.5 and r["dif_size"] <= 1e-6 and r["e_size"] <= 1e-6)) and r["tot"] <= 1e-4
+        good &= hit
+        print("    F1p 重力・x 周期・密度比 %g・位相 %.1f・m = %d：θ = %.6f ｜ ‖R_new − R_old‖/‖R_both‖ %.3e ｜ 項との差（相対）%.1e ｜ ポテンシャルの道 + 項 と R_both の差 %.1e  %s"
+              % (ratio, s_, m, r["th"], r["dif_size"], r["dif_rel"], r["tot"], "○" if hit else "×"))
+    print("(F1p) 12 組  %s" % ("当たり" if good else "外れ"))
+    good = True
+    for m in (2, 3, 4):
+        r = drop_row(32, m)
+        hit = r[5] <= 0.05
+        good &= hit
+        print("    F4b 滴・N = 32・m = %d：θ = %.5f ｜ ‖R_new − R_old‖/‖R_both‖ %.2e ｜ G δf の道 %.2e・質量の道 %.2e（どちらも ÷ ‖R_both‖）｜ 和との差（相対）%.2e ｜ 基の配置の射影した加速度のノルム %.2e  %s"
+              % (m, r[0], r[3], r[6], r[7], r[5], r[8], "○" if hit else "×"))
+    print("(F4b) 3 組  %s" % ("当たり" if good else "外れ"))
 
 
 if __name__ == "__main__":
