@@ -156,7 +156,7 @@ def tools():
     ok["T2"] = w2 <= 1e-10
     print("(T2) 成長の模型（事象なし）の倍率と、閉じた式の差 %.1e  %s" % (w2, "当たり" if ok["T2"] else "外れ"))
     s = 0.1
-    _, gg = rt_run(s, 1e-3, 1e-1, mode="new")
+    _, gg = rt_run(s, 1e-12, 1e3, mode="new")          # 〔直し〕始めは θ = ½ の固有ベクトルなので、減る側の成分が消えるまで長く流す（最初の版は 46 ステップで、3.4e-7 残っていた）
     mu = 0.5 * (1.5 * s * s + math.sqrt((1.5 * s * s) ** 2 + 4 * s * s))
     lam_half = 1.0 + s * s / 2.0 + s * math.sqrt(1.0 + s * s / 4.0)
     ok["S1 感度"] = abs(gg[-1] - (1.0 + mu)) <= 1e-10 and abs(gg[-1] - lam_half) >= 1e-4
