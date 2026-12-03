@@ -16,6 +16,8 @@ EPS = V.EPS
 T = V.T_Y5
 SCH = {"integrator": "S1V3", "form": "P1c", "carry": "KA", "advect": True, "code": "abc"}
 CONV = {"unconverged": 0, "status": "DONE", "finite": True, "warnings": 0}
+Y5S = {"case": "Y5", "rho": [1.0, 0.001], "mu": [0.01, 0.01 / 55.0], "translate": False, "uniform_mu": False,
+       "ratio": None}                                            # stage1._y5_dossier's settings (the plan's names)
 
 
 def _dos(steps, dt, settings, ms=(), **over):
@@ -37,16 +39,18 @@ def normal():
         if item in ("E3", "C+", "C-"):
             dev = {"E3": 1e-14, "C+": 0.0, "C-": 1e-6}[item]
             R[(item, key)] = {"status": "DONE", "dev_max": dev, "t_target": 1.0,
-                              "dossier": _dos(128, 1.0 / 128, {"case": item, "N": 32, "ratio": kw["ratio"]})}
+                              "dossier": _dos(128, 1.0 / 128, {"case": item, "N": 32, "ratio": kw["ratio"], "eps": kw["eps"],
+                                                               "shape": str(kw["shape"])})}
         elif item == "E4i":
             R[(item, key)] = {"status": "DONE", "r_max": 1.0, "margin_min": 1e-3, "W_min": 1e-3, "t_target": 1024 * 0.25 / 64,
-                              "dossier": _dos(1024, 0.25 / 64, {"case": "Y7", "N": 64})}
+                              "dossier": _dos(1024, 0.25 / 64, {"case": "Y7", "N": 64, "ratio": kw["ratio"], "ic": kw["ic"]})}
         elif item == "E4ii":
             Te = V.y5_period(kw["ratio"])                        # the Y5 (viscosity ratio 55) period, not T2's
             m = V.e4ii_steps(32, kw["dtn"], Te)
             R[(item, key)] = {"status": "DONE", "time_record": {"t_end_target": Te, "t_measure_target": [Te / 4, Te / 2],
                                                                 "steps": m, "dt": Te / m},
-                              "dossier": _dos(m, Te / m, {"case": "Y5", "N": 32}, (m // 4, m // 2))}
+                              "dossier": _dos(m, Te / m, dict(Y5S, N=32, rho=[1.0, 1.0 / kw["ratio"]], ratio=kw["ratio"]),
+                                              (m // 4, m // 2))}
         elif item == "E5":
             n = kw["n"]
             m = 148 * n // 32
@@ -54,7 +58,7 @@ def normal():
             Te = V.y5_period(None, kw["translate"])              # each group's own period (still differs)
             R[(item, key)] = {"status": "DONE", "time_record": {"t_end_target": Te, "t_measure_target": [Te / 4, Te / 2],
                                                                 "steps": m, "dt": Te / m},
-                              "dossier": _dos(m, Te / m, {"case": "Y5", "N": n, "translate": kw["translate"]}, (m // 4, m // 2)),
+                              "dossier": _dos(m, Te / m, dict(Y5S, N=n, translate=kw["translate"]), (m // 4, m // 2)),
                               "samples": {k: {"tangential_L2_all": base} for k in ("t0.25", "t0.5", "t1", V.e5_shift_key(n))}}
     return R
 
@@ -165,8 +169,8 @@ def _battery(read, f, tmp):
     # #422 F: only the table check catches these (each record is consistent in itself)
     chk("E4ii table dtN", one(lambda R: consistent(R[("E4ii", "r10000_dtn0.125")], V.e4ii_steps(32, 0.125, T),
                                                      V.y5_period(1e4)))["words"]["E4ii"] == "8 組中 7 組が終わりまで流れる")
-    chk("E4ii table period", one(lambda R: consistent(R[("E4ii", "r1e+06_dtn0.25")], V.e4ii_steps(32, 0.25, T), T))["words"]["E4ii"]
-        == "8 組中 7 組が終わりまで流れる")
+    chk("E4ii table period", one(lambda R: consistent(R[("E4ii", "r1e+06_dtn0.125")], 148, T))["words"]["E4ii"]
+        == "8 組中 7 組が終わりまで流れる")                         # dtN = 0.1243 (within the plan's 1 %): only the period
     def e5_double(R):
         for n in (32, 64, 128):
             consistent(R[("E5", "still_n%d" % n)], 2 * 148 * n // 32, V.y5_period(None, False))
@@ -278,15 +282,28 @@ MUTANTS = [
     ("E5 key", "return \"step%d\" % (148 * n // 32 // 4 + 2)", "return \"step%d\" % (148 * n // 32 // 4)"),
     ("gate required", "REQ = {\"scheme.form\": \"P1c\", \"scheme.carry\": \"KA\"}", "REQ = {}"),
     ("E4ii gate", "m += int(done(r) and g[\"status\"] == \"OK\" and table_ok)", "m += int(done(r) and table_ok)"),
-    ("E4i gate", "        g = gate_one(r)\n        if g[\"status\"] != \"OK\":\n            E4[k]", "        g = {\"status\": \"OK\"}\n        if g[\"status\"] != \"OK\":\n            E4[k]"),
+    ("E4i gate", "        g = gate_one(r, \"E4i_\" + k, PL)", "        g = {\"status\": \"OK\"}"),
     ("E5 own period", "plan_g = dict(plan, relations=[DS.product(\"dt\", \"N\"), DS.product(\"dt\", \"steps\", Tg)])", "plan_g = dict(plan, relations=[DS.product(\"dt\", \"N\"), DS.product(\"dt\", \"steps\", T_Y5)])"),
-    ("E4ii own period", "g = DS.check_dossier([d], {\"t_end\": trr.get(\"t_end_target\")", "g = DS.check_dossier([d], {\"t_end\": T_Y5"),
+    ("E4ii own period", "g = (gate_one(r, \"E4ii_\" + k, PL, trr.get(\"t_end_target\"),", "g = (gate_one(r, \"E4ii_\" + k, PL, T_Y5,"),
     ("E4ii table", "m += int(done(r) and g[\"status\"] == \"OK\" and table_ok)", "m += int(done(r) and g[\"status\"] == \"OK\")"),
-    ("E4ii steps rule", "trr.get(\"steps\") == e4ii_steps(32, kw[\"dtn\"], Tt))", "True)"),
-    ("E5 table period", "abs(Tg - Tt) > 1e-12 * Tt or", "False or"),
-    ("E5 table steps", "or [r[\"time_record\"].get(\"steps\") for r in rs] != [148 * n // 32 for n in (32, 64, 128)]:", ":"),
+    ("E5 table period", "if Tg is None or abs(Tg - Tt) > 1e-12 * Tt:", "if Tg is None:"),
+    ("plan ignored", "{\"free\": [], \"required\": REQ, \"expect\": ex}", "{\"free\": [], \"required\": REQ}"),
+    ("plan missing passes", "return {\"status\": \"確かめられない\", \"reasons\": [\"計画の表にこの本が無い：%s\" % name]}",
+     "ex = {}"),
+    ("E5 per-run plan skipped", "if any(x[\"status\"] != \"OK\" for x in per):", "if False:"),
     ("E5 integrator", "\"required\": dict(REQ, **{\"scheme.integrator\": \"S1V3\"})}", "\"required\": dict(REQ)}"),
 ]
+
+
+def missing_plan_refused(mod):
+    """A run with no entry in the plan table is not gated as OK (確かめられない)."""
+    r = normal()[("E3", "drop_r1000")]
+    return mod.gate_one(r, "E3_no_such_run", {"E3_drop_r1000": {}})["status"] == "確かめられない"
+
+
+def test_missing_plan_entry():
+    assert missing_plan_refused(V)
+    assert set(V.load_plan()) == {"%s_%s" % (i, k) for i, k, _ in V.jobs() if i not in ("Z1", "Z2", "Z3")}
 
 
 @pytest.mark.parametrize("name,old,new", MUTANTS)
@@ -297,4 +314,4 @@ def test_mutants_fail(name, old, new):
     mod = type(V)("v5a_mut")
     mod.__dict__["__file__"] = V.__file__
     exec(compile(src.replace(old, new), "v5a_mut", "exec"), mod.__dict__)
-    assert battery(mod.read) != [], name
+    assert battery(mod.read) != [] or not missing_plan_refused(mod), name

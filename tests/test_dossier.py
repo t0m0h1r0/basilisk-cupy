@@ -67,6 +67,25 @@ def cases():
     tab = {"free": ["N", "dt", "steps"], "relations": [DS.table(["N", "steps"], [(32, 148), (64, 296), (32, 296)])]}
     c.append(("正：表の組", [_d(0, n=32), _d(0, n=64, m0=296), _d(1, n=32)], TG, tab, "OK"))
     c.append(("関係：表に無い組", [_d(0, n=32), _d(0, n=64, m0=148)], TG, tab, "INVALID"))
+    # expect: the pre-run plan against every run (その 47 の 3)
+    ex = dict(PLAN, expect={"dtN": [32 * T2 / 148, 1e-9], "rho_ratio": 1000.0, "mu_ratio": 1.0, "T_over_dt": "integer",
+                            "N": 32, "uniform_mu": True})
+    c.append(("正：計画の値と合う（dtN・密度比・粘度比・T/dt 整数・N）", [_d(0, m0=148)], TG, ex, "OK"))
+    c.append(("計画：dtN が違う", [_d(0, m0=150)], TG, dict(ex, relations=[]), "INVALID"))
+    c.append(("計画：dtN の許容の内", [_d(0, m0=148)], TG, dict(ex, expect=dict(ex["expect"], dtN=[0.124, 0.01])), "OK"))
+    c.append(("計画：dtN の許容の外", [_d(0, m0=148)], TG, dict(ex, expect=dict(ex["expect"], dtN=[0.124, 1e-3])), "INVALID"))
+    c.append(("計画：密度比が違う", [_d(0, settings__rho=[1.0, 0.01])], TG, ex, "INVALID"))
+    c.append(("計画：粘度比が違う", [_d(0, settings__mu=[0.01, 0.001])], TG, ex, "INVALID"))
+    c.append(("計画：N が違う", [_d(0, n=64)], TG, ex, "INVALID"))
+    c.append(("計画：値が文字で違う", [_d(0, settings__case="Y4")], TG, dict(ex, expect={"case": "Y5"}), "INVALID"))
+    c.append(("正：計画の値がリスト（rho そのもの）", [_d(0)], TG, dict(ex, expect={"rho": [1.0, 0.001]}), "OK"))
+    c.append(("計画：数の許容の形に数でない値", [_d(0, settings__label="0.125")], TG,
+              dict(ex, expect={"label": [0.125, 0.01]}), "INVALID"))
+    c.append(("計画：整数でない N（integer の形）", [_d(0, n=32.5)], TG, dict(ex, expect={"N": "integer"}), "INVALID"))
+    c.append(("正：整数の N（integer の形）", [_d(0)], TG, dict(ex, expect={"N": "integer"}), "OK"))
+    c.append(("計画：3 つの値のリストは許容の形でない", [_d(0)], TG, dict(ex, expect={"N": [32.0, 1e-9, 0.0]}), "INVALID"))
+    c.append(("計画：身上書から作れない量", [_d(0, settings__mu=KeyError)], TG, dict(ex, expect={"mu_ratio": 1.0}), "確かめられない"))
+    c.append(("計画：密度の 0 割り", [_d(0, settings__rho=[1.0, 0.0])], TG, dict(ex, expect={"rho_ratio": 1000.0}), "確かめられない"))
     c.append(("関係：種類が不明", G(), TG, dict(PLAN, relations=[{"kind": "bogus", "keys": ["dt"], "name": "?"}]),
               "INVALID"))
     col = DS.table(["steps"], [[148 * 2 ** k] for k in range(4)], complete=True)
@@ -130,7 +149,7 @@ def test_every_clause_has_a_pass_and_a_fail():
 
 
 # ---- mechanical mutants (E 4.: generated, not chosen) -------------------------------------------------------------
-TARGETS = ("check_dossier", "_check_dossier", "_same", "_rel_ok", "view")
+TARGETS = ("check_dossier", "_check_dossier", "_same", "_rel_ok", "view", "derived", "_plan_ok")
 FLIP = {ast.Eq: ast.NotEq, ast.NotEq: ast.Eq, ast.Lt: ast.GtE, ast.GtE: ast.Lt, ast.Gt: ast.LtE, ast.LtE: ast.Gt,
         ast.In: ast.NotIn, ast.NotIn: ast.In, ast.Is: ast.IsNot, ast.IsNot: ast.Is}
 
@@ -343,3 +362,10 @@ def test_axes_are_reported_when_no_word():
     assert r["status"] == "INVALID" and r["axes"]["runs"] == 3
     assert r["axes"]["distinct"]["steps"]["count"] == 3 and r["axes"]["distinct"]["dt"]["count"] == 3
     assert "axes" not in DS.check_dossier(G(), TG, PLAN)
+
+
+def test_plan_integer_spec():
+    """T/dt is an integer whenever the time gate passes (steps x dt = t_end), so the "integer" spec is tested here."""
+    assert DS._plan_ok(148.0, "integer") and DS._plan_ok(148.0 + 1e-12, "integer")
+    assert not DS._plan_ok(148.5, "integer") and not DS._plan_ok(float("nan"), "integer") and not DS._plan_ok("x", "integer")
+    assert DS.derived({"dt": T2 / 148}, "T_over_dt", {"t_end": T2}) == pytest.approx(148.0)

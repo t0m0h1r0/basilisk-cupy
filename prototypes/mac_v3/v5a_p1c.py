@@ -220,10 +220,31 @@ def e5_shift_key(n):
     return "step%d" % (148 * n // 32 // 4 + 2)
 
 
-def gate_one(r):
+PLAN_NOTE = os.path.join("docs", "notes", "167_v5a_p1c_formal_table.md")
+
+
+def load_plan(path=PLAN_NOTE):
+    """The pre-run plan's values per run (note 167 8, the JSON block after <!-- plan:v5a-p1c -->), read by machine."""
+    s = open(path, encoding="utf-8").read()
+    i = s.index("<!-- plan:v5a-p1c -->")
+    a = s.index("```json", i) + len("```json")
+    b = s.index("```", a)
+    return json.loads(s[a:b])["runs"]
+
+
+def expect_of(name, plan):
+    return None if plan is None or name not in plan else plan[name]
+
+
+def gate_one(r, name=None, plan=None, t_end=None, t_measure=()):
+    """One run through the dossier gate with its plan's values (expect). No plan entry -> 確かめられない."""
     from prototypes import dossier as DS
     d = r.get("dossier")
-    return DS.check_dossier([d], {"t_end": r.get("t_target"), "t_measure": []}, {"free": [], "required": REQ})
+    ex = expect_of(name, plan) if name is not None else {}
+    if ex is None:
+        return {"status": "確かめられない", "reasons": ["計画の表にこの本が無い：%s" % name]}
+    return DS.check_dossier([d], {"t_end": r.get("t_target") if t_end is None else t_end, "t_measure": list(t_measure)},
+                            {"free": [], "required": REQ, "expect": ex})
 
 
 def done(r):
@@ -233,6 +254,10 @@ def done(r):
 def read(outdir):
     from prototypes import dossier as DS
     R = {(i, k): _load(outdir, i, k) for i, k, _ in jobs()}
+    try:
+        PL = load_plan()
+    except (OSError, ValueError, KeyError):
+        PL = None                                                # no plan: every planned row reads 確かめられない
     out = {"missing": ["%s_%s" % k for k, v in R.items() if v is None]}
     W = {}
     # Z1
@@ -263,8 +288,9 @@ def read(outdir):
                    else "一致しない（worst_rel %r、割合 %r）" % (wr, sh))
     # the controls and E3
     cp, cm = R[("C+", "drop_r1")], R[("C-", "drop_r1000_eps")]
-    ctl = {"C+": done(cp) and gate_one(cp)["status"] == "OK" and cp["dev_max"] <= 10 * EPS,
-           "C-": done(cm) and gate_one(cm)["status"] == "OK" and cm["dev_max"] >= 1e-7 and cm["dev_max"] > 10 * 1e3 * EPS}
+    ctl = {"C+": done(cp) and gate_one(cp, "C+_drop_r1", PL)["status"] == "OK" and cp["dev_max"] <= 10 * EPS,
+           "C-": done(cm) and gate_one(cm, "C-_drop_r1000_eps", PL)["status"] == "OK" and cm["dev_max"] >= 1e-7
+           and cm["dev_max"] > 10 * 1e3 * EPS}
     out["controls"] = {"C+": {"dev_max": cp and cp.get("dev_max"), "ok": ctl["C+"]},
                        "C-": {"dev_max": cm and cm.get("dev_max"), "ok": ctl["C-"]}}
     E3 = {}
@@ -273,7 +299,7 @@ def read(outdir):
         if not done(r):
             E3[k] = "確かめられない（本が %s）" % (r or {}).get("status")
             continue
-        g = gate_one(r)
+        g = gate_one(r, "E3_" + k, PL)
         if g["status"] != "OK":
             E3[k] = "%s（門）" % g["status"]
             continue
@@ -289,7 +315,7 @@ def read(outdir):
         if not done(r):
             E4[k] = "確かめられない（本が %s）" % (r or {}).get("status")
             continue
-        g = gate_one(r)
+        g = gate_one(r, "E4i_" + k, PL)
         if g["status"] != "OK":
             E4[k] = "%s（門）" % g["status"]
             continue
@@ -307,10 +333,10 @@ def read(outdir):
         d = (r or {}).get("dossier")
         trr = (r or {}).get("time_record") or {}                 # the run's own declared target (its period)
         Tt = y5_period(kw["ratio"])                              # #422 F: the period and dtN as the fixed table says
-        table_ok = (trr.get("t_end_target") is not None and abs(trr["t_end_target"] - Tt) <= 1e-12 * Tt
-                    and trr.get("steps") == e4ii_steps(32, kw["dtn"], Tt))
-        g = DS.check_dossier([d], {"t_end": trr.get("t_end_target"), "t_measure": trr.get("t_measure_target", [])},
-                             {"free": [], "required": REQ}) if d else {"status": "確かめられない"}
+        # the period here; dtN (hence the steps) is the plan's expect (note 167 8) in the gate below
+        table_ok = trr.get("t_end_target") is not None and abs(trr["t_end_target"] - Tt) <= 1e-12 * Tt
+        g = (gate_one(r, "E4ii_" + k, PL, trr.get("t_end_target"), trr.get("t_measure_target", []))
+             if d else {"status": "確かめられない"})
         det[k] = {"status": (r or {}).get("status"), "gate": g["status"], "table": table_ok,
                   "dtN": (trr.get("dt") or 0) * 32}
         m += int(done(r) and g["status"] == "OK" and table_ok)
@@ -329,11 +355,16 @@ def read(outdir):
         tr = rs[0]["time_record"]
         Tg = tr.get("t_end_target")                              # the group's own period (still / moving differ)
         Tt = y5_period(None, t)                                  # #422 F: the table's period and m = 148 N / 32
-        if Tg is None or abs(Tg - Tt) > 1e-12 * Tt or [r["time_record"].get("steps") for r in rs] != [148 * n // 32 for n in (32, 64, 128)]:
+        if Tg is None or abs(Tg - Tt) > 1e-12 * Tt:              # the steps 148 N / 32: the plan's expect below
             E5[name] = {"word": "INVALID（表の値と合わない）"}
             continue
         if any(r["time_record"].get("t_end_target") != Tg for r in rs):
             E5[name] = {"word": "確かめられない（目標の時刻が本で違う）"}
+            continue
+        per = [gate_one(r, "E5_%s_n%d" % (name, n), PL, Tg, tr.get("t_measure_target", [])) for r, n in zip(rs, (32, 64, 128))]
+        if any(x["status"] != "OK" for x in per):                 # the pre-run plan, run by run (その 47 の 3)
+            E5[name] = {"word": "%s（計画）" % ("INVALID" if any(x["status"] == "INVALID" for x in per) else "確かめられない"),
+                        "per_run": [x["reasons"] for x in per]}
             continue
         plan_g = dict(plan, relations=[DS.product("dt", "N"), DS.product("dt", "steps", Tg)])
         g = DS.check_dossier([r["dossier"] for r in rs], {"t_end": Tg, "t_measure": tr.get("t_measure_target", [])}, plan_g)
