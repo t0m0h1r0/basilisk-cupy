@@ -17,7 +17,7 @@ T = V.T_Y5
 SCH = {"integrator": "S1V3", "form": "P1c", "carry": "KA", "advect": True, "code": "abc"}
 CONV = {"unconverged": 0, "status": "DONE", "finite": True, "warnings": 0}
 Y5S = {"case": "Y5", "rho": [1.0, 0.001], "mu": [0.01, 0.01 / 55.0], "translate": False, "uniform_mu": False,
-       "ratio": None}                                            # stage1._y5_dossier's settings (the plan's names)
+       "ratio": None, "U": [0.0, 0.0], "nvec": [1, 2], "tol": 1e-10, "t_end_periods": 1.0}                                            # stage1._y5_dossier's settings (the plan's names)
 
 
 def _dos(steps, dt, settings, ms=(), **over):
@@ -58,7 +58,8 @@ def normal():
             Te = V.y5_period(None, kw["translate"])              # each group's own period (still differs)
             R[(item, key)] = {"status": "DONE", "time_record": {"t_end_target": Te, "t_measure_target": [Te / 4, Te / 2],
                                                                 "steps": m, "dt": Te / m},
-                              "dossier": _dos(m, Te / m, dict(Y5S, N=n, translate=kw["translate"]), (m // 4, m // 2)),
+                              "dossier": _dos(m, Te / m, dict(Y5S, N=n, translate=kw["translate"],
+                                                              U=[1.0, 0.37] if kw["translate"] else [0.0, 0.0]), (m // 4, m // 2)),
                               "samples": {k: {"tangential_L2_all": base} for k in ("t0.25", "t0.5", "t1", V.e5_shift_key(n))}}
     return R
 
@@ -169,8 +170,9 @@ def _battery(read, f, tmp):
     # #422 F: only the table check catches these (each record is consistent in itself)
     chk("E4ii table dtN", one(lambda R: consistent(R[("E4ii", "r10000_dtn0.125")], V.e4ii_steps(32, 0.125, T),
                                                      V.y5_period(1e4)))["words"]["E4ii"] == "8 組中 7 組が終わりまで流れる")
-    chk("E4ii table period", one(lambda R: consistent(R[("E4ii", "r1e+06_dtn0.125")], 148, T))["words"]["E4ii"]
-        == "8 組中 7 組が終わりまで流れる")                         # dtN = 0.1243 (within the plan's 1 %): only the period
+    chk("E4ii table period", one(lambda R: consistent(R[("E4ii", "r1e+06_dtn0.125")], 128,
+                                                       KNOWN_PERIOD[(1e6, False)] * (1 + 1e-6)))["words"]["E4ii"]
+        == "8 組中 7 組が終わりまで流れる")                         # steps and dtN as planned: only the period table
     def e5_double(R):
         for n in (32, 64, 128):
             consistent(R[("E5", "still_n%d" % n)], 2 * 148 * n // 32, V.y5_period(None, False))
@@ -179,6 +181,30 @@ def _battery(read, f, tmp):
         for n in (32, 64, 128):
             consistent(R[("E5", "still_n%d" % n)], 148 * n // 32, 0.5)
     chk("E5 table period", one(e5_period)["words"]["E5"]["still"]["word"].startswith("INVALID"))
+    # E on #529 (important 1): every quantity of the plan table refuses a run that differs in it, one test each
+    def setting(item, key, k, v):
+        return lambda R: R[(item, key)]["dossier"]["settings"].update({k: v})
+    for k, v in (("U", [0.1, 0.0]), ("nvec", [1, 1]), ("tol", 1e-12), ("t_end_periods", 0.5)):
+        chk("plan E4ii %s" % k, one(setting("E4ii", "r1000_dtn0.25", k, v))["words"]["E4ii"] == "8 組中 7 組が終わりまで流れる")
+        chk("plan E5 %s" % k, one(setting("E5", "moving_n64", k, v))["words"]["E5"]["moving"]["word"].startswith("INVALID"))
+    chk("plan E3 shape", one(setting("E3", "drop_r1000", "shape", "(1, 2)"))["words"]["E3"]["drop_r1000"].startswith("INVALID"))
+    def steps_of(item, key, m, t_end=None):
+        def mod(R):
+            r = R[(item, key)]
+            Te = r.get("t_target") if t_end is None else t_end
+            r["dossier"]["time"].update(steps=m, dt=Te / m)
+            if "time_record" in r:
+                r["time_record"].update(steps=m, dt=Te / m)
+        return mod
+    chk("plan E3 steps", one(steps_of("E3", "band12_r1000", 132))["words"]["E3"]["band12_r1000"].startswith("INVALID"))
+    chk("plan E4i steps", one(steps_of("E4i", "r1000_S", 1020))["words"]["E4i"]["r1000_S"].startswith("INVALID"))
+    for m in (124, 132):                                         # 127 / 129 are not multiples of 4 (the samples fail)
+        def e4(R, m=m):
+            r = R[("E4ii", "r1000_dtn0.125")]
+            Te = r["time_record"]["t_end_target"]
+            r["time_record"].update(steps=m, dt=Te / m, t_measure_target=[Te / 4, Te / 2])
+            r["dossier"]["time"].update(steps=m, dt=Te / m, measure_steps=[m // 4, m // 2])
+        chk("plan E4ii steps %d" % m, one(e4)["words"]["E4ii"] == "8 組中 7 組が終わりまで流れる")
     chk("E4ii no target", one(lambda R: R[("E4ii", "r1000_dtn0.25")]["time_record"].pop("t_end_target"))["words"]["E4ii"]
         == "8 組中 7 組が終わりまで流れる")                         # E's minor on #528
     chk("E5 no target", not one(lambda R: [R[("E5", "moving_n%d" % n)]["time_record"].pop("t_end_target") for n in (32, 64, 128)])

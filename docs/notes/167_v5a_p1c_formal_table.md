@@ -72,7 +72,7 @@
 
 
 ## 8. 流す前の計画の値（機械で読む表。ユーザーの指示その 47 の 3、#319 F 2026-12-03）
-読み（`prototypes/mac_v3/v5a_p1c.py` の `load_plan`）が、下の JSON を読み、本ごとに身上書の実際の値と照らす（`prototypes.dossier` の計画の `expect`）。外れたら、その本の語を返さない（INVALID）。量：`N`・`ratio`（E3・E4 (i) の密度比）・`rho_ratio`・`mu_ratio`（身上書の ρ・μ の比）・`translate`・`uniform_mu`・`eps`・`ic`・`steps`・`dtN`（dt × N。`[値, 相対の許容]` は時刻をそろえた刻みの丸めの分）・`T_over_dt`（目標の終わりの時刻 ÷ dt が整数）。読む時刻（周期）は、5 節と #528・#529 の `y5_period` で配置ごとに計算した値と照らす（表の確かめ）。Z1〜Z3 は時刻の発展の比べでないので、この表に入れない。
+読み（`prototypes/mac_v3/v5a_p1c.py` の `load_plan`）が、下の JSON を読み、本ごとに身上書の実際の値と照らす（`prototypes.dossier` の計画の `expect`）。外れたら、その本の語を返さない（INVALID）。量：`N`・`ratio`（E3・E4 (i) の密度比）・`shape`・`U`・`nvec`・`tol`・`t_end_periods`・`rho_ratio`・`mu_ratio`（身上書の ρ・μ の比）・`translate`・`uniform_mu`・`eps`・`ic`・`steps`・`dtN`（dt × N。`[値, 相対の許容]` は時刻をそろえた刻みの丸めの分）・`T_over_dt`（目標の終わりの時刻 ÷ dt が整数）。読む時刻（周期）は、5 節と #528・#529 の `y5_period` で配置ごとに計算した値と照らす（表の確かめ）。Z1〜Z3 は時刻の発展の比べでないので、この表に入れない。
 
 <!-- plan:v5a-p1c -->
 ```json
@@ -84,66 +84,82 @@
    "ratio": 1000.0,
    "eps": 0.0,
    "dtN": 0.25,
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "shape": "drop",
+   "steps": 128
   },
   "E3_drop_r1e+06": {
    "N": 32,
    "ratio": 1000000.0,
    "eps": 0.0,
    "dtN": 0.25,
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "shape": "drop",
+   "steps": 128
   },
   "E3_band12_r1000": {
    "N": 32,
    "ratio": 1000.0,
    "eps": 0.0,
    "dtN": 0.25,
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "shape": "(1, 2)",
+   "steps": 128
   },
   "E3_band12_r1e+06": {
    "N": 32,
    "ratio": 1000000.0,
    "eps": 0.0,
    "dtN": 0.25,
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "shape": "(1, 2)",
+   "steps": 128
   },
   "C+_drop_r1": {
    "N": 32,
    "ratio": 1.0,
    "eps": 0.0,
    "dtN": 0.25,
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "shape": "drop",
+   "steps": 128
   },
   "C-_drop_r1000_eps": {
    "N": 32,
    "ratio": 1000.0,
    "eps": 1e-06,
    "dtN": 0.25,
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "shape": "drop",
+   "steps": 128
   },
   "E4i_r1000_L": {
    "N": 64,
    "ratio": 1000.0,
    "ic": "L",
-   "dtN": 0.25
+   "dtN": 0.25,
+   "steps": 1024
   },
   "E4i_r1000_S": {
    "N": 64,
    "ratio": 1000.0,
    "ic": "S",
-   "dtN": 0.25
+   "dtN": 0.25,
+   "steps": 1024
   },
   "E4i_r1e+06_L": {
    "N": 64,
    "ratio": 1000000.0,
    "ic": "L",
-   "dtN": 0.25
+   "dtN": 0.25,
+   "steps": 1024
   },
   "E4i_r1e+06_S": {
    "N": 64,
    "ratio": 1000000.0,
    "ic": "S",
-   "dtN": 0.25
+   "dtN": 0.25,
+   "steps": 1024
   },
   "E4ii_r1000_dtn0.125": {
    "N": 32,
@@ -155,7 +171,18 @@
     0.125,
     0.01
    ],
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "steps": 128,
+   "U": [
+    0.0,
+    0.0
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "tol": 1e-10,
+   "t_end_periods": 1.0
   },
   "E4ii_r1000_dtn0.25": {
    "N": 32,
@@ -167,7 +194,18 @@
     0.25,
     0.01
    ],
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "steps": 64,
+   "U": [
+    0.0,
+    0.0
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "tol": 1e-10,
+   "t_end_periods": 1.0
   },
   "E4ii_r10000_dtn0.125": {
    "N": 32,
@@ -179,7 +217,18 @@
     0.125,
     0.01
    ],
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "steps": 128,
+   "U": [
+    0.0,
+    0.0
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "tol": 1e-10,
+   "t_end_periods": 1.0
   },
   "E4ii_r10000_dtn0.25": {
    "N": 32,
@@ -191,7 +240,18 @@
     0.25,
     0.01
    ],
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "steps": 64,
+   "U": [
+    0.0,
+    0.0
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "tol": 1e-10,
+   "t_end_periods": 1.0
   },
   "E4ii_r100000_dtn0.125": {
    "N": 32,
@@ -203,7 +263,18 @@
     0.125,
     0.01
    ],
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "steps": 128,
+   "U": [
+    0.0,
+    0.0
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "tol": 1e-10,
+   "t_end_periods": 1.0
   },
   "E4ii_r100000_dtn0.25": {
    "N": 32,
@@ -215,7 +286,18 @@
     0.25,
     0.01
    ],
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "steps": 64,
+   "U": [
+    0.0,
+    0.0
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "tol": 1e-10,
+   "t_end_periods": 1.0
   },
   "E4ii_r1e+06_dtn0.125": {
    "N": 32,
@@ -227,7 +309,18 @@
     0.125,
     0.01
    ],
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "steps": 128,
+   "U": [
+    0.0,
+    0.0
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "tol": 1e-10,
+   "t_end_periods": 1.0
   },
   "E4ii_r1e+06_dtn0.25": {
    "N": 32,
@@ -239,7 +332,18 @@
     0.25,
     0.01
    ],
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "steps": 64,
+   "U": [
+    0.0,
+    0.0
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "tol": 1e-10,
+   "t_end_periods": 1.0
   },
   "E5_moving_n32": {
    "N": 32,
@@ -248,7 +352,17 @@
    "translate": true,
    "uniform_mu": false,
    "steps": 148,
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "U": [
+    1.0,
+    0.37
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "tol": 1e-10,
+   "t_end_periods": 1.0
   },
   "E5_moving_n64": {
    "N": 64,
@@ -257,7 +371,17 @@
    "translate": true,
    "uniform_mu": false,
    "steps": 296,
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "U": [
+    1.0,
+    0.37
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "tol": 1e-10,
+   "t_end_periods": 1.0
   },
   "E5_moving_n128": {
    "N": 128,
@@ -266,7 +390,17 @@
    "translate": true,
    "uniform_mu": false,
    "steps": 592,
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "U": [
+    1.0,
+    0.37
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "tol": 1e-10,
+   "t_end_periods": 1.0
   },
   "E5_still_n32": {
    "N": 32,
@@ -275,7 +409,17 @@
    "translate": false,
    "uniform_mu": false,
    "steps": 148,
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "U": [
+    0.0,
+    0.0
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "tol": 1e-10,
+   "t_end_periods": 1.0
   },
   "E5_still_n64": {
    "N": 64,
@@ -284,7 +428,17 @@
    "translate": false,
    "uniform_mu": false,
    "steps": 296,
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "U": [
+    0.0,
+    0.0
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "tol": 1e-10,
+   "t_end_periods": 1.0
   },
   "E5_still_n128": {
    "N": 128,
@@ -293,7 +447,17 @@
    "translate": false,
    "uniform_mu": false,
    "steps": 592,
-   "T_over_dt": "integer"
+   "T_over_dt": "integer",
+   "U": [
+    0.0,
+    0.0
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "tol": 1e-10,
+   "t_end_periods": 1.0
   }
  }
 }
