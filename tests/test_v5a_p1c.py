@@ -16,6 +16,8 @@ EPS = V.EPS
 T = V.T_Y5
 SCH = {"integrator": "S1V3", "form": "P1c", "carry": "KA", "advect": True, "code": "abc"}
 CONV = {"unconverged": 0, "status": "DONE", "finite": True, "warnings": 0}
+Y5S = {"case": "Y5", "rho": [1.0, 0.001], "mu": [0.01, 0.01 / 55.0], "translate": False, "uniform_mu": False,
+       "ratio": None, "U": [0.0, 0.0], "nvec": [1, 2], "tol": 1e-10, "t_end_periods": 1.0}                                            # stage1._y5_dossier's settings (the plan's names)
 
 
 def _dos(steps, dt, settings, ms=(), **over):
@@ -37,22 +39,27 @@ def normal():
         if item in ("E3", "C+", "C-"):
             dev = {"E3": 1e-14, "C+": 0.0, "C-": 1e-6}[item]
             R[(item, key)] = {"status": "DONE", "dev_max": dev, "t_target": 1.0,
-                              "dossier": _dos(128, 1.0 / 128, {"case": item, "N": 32, "ratio": kw["ratio"]})}
+                              "dossier": _dos(128, 1.0 / 128, {"case": item, "N": 32, "ratio": kw["ratio"], "eps": kw["eps"],
+                                                               "shape": str(kw["shape"])})}
         elif item == "E4i":
             R[(item, key)] = {"status": "DONE", "r_max": 1.0, "margin_min": 1e-3, "W_min": 1e-3, "t_target": 1024 * 0.25 / 64,
-                              "dossier": _dos(1024, 0.25 / 64, {"case": "Y7", "N": 64})}
+                              "dossier": _dos(1024, 0.25 / 64, {"case": "Y7", "N": 64, "ratio": kw["ratio"], "ic": kw["ic"]})}
         elif item == "E4ii":
-            m = V.e4ii_steps(32, kw["dtn"])
-            Te = 0.4993                                          # the Y5 (viscosity ratio 55) period, not T2's
-            R[(item, key)] = {"status": "DONE", "time_record": {"t_end_target": Te, "t_measure_target": [Te / 4, Te / 2]},
-                              "dossier": _dos(m, Te / m, {"case": "Y5", "N": 32}, (m // 4, m // 2))}
+            Te = V.y5_period(kw["ratio"])                        # the Y5 (viscosity ratio 55) period, not T2's
+            m = V.e4ii_steps(32, kw["dtn"], Te)
+            R[(item, key)] = {"status": "DONE", "time_record": {"t_end_target": Te, "t_measure_target": [Te / 4, Te / 2],
+                                                                "steps": m, "dt": Te / m},
+                              "dossier": _dos(m, Te / m, dict(Y5S, N=32, rho=[1.0, 1.0 / kw["ratio"]], ratio=kw["ratio"]),
+                                              (m // 4, m // 2))}
         elif item == "E5":
             n = kw["n"]
             m = 148 * n // 32
             base = {32: 0.1, 64: 0.05, 128: 0.025}[n]
-            Te = T if kw["translate"] else 0.4996                # each group's own period (still differs)
-            R[(item, key)] = {"status": "DONE", "time_record": {"t_end_target": Te, "t_measure_target": [Te / 4, Te / 2]},
-                              "dossier": _dos(m, Te / m, {"case": "Y5", "N": n, "translate": kw["translate"]}, (m // 4, m // 2)),
+            Te = V.y5_period(None, kw["translate"])              # each group's own period (still differs)
+            R[(item, key)] = {"status": "DONE", "time_record": {"t_end_target": Te, "t_measure_target": [Te / 4, Te / 2],
+                                                                "steps": m, "dt": Te / m},
+                              "dossier": _dos(m, Te / m, dict(Y5S, N=n, translate=kw["translate"],
+                                                              U=[1.0, 0.37] if kw["translate"] else [0.0, 0.0]), (m // 4, m // 2)),
                               "samples": {k: {"tangential_L2_all": base} for k in ("t0.25", "t0.5", "t1", V.e5_shift_key(n))}}
     return R
 
@@ -76,8 +83,16 @@ NORMAL_WORDS = {"Z1": "退化する", "Z2": "予測の段の率は、輸送の�
 def battery(read):
     """The failed expectations (empty = the judge behaves)."""
     f = []
+    import shutil
     import tempfile
-    tmp = tempfile.mkdtemp()
+    tmp = tempfile.mkdtemp()                                    # removed at the end (a /tmp inode leak on #529)
+    try:
+        return _battery(read, f, tmp)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def _battery(read, f, tmp):
     n = 0
 
     def rd(R):
@@ -149,6 +164,51 @@ def battery(read):
         for n in (32, 64, 128):
             R[("E5", "moving_n%d" % n)]["dossier"]["scheme"]["integrator"] = "S1Box"
     chk("E5 integrator", one(all_s1box)["words"]["E5"]["moving"]["word"].startswith("INVALID"))
+    def consistent(r, m, Te):                                   # a record self-consistent in time (the gate passes)
+        r["time_record"].update(steps=m, dt=Te / m, t_end_target=Te, t_measure_target=[Te / 4, Te / 2])
+        r["dossier"]["time"].update(steps=m, dt=Te / m, measure_steps=[m // 4, m // 2])
+    # #422 F: only the table check catches these (each record is consistent in itself)
+    chk("E4ii table dtN", one(lambda R: consistent(R[("E4ii", "r10000_dtn0.125")], V.e4ii_steps(32, 0.125, T),
+                                                     V.y5_period(1e4)))["words"]["E4ii"] == "8 組中 7 組が終わりまで流れる")
+    chk("E4ii table period", one(lambda R: consistent(R[("E4ii", "r1e+06_dtn0.125")], 128,
+                                                       KNOWN_PERIOD[(1e6, False)] * (1 + 1e-6)))["words"]["E4ii"]
+        == "8 組中 7 組が終わりまで流れる")                         # steps and dtN as planned: only the period table
+    def e5_double(R):
+        for n in (32, 64, 128):
+            consistent(R[("E5", "still_n%d" % n)], 2 * 148 * n // 32, V.y5_period(None, False))
+    chk("E5 table steps", one(e5_double)["words"]["E5"]["still"]["word"].startswith("INVALID"))
+    def e5_period(R):
+        for n in (32, 64, 128):
+            consistent(R[("E5", "still_n%d" % n)], 148 * n // 32, 0.5)
+    chk("E5 table period", one(e5_period)["words"]["E5"]["still"]["word"].startswith("INVALID"))
+    # E on #529 (important 1): every quantity of the plan table refuses a run that differs in it, one test each
+    def setting(item, key, k, v):
+        return lambda R: R[(item, key)]["dossier"]["settings"].update({k: v})
+    for k, v in (("U", [0.1, 0.0]), ("nvec", [1, 1]), ("tol", 1e-12), ("t_end_periods", 0.5)):
+        chk("plan E4ii %s" % k, one(setting("E4ii", "r1000_dtn0.25", k, v))["words"]["E4ii"] == "8 組中 7 組が終わりまで流れる")
+        chk("plan E5 %s" % k, one(setting("E5", "moving_n64", k, v))["words"]["E5"]["moving"]["word"].startswith("INVALID"))
+    chk("plan E3 shape", one(setting("E3", "drop_r1000", "shape", "(1, 2)"))["words"]["E3"]["drop_r1000"].startswith("INVALID"))
+    def steps_of(item, key, m, t_end=None):
+        def mod(R):
+            r = R[(item, key)]
+            Te = r.get("t_target") if t_end is None else t_end
+            r["dossier"]["time"].update(steps=m, dt=Te / m)
+            if "time_record" in r:
+                r["time_record"].update(steps=m, dt=Te / m)
+        return mod
+    chk("plan E3 steps", one(steps_of("E3", "band12_r1000", 132))["words"]["E3"]["band12_r1000"].startswith("INVALID"))
+    chk("plan E4i steps", one(steps_of("E4i", "r1000_S", 1020))["words"]["E4i"]["r1000_S"].startswith("INVALID"))
+    for m in (124, 132):                                         # 127 / 129 are not multiples of 4 (the samples fail)
+        def e4(R, m=m):
+            r = R[("E4ii", "r1000_dtn0.125")]
+            Te = r["time_record"]["t_end_target"]
+            r["time_record"].update(steps=m, dt=Te / m, t_measure_target=[Te / 4, Te / 2])
+            r["dossier"]["time"].update(steps=m, dt=Te / m, measure_steps=[m // 4, m // 2])
+        chk("plan E4ii steps %d" % m, one(e4)["words"]["E4ii"] == "8 組中 7 組が終わりまで流れる")
+    chk("E4ii no target", one(lambda R: R[("E4ii", "r1000_dtn0.25")]["time_record"].pop("t_end_target"))["words"]["E4ii"]
+        == "8 組中 7 組が終わりまで流れる")                         # E's minor on #528
+    chk("E5 no target", not one(lambda R: [R[("E5", "moving_n%d" % n)]["time_record"].pop("t_end_target") for n in (32, 64, 128)])
+        ["words"]["E5"]["moving"]["word"].startswith("格子で減る"))
     chk("E5 targets differ", one(lambda R: R[("E5", "still_n64")]["time_record"].update(t_end_target=0.5))["words"]["E5"]["still"]["word"].startswith("確かめられない"))
     chk("E5 not DONE", one(lambda R: R[("E5", "still_n128")].update(status="UNCONVERGED"))["words"]["E5"]["still"]["word"].startswith("確かめられない"))
     # E3: missing run, gate
@@ -159,6 +219,71 @@ def battery(read):
 
 def test_battery():
     assert battery(V.read) == []
+
+
+KNOWN_PERIOD = {(1e3, False): 0.49960836664019886, (1e4, False): 0.49930790321744695,
+                (1e5, False): 0.4992781359869166, (1e6, False): 0.49927516201998057,
+                (None, False): 0.49960836664019886, (None, True): 0.5747126436781609}
+
+
+def test_known_periods_and_steps():
+    """E on #529: the expected values written out (cases.r0_shear Shear(...).period(), computed once by A and E apart),
+    not made by the functions under test."""
+    for (ratio, tr), T_ in KNOWN_PERIOD.items():
+        assert abs(V.y5_period(ratio, tr) - T_) <= 1e-15 * T_, (ratio, tr)
+    for ratio in (1e3, 1e4, 1e5, 1e6):
+        T_ = KNOWN_PERIOD[(ratio, False)]
+        assert V.e4ii_steps(32, 0.125, T_) == 128 and V.e4ii_steps(32, 0.25, T_) == 64
+    assert V.e4ii_steps(32, 0.125, 0.5747126436781609) == 148          # the old rule's count (T2's period)
+
+
+def test_period_line_is_tight(tmp_path):
+    """E on #529: a target 1e-9 (relative) off the table's period is refused (a 1e-2 tolerance would pass it)."""
+    R = normal()
+    for n in (32, 64, 128):
+        r = R[("E5", "still_n%d" % n)]
+        Te = KNOWN_PERIOD[(None, False)] * (1 + 1e-9)
+        m = 148 * n // 32
+        r["time_record"].update(steps=m, dt=Te / m, t_end_target=Te, t_measure_target=[Te / 4, Te / 2])
+        r["dossier"]["time"].update(steps=m, dt=Te / m, measure_steps=[m // 4, m // 2])
+    r = R[("E4ii", "r1e+06_dtn0.125")]
+    Te = KNOWN_PERIOD[(1e6, False)] * (1 + 1e-9)
+    r["time_record"].update(steps=128, dt=Te / 128, t_end_target=Te, t_measure_target=[Te / 4, Te / 2])
+    r["dossier"]["time"].update(steps=128, dt=Te / 128, measure_steps=[32, 64])
+    W = words(tmp_path, R)["words"]
+    assert W["E5"]["still"]["word"].startswith("INVALID") and W["E4ii"] == "8 組中 7 組が終わりまで流れる"
+
+
+SRC_MUTANTS = [
+    ("ceil to floor", "return 4 * math.ceil(T * n / (4 * dtn))", "return 4 * math.floor(T * n / (4 * dtn))"),
+    ("plus 4", "return 4 * math.ceil(T * n / (4 * dtn))", "return 4 * math.ceil(T * n / (4 * dtn)) + 4"),
+    ("period tolerance 1e-2 (E4ii)", "abs(trr[\"t_end_target\"] - Tt) <= 1e-12 * Tt", "abs(trr[\"t_end_target\"] - Tt) <= 1e-2 * Tt"),
+    ("period tolerance 1e-2 (E5)", "abs(Tg - Tt) > 1e-12 * Tt", "abs(Tg - Tt) > 1e-2 * Tt"),
+    ("period ignores ratio", "rho = RHO if ratio is None else (1.0, 1.0 / ratio)", "rho = RHO"),
+    ("period ignores translate", "U=(1.0, 0.37) if translate else (0.0, 0.0)", "U=(0.0, 0.0)"),
+]
+
+
+@pytest.mark.parametrize("name,old,new", SRC_MUTANTS)
+def test_known_value_mutants_fail(name, old, new, tmp_path):
+    src = open(V.__file__, encoding="utf-8").read()
+    assert old in src, name
+    mod = type(V)("v5a_mut2")
+    mod.__dict__["__file__"] = V.__file__
+    exec(compile(src.replace(old, new), "v5a_mut2", "exec"), mod.__dict__)
+    failed = False
+    saved = dict(globals())
+    try:
+        globals()["V"] = mod
+        try:
+            test_known_periods_and_steps()
+            test_period_line_is_tight(tmp_path)
+            assert battery(mod.read) == []
+        except AssertionError:
+            failed = True
+    finally:
+        globals()["V"] = saved["V"]
+    assert failed, name
 
 
 def test_shift_keys():
@@ -182,12 +307,29 @@ MUTANTS = [
     ("E5 shifted", "vals[\"shifted\"] = shifted", "pass"),
     ("E5 key", "return \"step%d\" % (148 * n // 32 // 4 + 2)", "return \"step%d\" % (148 * n // 32 // 4)"),
     ("gate required", "REQ = {\"scheme.form\": \"P1c\", \"scheme.carry\": \"KA\"}", "REQ = {}"),
-    ("E4ii gate", "m += int(done(r) and g[\"status\"] == \"OK\")", "m += int(done(r))"),
-    ("E4i gate", "        g = gate_one(r)\n        if g[\"status\"] != \"OK\":\n            E4[k]", "        g = {\"status\": \"OK\"}\n        if g[\"status\"] != \"OK\":\n            E4[k]"),
+    ("E4ii gate", "m += int(done(r) and g[\"status\"] == \"OK\" and table_ok)", "m += int(done(r) and table_ok)"),
+    ("E4i gate", "        g = gate_one(r, \"E4i_\" + k, PL)", "        g = {\"status\": \"OK\"}"),
     ("E5 own period", "plan_g = dict(plan, relations=[DS.product(\"dt\", \"N\"), DS.product(\"dt\", \"steps\", Tg)])", "plan_g = dict(plan, relations=[DS.product(\"dt\", \"N\"), DS.product(\"dt\", \"steps\", T_Y5)])"),
-    ("E4ii own period", "g = DS.check_dossier([d], {\"t_end\": trr.get(\"t_end_target\")", "g = DS.check_dossier([d], {\"t_end\": T_Y5"),
+    ("E4ii own period", "g = (gate_one(r, \"E4ii_\" + k, PL, trr.get(\"t_end_target\"),", "g = (gate_one(r, \"E4ii_\" + k, PL, T_Y5,"),
+    ("E4ii table", "m += int(done(r) and g[\"status\"] == \"OK\" and table_ok)", "m += int(done(r) and g[\"status\"] == \"OK\")"),
+    ("E5 table period", "if Tg is None or abs(Tg - Tt) > 1e-12 * Tt:", "if Tg is None:"),
+    ("plan ignored", "{\"free\": [], \"required\": REQ, \"expect\": ex}", "{\"free\": [], \"required\": REQ}"),
+    ("plan missing passes", "return {\"status\": \"確かめられない\", \"reasons\": [\"計画の表にこの本が無い：%s\" % name]}",
+     "ex = {}"),
+    ("E5 per-run plan skipped", "if any(x[\"status\"] != \"OK\" for x in per):", "if False:"),
     ("E5 integrator", "\"required\": dict(REQ, **{\"scheme.integrator\": \"S1V3\"})}", "\"required\": dict(REQ)}"),
 ]
+
+
+def missing_plan_refused(mod):
+    """A run with no entry in the plan table is not gated as OK (確かめられない)."""
+    r = normal()[("E3", "drop_r1000")]
+    return mod.gate_one(r, "E3_no_such_run", {"E3_drop_r1000": {}})["status"] == "確かめられない"
+
+
+def test_missing_plan_entry():
+    assert missing_plan_refused(V)
+    assert set(V.load_plan()) == {"%s_%s" % (i, k) for i, k, _ in V.jobs() if i not in ("Z1", "Z2", "Z3")}
 
 
 @pytest.mark.parametrize("name,old,new", MUTANTS)
@@ -198,4 +340,4 @@ def test_mutants_fail(name, old, new):
     mod = type(V)("v5a_mut")
     mod.__dict__["__file__"] = V.__file__
     exec(compile(src.replace(old, new), "v5a_mut", "exec"), mod.__dict__)
-    assert battery(mod.read) != [], name
+    assert battery(mod.read) != [] or not missing_plan_refused(mod), name
