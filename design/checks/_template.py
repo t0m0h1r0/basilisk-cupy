@@ -16,6 +16,13 @@
     (a) 台本のファイルが、コミット済みで、遠隔の枝に在る（見込みと線を、道具の行の結果より前に push）。
     (b) PRED の全ての線に「見積もり」「感度」「時刻」が書かれている。
     (c) 道具の行が全て当たり。(d) PRED の「感度」が指す鍵が、道具の行の辞書に在り、名に「感度」を含み、当たり。
+**1 回の起動に、1 種類の行（#422 の F の対策 7366611650〔12-03、順 42・64・76 の再発〕。次の台本からは `entry4`）**
+    entry4(tools, main, {"local": main_local, ...}, PRED, __file__)     # main は {見込みの名: 当たり外れ} を返す
+    python 台本.py --tools            # 道具の行だけ
+    python 台本.py --read             # 読む行だけ（道具の行が通った時）。終わると、外れの数を手元の印に書く
+    python design/checks/_template.py --ack 台本.py <外れの数>   # 読む行の結果を読んだ後に、別の命令で。数が印と合わなければ終了の値 1
+    python 台本.py --measure local    # 測るだけの行を 1 つ。読む行の後は、上の --ack が無ければ流さない
+  行の種類（--tools・--read・--measure）を 2 つ以上渡す・1 つも渡さない時は、何も流さず、終了の値 2。**読む行と測るだけの行を、1 つの命令につながない**（つないでも、--ack が無いので流れない）。
 push の手順（別の命令 2 つ。2 つ目は、1 つ目から 120 秒以内でなければ push しない）
     python design/checks/_template.py --pr-state <PR の番号>            # PR の状態を取って、手元の印に書く（OPEN でなければ終了の値 1）
     python design/checks/_template.py --push <枝の名前> <PR の番号>     # 印が新しく OPEN の時だけ git push する
@@ -34,6 +41,9 @@ push の手順（別の命令 2 つ。2 つ目は、1 つ目から 120 秒以内
   - 界面の近くの次数は、相ごと・領域ごとの相対の誤差で、界面のセルの中の位置を 3 通り以上、格子 4 つ以上で読む。
   - **出所の併記（値・配置・作用素の形）**：値を文書に引く時は、記録のファイルと鍵を併記する。**試作の配置・設定だけでなく、作用素の形についての主張**（どの段が、どの量を、どの時刻・どの界面の状態で受け持つか。例：力がどの段に、古い・新しいどちらの界面で入るか／ある波・ある項が、どの段の固有値に当たるか）**も、台本・コードのファイルと行（式）を併記する**。
     開いて読んでいないなら「未確認」と書き、模型の行に、物理の現象の名（毛管波・重力波など）を付けない（#422 の F の対策〔12-03、順 72 の 31.6 節の件〕：連成の段の固有値が虚の行を、力の入り方のコードを読まずに「毛管波・重力波の型」と書いた）。
+  - **対応の表に、読んだ関数の条件の分岐を 1 行ずつ**（#422 の F の対策 7366611650 の 1・3〔順 73 の F1、順 76 の事象の位相〕）：模型と実装の対応の表には、読んだ関数の
+    場合分け（成分を 0 にする・値が無い時の代わりの値・新しい値だけを使う、など）を、行の番号つきで 1 行ずつ載せ、各行に「式に入れた」か「前提（外れる配置）」かを書く。
+    模型の事象（セルが切れる時刻など）の位相は、置く前に、コードで確かめる。
   - 欠けを持つと分かっている形は、見込みの表に入れない。入れる時は、対照と明記する。
   - 外れたら、先に事実を記録してコミットし、その後で切り分ける。3 本続けて外れたら、その順を止める。
   - `entry2`・`entry`・`run_gated` は、前の台本（順 40〜56）のために残す。新しい台本では使わない。
@@ -152,6 +162,75 @@ def entry3(tools, reading, predictions, script, pushed_check=_pushed):
     return reading()
 
 
+KINDS = ("--tools", "--read", "--measure")
+
+
+def _read_stamp(script, stamp_dir=None):
+    import os
+    d = stamp_dir or os.path.dirname(_stamp_path("x"))
+    b = os.path.basename(script)
+    return os.path.join(d, "d_read_%s" % b), os.path.join(d, "d_ack_%s" % b)
+
+
+def _ack(script, n, stamp_dir=None):
+    """読む行の結果を読んだ印。外れの数が、読む行が書いた印と合う時だけ書く。"""
+    import os
+    rs, ak = _read_stamp(script, stamp_dir)
+    if not os.path.exists(rs):
+        print("印を書かない（%s の読む行の印が無い）" % os.path.basename(script))
+        sys.exit(1)
+    miss = open(rs).read().split()[0]
+    if str(n) != miss:
+        print("印を書かない（外れの数が、読む行の記録と合わない）。読む行の結果を読んでから。")
+        sys.exit(1)
+    with open(ak, "w") as f:
+        f.write(miss)
+    print("読む行の結果を読んだ印を書いた（外れ %s 本）。止める決まり（続けて外れた数）に当たらない事を確かめてから、測るだけの行へ。" % miss)
+
+
+def entry4(tools, reading, measures, predictions, script, pushed_check=_pushed, argv=None, stamp_dir=None):
+    """1 回の起動に、1 種類の行。reading は {見込みの名: 当たり外れ} を返す。measures：{名前: 関数}（測るだけの行）。"""
+    import os
+    argv = sys.argv[1:] if argv is None else list(argv)
+    kinds = [a for a in argv if a in KINDS]
+    if len(kinds) != 1:
+        print("流さない（行の種類を、--tools・--read・--measure <名前> のうち 1 つだけ渡す。渡された数：%d）" % len(kinds))
+        sys.exit(2)
+    kind = kinds[0]
+    rs, ak = _read_stamp(script, stamp_dir)
+    name = None
+    if kind == "--measure":
+        i = argv.index("--measure")
+        name = argv[i + 1] if i + 1 < len(argv) else None
+        if name not in (measures or {}):
+            print("流さない（測るだけの行の名前が無い：%s）" % name)
+            sys.exit(2)
+        if os.path.exists(rs) and not (os.path.exists(ak) and os.path.getmtime(ak) >= os.path.getmtime(rs)):
+            print("流さない（読む行の後に、結果を読んだ印が無い：別の命令で `_template.py --ack %s <外れの数>`）" % os.path.basename(script))
+            sys.exit(1)
+    saved = sys.argv
+    sys.argv = [saved[0]] + (["--tools"] if kind == "--tools" else [])
+    try:
+        if kind == "--tools":
+            entry3(tools, lambda: None, predictions, script, pushed_check)
+        elif kind == "--read":
+            out = entry3(tools, reading, predictions, script, pushed_check)
+            if not (isinstance(out, dict) and set(out) == set(predictions)):
+                print("読む行が、見込みごとの当たり外れの辞書を返していない（印を書かない）")
+                sys.exit(1)
+            miss = sum(1 for v in out.values() if not (v is True or v == 1))
+            with open(rs, "w") as f:
+                f.write("%d\n" % miss)
+            if os.path.exists(ak):
+                os.remove(ak)
+            print("読む行：見込み %d 本、外れ %d 本。" % (len(out), miss))
+            return out
+        else:
+            return entry3(tools, measures[name], predictions, script, pushed_check)
+    finally:
+        sys.argv = saved
+
+
 def time_phase_table(rows, tol=1e-9):
     """比べる時刻の表。rows：(名前, 界面の始めの位置〔セルの単位〕, 1 ステップに進む距離〔セルの単位 = クーラン数〕, ステップの数) の並び。
     戻り値：{名前: {"切れ始めがステップの境": 真偽, "終わりが面の上": 真偽, "終わりの位置の端数": 値}}。印字もする。"""
@@ -236,6 +315,44 @@ def _selftest():
         ok = (ran == expect) and ((code == 0) == expect)
         good = good and ok
         print("  %s：読む行が流れた = %s、終了の値 = %s  %s" % (name, ran, code, "当たり" if ok else "外れ"))
+    # entry4：1 回の起動に 1 種類の行
+    import shutil
+    import tempfile
+    td = tempfile.mkdtemp()
+    try:
+        log = []
+        rd = lambda: (log.append("read"), {"Q1": False})[1]              # noqa: E731
+        ms = {"m": lambda: log.append("measure")}
+
+        def run4(av):
+            log.clear()
+            code = 0
+            try:
+                entry4(all_ok, rd, ms, P3, "x.py", pushed_check=yes, argv=av, stamp_dir=td)
+            except SystemExit as e:
+                code = e.code
+            return list(log), code
+        rows4 = (("種類を渡さない", [], [], 2), ("種類を 2 つ", ["--read", "--measure", "m"], [], 2), ("道具の行だけ", ["--tools"], [], 0),
+                 ("読む行の前の、測るだけの行", ["--measure", "m"], ["measure"], 0), ("読む行", ["--read"], ["read"], 0),
+                 ("読む行の後、印なしの測るだけの行", ["--measure", "m"], [], 1))
+        for nm, av, want, wcode in rows4:
+            got, code = run4(av)
+            ok = got == want and (code or 0) == wcode
+            good = good and ok
+            print("  entry4・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
+        c1 = 0
+        try:
+            _ack("x.py", 0, td)                                           # 外れの数が合わない（記録は 1）
+        except SystemExit as e:
+            c1 = e.code
+        got1, code1 = run4(["--measure", "m"])
+        _ack("x.py", 1, td)
+        got2, code2 = run4(["--measure", "m"])
+        ok = c1 == 1 and got1 == [] and code1 == 1 and got2 == ["measure"] and (code2 or 0) == 0
+        good = good and ok
+        print("  entry4・印：数が合わない時は書かない（終了の値 %s）、合う時だけ測るだけの行が流れる（%s）  %s" % (c1, got2, "当たり" if ok else "外れ"))
+    finally:
+        shutil.rmtree(td, ignore_errors=True)
     print("門の確かめ：%s" % ("当たり" if good else "外れ"))
     sys.exit(0 if good else 1)
 
@@ -245,6 +362,9 @@ if __name__ == "__main__":
         _selftest()
     elif "--pr-state" in sys.argv:
         _pr_state(sys.argv[sys.argv.index("--pr-state") + 1])
+    elif "--ack" in sys.argv:
+        i = sys.argv.index("--ack")
+        _ack(sys.argv[i + 1], sys.argv[i + 2])
     elif "--push" in sys.argv:
         i = sys.argv.index("--push")
         _push(sys.argv[i + 1], sys.argv[i + 2])
