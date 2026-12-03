@@ -380,3 +380,16 @@ def test_cli_command_may_contain_double_dash(tmp_path, capsys):
         assert json.load(fh)["cmd"] == [PY, "-c", code, "--", "x"]
     with open(os.path.join(d, "log")) as fh:
         assert "ARGS ['--', 'x']" in fh.read()
+
+
+def test_commit_must_match_all_40_hex(tmp_path):
+    """E's minors on #534: (ii) is the full 40-hex match (HEAD with only the last digit changed stops at (ii)); a
+    41-digit or an upper-case commit is refused before any git call."""
+    r, _, c2 = _repo(tmp_path)
+    d = str(tmp_path / "j")
+    near = c2[:39] + ("0" if c2[39] != "0" else "1")
+    assert "(ii)" in _refused(tmp_path, d, [PY, "-c", "1"], cwd=r, commit=near, scripts=["run.py"])
+    for bad in (c2 + "0", c2.upper()):
+        if bad == c2:
+            continue
+        assert "40-hex" in _refused(tmp_path, d, [PY, "-c", "1"], cwd=r, commit=bad, scripts=["run.py"])
