@@ -383,12 +383,12 @@ def seeded(row, kw):
 
 # --- Y5 ------------------------------------------------------------------------------------------------------------
 def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t_end_periods=1.0,
-           uniform_mu=False, keep_fields=False, solver_mu=None, n_steps=None, extra_steps=()):
+           uniform_mu=False, keep_fields=False, solver_mu=None, n_steps=None, extra_steps=(), band_shift_cells=0.0, keep_steps=()):
     """ratio (V-5's E4 (ii)): the density ratio (None: RHO's 1000, the exact solution of that ratio); t_end_periods:
     the run's end in periods T (the samples stay at T/4, T/2, T, those before the end). #180 V-5b (note 164's T2):
     uniform_mu -- both phases with the heavy phase's viscosity (the exact solution of that pair); keep_fields -- the
     final (f, u, v) in the record (key "fields"). Both default to the old behaviour."""
-    from cases.r0_shear import MU, RHO, Shear
+    from cases.r0_shear import ALPHA, BETA, MU, RHO, Shear
     if ratio is not None:
         RHO = (1.0, 1.0 / ratio)
     if uniform_mu:
@@ -401,7 +401,10 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t
 
     t0 = time.time()
     U = (1.0, 0.37) if translate else (0.0, 0.0)
-    ex = Shear(n=nvec, U=U, rho=RHO, mu=MU)
+    # note 169 6 (#532, R-1): the band's start position shifted by band_shift_cells cells along x + 2y (c = x + 2y);
+    # the default 0 is the shift-free band as before
+    sh = float(band_shift_cells) / n
+    ex = Shear(n=nvec, U=U, rho=RHO, mu=MU, alpha=ALPHA + sh, beta=BETA + sh)
     g = TwoPhaseGridV3(n, "periodic", rho=RHO, mu=MU if solver_mu is None else solver_mu, shear="area")  # #180 D2
     f = np.asarray(ex.fraction_cells(n, 0.0), float)
     u, v = exact(ex, n, 0.0)
@@ -424,6 +427,7 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t
     div = div0
     ke_inc = -np.inf
     samples, status, blew = {}, "DONE", None
+    fields_at = {}
     a, b = ex.n
     import warnings
     wctx = warnings.catch_warnings(record=True)
@@ -450,6 +454,8 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t
                 break
             # note 167 5 (#526): extra_steps -- more samples at those step numbers (keys "step<k>"), e.g. a time whose
             # band position is NOT the initial one relative to the grid; the default () changes nothing
+            if s_ + 1 in keep_steps:             # note 169 (R-3): the fields at those steps (default (): none kept)
+                fields_at[s_ + 1] = (f.copy(), u.copy(), v.copy())
             for fr, k in list(targets.items()) + [("step%d" % e, e) for e in extra_steps]:
                 if s_ + 1 == k:
                     t = k * dt
@@ -480,21 +486,23 @@ def y5_run(n=32, translate=False, dtn=0.125, tol=TOL, nvec=(1, 2), ratio=None, t
             "t_end_error": abs(steps * dt - t_end_periods * T),
             # #496 (C's important 1, E's minor 2): the time record for prototypes.time_alignment (the actual values)
             "dossier": _y5_dossier(I, td, n, RHO, MU if solver_mu is None else solver_mu,
-                                   uniform_mu, translate, U, tol, nvec, ratio, t_end_periods, unconv, status, len(ws), u, v, f),
+                                   uniform_mu, translate, U, tol, nvec, ratio, t_end_periods, unconv, status, len(ws), u, v, f,
+                                   band_shift_cells),
             "time_record": dict(td, t_end_target=t_end_periods * T,
                                 t_measure_target=[fr * T for fr in sorted(targets) if fr < t_end_periods - 1e-12]),
-            **({"fields": (f, u, v)} if keep_fields else {})}
+            **({"fields": (f, u, v)} if keep_fields else {}), **({"fields_at": fields_at} if keep_steps else {})}
 
 
 def _y5_dossier(I, td, n, RHO, MU, uniform_mu, translate, U, tol, nvec, ratio, t_end_periods, unconv,
-                status, nwarn, u, v, f):
+                status, nwarn, u, v, f, band_shift_cells=0.0):
     """#180 stage 2 (E's dossier): written by the running code (the scheme from the integrator instance I); the time
     entry td is the same object the time_record is made from (time_alignment.time_dict, E on #519)."""
     from prototypes import dossier as DS
     return DS.make(dict(td),
                    {"case": "Y5", "N": n, "rho": list(RHO), "mu": list(MU), "uniform_mu": bool(uniform_mu),
                     "translate": bool(translate), "U": list(U), "tol": tol, "nvec": list(nvec), "ratio": ratio,
-                    "t_end_periods": t_end_periods, "initial": "cases.r0_shear.Shear exact at t = 0 (y5.exact)"},
+                    "t_end_periods": t_end_periods, "band_shift_cells": float(band_shift_cells),
+                    "initial": "cases.r0_shear.Shear exact at t = 0 (y5.exact)"},
                    DS.scheme_of(I),
                    {"unconverged": unconv, "status": status, "finite": DS.finite(u, v, f), "warnings": nwarn})
 
