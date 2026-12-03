@@ -21,8 +21,7 @@ A prediction row is read from both disturbances: 当たり only if L and S both 
 speed ratio inf_ratio_max, r_step1, unperturbed_dev_max (F: the keys D named for the mechanism), margin_min, W_min
 (not read).
 The margin set (#145 F 7366996949): see MARGIN, PRED_MARGIN and read_margin below (third argument "margin").
-The MA set (#145 F 7367523959, path (i)): PATH1, PRED_PATH1 (D 7367691323), read_path1 (third argument "path1").
-Usage: python -m prototypes.mac_v3.e4i_boundary <outdir> <out.json> [margin | path1]
+Usage: python -m prototypes.mac_v3.e4i_boundary <outdir> <out.json> [margin]
 """
 
 from __future__ import annotations
@@ -197,9 +196,10 @@ PRED_MARGIN = {
 }
 
 
-def _pre(r):
-    """The checks before the dossier (the margin and MA sets): the run exists, DONE / STOPPED, the planned 1024 steps,
-    the stop step equal to the steps run, a DONE run of 1024 steps. None if all pass."""
+def gate_expect(r, form, ratio, ic, dt_h):
+    """E's minor 1 on #536: the run against its planned values (expect): case, N, ratio, disturbance, dt_h, dt, the
+    form and carry; the planned steps 1024; the status DONE / STOPPED with the stop step matching the record."""
+    from prototypes import dossier as DS
     if r is None:
         return "確かめられない（本が無い）"
     if r.get("status") not in {"DONE", "STOPPED"}:
@@ -210,16 +210,6 @@ def _pre(r):
         return "確かめられない（止まったステップが記録と合わない）"
     if r["status"] == "DONE" and r.get("steps") != 1024:
         return "確かめられない（ステップ数）"
-    return None
-
-
-def gate_expect(r, form, ratio, ic, dt_h):
-    """E's minor 1 on #536: the run against its planned values (expect): case, N, ratio, disturbance, dt_h, dt, the
-    form and carry; the planned steps 1024; the status DONE / STOPPED with the stop step matching the record."""
-    from prototypes import dossier as DS
-    why = _pre(r)
-    if why:
-        return why
     d = r.get("dossier") or {}
     dg = dict(d, convergence=dict(d.get("convergence") or {}, status="DONE", finite=True))
     ex = {"case": "Y7", "N": 64, "ratio": ratio, "ic": ic, "dt_h": dt_h, "dt": [dt_h / 64, 1e-12],
@@ -262,101 +252,17 @@ def read_margin(outdir):
     return out
 
 
-# ---- the MA set's prediction (fixed before the run): D's #482 comment 7367691323, copied as given --------------------
-# r1: prediction 1 (both sides, linear r(1) +- 5 %), rmax: prediction 2 (one side; None = 置かない), stop: prediction 3.
-# Grounds as D wrote: 1 (確) the one-step formula matches S1V3's step on path (i) (MA 7.7e-6, K-A 5.5e-5), (未) #518 36;
-# 2 the bound only from r_max >= r_step1 (0.95 r(1)), the two "no growth" controls from the linear r_max 1.0000 and
-# path (ii)'s records; 3 (仮). The tool row (F 7367523959 / 7367691323): the four controls' r_step1 inside D's
-# prediction 1 range; if one is outside, nothing of the set is read (F: stop, one line to F).
-PRED_PATH1 = {
-    "iMA_r1000_L": {"lin_r1": 22.14, "r1": (21.0, 23.2), "rmax": (">=", 21.0), "stop": "止まらない"},
-    "iMA_r1000_S": {"lin_r1": 0.9892, "r1": (0.940, 1.039), "rmax": None, "stop": "止まらない"},
-    "iMA_r3000_L": {"lin_r1": 176.6, "r1": (168.0, 185.0), "rmax": (">=", 168.0), "stop": "止まらない"},
-    "iMA_r3000_S": {"lin_r1": 0.9900, "r1": (0.940, 1.039), "rmax": None, "stop": "止まらない"},
-    "iMA_r10000_L": {"lin_r1": 1878.0, "r1": (1785.0, 1972.0), "rmax": (">=", 1785.0), "stop": "止まらない"},
-    "iMA_r10000_S": {"lin_r1": 0.9925, "r1": (0.943, 1.042), "rmax": None, "stop": "止まらない"},
-    "iKA1_r1000_L": {"lin_r1": 0.1732, "r1": (0.165, 0.182), "rmax": ("<=", 1.0 + 1e-6), "stop": "止まらない"},
-    "iKA1_r3000_L": {"lin_r1": 1.444, "r1": (1.37, 1.52), "rmax": (">=", 1.37), "stop": "止まらない"},
-    "iKA1_r10000_L": {"lin_r1": 17.20, "r1": (16.3, 18.1), "rmax": (">=", 16.3), "stop": "止まらない"},
-    "iKA_r1000_L": {"lin_r1": 0.0763, "r1": (0.0725, 0.0801), "rmax": ("<=", 1.0 + 1e-6), "stop": "止まらない"},
-}
-TOOL_ROW = ("iKA1_r1000_L", "iKA1_r3000_L", "iKA1_r10000_L", "iKA_r1000_L")
-E4I_LINE = 1.0 + 1e-6
-
-
-def gate_path1(r, form, ratio, ic):
-    """gate_expect's checks with path (i)'s scheme: S1V3, the transport TransportMA (m_w 16) / Transport3, the form."""
-    from prototypes import dossier as DS
-    why = _pre(r)
-    if why:
-        return why
-    d = r.get("dossier") or {}
-    dg = dict(d, convergence=dict(d.get("convergence") or {}, status="DONE", finite=True))
-    ex = {"case": "Y7", "N": 64, "ratio": ratio, "ic": ic, "dt_h": 0.25, "dt": [0.25 / 64, 1e-12], "path": "i",
-          "scheme.integrator": "S1V3", "scheme.carry": "KA", "scheme.form": "plain" if form == "iKA" else "P1c",
-          "scheme.transport": "TransportMA" if form == "iMA" else "Transport3"}
-    if form == "iMA":
-        ex["m_w"] = M_W
-    g = DS.check_dossier([dg], {"t_end": r["steps"] * r["dt"], "t_measure": []}, {"free": [], "expect": ex})
-    return "OK" if g["status"] == "OK" else "確かめられない（門：%s）" % g["status"]
-
-
-def read_path1(outdir):
-    """The tool row first (the controls' r_step1 inside D's range), then per run: r_step1 / r_max / the stop and the
-    last r in their own columns with each prediction's hit / miss, and note 167's E4 (i) word (r_max <= 1 + 1e-6 with
-    margin_min, W_min >= 0 -> 過渡の増幅は無い; r_max above -> 増幅がある)."""
-    out = {"runs": {}}
-    R = {}
-    for form, ratio, ic, dt_h in PATH1:
-        k = key(form, ratio, ic)
-        p = os.path.join(outdir, k + ".json")
-        R[k] = json.load(open(p)) if os.path.exists(p) else None
-        out["runs"][k] = {"gate": gate_path1(R[k], form, ratio, ic)}
-    tool = {}
-    for k in TOOL_ROW:
-        r = R[k]
-        tool[k] = out["runs"][k]["gate"] == "OK" and PRED_PATH1[k]["r1"][0] <= r["r_step1"] <= PRED_PATH1[k]["r1"][1]
-    out["tool_row"] = {"ok": all(tool.values()), "per_run": tool}
-    for form, ratio, ic, dt_h in PATH1:
-        k = key(form, ratio, ic)
-        r, rec, pr = R[k], out["runs"][k], PRED_PATH1[k]
-        if r is not None:
-            rec.update({x: r.get(x) for x in ("status", "steps", "dt", "r_max", "t_r_max", "P", "r_step1", "r_end",
-                                              "unperturbed_dev_max", "inf_ratio_max", "margin_min", "W_min", "blew")})
-            rec["stop_step"] = stop_step(r)
-        rec["pred"] = pr
-        if rec["gate"] == "OK" and out["tool_row"]["ok"]:
-            rec["hit_r_step1"] = "当たり" if pr["r1"][0] <= r["r_step1"] <= pr["r1"][1] else "外れ"
-            rec["hit_r_max"] = None if pr["rmax"] is None else _side(r["r_max"], pr["rmax"])
-            rec["hit_stop"] = "当たり" if (pr["stop"] == "止まらない") == (r["status"] == "DONE") else "外れ"
-            pre = (r.get("margin_min") is not None and r["margin_min"] >= 0) and (r.get("W_min") is not None and r["W_min"] >= 0)
-            if r["status"] != "DONE":
-                rec["e4i"] = "確かめられない（本が %s）" % r["status"]
-            elif r["r_max"] > E4I_LINE:
-                rec["e4i"] = "増幅がある"
-            elif not pre:
-                rec["e4i"] = "確かめられない（前提）"
-            else:
-                rec["e4i"] = "過渡の増幅は無い"
-        else:
-            why = "確かめられない" if rec["gate"] != "OK" else "読まない（道具の行が外れ）"
-            rec["hit_r_step1"] = rec["hit_r_max"] = rec["hit_stop"] = rec["e4i"] = why
-        out["runs"][k] = rec
-    return out
-
-
 def main(argv):
     from concurrent.futures import ProcessPoolExecutor
     outdir, out = argv[0], argv[1]
     os.makedirs(outdir, exist_ok=True)
     if os.listdir(outdir):
         raise SystemExit("the output directory is not empty: %s" % outdir)
-    which = argv[2] if len(argv) > 2 else "boundary"
-    todo = [(outdir,) + j for j in {"margin": MARGIN, "path1": PATH1}.get(which, jobs())]
+    margin = len(argv) > 2 and argv[2] == "margin"
+    todo = [(outdir,) + j for j in MARGIN] if margin else [(outdir,) + j for j in jobs()]
     with ProcessPoolExecutor(int(os.environ.get("WORKERS", "8"))) as ex:
         list(ex.map(_job, todo))
-    res = {"margin": read_margin, "path1": read_path1}.get(which, read)(outdir)
-    margin = which != "boundary"
+    res = read_margin(outdir) if margin else read(outdir)
     json.dump(res, open(out, "w"), ensure_ascii=False, default=float)
     print("stage=done", json.dumps(res["runs"] if margin else res["rows"], ensure_ascii=False, default=str)[:2000],
           flush=True)
