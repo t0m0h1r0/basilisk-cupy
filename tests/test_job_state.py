@@ -247,3 +247,149 @@ def test_plain_output_lines_are_progress(tmp_path):
                    "ZeroDivisionError: division by zero\n  step 2\n")
     _, facts = J.judge(os.getpid(), str(log))
     assert facts["marks"] == 3
+
+
+# --- launch --commit / --script (#422, F's improvement: the approved commit and script are what runs) ---------------
+import subprocess  # noqa: E402
+
+_GIT = ["git", "-c", "user.name=t", "-c", "user.email=t", "-c", "commit.gpgsign=false"]
+
+
+def _repo(tmp_path):
+    """A small repository: commit c1 with run.py, then c2 (HEAD) with run.py and lib/b.py."""
+    r = tmp_path / "repo"
+    (r / "lib").mkdir(parents=True)
+    subprocess.run(_GIT + ["init", "-q", str(r)], check=True)
+    (r / "run.py").write_text("print('ran', flush=True)\n")
+    subprocess.run(_GIT + ["-C", str(r), "add", "-A"], check=True)
+    subprocess.run(_GIT + ["-C", str(r), "commit", "-qm", "c1"], check=True)
+    c1 = subprocess.run(["git", "-C", str(r), "rev-parse", "HEAD"], stdout=subprocess.PIPE, text=True).stdout.strip()
+    (r / "lib" / "b.py").write_text("x = 1\n")
+    subprocess.run(_GIT + ["-C", str(r), "add", "-A"], check=True)
+    subprocess.run(_GIT + ["-C", str(r), "commit", "-qm", "c2"], check=True)
+    c2 = subprocess.run(["git", "-C", str(r), "rev-parse", "HEAD"], stdout=subprocess.PIPE, text=True).stdout.strip()
+    return str(r), c1, c2
+
+
+def test_verified_launch_starts_and_records(tmp_path):
+    """Control: the scripts are in the commit, the head is the commit, no change: it starts and records them."""
+    r, _, c2 = _repo(tmp_path)
+    d = str(tmp_path / "j")
+    J.launch(d, [PY, "run.py"], cwd=r, commit=c2, scripts=["run.py", "lib/b.py"])
+    _wait_end(d)
+    assert J.check_dir(d)[0] == J.DONE
+    with open(os.path.join(d, "job.json")) as fh:
+        v = json.load(fh)["verified"]
+    assert v == {"commit": c2, "scripts": ["run.py", "lib/b.py"], "cwd": os.path.abspath(r)}
+
+
+def test_verified_launch_from_a_subdirectory(tmp_path):
+    """Paths are from the repository's top also when the working directory is below it."""
+    r, _, c2 = _repo(tmp_path)
+    d = str(tmp_path / "j")
+    J.launch(d, [PY, "-c", "print(1)"], cwd=os.path.join(r, "lib"), commit=c2, scripts=["run.py", "lib/b.py"])
+    _wait_end(d)
+    assert J.check_dir(d)[0] == J.DONE
+
+
+def _refused(tmp_path, d, cmd, **kw):
+    with pytest.raises(J.NotVerified) as e:
+        J.launch(d, cmd, **kw)
+    assert not os.path.exists(d)                                     # nothing created, nothing started
+    return str(e.value)
+
+
+def test_script_not_in_commit_is_refused(tmp_path):
+    """(i): the path is not in the commit (here: an untracked file at the right head)."""
+    r, _, c2 = _repo(tmp_path)
+    with open(os.path.join(r, "new.py"), "w") as fh:
+        fh.write("print(1)\n")
+    msg = _refused(tmp_path, str(tmp_path / "j"), [PY, "new.py"], cwd=r, commit=c2, scripts=["new.py"])
+    assert "(i) new.py" in msg and "(ii)" not in msg and "(iii)" not in msg
+
+
+def test_head_not_the_commit_is_refused(tmp_path):
+    """(ii): the script is the same in both commits, but the working place is at c2, not the approved c1."""
+    r, c1, _ = _repo(tmp_path)
+    msg = _refused(tmp_path, str(tmp_path / "j"), [PY, "run.py"], cwd=r, commit=c1, scripts=["run.py"])
+    assert "(ii)" in msg and "(i) " not in msg and "(iii)" not in msg
+
+
+def test_changed_script_is_refused(tmp_path):
+    """(iii): the head is the commit, but the script has an uncommitted change (also from a subdirectory)."""
+    r, _, c2 = _repo(tmp_path)
+    with open(os.path.join(r, "lib", "b.py"), "a") as fh:
+        fh.write("x = 2\n")
+    for cwd in (r, os.path.join(r, "lib")):
+        msg = _refused(tmp_path, str(tmp_path / "j"), [PY, "-c", "1"], cwd=cwd, commit=c2, scripts=["lib/b.py"])
+        assert "(iii) lib/b.py" in msg and "(i) " not in msg and "(ii)" not in msg
+
+
+def test_bad_commit_or_no_script_is_refused(tmp_path):
+    r, _, c2 = _repo(tmp_path)
+    d = str(tmp_path / "j")
+    assert "40-hex" in _refused(tmp_path, d, [PY, "-c", "1"], cwd=r, commit=c2[:12], scripts=["run.py"])
+    assert "40-hex" in _refused(tmp_path, d, [PY, "-c", "1"], cwd=r, commit=None, scripts=["run.py"])
+    assert "--script" in _refused(tmp_path, d, [PY, "-c", "1"], cwd=r, commit=c2, scripts=[])
+
+
+def test_cli_commit_and_script(tmp_path, capsys, monkeypatch):
+    """The command line passes --commit / --script through; a refusal is exit 1 with the reason, nothing created."""
+    r, c1, c2 = _repo(tmp_path)
+    monkeypatch.chdir(r)
+    d = str(tmp_path / "j")
+    assert J.main(["launch", d, "--commit", c1, "--script", "run.py", "--", PY, "run.py"]) == 1
+    out = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert "(ii)" in out["error"] and not os.path.exists(d)
+    assert J.main(["launch", d, "--commit", c2, "--script", "run.py", "--script", "lib/b.py", "--", PY, "run.py"]) == 0
+    _wait_end(d)
+    with open(os.path.join(d, "job.json")) as fh:
+        assert json.load(fh)["verified"]["scripts"] == ["run.py", "lib/b.py"]
+
+
+def test_cli_command_only_after_double_dash(tmp_path, capsys):
+    """A command without -- (or words between JOBDIR and --) is a wrong call (2), nothing created."""
+    d = str(tmp_path / "j")
+    for argv in (["launch", d, PY, "x.py"], ["launch", d, PY, "--", "x.py"]):
+        with pytest.raises(SystemExit) as e:
+            J.main(argv)
+        assert e.value.code == 2 and not os.path.exists(d)
+
+
+def test_every_script_is_checked(tmp_path):
+    """E's Major 1 on #534: with several --script, (i) and (iii) hold for each (here the second one fails)."""
+    r, _, c2 = _repo(tmp_path)
+    with open(os.path.join(r, "new.py"), "w") as fh:
+        fh.write("print(1)\n")
+    msg = _refused(tmp_path, str(tmp_path / "j"), [PY, "-c", "1"], cwd=r, commit=c2, scripts=["run.py", "new.py"])
+    assert "(i) new.py" in msg and "(i) run.py" not in msg
+    os.remove(os.path.join(r, "new.py"))
+    with open(os.path.join(r, "lib", "b.py"), "a") as fh:
+        fh.write("x = 2\n")
+    msg = _refused(tmp_path, str(tmp_path / "j"), [PY, "-c", "1"], cwd=r, commit=c2, scripts=["run.py", "lib/b.py"])
+    assert "(iii) lib/b.py" in msg and "(iii) run.py" not in msg
+
+
+def test_cli_command_may_contain_double_dash(tmp_path, capsys):
+    """The command is everything after the FIRST --, so a -- inside the command is kept (passed to the program)."""
+    d = str(tmp_path / "j")
+    code = "import sys; print('ARGS', sys.argv[1:], flush=True)"
+    assert J.main(["launch", d, "--", PY, "-c", code, "--", "x"]) == 0
+    _wait_end(d)
+    with open(os.path.join(d, "job.json")) as fh:
+        assert json.load(fh)["cmd"] == [PY, "-c", code, "--", "x"]
+    with open(os.path.join(d, "log")) as fh:
+        assert "ARGS ['--', 'x']" in fh.read()
+
+
+def test_commit_must_match_all_40_hex(tmp_path):
+    """E's minors on #534: (ii) is the full 40-hex match (HEAD with only the last digit changed stops at (ii)); a
+    41-digit or an upper-case commit is refused before any git call."""
+    r, _, c2 = _repo(tmp_path)
+    d = str(tmp_path / "j")
+    near = c2[:39] + ("0" if c2[39] != "0" else "1")
+    assert "(ii)" in _refused(tmp_path, d, [PY, "-c", "1"], cwd=r, commit=near, scripts=["run.py"])
+    for bad in (c2 + "0", c2.upper()):
+        if bad == c2:
+            continue
+        assert "40-hex" in _refused(tmp_path, d, [PY, "-c", "1"], cwd=r, commit=bad, scripts=["run.py"])
