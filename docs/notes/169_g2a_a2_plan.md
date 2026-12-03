@@ -28,7 +28,7 @@
 - (T1) 全ての本：DONE、終わりの時刻 T に 1e-12、測定の時刻がそろう。
 - (T2) 門：時刻・身上書・**計画の表（8 節）**を本ごとに。群（形・密度比・N・位置の 5 本）は計画の free `[dt, steps]`、関係 `dt·steps = T` と dt の列の complete の表。床の本は「許容だけが違う」。
 - (T3) 再現：KA1・密度比 1000・N = 64・位置 0 の k = 0〜3 の場が、#511 の記録（同じコード・同じ設定）と差 0。
-- (T4) MA の `m_w` に依らないこと（C の #514 の軽微 1）：密度比 1000・N = 32・位置 0 の MA を `m_w = 8・64` でも流し（+10 本、+5 コア時間）、差 d_k の `m_w = 16` との違いが 5 % 以内。外れれば MA の行は読まない。
+- (T4) MA の `m_w` に依らないこと（C の #514 の軽微 1）：密度比 1000・N = 32・位置 0 の MA を `m_w = 8・64` でも流し（+12 本〔k = 0〜4 と床、`m_w` 2 つ〕、+5 コア時間。計画の表の段 T4）、差 d_k の `m_w = 16` との違いが 5 % 以内。外れれば MA の行は読まない。
 - (T5) 床：d_3 が床の 30 倍以上（いまの規則）。下回る組は「床より小さい」として係数を出さない。
 
 ## 4. 読み（流す前に固定。語は #493 5.4 のまま記録。下は 29.4 節の報告の形）
@@ -62,7 +62,7 @@
 - **言える（流した後）**：形・密度比・N ごとの `B` とその幅、形どうしの比、見えている次数。
 - **言えない**：2 次か 1.7〜1.8 次か（29.3 節）。漸近の次数。N = 128 の振る舞い（この計画に無い）。
 
-## 8. 流す前の計画の値（機械で読む表。#529 の門の `expect`。段 A・B・C の 183 本）
+## 8. 流す前の計画の値（機械で読む表。#529 の門の `expect`。段 A・B・C の 183 本と、道具の行 T4〔MA の `m_w` 8・64〕の 12 本）
 <!-- plan:g2a-a2 -->
 ```json
 {
@@ -4519,6 +4519,306 @@
    "scheme.form": "P1c",
    "scheme.carry": "KA",
    "scheme.transport": "TransportMA"
+  },
+  "MA_r1000_n32_p0_k0_mw8": {
+   "tier": "T4",
+   "N": 32,
+   "rho_ratio": 1000.0,
+   "mu_ratio": 1.0,
+   "uniform_mu": true,
+   "translate": true,
+   "U": [
+    1.0,
+    0.37
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "t_end_periods": 1.0,
+   "tol": 1e-10,
+   "steps": 148,
+   "T_over_dt": "integer",
+   "band_shift_cells": 0.0,
+   "scheme.form": "P1c",
+   "scheme.carry": "KA",
+   "scheme.transport": "TransportMA",
+   "m_w": 8
+  },
+  "MA_r1000_n32_p0_k1_mw8": {
+   "tier": "T4",
+   "N": 32,
+   "rho_ratio": 1000.0,
+   "mu_ratio": 1.0,
+   "uniform_mu": true,
+   "translate": true,
+   "U": [
+    1.0,
+    0.37
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "t_end_periods": 1.0,
+   "tol": 1e-10,
+   "steps": 296,
+   "T_over_dt": "integer",
+   "band_shift_cells": 0.0,
+   "scheme.form": "P1c",
+   "scheme.carry": "KA",
+   "scheme.transport": "TransportMA",
+   "m_w": 8
+  },
+  "MA_r1000_n32_p0_k2_mw8": {
+   "tier": "T4",
+   "N": 32,
+   "rho_ratio": 1000.0,
+   "mu_ratio": 1.0,
+   "uniform_mu": true,
+   "translate": true,
+   "U": [
+    1.0,
+    0.37
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "t_end_periods": 1.0,
+   "tol": 1e-10,
+   "steps": 592,
+   "T_over_dt": "integer",
+   "band_shift_cells": 0.0,
+   "scheme.form": "P1c",
+   "scheme.carry": "KA",
+   "scheme.transport": "TransportMA",
+   "m_w": 8
+  },
+  "MA_r1000_n32_p0_k3_mw8": {
+   "tier": "T4",
+   "N": 32,
+   "rho_ratio": 1000.0,
+   "mu_ratio": 1.0,
+   "uniform_mu": true,
+   "translate": true,
+   "U": [
+    1.0,
+    0.37
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "t_end_periods": 1.0,
+   "tol": 1e-10,
+   "steps": 1184,
+   "T_over_dt": "integer",
+   "band_shift_cells": 0.0,
+   "scheme.form": "P1c",
+   "scheme.carry": "KA",
+   "scheme.transport": "TransportMA",
+   "m_w": 8
+  },
+  "MA_r1000_n32_p0_k4_mw8": {
+   "tier": "T4",
+   "N": 32,
+   "rho_ratio": 1000.0,
+   "mu_ratio": 1.0,
+   "uniform_mu": true,
+   "translate": true,
+   "U": [
+    1.0,
+    0.37
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "t_end_periods": 1.0,
+   "tol": 1e-10,
+   "steps": 2368,
+   "T_over_dt": "integer",
+   "band_shift_cells": 0.0,
+   "scheme.form": "P1c",
+   "scheme.carry": "KA",
+   "scheme.transport": "TransportMA",
+   "m_w": 8
+  },
+  "MA_r1000_n32_p0_k4_floor_mw8": {
+   "tier": "T4",
+   "N": 32,
+   "rho_ratio": 1000.0,
+   "mu_ratio": 1.0,
+   "uniform_mu": true,
+   "translate": true,
+   "U": [
+    1.0,
+    0.37
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "t_end_periods": 1.0,
+   "tol": 1e-11,
+   "steps": 2368,
+   "T_over_dt": "integer",
+   "band_shift_cells": 0.0,
+   "scheme.form": "P1c",
+   "scheme.carry": "KA",
+   "scheme.transport": "TransportMA",
+   "m_w": 8
+  },
+  "MA_r1000_n32_p0_k0_mw64": {
+   "tier": "T4",
+   "N": 32,
+   "rho_ratio": 1000.0,
+   "mu_ratio": 1.0,
+   "uniform_mu": true,
+   "translate": true,
+   "U": [
+    1.0,
+    0.37
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "t_end_periods": 1.0,
+   "tol": 1e-10,
+   "steps": 148,
+   "T_over_dt": "integer",
+   "band_shift_cells": 0.0,
+   "scheme.form": "P1c",
+   "scheme.carry": "KA",
+   "scheme.transport": "TransportMA",
+   "m_w": 64
+  },
+  "MA_r1000_n32_p0_k1_mw64": {
+   "tier": "T4",
+   "N": 32,
+   "rho_ratio": 1000.0,
+   "mu_ratio": 1.0,
+   "uniform_mu": true,
+   "translate": true,
+   "U": [
+    1.0,
+    0.37
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "t_end_periods": 1.0,
+   "tol": 1e-10,
+   "steps": 296,
+   "T_over_dt": "integer",
+   "band_shift_cells": 0.0,
+   "scheme.form": "P1c",
+   "scheme.carry": "KA",
+   "scheme.transport": "TransportMA",
+   "m_w": 64
+  },
+  "MA_r1000_n32_p0_k2_mw64": {
+   "tier": "T4",
+   "N": 32,
+   "rho_ratio": 1000.0,
+   "mu_ratio": 1.0,
+   "uniform_mu": true,
+   "translate": true,
+   "U": [
+    1.0,
+    0.37
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "t_end_periods": 1.0,
+   "tol": 1e-10,
+   "steps": 592,
+   "T_over_dt": "integer",
+   "band_shift_cells": 0.0,
+   "scheme.form": "P1c",
+   "scheme.carry": "KA",
+   "scheme.transport": "TransportMA",
+   "m_w": 64
+  },
+  "MA_r1000_n32_p0_k3_mw64": {
+   "tier": "T4",
+   "N": 32,
+   "rho_ratio": 1000.0,
+   "mu_ratio": 1.0,
+   "uniform_mu": true,
+   "translate": true,
+   "U": [
+    1.0,
+    0.37
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "t_end_periods": 1.0,
+   "tol": 1e-10,
+   "steps": 1184,
+   "T_over_dt": "integer",
+   "band_shift_cells": 0.0,
+   "scheme.form": "P1c",
+   "scheme.carry": "KA",
+   "scheme.transport": "TransportMA",
+   "m_w": 64
+  },
+  "MA_r1000_n32_p0_k4_mw64": {
+   "tier": "T4",
+   "N": 32,
+   "rho_ratio": 1000.0,
+   "mu_ratio": 1.0,
+   "uniform_mu": true,
+   "translate": true,
+   "U": [
+    1.0,
+    0.37
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "t_end_periods": 1.0,
+   "tol": 1e-10,
+   "steps": 2368,
+   "T_over_dt": "integer",
+   "band_shift_cells": 0.0,
+   "scheme.form": "P1c",
+   "scheme.carry": "KA",
+   "scheme.transport": "TransportMA",
+   "m_w": 64
+  },
+  "MA_r1000_n32_p0_k4_floor_mw64": {
+   "tier": "T4",
+   "N": 32,
+   "rho_ratio": 1000.0,
+   "mu_ratio": 1.0,
+   "uniform_mu": true,
+   "translate": true,
+   "U": [
+    1.0,
+    0.37
+   ],
+   "nvec": [
+    1,
+    2
+   ],
+   "t_end_periods": 1.0,
+   "tol": 1e-11,
+   "steps": 2368,
+   "T_over_dt": "integer",
+   "band_shift_cells": 0.0,
+   "scheme.form": "P1c",
+   "scheme.carry": "KA",
+   "scheme.transport": "TransportMA",
+   "m_w": 64
   }
  }
 }
