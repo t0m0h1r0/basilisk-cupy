@@ -63,6 +63,7 @@
 - **言えない**：2 次か 1.7〜1.8 次か（29.3 節）。漸近の次数。N = 128 の振る舞い（この計画に無い）。
 
 ## 8. 流す前の計画の値（機械で読む表。#529 の門の `expect`。段 A・B・C の 183 本と、道具の行 T4〔MA の `m_w` 8・64〕の 12 本）
+本ごとに `{"tier": 段, "expect": 照らす量}`。**門に渡すのは `expect` だけ**（段は本の選び方で、照らす量ではない：E の #532 の重要 2）。`expect` の名のうち、駆動が身上書の settings に書く物：`band_shift_cells`（`y5_run`）、`m_w`（MA の輸送のインスタンスから）、`h_fix`（KAf の輸送のインスタンスから、T/(148·64)）、`read2_step`（2 つ目の読む時刻 `T − jτ_0` のステップの番号 = `m − j·2^k`、j は N = 32 で 2、64 で 1）。
 <!-- plan:g2a-a2 -->
 ```json
 {
@@ -70,4756 +71,5402 @@
  "runs": {
   "KA1_r10_n32_p0_k0": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 146
+   }
   },
   "KA1_r10_n32_p0_k1": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 292
+   }
   },
   "KA1_r10_n32_p0_k2": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 584
+   }
   },
   "KA1_r10_n32_p0_k3": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 1168
+   }
   },
   "KA1_r10_n32_p0_k4": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2336
+   }
   },
   "KA1_r10_n32_p0_k4_floor": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2336
+   }
   },
   "KA1_r10_n64_p0_k0": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 147
+   }
   },
   "KA1_r10_n64_p0_k1": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 294
+   }
   },
   "KA1_r10_n64_p0_k2": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 588
+   }
   },
   "KA1_r10_n64_p0_k3": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 1176
+   }
   },
   "KA1_r10_n64_p0_k4": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2352
+   }
   },
   "KA1_r10_n64_p0_k4_floor": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2352
+   }
   },
   "KA1_r100_n32_p0_k0": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 146
+   }
   },
   "KA1_r100_n32_p0_k1": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 292
+   }
   },
   "KA1_r100_n32_p0_k2": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 584
+   }
   },
   "KA1_r100_n32_p0_k3": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 1168
+   }
   },
   "KA1_r100_n32_p0_k4": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2336
+   }
   },
   "KA1_r100_n32_p0_k4_floor": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2336
+   }
   },
   "KA1_r100_n64_p0_k0": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 147
+   }
   },
   "KA1_r100_n64_p0_k1": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 294
+   }
   },
   "KA1_r100_n64_p0_k2": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 588
+   }
   },
   "KA1_r100_n64_p0_k3": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 1176
+   }
   },
   "KA1_r100_n64_p0_k4": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2352
+   }
   },
   "KA1_r100_n64_p0_k4_floor": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2352
+   }
   },
   "KA1_r1000_n32_p0_k0": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 146
+   }
   },
   "KA1_r1000_n32_p0_k1": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 292
+   }
   },
   "KA1_r1000_n32_p0_k2": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 584
+   }
   },
   "KA1_r1000_n32_p0_k3": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 1168
+   }
   },
   "KA1_r1000_n32_p0_k4": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2336
+   }
   },
   "KA1_r1000_n32_p0_k4_floor": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2336
+   }
   },
   "KA1_r1000_n32_p13_k0": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 146
+   }
   },
   "KA1_r1000_n32_p13_k1": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 292
+   }
   },
   "KA1_r1000_n32_p13_k2": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 584
+   }
   },
   "KA1_r1000_n32_p13_k3": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 1168
+   }
   },
   "KA1_r1000_n32_p13_k4": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2336
+   }
   },
   "KA1_r1000_n32_p13_k4_floor": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2336
+   }
   },
   "KA1_r1000_n32_p23_k0": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 146
+   }
   },
   "KA1_r1000_n32_p23_k1": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 292
+   }
   },
   "KA1_r1000_n32_p23_k2": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 584
+   }
   },
   "KA1_r1000_n32_p23_k3": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 1168
+   }
   },
   "KA1_r1000_n32_p23_k4": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2336
+   }
   },
   "KA1_r1000_n32_p23_k4_floor": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2336
+   }
   },
   "KA1_r1000_n64_p0_k0": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 147
+   }
   },
   "KA1_r1000_n64_p0_k1": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 294
+   }
   },
   "KA1_r1000_n64_p0_k2": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 588
+   }
   },
   "KA1_r1000_n64_p0_k3": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 1176
+   }
   },
   "KA1_r1000_n64_p0_k4": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2352
+   }
   },
   "KA1_r1000_n64_p0_k4_floor": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2352
+   }
   },
   "KA1_r1000_n64_p13_k0": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 147
+   }
   },
   "KA1_r1000_n64_p13_k1": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 294
+   }
   },
   "KA1_r1000_n64_p13_k2": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 588
+   }
   },
   "KA1_r1000_n64_p13_k3": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 1176
+   }
   },
   "KA1_r1000_n64_p13_k4": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2352
+   }
   },
   "KA1_r1000_n64_p13_k4_floor": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2352
+   }
   },
   "KA1_r1000_n64_p23_k0": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 147
+   }
   },
   "KA1_r1000_n64_p23_k1": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 294
+   }
   },
   "KA1_r1000_n64_p23_k2": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 588
+   }
   },
   "KA1_r1000_n64_p23_k3": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 1176
+   }
   },
   "KA1_r1000_n64_p23_k4": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2352
+   }
   },
   "KA1_r1000_n64_p23_k4_floor": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 2352
+   }
   },
   "KA1_r1000_n32_p0_ref": {
    "tier": "C",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 9472,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "Transport3"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 9472,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "Transport3",
+    "read2_step": 9344
+   }
   },
   "KAf_r10_n32_p0_k0": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 146
+   }
   },
   "KAf_r10_n32_p0_k1": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 292
+   }
   },
   "KAf_r10_n32_p0_k2": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 584
+   }
   },
   "KAf_r10_n32_p0_k3": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 1168
+   }
   },
   "KAf_r10_n32_p0_k4": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2336
+   }
   },
   "KAf_r10_n32_p0_k4_floor": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2336
+   }
   },
   "KAf_r10_n64_p0_k0": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 147
+   }
   },
   "KAf_r10_n64_p0_k1": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 294
+   }
   },
   "KAf_r10_n64_p0_k2": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 588
+   }
   },
   "KAf_r10_n64_p0_k3": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 1176
+   }
   },
   "KAf_r10_n64_p0_k4": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2352
+   }
   },
   "KAf_r10_n64_p0_k4_floor": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2352
+   }
   },
   "KAf_r100_n32_p0_k0": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 146
+   }
   },
   "KAf_r100_n32_p0_k1": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 292
+   }
   },
   "KAf_r100_n32_p0_k2": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 584
+   }
   },
   "KAf_r100_n32_p0_k3": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 1168
+   }
   },
   "KAf_r100_n32_p0_k4": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2336
+   }
   },
   "KAf_r100_n32_p0_k4_floor": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2336
+   }
   },
   "KAf_r100_n64_p0_k0": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 147
+   }
   },
   "KAf_r100_n64_p0_k1": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 294
+   }
   },
   "KAf_r100_n64_p0_k2": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 588
+   }
   },
   "KAf_r100_n64_p0_k3": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 1176
+   }
   },
   "KAf_r100_n64_p0_k4": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2352
+   }
   },
   "KAf_r100_n64_p0_k4_floor": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2352
+   }
   },
   "KAf_r1000_n32_p0_k0": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 146
+   }
   },
   "KAf_r1000_n32_p0_k1": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 292
+   }
   },
   "KAf_r1000_n32_p0_k2": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 584
+   }
   },
   "KAf_r1000_n32_p0_k3": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 1168
+   }
   },
   "KAf_r1000_n32_p0_k4": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2336
+   }
   },
   "KAf_r1000_n32_p0_k4_floor": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2336
+   }
   },
   "KAf_r1000_n32_p13_k0": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 146
+   }
   },
   "KAf_r1000_n32_p13_k1": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 292
+   }
   },
   "KAf_r1000_n32_p13_k2": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 584
+   }
   },
   "KAf_r1000_n32_p13_k3": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 1168
+   }
   },
   "KAf_r1000_n32_p13_k4": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2336
+   }
   },
   "KAf_r1000_n32_p13_k4_floor": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2336
+   }
   },
   "KAf_r1000_n32_p23_k0": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 146
+   }
   },
   "KAf_r1000_n32_p23_k1": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 292
+   }
   },
   "KAf_r1000_n32_p23_k2": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 584
+   }
   },
   "KAf_r1000_n32_p23_k3": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 1168
+   }
   },
   "KAf_r1000_n32_p23_k4": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2336
+   }
   },
   "KAf_r1000_n32_p23_k4_floor": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2336
+   }
   },
   "KAf_r1000_n64_p0_k0": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 147
+   }
   },
   "KAf_r1000_n64_p0_k1": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 294
+   }
   },
   "KAf_r1000_n64_p0_k2": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 588
+   }
   },
   "KAf_r1000_n64_p0_k3": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 1176
+   }
   },
   "KAf_r1000_n64_p0_k4": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2352
+   }
   },
   "KAf_r1000_n64_p0_k4_floor": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2352
+   }
   },
   "KAf_r1000_n64_p13_k0": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 147
+   }
   },
   "KAf_r1000_n64_p13_k1": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 294
+   }
   },
   "KAf_r1000_n64_p13_k2": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 588
+   }
   },
   "KAf_r1000_n64_p13_k3": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 1176
+   }
   },
   "KAf_r1000_n64_p13_k4": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2352
+   }
   },
   "KAf_r1000_n64_p13_k4_floor": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2352
+   }
   },
   "KAf_r1000_n64_p23_k0": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 147
+   }
   },
   "KAf_r1000_n64_p23_k1": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 294
+   }
   },
   "KAf_r1000_n64_p23_k2": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 588
+   }
   },
   "KAf_r1000_n64_p23_k3": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 1176
+   }
   },
   "KAf_r1000_n64_p23_k4": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2352
+   }
   },
   "KAf_r1000_n64_p23_k4_floor": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 2352
+   }
   },
   "KAf_r1000_n32_p0_ref": {
    "tier": "C",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 9472,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "SubstepTransport"
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 9472,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "SubstepTransport",
+    "h_fix": 6.0674899036967995e-05,
+    "read2_step": 9344
+   }
   },
   "MA_r10_n32_p0_k0": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 146
+   }
   },
   "MA_r10_n32_p0_k1": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 292
+   }
   },
   "MA_r10_n32_p0_k2": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 584
+   }
   },
   "MA_r10_n32_p0_k3": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 1168
+   }
   },
   "MA_r10_n32_p0_k4": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2336
+   }
   },
   "MA_r10_n32_p0_k4_floor": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2336
+   }
   },
   "MA_r10_n64_p0_k0": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 147
+   }
   },
   "MA_r10_n64_p0_k1": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 294
+   }
   },
   "MA_r10_n64_p0_k2": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 588
+   }
   },
   "MA_r10_n64_p0_k3": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 1176
+   }
   },
   "MA_r10_n64_p0_k4": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2352
+   }
   },
   "MA_r10_n64_p0_k4_floor": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 10.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 10.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2352
+   }
   },
   "MA_r100_n32_p0_k0": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 146
+   }
   },
   "MA_r100_n32_p0_k1": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 292
+   }
   },
   "MA_r100_n32_p0_k2": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 584
+   }
   },
   "MA_r100_n32_p0_k3": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 1168
+   }
   },
   "MA_r100_n32_p0_k4": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2336
+   }
   },
   "MA_r100_n32_p0_k4_floor": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2336
+   }
   },
   "MA_r100_n64_p0_k0": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 147
+   }
   },
   "MA_r100_n64_p0_k1": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 294
+   }
   },
   "MA_r100_n64_p0_k2": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 588
+   }
   },
   "MA_r100_n64_p0_k3": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 1176
+   }
   },
   "MA_r100_n64_p0_k4": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2352
+   }
   },
   "MA_r100_n64_p0_k4_floor": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 100.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 100.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2352
+   }
   },
   "MA_r1000_n32_p0_k0": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 146
+   }
   },
   "MA_r1000_n32_p0_k1": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 292
+   }
   },
   "MA_r1000_n32_p0_k2": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 584
+   }
   },
   "MA_r1000_n32_p0_k3": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 1168
+   }
   },
   "MA_r1000_n32_p0_k4": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2336
+   }
   },
   "MA_r1000_n32_p0_k4_floor": {
    "tier": "A",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2336
+   }
   },
   "MA_r1000_n32_p13_k0": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 146
+   }
   },
   "MA_r1000_n32_p13_k1": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 292
+   }
   },
   "MA_r1000_n32_p13_k2": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 584
+   }
   },
   "MA_r1000_n32_p13_k3": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 1168
+   }
   },
   "MA_r1000_n32_p13_k4": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2336
+   }
   },
   "MA_r1000_n32_p13_k4_floor": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2336
+   }
   },
   "MA_r1000_n32_p23_k0": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 146
+   }
   },
   "MA_r1000_n32_p23_k1": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 292
+   }
   },
   "MA_r1000_n32_p23_k2": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 584
+   }
   },
   "MA_r1000_n32_p23_k3": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 1168
+   }
   },
   "MA_r1000_n32_p23_k4": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2336
+   }
   },
   "MA_r1000_n32_p23_k4_floor": {
    "tier": "B",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2336
+   }
   },
   "MA_r1000_n64_p0_k0": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 147
+   }
   },
   "MA_r1000_n64_p0_k1": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 294
+   }
   },
   "MA_r1000_n64_p0_k2": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 588
+   }
   },
   "MA_r1000_n64_p0_k3": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 1176
+   }
   },
   "MA_r1000_n64_p0_k4": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2352
+   }
   },
   "MA_r1000_n64_p0_k4_floor": {
    "tier": "A",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2352
+   }
   },
   "MA_r1000_n64_p13_k0": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 147
+   }
   },
   "MA_r1000_n64_p13_k1": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 294
+   }
   },
   "MA_r1000_n64_p13_k2": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 588
+   }
   },
   "MA_r1000_n64_p13_k3": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 1176
+   }
   },
   "MA_r1000_n64_p13_k4": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2352
+   }
   },
   "MA_r1000_n64_p13_k4_floor": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.3333333333333333,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.3333333333333333,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2352
+   }
   },
   "MA_r1000_n64_p23_k0": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 147
+   }
   },
   "MA_r1000_n64_p23_k1": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 294
+   }
   },
   "MA_r1000_n64_p23_k2": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 588
+   }
   },
   "MA_r1000_n64_p23_k3": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 1176
+   }
   },
   "MA_r1000_n64_p23_k4": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2352
+   }
   },
   "MA_r1000_n64_p23_k4_floor": {
    "tier": "B",
-   "N": 64,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.6666666666666666,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 64,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.6666666666666666,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 2352
+   }
   },
   "MA_r1000_n32_p0_ref": {
    "tier": "C",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 9472,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 16
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 9472,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 16,
+    "read2_step": 9344
+   }
   },
   "MA_r1000_n32_p0_k0_mw8": {
    "tier": "T4",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 8
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 8,
+    "read2_step": 146
+   }
   },
   "MA_r1000_n32_p0_k1_mw8": {
    "tier": "T4",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 8
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 8,
+    "read2_step": 292
+   }
   },
   "MA_r1000_n32_p0_k2_mw8": {
    "tier": "T4",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 8
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 8,
+    "read2_step": 584
+   }
   },
   "MA_r1000_n32_p0_k3_mw8": {
    "tier": "T4",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 8
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 8,
+    "read2_step": 1168
+   }
   },
   "MA_r1000_n32_p0_k4_mw8": {
    "tier": "T4",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 8
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 8,
+    "read2_step": 2336
+   }
   },
   "MA_r1000_n32_p0_k4_floor_mw8": {
    "tier": "T4",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 8
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 8,
+    "read2_step": 2336
+   }
   },
   "MA_r1000_n32_p0_k0_mw64": {
    "tier": "T4",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 148,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 64
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 148,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 64,
+    "read2_step": 146
+   }
   },
   "MA_r1000_n32_p0_k1_mw64": {
    "tier": "T4",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 296,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 64
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 296,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 64,
+    "read2_step": 292
+   }
   },
   "MA_r1000_n32_p0_k2_mw64": {
    "tier": "T4",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 592,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 64
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 592,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 64,
+    "read2_step": 584
+   }
   },
   "MA_r1000_n32_p0_k3_mw64": {
    "tier": "T4",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 1184,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 64
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 1184,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 64,
+    "read2_step": 1168
+   }
   },
   "MA_r1000_n32_p0_k4_mw64": {
    "tier": "T4",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-10,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 64
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-10,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 64,
+    "read2_step": 2336
+   }
   },
   "MA_r1000_n32_p0_k4_floor_mw64": {
    "tier": "T4",
-   "N": 32,
-   "rho_ratio": 1000.0,
-   "mu_ratio": 1.0,
-   "uniform_mu": true,
-   "translate": true,
-   "U": [
-    1.0,
-    0.37
-   ],
-   "nvec": [
-    1,
-    2
-   ],
-   "t_end_periods": 1.0,
-   "tol": 1e-11,
-   "steps": 2368,
-   "T_over_dt": "integer",
-   "band_shift_cells": 0.0,
-   "scheme.form": "P1c",
-   "scheme.carry": "KA",
-   "scheme.transport": "TransportMA",
-   "m_w": 64
+   "expect": {
+    "N": 32,
+    "rho_ratio": 1000.0,
+    "mu_ratio": 1.0,
+    "uniform_mu": true,
+    "translate": true,
+    "U": [
+     1.0,
+     0.37
+    ],
+    "nvec": [
+     1,
+     2
+    ],
+    "t_end_periods": 1.0,
+    "tol": 1e-11,
+    "steps": 2368,
+    "T_over_dt": "integer",
+    "band_shift_cells": 0.0,
+    "scheme.form": "P1c",
+    "scheme.carry": "KA",
+    "scheme.transport": "TransportMA",
+    "m_w": 64,
+    "read2_step": 2336
+   }
   }
  }
 }
