@@ -179,5 +179,37 @@ def main():
     return out
 
 
+def cycle_stats(args):
+    """縁を eps だけずらした基の状態の：内部の u の制御体積の数、模型の周期ごとの固有値の最大、1 周期の写像の質量のノルム、その冪のノルムの最大（n ≤ 8）。"""
+    n, ratio, m, eps, kind = args
+    md = base(n, ratio, m, eps, kind)
+    cnt = n_interior(md)
+    md.build()
+    F = np.eye(md.nz)
+    for k in range(md.ncyc):
+        F = md.Lc[k] @ F
+    F = md.Sb @ F
+    w = np.sqrt(md.mass(0))
+    B = w[:, None] * F / w[None, :]
+    Pw, pn = np.eye(md.nz), []
+    for _ in range(8):
+        Pw = B @ Pw
+        pn.append(float(np.linalg.norm(Pw, 2)))
+    return args, cnt, float(np.abs(np.linalg.eigvals(F)).max()), pn[0], max(pn), int(np.argmax(pn)) + 1
+
+
+def main_eps():
+    """測るだけ（#145 の B の その 56 の (iii)：位置への敏感さを、切り替えの不連続と丸めに分ける為の、位置を連続に動かした表）。
+    N = 64、m = 4、K-A、P1c、密度比 1e5。集合の判定（`ka.py` 40 行：`|Δρ| ≤ 1e-12 |ρ|`）が替わる所は、先へのずれで ε(r − 1) = 1e-12（ε ≈ 1e-17）、後へのずれで ε = 1e-12 のはず。"""
+    from multiprocessing import Pool
+    eps_list = (0.0, 1e-18, 5e-18, 2e-17, 1e-16, 1e-14, 3e-13, 9e-13, 1.1e-12, 3e-12, 1e-10, 1e-8, 1e-6)
+    jobs = [(64, 1e5, 4, e, kind) for kind in ("over", "lag") for e in eps_list]
+    with Pool(13) as pool:
+        res = pool.map(cycle_stats, jobs)
+    for (n, ratio, m, e, kind), cnt, fl, n1, pm, im in res:
+        print("    %s・ε = %-7g：内部の u の制御体積 %d ｜ 模型の周期ごとの固有値の最大 %.6f ｜ 1 周期の写像のノルム %.4f ｜ 冪のノルムの最大（n ≤ 8）%.4e（n = %d）"
+              % ("先" if kind == "over" else "後", e, cnt, fl, n1, pm, im), flush=True)
+
+
 if __name__ == "__main__":
-    entry5(tools, main, {}, PRED, TOOLS, __file__)
+    entry5(tools, main, {"eps": main_eps}, PRED, TOOLS, __file__)
