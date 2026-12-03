@@ -205,6 +205,13 @@ def mtest_columns_apart(tmp):
     assert runs["P1c_r3000_S"]["hit_r_step1"] == runs["P1c_r5000_L"]["hit_r_step1"] == "当たり"
 
 
+def _done_short(r, steps=1000):
+    """E's minor 2 on #538: a DONE run of 1000 steps (its record self-consistent) with the plan's 1024."""
+    r["steps"] = steps
+    r["dossier"]["time"] = time_dict(steps, r["dt"], 0.0, [])
+    return r
+
+
 def _other_dt(r):
     """A self-consistent record (time and dt) of dt = 0.25 h under the settings of dt_h = 0.5: only expect's dt sees it."""
     r["dt"] = 0.25 / 64
@@ -223,6 +230,8 @@ def mtest_expect_gate(tmp):
            "form": mrec("KA", 1e3, "L", 0.5),
            "status": mrec("P1c", 1e3, "L", 0.5, "UNCONVERGED", 1024),
            "stopstep": mrec("P1c", 1e3, "L", 0.5, "STOPPED", 500, blew="at step 501"),
+           "N": mrec("P1c", 1e3, "L", 0.5, settings={"N": 32}),
+           "done_steps": _done_short(mrec("P1c", 1e3, "L", 0.5)),
            "missing": None}
     for name, r in bad.items():
         runs = mwrite(str(tmp / name), {k: r})
@@ -259,6 +268,11 @@ MMUTANTS = [
     ("m status", "if r.get(\"status\") not in {\"DONE\", \"STOPPED\"}:", "if False:"),
     ("m stop step", "if r[\"status\"] == \"STOPPED\" and r.get(\"steps\") != stop_step(r):", "if False:"),
     ("hit after gate", "if g == \"OK\" and pr is not None:", "if r is not None and pr is not None:"),
+    ("N (E 1)", "ex = {\"case\": \"Y7\", \"N\": 64, \"ratio\": ratio, \"ic\": ic, \"dt_h\": dt_h,",
+     "ex = {\"case\": \"Y7\", \"ratio\": ratio, \"ic\": ic, \"dt_h\": dt_h,"),
+    ("DONE steps (E 2)", "if r[\"status\"] == \"DONE\" and r.get(\"steps\") != 1024:", "if False:"),
+    ("copy 3e3 L r_max (E 3)", "\"rmax\": (\">=\", 40.0), \"stop\": \"止まらない\"},\n    \"P1c_r3000_S\"",
+     "\"rmax\": (\">=\", 4.0), \"stop\": \"止まらない\"},\n    \"P1c_r3000_S\""),
     ("table 3e3 L r1", "\"P1c_r3000_L\": {\"lin_r1\": 1.444, \"r1\": (1.37, 1.52)",
      "\"P1c_r3000_L\": {\"lin_r1\": 1.444, \"r1\": (1.36, 1.52)"),
 ]
@@ -274,7 +288,8 @@ def test_margin_mutants_fail(name, old, new, tmp_path, monkeypatch):
     monkeypatch.setattr(B, "read_margin", mod.read_margin)
     monkeypatch.setattr(B, "PRED_MARGIN", mod.PRED_MARGIN)
     failed = False
-    for fn in (mtest_all_hit, mtest_columns_apart, mtest_expect_gate, lambda t: test_margin_set_and_table()):
+    for fn in (mtest_all_hit, mtest_columns_apart, mtest_expect_gate, lambda t: test_margin_set_and_table(),
+               lambda t: test_copies_fixed_to_ds_comments()):
         try:
             fn(tmp_path / getattr(fn, "__name__", "t"))
         except (AssertionError, KeyError, TypeError):
@@ -376,6 +391,8 @@ def ptest_gate(tmp):
            "ic": prec("iMA", 1e3, "L", settings={"ic": "S"}),
            "form": prec("iMA", 1e3, "L", scheme={"form": "plain"}),
            "status": prec("iMA", 1e3, "L", "UNCONVERGED", 1024),
+           "N": prec("iMA", 1e3, "L", settings={"N": 32}),
+           "done_steps": _done_short(prec("iMA", 1e3, "L")),
            "missing": None}
     for name, r in bad.items():
         res = pwrite(str(tmp / name), {k: r})
@@ -416,6 +433,10 @@ PMUTANTS = [
     ("ex transport", "\"scheme.transport\": \"TransportMA\" if form == \"iMA\" else \"Transport3\"}", "}"),
     ("ex m_w", "        ex[\"m_w\"] = M_W\n", "        pass\n"),
     ("ex path", "\"dt\": [0.25 / 64, 1e-12], \"path\": \"i\",", "\"dt\": [0.25 / 64, 1e-12],"),
+    ("ex N", "ex = {\"case\": \"Y7\", \"N\": 64, \"ratio\": ratio, \"ic\": ic, \"dt_h\": 0.25,",
+     "ex = {\"case\": \"Y7\", \"ratio\": ratio, \"ic\": ic, \"dt_h\": 0.25,"),
+    ("copy iMA 3e3 S", "\"iMA_r3000_S\": {\"lin_r1\": 0.9900, \"r1\": (0.940, 1.039)",
+     "\"iMA_r3000_S\": {\"lin_r1\": 0.9900, \"r1\": (0.940, 1.049)"),
     ("ex integrator", "\"scheme.integrator\": \"S1V3\", ", ""),
     ("ex form", "\"scheme.form\": \"plain\" if form == \"iKA\" else \"P1c\",", "\"scheme.form\": \"plain\" if form == \"iKA\" else \"P1c\"} or {"),
     ("table MA 1e3 L", "\"iMA_r1000_L\": {\"lin_r1\": 22.14, \"r1\": (21.0, 23.2), \"rmax\": (\">=\", 21.0)",
@@ -434,9 +455,28 @@ def test_path1_mutants_fail(name, old, new, tmp_path, monkeypatch):
     monkeypatch.setattr(B, "PRED_PATH1", mod.PRED_PATH1)
     failed = False
     for fn in (ptest_all_hit_and_e4i, ptest_tool_row_stops_reading, ptest_columns_apart, ptest_gate,
-               lambda t: test_path1_set_and_table()):
+               lambda t: test_path1_set_and_table(), lambda t: test_copies_fixed_to_ds_comments()):
         try:
             fn(tmp_path / getattr(fn, "__name__", "t"))
         except (AssertionError, KeyError, TypeError):
             failed = True
     assert failed, name
+
+
+def test_copies_fixed_to_ds_comments():
+    """E's minor 3 on #538: the copied prediction tables written here again from D's comments (#482 7367123725 and
+    7367691323), so a changed value in the script fails."""
+    m = {"P1c_r2000_L": (0.6286, (0.597, 0.660), 1.0, ("<=", 4.0)), "P1c_r2000_S": (0.9931, (0.943, 1.043), 1.0, ("<=", 4.0)),
+         "P1c_r3000_L": (1.444, (1.37, 1.52), 3.99e3, (">=", 40.0)), "P1c_r3000_S": (0.9931, (0.943, 1.043), 18.8, (">=", 1.9)),
+         "P1c_r5000_L": (4.151, (3.94, 4.36), 6.5e12, (">=", 40.0)), "P1c_r5000_S": (0.9931, (0.943, 1.043), 5.1e9, (">=", 2.0)),
+         "P1c_r1000_L_dt0.5": (0.6621, (0.629, 0.695), 1.1e14, (">=", 10.0)),
+         "P1c_r1000_S_dt0.5": (0.9908, (0.941, 1.040), 5.8e11, (">=", 2.0))}
+    assert {k: (v["lin_r1"], v["r1"], v["lin_rmax"], v["rmax"]) for k, v in B.PRED_MARGIN.items()} == m
+    assert all(v["stop"] == "止まらない" for v in B.PRED_MARGIN.values())
+    p = {"iMA_r1000_L": (22.14, (21.0, 23.2), (">=", 21.0)), "iMA_r1000_S": (0.9892, (0.940, 1.039), None),
+         "iMA_r3000_L": (176.6, (168.0, 185.0), (">=", 168.0)), "iMA_r3000_S": (0.9900, (0.940, 1.039), None),
+         "iMA_r10000_L": (1878.0, (1785.0, 1972.0), (">=", 1785.0)), "iMA_r10000_S": (0.9925, (0.943, 1.042), None),
+         "iKA1_r1000_L": (0.1732, (0.165, 0.182), ("<=", 1.0 + 1e-6)), "iKA1_r3000_L": (1.444, (1.37, 1.52), (">=", 1.37)),
+         "iKA1_r10000_L": (17.20, (16.3, 18.1), (">=", 16.3)), "iKA_r1000_L": (0.0763, (0.0725, 0.0801), ("<=", 1.0 + 1e-6))}
+    assert {k: (v["lin_r1"], v["r1"], v["rmax"]) for k, v in B.PRED_PATH1.items()} == p
+    assert all(v["stop"] == "止まらない" for v in B.PRED_PATH1.values())
