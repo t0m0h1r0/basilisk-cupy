@@ -134,6 +134,29 @@ def test_d2_and_string_adapters():
     check_d2_and_string_adapters()
 
 
+def check_d2_branches():
+    """E 7450396231 / 7450400242: the f''-only branch -- (1) the CCD's f'' alone is "CCD の消去形", never CCD;
+    (2) no f' and no f'' output is 未知; (3) an f'' output not proportional to the mode is 未知（一様でない）
+    (with or without f')."""
+    c2 = O._ccd_adapter(lib_ccd()(N, 1.0 / N, "periodic", "periodic"))[0]
+    assert O.classify(lambda f: (None, c2(f)[1])) == ("CCD の消去形", "CCD（f′ の出力が無い）")
+    assert O.classify(lambda f: (None, None)) == ("未知", None)
+    w = 1 + np.arange(N) / N
+
+    def d2_nonuniform(f):
+        return None, c2(f)[1] * w
+    assert O.classify(d2_nonuniform) == ("未知", "一様でない")
+
+    def d2_nonuniform_with_d1(f):
+        d1, d2 = c2(f)
+        return d1, d2 * w
+    assert O.classify(d2_nonuniform_with_d1) == ("未知", "一様でない")
+
+
+def test_d2_branches():
+    check_d2_branches()
+
+
 # ---- E's M1-M11 -----------------------------------------------------------------------------------------------------
 def check_mutants_m():
     # M7 (the control): the library's CCD, called by the run -> OK
@@ -367,6 +390,10 @@ MUTANTS = [
     ("gate sha of another file", "    with open(__file__, \"rb\") as fh:\n        code", "    with open(inspect.__file__, \"rb\") as fh:\n        code"),
     ("keywords dropped (E 1)", "    if kw:\n        raise TypeError", "    if False:\n        raise TypeError"),
     ("size fixed at 64 (E 2)", "        apply, n = adapter(result)\n", "        apply, n = adapter(result)\n        n = 64\n"),
+    ("d2-only CCD read as CCD (E 1)", "            return \"CCD の消去形\", \"CCD（f′ の出力が無い）\"", "            return \"CCD\", \"CCD\""),
+    ("no output read as CD (E 2)", "        if s2 is None:\n            return \"未知\", None\n        m2", "        if s2 is None:\n            return \"CD\", None\n        m2"),
+    ("d2 uniformity off (E 3)", "            uniform &= bool(np.abs(d2 - k2 * f).max() <= TOL * max(np.abs(d2).max(), 1e-300))",
+     "            pass"),
     ("d2-only read as d1", "        if d1 is None:                                 # a 2nd-derivative operator only",
      "        if False:                                      # a 2nd-derivative operator only"),
     ("string adapter not resolved", "        if isinstance(adapter, str):", "        if False:"),
@@ -387,7 +414,7 @@ def test_mutants_fail(name, old, new, monkeypatch):
             monkeypatch.setattr(O, k, mod.__dict__[k])
     failed = False
     for fn in (check_known_answers, check_mutants_m, test_table_pinned, check_review_cases, check_review_cases_2,
-               check_d2_and_string_adapters):
+               check_d2_and_string_adapters, check_d2_branches):
         try:
             fn()
         except (Exception, pytest.fail.Exception):             # noqa: BLE001 -- a wrong result or a crash
