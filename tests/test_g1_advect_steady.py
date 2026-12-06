@@ -359,3 +359,70 @@ def test_main_v4_small(tmp_path, monkeypatch):
     assert A.main(["--v4", str(out)]) == 0
     res = json.load(open(out))
     assert set(res["words"]) == {"V-4 主", "V-4 対照"} and len(res["V4_runs"]) == 8
+
+
+# ---------------------------------------------------------------- E #582 7462832364: main_v4's own guards
+def _fake_march(calls):
+    def m(n, steps, form, tr="s", nu=A.NU, keep=False):
+        calls.append((n, steps, form, tr))
+        D = A.D_V4[tr]
+        e = D["premise_e"] if steps == A.V4_PREMISE[1] else D[n]
+        return {"n": n, "steps": steps, "form": form, "tr": tr, "error": e, "div_max": 1e-15, "mom_max": 1e-15,
+                "force_sum": 0.0}
+    return m
+
+
+@pytest.fixture
+def tools_ok(monkeypatch):
+    ok0 = A.tools(verbose=False)
+    monkeypatch.setattr(A, "tools", lambda verbose=True: ok0)
+    return ok0
+
+
+def test_main_v4_runs_s_a_and_reads_each_form(tmp_path, monkeypatch, tools_ok):
+    """Every V-4 run is S-a (the form D's numbers are for); the control's word comes from the control's runs."""
+    calls = []
+    monkeypatch.setattr(A, "march", _fake_march(calls))
+    out = tmp_path / "v4.json"
+    assert A.main(["--v4", str(out)]) == 0
+    assert sorted(calls) == sorted((k[0], k[1], "S-a", k[2]) for k in A.v4_runs())
+    res = json.load(open(out))
+    assert res["words"]["V-4 主"]["word"] == res["words"]["V-4 対照"]["word"] == "当たり"
+    assert res["words"]["V-4 主"]["errors"] == [A.D_V4["s"][n] for n in A.V4_NS]
+    assert res["words"]["V-4 対照"]["errors"] == [A.D_V4["c"][n] for n in A.V4_NS]
+
+
+def test_main_v4_control_word_from_control_runs(tmp_path, monkeypatch, tools_ok):
+    calls = []
+    real = _fake_march(calls)
+
+    def m(n, steps, form, tr="s", **k):
+        r = real(n, steps, form, tr)
+        if tr == "c" and n == 16 and steps == A.V4_STEPS:
+            r["error"] *= 1.5                      # only the control's N = 16 is off
+        return r
+    monkeypatch.setattr(A, "march", m)
+    out = tmp_path / "v4.json"
+    assert A.main(["--v4", str(out)]) == 0
+    w = json.load(open(out))["words"]
+    assert w["V-4 主"]["word"] == "当たり" and w["V-4 対照"]["word"] == "外れ"
+
+
+def test_main_v4_keeps_an_existing_output(tmp_path, monkeypatch, tools_ok):
+    monkeypatch.setattr(A, "march", lambda *a, **k: (_ for _ in ()).throw(AssertionError("ran")))
+    out = tmp_path / "v4.json"
+    out.write_text("keep")
+    assert A.main(["--v4", str(out)]) == 1
+    assert out.read_text() == "keep"
+
+
+def test_main_v4_stops_on_a_tool_row(tmp_path, monkeypatch, tools_ok):
+    ok, info = tools_ok
+    bad = dict(ok)
+    bad["K4"] = False
+    monkeypatch.setattr(A, "tools", lambda verbose=True: (bad, info))
+    monkeypatch.setattr(A, "march", lambda *a, **k: (_ for _ in ()).throw(AssertionError("ran")))
+    out = tmp_path / "v4.json"
+    assert A.main(["--v4", str(out)]) == 1
+    res = json.load(open(out))
+    assert res["word"].startswith("読まない") and res["tools"]["K4"] is False
