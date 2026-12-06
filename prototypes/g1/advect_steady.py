@@ -348,6 +348,7 @@ LINES.update({"V-1": {"s": ("<=", 1e-12), "c": (">=", 1e-3)},
               "V-4": {"value": (0.9, 1.1), "slope": (5.7, 6.3), "premise": 0.10, "roundoff": 1e-3},
               "V-7": {"stage": (3.7, 4.3), "start": (1.7, 2.3), "value": (0.9, 1.1)}})
 DEGEN = 1e-11
+VALID_FACTOR = 10.0                                       # the 1/10 rule (#422 7455736701)
 
 
 def v1_rows():
@@ -373,6 +374,20 @@ def v4_runs():
     return [(n, V4_STEPS, tr) for tr in ("s", "c") for n in V4_NS] + [(V4_PREMISE[0], V4_PREMISE[1], tr) for tr in ("s", "c")]
 
 
+def valid_line(steps):
+    """The run's validity line for the divergence and the total momentum (F #581 7462783156; #422 7462776484): the
+    roundoff accumulates with the number of steps, so the line is the larger of the short runs' 1e-12 (A-5) and 10 x
+    #566's roundoff estimate 1.3e-16 x steps (the 1/10 rule, #422 7455736701) -- written from those formulas before the
+    rerun, not from the values seen (1.0e-12 .. 1.4e-12)."""
+    return max(LINES["A-5"], VALID_FACTOR * ROUND_PER_STEP * steps)
+
+
+def valid_precheck(steps_list):
+    """Before any run: line / roundoff estimate >= 10 for every run's step count. Returns (ok, rows)."""
+    rows = {str(s): valid_line(s) / (ROUND_PER_STEP * s) for s in steps_list}
+    return all(x >= VALID_FACTOR for x in rows.values()), rows
+
+
 def v4_word(r, tr):
     """r: {(n, steps, tr): run record}. The words of V-4 for one form (main "s", control "c")."""
     L, D = LINES["V-4"], D_V4[tr]
@@ -380,7 +395,7 @@ def v4_word(r, tr):
     pre = r.get((V4_PREMISE[0], V4_PREMISE[1], tr))
     if any(x is None for x in rec) or pre is None:
         return {"word": "確かめられない（本が欠けている）"}
-    if any(x["div_max"] > LINES["A-5"] or x["mom_max"] > LINES["A-5"] for x in rec + [pre]):
+    if any(x["div_max"] > valid_line(x["steps"]) or x["mom_max"] > valid_line(x["steps"]) for x in rec + [pre]):
         return {"word": "確かめられない（本が無効）"}
     es = [x["error"] for x in rec]
     if min(es) < DEGEN:
@@ -572,6 +587,8 @@ def main(argv=None):
     if argv[:1] == ["--tools"]:
         ok, _ = tools()
         return 0 if all(ok.values()) else 1
+    if argv[:1] == ["--v4"]:
+        return main_v4(argv[1])
     out = argv[0]
     if os.path.exists(out):
         print("stage=stopped (output exists)", flush=True)
@@ -608,6 +625,36 @@ def main(argv=None):
            "A3_rows": a3, "V1_rows": v1, "V4_runs": {"%s_n%d_s%d" % (k[2], k[0], k[1]): v for k, v in r4.items()},
            "V7_rows": v7, "pred": PRED, "lines": LINES, "d_head": D_HEAD, "seconds": time.time() - t0,
            "note": "2 次元の輸送の組み立て（積・N_s・N_c）は、門が機械で読む物ではない（道具の行 K1・K2・V-1 で確かめる）"}
+    json.dump(res, open(out, "w"), ensure_ascii=False, default=float, indent=1, sort_keys=True)
+    print("WORDS " + " ".join("%s=%s" % (k, v["word"]) for k, v in sorted(w.items())), flush=True)
+    print("stage=done", flush=True)
+    return 0
+
+
+def main_v4(out):
+    """F #581 7462783156: the V-4 runs only (8 runs), with the validity line valid_line; the reading lines unchanged."""
+    if os.path.exists(out):
+        print("stage=stopped (output exists)", flush=True)
+        return 1
+    t0 = time.time()
+    ok, info = tools()
+    steps_all = sorted({k[1] for k in v4_runs()})
+    pre_ok, pre_rows = valid_precheck(steps_all)
+    print("PRECHECK line/roundoff " + " ".join("steps=%s:%.1f" % kv for kv in pre_rows.items()) + " ok=%s" % pre_ok, flush=True)
+    if not (all(ok.values()) and pre_ok):
+        json.dump({"tools": ok, "tools_info": info, "precheck": pre_rows, "word": "読まない（道具の行か、流す前の確かめ）"},
+                  open(out, "w"), ensure_ascii=False, default=str, indent=1)
+        print("stage=stopped (tools or precheck)", flush=True)
+        return 1
+    r4 = {}
+    for k in v4_runs():
+        r4[k] = march(k[0], k[1], "S-a", tr=k[2])
+        print("run=V4_%s_n%d_s%d %.0fs" % (k[2], k[0], k[1], time.time() - t0), flush=True)
+    w = {"V-4 主": v4_word(r4, "s"), "V-4 対照": v4_word(r4, "c")}
+    res = {"tools": ok, "tools_info": info, "precheck": pre_rows, "valid_lines": {str(s): valid_line(s) for s in steps_all},
+           "words": w, "V4_runs": {"%s_n%d_s%d" % (k[2], k[0], k[1]): v for k, v in r4.items()},
+           "pred": {k: PRED[k] for k in ("V-4", "退化")}, "lines": LINES, "d_head": D_HEAD, "seconds": time.time() - t0,
+           "note": "V-4 だけの流し直し（F #581 7462783156）。読む線は #580 のまま。無効の判定の線だけ valid_line に直した"}
     json.dump(res, open(out, "w"), ensure_ascii=False, default=float, indent=1, sort_keys=True)
     print("WORDS " + " ".join("%s=%s" % (k, v["word"]) for k, v in sorted(w.items())), flush=True)
     print("stage=done", flush=True)
