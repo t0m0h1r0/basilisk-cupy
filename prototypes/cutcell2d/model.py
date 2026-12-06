@@ -186,6 +186,10 @@ class Mesh:
         E = c["edges"]
         N = np.array([[L * nu[0], L * nu[1]] for (_, _, L, nu, _) in E])
         R = np.array([[mid[0] - c["xc"][0], mid[1] - c["xc"][1]] for (_, _, _, _, mid) in E])
+        if not c["cut"] and self.gamma(c) == 1.0 / (2.0 * c["beta"]):
+            # an uncut square with gamma = 1/(2 beta): exactly diag(1/(2 beta)) (D 74.1); the general formula gives it
+            # up to cancellation roundoff (~1e-13), which would hide the 1 x 1 mass of its faces (stage 1b)
+            return np.eye(len(E)) * self.gamma(c), N, R
         Pn = N @ np.linalg.solve(N.T @ N, N.T)
         return (R @ R.T) / (c["beta"] * c["area"]) + self.gamma(c) * (np.eye(len(E)) - Pn), N, R
 
@@ -214,6 +218,7 @@ class Mesh:
             return D, M
         D = sp.csr_matrix((Dv, (Dr, Dc)), shape=(self.nP, self.nF))
         M = sp.csr_matrix((Mv, (Mr, Mc)), shape=(self.nF, self.nF))
+        M.eliminate_zeros()                            # the exact zeros of diagonal M_P are not stored
         return D, M
 
     def volumes(self):
