@@ -86,7 +86,8 @@ def sdirk_coef(mu, s, dt, steps):
     Rm1 = gd * mu * A + (1 - GAM) * dt * mu * A * A
     Sc = A * ((1 - GAM) * dt * A * np.exp(s * gd) + gd * np.exp(s * dt))
     R = 1.0 + Rm1
-    el = np.where(np.abs(R) > 1e-300, np.exp(steps * np.log(np.where(np.abs(R) > 1e-300, R, 1.0))), 0.0)
+    good = np.abs(R) > 1e-300
+    el = np.where(good, np.exp(steps * np.log1p(np.where(good, Rm1, 0.0))), 0.0)   # Rⁿ（1 + … の丸めを避ける：`482_111b` と同じ）
     den = np.expm1(s * dt) - Rm1
     w = Sc * (np.exp(s * dt * steps) - el) / den
     return el, w, R, Sc
@@ -132,6 +133,7 @@ def tools():
             for st in (None, 256):
                 x, y = modal_adv(32, sol, tm, U=(0.0, 0.0), steps=st)["error"], M.modal(32, sol, tm, steps=st)["error"]
                 worst = max(worst, abs(x / y - 1))
+                print("    (K1 の組) %s・%s・%s：%.10e ／ %.10e（比 − 1 = %+.1e）" % (sol, tm, "半離散" if st is None else "SDIRK2 %d" % st, x, y, x / y - 1))
     ok["K1"] = worst <= 1e-10
     print("(K1) U = 0：この台本 ÷ `482_111b` の `modal` − 1 の最大（8 組）%.1e  %s" % (worst, "当たり" if ok["K1"] else "外れ"))
     r = modal_adv(8, "M1", "T6", steps=64)
