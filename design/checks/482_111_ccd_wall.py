@@ -69,6 +69,29 @@ PRED = {
         "型": ["ライブラリの閉じ方のまま"],
         "最小": {"ライブラリの閉じ方のまま": "該当しない：見積もりではなく恒等式（証明済みの定理）の値。この読む行そのものが、この型の最小の組"},
     },
+    # ---- 段 2（道具の行 M0〔版 3453cce〕の後に足して固定。W0 は変えていない：M0 で −0.0504 と出ていて、外れる見込み）
+    "W1 (L) ライブラリの閉じ方のままでは、全体 2 次（端 1 次 + 1）": {
+        "線": "(L)、射影の模型の最大の誤差の傾き：256 → 512、512 → 1024 の両方が [1.8, 2.2]。発散 ≤ 1e-10、ノルムの比 ≤ 1 + 1e-10",
+        "見積もり": "`T x = x`（体積が一様）のままなので、壁のセルの発散が 2 次式に厳密でない（`Δ(T x²)` が壁のセルで h²/12 ずれる：M0 で 8.33e-2 h）。勾配も端 1 次（M0：9.42e-2 h）。"
+                  "壁の文書の 5 節の読み「全体の最大の誤差の次数 = 端の次数 + 1」を、この型に当てる",
+        "感度": "S1 感度",
+        "時刻": "該当しない：定常の射影 1 回",
+        "退化": "該当しない",
+        "床": 1000,
+        "型": ["ライブラリの閉じ方のまま"],
+        "最小": {"ライブラリの閉じ方のまま": {"組": "この台本の M0：N = 64・128・256 の傾き 1.96・1.98（最大の誤差 1.200e-3・3.086e-4・7.826e-5）", "値": 1.98, "式": 2.0}},
+    },
+    "W2 (R) 端の行を作り替えると、端 2 次・重みは正で、全体 3 次（端 2 次 + 1）": {
+        "線": "(R)（K = 3・W = 40・最小ノルム）、N = 512・1024：式の残差 ≤ 1e-10、H_c・H_v が全て正、片端の Σ(X − x)/h = 1/24 ± 1e-8。"
+              "射影の模型の最大の誤差の傾き：256 → 512、512 → 1024 の両方が [2.6, 3.4]",
+        "見積もり": "壁の文書の定理 2（2 次以上の対では、流束の点のずれの片端の和は h/24）と、5 節の「端の次数 + 1」。陽的な 4 次の対・コンパクトな対（CD）は 2.97",
+        "感度": "S1 感度",
+        "時刻": "該当しない：定常の射影 1 回",
+        "退化": "重みが正でない格子が在れば「外れ」（存在しない事になる）",
+        "床": 1000,
+        "型": ["端の行を作り替えた形"],
+        "最小": {"端の行を作り替えた形": {"組": "この台本の M0：N = 64・128・256 の傾き 3.32・2.62（最大の誤差 2.450e-3・2.452e-4・3.984e-5）。Σ(X − x)/h = 0.041667、H_c/h 0.958〜1.056、H_v/h 0.997〜1.053", "値": 2.62, "式": 3.0}},
+    },
 }
 
 
@@ -293,8 +316,28 @@ def main():
         hit = abs(cs + 1.0 / 12.0) <= 1e-8 and rm <= 1e-10
         good &= hit
         print("W0 N = %d：列の 1 次のモーメントの片端の和 %.10f（−1/12 = %.10f）、行の 1 次のモーメントの最大 %.1e  %s" % (n, cs, -1.0 / 12.0, rm, "当たり" if hit else "外れ"))
-    for k in PRED:
-        res[k] = bool(good)
+    res[[k for k in PRED if k.startswith("W0")][0]] = bool(good)
+    out = {}
+    for name, make in ((TYPES[0], lambda n_: (T_lib(n_), 0.0)), (TYPES[1], lambda n_: remake(n_)[:2])):
+        rows = []
+        for n in (256, 512, 1024):
+            T, rs = make(n)
+            Hc, Hv = weights(n, T)
+            pos = bool(Hc.min() > 0 and Hv.min() > 0)
+            xv = np.arange(n + 1) / n
+            shift = float(((T @ xv - xv) * n)[: n // 2].sum())
+            pr = project(n, *operators(n, T, Hc, Hv)[1:], Hc, Hv) if pos else {"max": float("nan"), "div": float("nan"), "norm_ratio": float("nan")}
+            rows.append((n, rs, pos, shift, pr["max"], pr["div"], pr["norm_ratio"], Hc.min() * n, Hv.min() * n))
+        sl = [slope(rows[i][4], rows[i + 1][4]) for i in range(2)]
+        out[name] = (rows, sl)
+        print("%s：最大の誤差 %s（傾き %.2f・%.2f）｜式の残差 %s｜重みが正 %s｜Σ(X − x)/h %s｜発散 %s｜ノルムの比 %s｜H_c/h・H_v/h の最小 %s"
+              % (name, "・".join("%.3e" % r[4] for r in rows), sl[0], sl[1], "・".join("%.0e" % r[1] for r in rows), "・".join(str(r[2]) for r in rows),
+                 "・".join("%.6f" % r[3] for r in rows), "・".join("%.0e" % r[5] for r in rows), "・".join("%.6f" % r[6] for r in rows),
+                 "・".join("%.3f／%.3f" % (r[7], r[8]) for r in rows)))
+    rL, sL = out[TYPES[0]]
+    res[[k for k in PRED if k.startswith("W1")][0]] = bool(all(1.8 <= v <= 2.2 for v in sL) and all(r[5] <= 1e-10 and r[6] <= 1 + 1e-10 for r in rL))
+    rR, sR = out[TYPES[1]]
+    res[[k for k in PRED if k.startswith("W2")][0]] = bool(all(2.6 <= v <= 3.4 for v in sR) and all(r[1] <= 1e-10 and r[2] and abs(r[3] - 1.0 / 24.0) <= 1e-8 for r in rR[1:]))
     return res
 
 
