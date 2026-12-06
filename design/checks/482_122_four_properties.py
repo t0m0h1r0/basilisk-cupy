@@ -52,7 +52,7 @@ TOOLS = {
     "S1 感度": {"長さ": "ステップ数 8"},
     "S2 感度": {"長さ": "ステップ数 8"},
     "S3 感度": {"長さ": "ステップ数 8 の 1 ステップ目"},
-    "M0": {"長さ": "滑らか：ステップ数 8・16。帯：ステップ数 4・16（印字だけ）"},
+    "M0": {"長さ": "滑らか：ステップ数 8・16。帯：ステップ数 4・16（(A1)・S-b は 4・16・64）（印字だけ）"},
 }
 
 PRED = {
@@ -112,11 +112,14 @@ def newton_s(P, name, t, tau, s):
     c = A.sum(axis=1)
     S = np.array([np.sqrt(np.clip(s * s - c[i] * tau * dF[i], 1e-12, None)) for i in range(ns)])
     ok = False
+    best = np.inf
     for _ in range(80):
         R = S - s[None, :] + tau * (A @ (dF / (2 * S)))
-        if float(np.abs(R).max()) <= 1e-13 * float(np.abs(s).max()):
+        rmax = float(np.abs(R / s[None, :]).max())
+        if rmax <= 4e-16 or (rmax <= 1e-13 and rmax >= best):               # 丸めまで（下がらなくなったら止める）
             ok = True
             break
+        best = min(best, rmax)
         J = np.eye(ns)[:, :, None] - tau * A[:, :, None] * (dF / (2 * S * S))[None, :, :]   # (i, j, セル)
         dx = np.linalg.solve(np.moveaxis(J, 2, 0), np.moveaxis(-R, 1, 0)[:, :, None])[:, :, 0]
         S = S + np.moveaxis(dx, 0, 1)
@@ -124,6 +127,26 @@ def newton_s(P, name, t, tau, s):
             break
     dS = -dF / (2 * S)
     return [S[i] for i in range(ns)], [dS[i] for i in range(ns)], s + tau * (b @ dS), ok and bool((S > 0).all())
+
+
+def sb_disc(rho):
+    """S-b の √質量の段の式（制御体積 1 つ、ステップの中で流束が一定、`ρ = ΔtΔ𝓕 ÷ m_n`：1 ステップで出て行く質量の割合）の、第 2 段の判別式 ÷ m_n。負なら、実数の解が無い。
+    第 1 段：`S₁² − sS₁ + γΔtΔ𝓕/2 = 0` の大きい方の根。第 2 段：`S₂² − cS₂ + γΔtΔ𝓕/2 = 0`、`c = s − (1 − 2γ)ΔtΔ𝓕/(2S₁)`。"""
+    gam = TAB["S-b"][0][0, 0]
+    d1 = 1.0 - 2 * gam * rho
+    if d1 < 0:
+        return -1.0
+    s1 = 0.5 * (1.0 + np.sqrt(d1))
+    c = 1.0 - (1 - 2 * gam) * rho / (2 * s1)
+    return c * c - 2 * gam * rho
+
+
+def rho_star():
+    lo, hi = 0.5, 1.0
+    for _ in range(80):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (mid, hi) if sb_disc(mid) > 0 else (lo, mid)
+    return 0.5 * (lo + hi)
 
 
 def one_step(P, arr, name, t, tau, nu, theta, s):
@@ -191,6 +214,14 @@ ROWS = [("A1", "MID"), ("A1", "G2"), ("A1", "S-b"), ("A1", "L3C"), ("A1", "R2A")
 
 
 def m0_print():
+    rs = rho_star()
+    print("(M0) S-b の √質量の段の式が解ける限り：出て行く割合 ρ < ρ* = %.6f（判別式の根。ρ = 0.9・0.97・0.99 の判別式 %+.4f・%+.4f・%+.4f）" % (rs, sb_disc(0.9), sb_disc(0.97), sb_disc(0.99)))
+    for r in (1e1, 1e2, 1e3):
+        row = []
+        for st in (4, 16, 64):
+            okk, dm, rho = a1_band(r, st)
+            row.append("%d ステップ：ρ = %.4f、%s" % (st, rho, ("解けた・総質量の変化 ÷ 動いた質量 %+.3e" % dm) if okk else "解けない"))
+        print("(M0) 帯・r = %.0e・(A1)・S-b：%s" % (r, "。".join(row)))
     P = Q.model()
     ru = Q.ref_u(P, 0.05, 0.0)
     for arr, name in ROWS:
@@ -207,6 +238,15 @@ def m0_print():
                 x = run(Pb, arr, name, st, 0.0, 1.0)
                 row.append("解けない" if not x["ok"] else "ノルム − 1 %+.1e・運動量 %.1e・一様な流れ %.1e・質量 %+.2e" % (x["norm"] - 1, x["mom"], x["free"], x["dmass"] / x["moved"]))
             print("(M0) 帯・r = %.0e・θ = 1・%s・%s：4 ステップ〔%s〕16 ステップ〔%s〕" % (rr, arr, name, row[0], row[1]))
+
+
+def a1_band(r, steps, name="S-b"):
+    """(A1) を帯に：(解けたか, 総質量の変化 ÷ 動いた質量, 出て行く割合の最大 ρ)。ρ = 1 ステップで出て行く質量 ÷ 始めの質量（制御体積ごとの最大。全てのステップ）。"""
+    Pb = Q.model("band", r)
+    x = run(Pb, "A1", name, steps, 0.0, 1.0)
+    tau = T_END / steps
+    rho = max(float(((Q.exact_m(Pb, k * tau) - Q.exact_m(Pb, (k + 1) * tau)) / Q.exact_m(Pb, k * tau)).max()) for k in range(steps))
+    return x["ok"], x["dmass"] / x["moved"], rho
 
 
 def tools():
