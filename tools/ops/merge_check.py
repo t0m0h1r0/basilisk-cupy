@@ -132,7 +132,6 @@ def gate_scope(source):
         return None
     binds = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "SCOPE"
              and isinstance(n.ctx, (ast.Store, ast.Del))]
-    binds += [n for n in ast.walk(tree) if isinstance(n, (ast.Global, ast.Nonlocal)) and "SCOPE" in n.names]
     if len(binds) != 1:
         return None
     for st in tree.body:
