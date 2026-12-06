@@ -1,0 +1,168 @@
+"""#482 順 100 の続き（F の知らせ：随伴として作る形に、ライブラリの片側の閉じ方を入れた、1 次元・静止の界面の解く模型）：A の模型の前に、D が、
+構造（対称・符号・保存・重みの正値）を小さい行列で確かめ、次数の見込みの「最小の組」を 1 つだけ実際に解く。門つき（`_template`）。
+**方式：CCD〔結合〕から導いた `T = I − (h²/24)D₂`（相ごとに、ライブラリの `extrapolate` の閉じ方）を、随伴の対 `L = −(1/h)(ΔT) b (ΔT)ᵀ` に入れた形（59・61 節）。
+A の模型の代わりではない（格子 2 つ・位相 1 つ・比 1 つだけ）。ライブラリのコードは、呼ぶだけ。新しい方式の採用ではない。未監修。**
+
+読んだコード：`basilisk_cupy/discretization/ccd.py` 48〜49 行、`ccd_matrices` 84〜123 行（**`extrapolate` の壁の行 116〜118 行を使う**。周期の行は使わない）。
+
+形（62 節。節点 `x_i = ih`、区間 g = 節点 g と g + 1 の間。β = 1（相 −）・r（相 +）。切られた区間 2 つ：位相 a）
+  `(Gd u)_g = u_{g+1} − u_g`、`(Dm F)_i = F_i − F_{i−1}`、`Gd = −Dmᵀ`。`R_g = ∫_g dx/β`。
+  `T`：相ごとの塊（その相の区間だけ）に `I − (h²/24)D₂^{extrapolate}`、切られた区間は 1。`b = 1/(TᵀR)`。
+  流束 `F̃ = b ∘ (Tᵀ Gd u)`、式 `(1/h) Dm T F̃ = f(x_i)`。`L = −(1/h)(Dm T) b (Dm T)ᵀ`。
+  製造解：`F = βu′ = sin(6πx) + c₀`（界面をまたいで滑らか。`c₀` は u の周期から）、`f = F′`。
+
+実行（1 回の起動に 1 種類）
+  `--tools`
+    (T1) 既知の答え：`T = I`（2 点の流束・抵抗の形＝基準）にすると、解の誤差の傾き（n = 96 → 176、位相 (0.4, 0.8)、比 10）が 2 ± 0.35。
+    (S1 感度) 対称の物差し：勾配の側を `Tᵀ` でなく `T` にした形（随伴でない）は、`‖L − Lᵀ‖/‖L‖` が 1e-3 以上。
+    (M0 最小の組：値を出すだけ) 随伴の対 + ライブラリの閉じ方で、同じ組（n = 96 → 176、位相 (0.4, 0.8)、比 10）の、解の誤差の傾き（全領域・最大ノルム）。
+  `--read`：見込みは PRED（構造だけ）。
+
+実行の記録
+  （まだ流していない）
+"""
+
+from __future__ import annotations
+
+import math
+import os
+import sys
+
+os.environ.setdefault("OMP_NUM_THREADS", "1")
+os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+os.environ.setdefault("MKL_NUM_THREADS", "1")
+
+import numpy as np  # noqa: E402
+
+_here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _here)
+sys.path.insert(0, os.path.dirname(os.path.dirname(_here)))
+from _template import entry6  # noqa: E402
+
+W = 6 * math.pi
+PH = ((0.2, 0.6), (0.4, 0.8), (0.8, 0.4))
+
+TOOLS = {
+    "T1": {"長さ": "該当しない：静的。格子 96 → 176（1 波長あたり 32 点以上）"},
+    "S1 感度": {"長さ": "該当しない：行列の対称性"},
+    "M0": {"長さ": "該当しない：静的。格子 96 → 176 の 1 組だけ（最小の組）"},
+}
+
+PRED = {
+    "Y1 構造：対称・半負定値・保存・重みの正値": {
+        "線": "n = 96、位相 3 つ、比 r = 1・10・1e3（9 組）の全てで：`‖L − Lᵀ‖ ÷ ‖L‖` ≤ 1e-10、固有値の最大 ≤ 1e-9 × 固有値の大きさの最大、`|1ᵀL| ÷ 列の絶対値の和` ≤ 1e-10、`min b_f h/β_f` > 0.5",
+        "見積もり": "定理 59-1（`T` に依らない）。`b_f h/β_f = 1/w_f`、ライブラリの閉じ方の列の和 `w_f` は 0.687〜1.327（61 節：測った値）→ 0.75〜1.46",
+        "感度": "S1 感度",
+        "時刻": "該当しない",
+        "退化": "相の区間が 16 より短い組は読まない（列の和の値は、長さ 32・64 で測った物）",
+        "床": "該当しない：行列の恒等式（丸め 1e-13、線 1e-10）",
+    },
+}
+
+
+def geometry(n, ph):
+    x1, x2 = (5 + ph[0]) / 16.0, (11 + ph[1]) / 16.0
+    g1, g2 = int(math.floor(x1 * n + 1e-9)), int(math.floor(x2 * n + 1e-9))
+    return g1, g2, x1 * n - g1, x2 * n - g2, x1, x2
+
+
+def build(n, ph, r, mode="adjoint"):
+    """(L, b, T, 情報)。mode："adjoint"（随伴の対 + ライブラリの閉じ方）、"identity"（T = I）、"nonadjoint"（勾配の側に T そのもの）。"""
+    from basilisk_cupy.discretization.ccd import ccd_matrices
+    h = 1.0 / n
+    g1, g2, a1, a2, x1, x2 = geometry(n, ph)
+    beta = np.ones(n)
+    beta[g1 + 1:g2] = r
+    R = h / beta
+    R[g1] = a1 * h + (1 - a1) * h / r
+    R[g2] = a2 * h / r + (1 - a2) * h
+    T = np.eye(n)
+    if mode != "identity":
+        for idx in (list(range(g1 + 1, g2)), list(range(g2 + 1, n)) + list(range(0, g1))):
+            m = len(idx)
+            D2 = ccd_matrices(m, h, "extrapolate", "extrapolate")[1]
+            T[np.ix_(idx, idx)] = np.eye(m) - (h * h / 24.0) * D2
+    Dm = np.eye(n) - np.roll(np.eye(n), -1, axis=0)        # (Dm F)_i = F_i − F_{i−1}
+    Gd = -Dm.T
+    Tg = T if mode == "nonadjoint" else T.T
+    b = 1.0 / (Tg @ R)
+    L = (Dm @ T @ np.diag(b) @ Tg @ Gd) / h
+    return L, b, T, (g1, g2, a1, a2, x1, x2, beta, R)
+
+
+def exact(n, ph, r):
+    """節点の厳密な u と f。F = sin(Wx) + c₀、u′ = F/β、u は周期・連続。"""
+    g1, g2, a1, a2, x1, x2 = geometry(n, ph)
+    Lp, Lm = x2 - x1, 1.0 - (x2 - x1)
+    ip = (-math.cos(W * x2) + math.cos(W * x1)) / W          # ∫ sin over 相 +
+    im = -ip                                                   # 周期の全体で ∫ sin = 0
+    c0 = -(ip / r + im) / (Lp / r + Lm)
+    x = np.arange(n) / n
+
+    def prim(xx):                                              # ∫₀^x F
+        return (1.0 - np.cos(W * xx)) / W + c0 * xx
+    u = np.empty(n)
+    for i, xx in enumerate(x):
+        if xx <= x1:
+            u[i] = prim(xx)
+        elif xx <= x2:
+            u[i] = prim(x1) + (prim(xx) - prim(x1)) / r
+        else:
+            u[i] = prim(x1) + (prim(x2) - prim(x1)) / r + (prim(xx) - prim(x2))
+    return x, u, W * np.cos(W * x)
+
+
+def err(n, ph, r, mode):
+    L, b, T, info = build(n, ph, r, mode)
+    x, u, f = exact(n, ph, r)
+    sol = np.linalg.lstsq(L, f - f.mean(), rcond=1e-13)[0]
+    e = sol - u
+    e = e - e.mean()
+    return float(np.abs(e).max() / np.abs(u - u.mean()).max())
+
+
+def slope(mode, ph=PH[1], r=10.0, n1=96, n2=176):
+    e1, e2 = err(n1, ph, r, mode), err(n2, ph, r, mode)
+    return math.log(e1 / e2) / math.log(n2 / n1), e1, e2
+
+
+def tools():
+    ok = {}
+    s, e1, e2 = slope("identity")
+    ok["T1"] = abs(s - 2.0) <= 0.35
+    print("(T1) T = I（基準）の傾き %.2f（誤差 %.2e → %.2e）  %s" % (s, e1, e2, "当たり" if ok["T1"] else "外れ"))
+    L = build(96, PH[1], 10.0, "nonadjoint")[0]
+    a = float(np.abs(L - L.T).max() / np.abs(L).max())
+    ok["S1 感度"] = a >= 1e-3
+    print("(S1 感度) 随伴でない形の対称からの外れ %.2e  %s" % (a, "当たり" if ok["S1 感度"] else "外れ"))
+    s, e1, e2 = slope("adjoint")
+    ok["M0"] = True
+    print("(M0 最小の組) 随伴の対 + ライブラリの閉じ方：傾き %.2f（誤差 %.2e → %.2e。n = 96 → 176、位相 (0.4, 0.8)、比 10）  値だけ" % (s, e1, e2))
+    print("道具の行：" + "  ".join("(%s) %s" % (k, "当たり" if v else "外れ") for k, v in ok.items()))
+    return ok
+
+
+def main():
+    res = {}
+    okY = True
+    for ph in PH:
+        for r in (1.0, 10.0, 1e3):
+            L, b, T, info = build(96, ph, r)
+            g1, g2 = info[0], info[1]
+            beta, h = info[6], 1.0 / 96
+            sym = float(np.abs(L - L.T).max() / np.abs(L).max())
+            ev = np.linalg.eigvalsh(0.5 * (L + L.T))
+            cons = float(np.abs(L.sum(axis=0)).max() / np.abs(L).sum(axis=0).max())
+            pure = np.ones(96, dtype=bool)
+            pure[[g1, g2]] = False
+            bn = (b * h / beta)[pure]
+            hit = sym <= 1e-10 and ev.max() <= 1e-9 * abs(ev.min()) and cons <= 1e-10 and bn.min() > 0.5
+            okY = okY and hit
+            print("Y1 a = %.1f、r = %g：対称からの外れ %.1e、固有値の最大 ÷ 大きさ %.1e、列の和 %.1e、b h/β の範囲 %.3f〜%.3f（切られた区間を除く）  %s"
+                  % (ph[0], r, sym, ev.max() / abs(ev.min()), cons, bn.min(), bn.max(), "当たり" if hit else "外れ"))
+    res["Y1 構造：対称・半負定値・保存・重みの正値"] = okY
+    return res
+
+
+if __name__ == "__main__":
+    entry6(tools, main, {}, PRED, TOOLS, __file__)
