@@ -466,6 +466,57 @@ def measure_spec():
         print("(b) 密度比 3・%s：逐次の差（8-16・16-32・32-64）%s、比 %.3f・%.3f。64 ステップの製造解との差 %.3e" % (arr, "・".join("%.4e" % x for x in d), d[0] / d[1], d[1] / d[2], ex))
 
 
+def a_march_split(place, n, steps, nu=NU, forced=True):
+    """(A3) の、右辺の置き場所を替えた形（B の #145 7459432766 の 2：切り分け 1 つ。置き方は、流す前にここで固定）。
+    place = "中"：右辺の全部を中点則の部分に（86.1 節の仕様）。
+    place = "釣"：**釣り合う置き方**：右辺を `f = f_T + f_V` に分ける。`f_V = −νΔu_製造解`（粘性の項と釣り合う分）は、2 つの粘性の半ステップに（S-a の段の時刻で）、
+                  `f_T = (u_製造解)_t + (w·∇)u_製造解`（運ぶ項・時間の変化と釣り合う分）は、中点則の部分に（時刻 t_n + Δt/2）。
+    forced = False：右辺 0（始めの値は同じ：自由な減衰）。"""
+    O, Z, AV, AT, F = a_parts(n, nu)
+    gA = Z.T @ P115.forcing0(n, nu)
+    gT = Z.T @ P115.forcing0(n, 0.0)                                     # ν = 0 の右辺：u_t + (w·∇)u の分
+    gV = gA - gT                                                        # −νΔu の分
+    if not forced:
+        gA, gT, gV = 0 * gA, 0 * gT, 0 * gV
+    z = Z.T @ P115.u_exact(n, 0.0)
+    tau = T_END / steps
+    I = np.eye(z.size)
+    Mi, Mp = np.linalg.inv(I - 0.5 * tau * AT), I + 0.5 * tau * AT
+    Rv = rk_phi("S-a", AV, 0.5 * tau)
+    for k in range(steps):
+        t = k * tau
+        if place == "中":
+            z = Rv @ z
+            z = Mi @ (Mp @ z + tau * gA * math.exp(-(t + 0.5 * tau)))
+            z = Rv @ z
+        else:
+            z = P117.step_rk("S-a", lambda s_: AV, z, 0.5 * tau, 1, lambda s_, t0=t: gV * math.exp(-(t0 + s_)))
+            z = Mi @ (Mp @ z + tau * gT * math.exp(-(t + 0.5 * tau)))
+            z = P117.step_rk("S-a", lambda s_: AV, z, 0.5 * tau, 1, lambda s_, t0=t + 0.5 * tau: gV * math.exp(-(t0 + s_)))
+    return z
+
+
+def measure_split():
+    """測るだけ：(A3) の時間の誤差の、いまの形に対する倍率の出所（右辺 0 の時／右辺の置き場所）。N = 12、ν = 0.05、T = 0.25。"""
+    from scipy.linalg import expm
+    n = 12
+    O, Z, AV, AT, F = a_parts(n, NU)
+    z0 = Z.T @ P115.u_exact(n, 0.0)
+    zT = P115.space_error(n, "s")[1]                                     # 右辺つきの、時間について厳密な半離散の解
+    zF = expm((AV + AT) * T_END) @ z0                                    # 右辺 0 の、時間について厳密な解
+    err = lambda z, ref: float(np.abs(Z @ (z - ref)).max())            # noqa: E731
+    for st in (16, 32, 64):
+        tau = T_END / st
+        sa = err(a_march("S-a", n, st), zT)
+        mid = err(a_march("A1m", n, st), zT)
+        a3m, a3b = err(a_march_split("中", n, st), zT), err(a_march_split("釣", n, st), zT)
+        print("右辺つき・%d ステップ：S-a %.4e｜(A1m) %.4e（%.2f 倍）｜(A3)・右辺は中点則だけ %.4e（%.2f 倍）｜(A3)・釣り合う置き方 %.4e（%.2f 倍）" % (st, sa, mid, mid / sa, a3m, a3m / sa, a3b, a3b / sa))
+        fsa = err(rk_phi("S-a", AV + AT, tau) @ z0 if st == 1 else np.linalg.matrix_power(rk_phi("S-a", AV + AT, tau), st) @ z0, zF)
+        fmid = err(np.linalg.matrix_power(rk_phi("MID", AV + AT, tau), st) @ z0, zF)
+        fa3 = err(a_march_split("中", n, st, forced=False), zF)
+        print("右辺 0・%d ステップ（自由な減衰）：S-a %.4e｜(A1m) %.4e（%.2f 倍）｜(A3) %.4e（%.2f 倍）。解の大きさ %.3e" % (st, fsa, fmid, fmid / fsa, fa3, fa3 / fsa, float(np.abs(Z @ zF).max())))
+
+
 def measure_diffs():
     """測るだけ：A が本で読める形の数（逐次の差、一様な流れから始めた 1 ステップ目の乱れ）。配置は 86 節の仕様と同じ（N = 12）。"""
     n = 12
@@ -489,4 +540,4 @@ def measure_diffs():
 
 
 if __name__ == "__main__":
-    entry10(tools, main, {"spec": measure_spec, "diffs": measure_diffs}, PRED, TOOLS, __file__)
+    entry10(tools, main, {"spec": measure_spec, "diffs": measure_diffs, "split": measure_split}, PRED, TOOLS, __file__)
