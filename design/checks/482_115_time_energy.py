@@ -39,6 +39,14 @@
     自励・N = 12：歪対称 ν = 0 で −6.2e-4・−4.1e-3、ν = 0.05 で −4.0e-3・−3.8e-15。保存 ν = 0 で +1.24e-2・+6.13e-2、ν = 0.05 で −4.0e-3・−3.7e-15。
     非自励・歪対称・ν = 0（CFL 0.5・5 × Ω Δt 1・0.25）：N = 8 で +1.33e-3・+1.64e-4・−1.18e-2・+3.55e-4、N = 12 で +1.48e-3・+6.81e-5・−2.04e-2・−9.81e-3。
     エネルギーの恒等式の残差 ≤ 5.6e-16。
+  段 2（24a4873。見込み P3〜P7 を固定）→ 読む行（`--read`、後ろで約 1 分）：**見込み 7 本、外れ 0 本**。`--ack … 0`。
+    P1・P2 当たり：|qᵀN_s q| ≤ 3.2e-17、`N_cᵀ + N_a` ≤ 2.4e-16。運動量の総量の変化：射影した場で 歪対称 ≤ 1.5e-16・保存 ≤ 2.5e-16、
+                  射影していない場で 歪対称 0.49・0.25（N = 8・12）・保存 ≤ 9.6e-17
+    P3 当たり：歪対称 1.3618e-06・1.1947e-07・2.1230e-08（N = 16・24・32。傾き 6.002・6.005）、保存 2.7261e-06・2.2994e-07・4.0117e-08（6.099・6.069）
+    P4 当たり：N = 12 の時間の誤差の比 4.012・4.005・4.002（両方の形）
+    P5 当たり：歪対称・自励の 54 組の、ノルムの比の最大 − 1 の最大 2.5e-14
+    P6 当たり：保存の形の対称な部分の最大の固有値 4.7937・5.7994・7.0018（N = 12・16・24）、CFL 0.5 の比 − 1 = 1.243e-02・1.382e-02
+    P7 当たり：恒等式の残差 ≤ 5.6e-16、増える組 5／8（+1.326e-03・+1.644e-04・+3.553e-04、+1.475e-03・+6.806e-05）
 """
 from __future__ import annotations
 
@@ -351,18 +359,19 @@ def norm_ratio_auto(n, form, nu, cfl, steps=40, seed=3):
     return sdirk(lambda t: Az, z, tau, steps, record=True)[1:]
 
 
-def norm_ratio_tv(n, form, cfl, om, steps=40, seed=3):
-    """時間で変わる運ぶ場 F(t) = F₀ + cos(Ω t) F₁（どちらも射影した場）、ν = 0。返す：ノルムの比の最大、恒等式の残差の最大。"""
+def norm_ratio_tv(n, form, cfl, om, steps=40, seed=3, nu=0.0, total=False):
+    """時間で変わる運ぶ場 F(t) = F₀ + cos(Ω t) F₁（どちらも射影した場）。返す：ノルムの比の最大、恒等式の残差の最大（total：終わりのノルム ÷ 始めのノルム）。"""
     O = ops(n)
     Z = O["Z"]
     F0 = Z @ (Z.T @ w_exact(n))
     F1 = Z @ (Z.T @ w_exact(n, amp=1.0, mean=(0.0, 0.0), ph=(2.1, 1.3)))
-    A0, A1 = -Z.T @ adv(O, F0, form) @ Z, -Z.T @ adv(O, F1, form) @ Z
+    A0, A1 = Z.T @ (nu * lap2(O) - adv(O, F0, form)) @ Z, -Z.T @ adv(O, F1, form) @ Z
     rng = np.random.default_rng(seed)
     z = rng.standard_normal(A0.shape[0])
     z /= np.linalg.norm(z)
     tau = cfl / (n * (np.abs(F0).max() + np.abs(F1).max()))
-    return sdirk(lambda t: A0 + math.cos(om * t / tau) * A1, z, tau, steps, record=True)[1:]
+    out = sdirk(lambda t: A0 + math.cos(om * t / tau) * A1, z, tau, steps, record=True)
+    return float(np.linalg.norm(out[0])) if total else out[1:]
 
 
 # ----------------------------------------------------------- 道具の行 -----------------------------------------------------------
@@ -500,5 +509,42 @@ def main():
     return res
 
 
+# ----------------------------------------------------------- 測るだけの行（見込みは無い） -----------------------------------------------------------
+def measure_extra():
+    """(a) 非自励・歪対称・ν = 0 の、ノルムの成長の Ω Δt への依り方（CFL 0.5、N = 12）と、長い時間（400 ステップ）の合計。
+    (b) 同じ組に粘性 ν = 0.05 を入れた時。(c) 保存の形に粘性を入れた時の、半離散の作用素の対称な部分の最大の固有値（N = 12・16・24）。
+    (d) 運ぶ場を 1 ステップ遅らせた時（凍結）の、時間の誤差の比（線形の問題なので、ここでは「運ぶ場の時刻を t_n に取る」形）。"""
+    n = 12
+    for om in (1.0, 0.5, 0.25, 0.125):
+        r = norm_ratio_tv(n, "s", 0.5, om)[0] - 1.0
+        tot = norm_ratio_tv(n, "s", 0.5, om, steps=400, total=True)
+        rv = norm_ratio_tv(n, "s", 0.5, om, nu=NU)[0] - 1.0
+        print("(a)(b) 非自励・歪対称・N = 12・CFL 0.5・Ω Δt = %.3f：ν = 0 の比の最大 − 1 = %+.3e、400 ステップ後のノルム ÷ 始め = %.6f。ν = 0.05 の比の最大 − 1 = %+.3e" % (om, r, tot, rv))
+    for nn in (12, 16, 24):
+        O, Z, Az, F = reduced(nn, "c", nu=NU)
+        ev = np.linalg.eigvalsh((Az + Az.T) / 2)
+        O, Z, Azs, F = reduced(nn, "s", nu=NU)
+        evs = np.linalg.eigvalsh((Azs + Azs.T) / 2)
+        print("(c) N = %d・ν = 0.05：対称な部分の最大の固有値 保存の形 %+.4e、歪対称の形 %+.4e（一様な流れのモードの 0 を含む）" % (nn, ev.max(), evs.max()))
+    # (d) 運ぶ場の時刻を、段の時刻でなく、ステップの始めに取る（時間で変わる運ぶ場、力なし、ν = 0.05）：細かい刻みの解との差の比
+    O = ops(n)
+    Z = O["Z"]
+    F0 = Z @ (Z.T @ w_exact(n))
+    F1 = Z @ (Z.T @ w_exact(n, amp=1.0, mean=(0.0, 0.0), ph=(2.1, 1.3)))
+    A0, A1 = Z.T @ (NU * lap2(O) - adv(O, F0, "s")) @ Z, -Z.T @ adv(O, F1, "s") @ Z
+    z0 = Z.T @ u_exact(n, 0.0)
+    Om = 20.0
+
+    def run(steps, frozen):
+        tau = T_END / steps
+        A = (lambda t: A0 + math.cos(Om * (math.floor(t / tau - 1e-9) * tau)) * A1) if frozen else (lambda t: A0 + math.cos(Om * t) * A1)
+        return sdirk(A, z0, tau, steps)
+    ref = run(2048, False)
+    for frozen in (False, True):
+        e = [float(np.abs(Z @ (run(st, frozen) - ref)).max()) for st in (16, 32, 64, 128)]
+        print("(d) 運ぶ場の時刻＝%s：誤差 %s（ステップ数 16・32・64・128）、比 %s"
+              % ("ステップの始め（凍結）" if frozen else "段の時刻", "・".join("%.3e" % v for v in e), "・".join("%.2f" % (e[i] / e[i + 1]) for i in range(3))))
+
+
 if __name__ == "__main__":
-    entry9(tools, main, {}, PRED, TOOLS, __file__)
+    entry9(tools, main, {"extra": measure_extra}, PRED, TOOLS, __file__)
