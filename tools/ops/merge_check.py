@@ -16,6 +16,13 @@ deleted   (#422 F 7348101871, the counter-measure of #501's overwrite) every fil
             the PR (GitHub's pulls/N/files: status != "added" and deletions > 0) must be listed by path below a heading
             "## 既にある行の削除" in the PR body; otherwise the merge is refused. `python tools/ops/merge_check.py --list N`
             prints that section to paste.
+identity  (#422 記録 12 の対策 (3)、ユーザーの指示その 57。C 7449437331 の (b)：行の有無だけでは語の写しを止めない)
+            C's latest OK verdict must carry a line `方式の同一性：<同一|等価|比較|基準|該当なし>`. Unless 該当なし, it must
+            also carry `要る類：<類>`, `門の名札：<類>`, `門の出力：<path>` (a JSON written by the method gate at the head)
+            and `引用：<path>::<名>[, ...]` (the functions C read). The tool checks, at the PR's head: every cited file
+            exists and defines the name (`def`/`class`/`<名> =`); the gate output exists and its GATE_KEY equals 門の名札
+            (the gate's answer, not C's word); 同一 needs 要る類 == 門の名札; 等価 needs a `証明：` line. Fail-closed: until
+            the gate (record 12, step 2, A) writes GATE_KEY, every claim except 該当なし is refused.
 Usage: python tools/ops/merge_check.py <pr-number>  -> prints JSON with the FULL head sha it checked; exit 0 iff ok.
 """
 
@@ -80,6 +87,77 @@ def decide(head_sha, comments):
     return not reasons, reasons
 
 
+IDENT = re.compile(r"方式の同一性[：:]\s*(同一|等価|比較|基準|該当なし)")
+FIELD = re.compile(r"^\s*[-*]?\s*(要る類|門の名札|門の出力|引用|証明)[：:]\s*(.+?)\s*$", re.M)
+LABEL = re.compile(r"^[A-Za-z0-9_+-]{1,32}$")
+CITE = re.compile(r"^`?([A-Za-z0-9_./-]+\.py)::([A-Za-z_][A-Za-z0-9_]*)`?$")
+GATE_KEY = "space_operator_class"      # the method gate (record 12, step 2) writes the class label under this key
+
+
+def identity_reasons(body, fetch):
+    """Reasons (empty = ok) for C's latest OK verdict. fetch(path) -> text at the PR head, or None if absent."""
+    kinds = set(IDENT.findall(body or ""))
+    if not kinds:
+        return ["C：最新の OK に「方式の同一性：（同一|等価|比較|基準|該当なし）」の行が無い"]
+    if len(kinds) > 1:
+        return ["C：方式の同一性の行が食い違う（%s）" % "・".join(sorted(kinds))]
+    kind = kinds.pop()
+    if kind == "該当なし":
+        return []
+    f, r = {}, []
+    for k, v in FIELD.findall(body):
+        v = v.strip().strip("`")
+        if f.setdefault(k, v) != v:
+            r.append("C：「%s：」の行が食い違う" % k)
+    for k in ("要る類", "門の名札", "門の出力", "引用"):
+        if k not in f:
+            r.append("C：方式の同一性が%sなのに「%s：」の行が無い" % (kind, k))
+    if r:
+        return r
+    for k in ("要る類", "門の名札"):
+        if not LABEL.match(f[k]):
+            r.append("C：%s の形が違う（%s）" % (k, f[k]))
+    cites = [c.strip() for c in re.split(r"[,、]", f["引用"]) if c.strip()]
+    if not cites:
+        r.append("C：引用が空")
+    for c in cites:
+        cm = CITE.match(c)
+        if not cm:
+            r.append("C：引用の形が違う（<path>::<名>）：%s" % c)
+            continue
+        text = fetch(cm.group(1))
+        if text is None:
+            r.append("C：引用のファイルが head に無い：%s" % cm.group(1))
+        elif not re.search(r"^\s*(def|class)\s+%s\b|^%s\s*=" % (re.escape(cm.group(2)), re.escape(cm.group(2))), text, re.M):
+            r.append("C：引用の名が、そのファイルに定義されていない：%s" % c)
+    gate = fetch(f["門の出力"])
+    if gate is None:
+        r.append("C：門の出力が head に無い：%s" % f["門の出力"])
+    else:
+        try:
+            label = json.loads(gate).get(GATE_KEY)
+        except (ValueError, AttributeError):
+            label = None
+        if label is None:
+            r.append("C：門の出力に名札（%s）が無い（門の道具の答えが無い）" % GATE_KEY)
+        elif label != f["門の名札"]:
+            r.append("C：門の名札（%s）が、門の出力の答え（%s）と違う" % (f["門の名札"], label))
+    if kind == "同一" and f["要る類"] != f["門の名札"]:
+        r.append("C：方式の同一性が同一なのに、要る類（%s）と門の名札（%s）が違う" % (f["要る類"], f["門の名札"]))
+    if kind == "等価" and "証明" not in f:
+        r.append("C：方式の同一性が等価なのに「証明：」の行が無い")
+    return r
+
+
+def latest_c_ok(comments):
+    mine = [c for c in comments if c.get("body", "").lstrip().startswith(REVIEWERS["C"]) and counted(c)
+            and verdict(c["body"]) is not None]
+    if not mine:
+        return None
+    last = max(mine, key=lambda c: c["created_at"])
+    return last if verdict(last["body"]) == "OK" else None
+
+
 DEL_HEAD = "## 既にある行の削除"
 
 
@@ -105,6 +183,22 @@ def _files(n):
     return json.loads(subprocess.check_output(["gh", "api", "--paginate", "%s/pulls/%s/files" % (REPO, n)]))
 
 
+def _fetch_at(head):
+    def fetch(path):
+        if path.startswith("/") or ".." in path.split("/"):
+            return None
+        p = subprocess.run(["gh", "api", "%s/contents/%s?ref=%s" % (REPO, path, head), "--jq", ".content"],
+                           capture_output=True, text=True)
+        if p.returncode != 0:
+            return None
+        import base64
+        try:
+            return base64.b64decode(p.stdout).decode("utf-8")
+        except (ValueError, UnicodeDecodeError):
+            return None
+    return fetch
+
+
 def main(argv):
     if argv[0] == "--list":
         print(section(_files(argv[1])))
@@ -114,6 +208,9 @@ def main(argv):
     head = pr["sha"]
     comments = json.loads(subprocess.check_output(["gh", "api", "--paginate", "%s/issues/%s/comments" % (REPO, n)]))
     ok, reasons = decide(head, comments)
+    c_ok = latest_c_ok(comments)
+    if c_ok is not None:                      # C's OK exists: its identity line is checked against the head
+        reasons += identity_reasons(c_ok["body"], _fetch_at(head))
     reasons += deletions_listed(_files(n), pr["body"])
     ok = not reasons
     print(json.dumps({"pr": n, "head": head, "ok": ok, "reasons": reasons}, ensure_ascii=False))
