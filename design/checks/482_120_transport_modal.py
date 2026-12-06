@@ -239,5 +239,28 @@ def measure_table():
     del k1
 
 
+def measure_t9():
+    """測るだけ（A の #577 の求め：T-9〔M2 の空間の次数〕の、本のステップ数・前提の線の数）。M2・T₆・U = (1, 0.5)。"""
+    sl = lambda e0, e1, n0, n1: math.log(e0 / e1) / math.log(n1 / n0)   # noqa: E731
+    semi = {n: modal_adv(n, "M2", "T6") for n in (32, 48, 64, 96)}
+    print("M2・T₆・時間について厳密：%s、傾き %s" % ("・".join("%.6e" % semi[n]["error"] for n in (32, 48, 64, 96)),
+                                          "・".join("%.3f" % sl(semi[a]["error"], semi[b]["error"], a, b) for a, b in ((32, 48), (48, 64), (64, 96)))))
+    E = {}
+    for st in (16384, 32768, 65536):
+        row = []
+        for n in (32, 48, 64, 96):
+            r = modal_adv(n, "M2", "T6", steps=st)
+            E[(n, st)] = r["error"]
+            dt_part = max(float(np.abs(r["field"][c] - semi[n]["field"][c]).max()) for c in (0, 1))
+            row.append("N = %d：%.6e（時間の分 %.3e、÷ 半離散 %.4f。丸めの積もりの上限 1.3e-16 × ステップ数 ÷ 誤差 = %.1e）" % (n, r["error"], dt_part, dt_part / semi[n]["error"], 1.3e-16 * st / r["error"]))
+        print("ステップ数 %d：%s" % (st, "、".join(row)))
+    for n in (32, 48, 64, 96):
+        print("前提の値（N = %d）：(e(16384) − e(32768)) ÷ e(32768) = %+.4f、(e(32768) − e(65536)) ÷ e(65536) = %+.4f" % (n, (E[(n, 16384)] - E[(n, 32768)]) / E[(n, 32768)], (E[(n, 32768)] - E[(n, 65536)]) / E[(n, 65536)]))
+    for st in (32768, 65536):
+        print("傾き（ステップ数 %d）：32 → 48 %.3f、48 → 64 %.3f、64 → 96 %.3f" % (st, sl(E[(32, st)], E[(48, st)], 32, 48), sl(E[(48, st)], E[(64, st)], 48, 64), sl(E[(64, st)], E[(96, st)], 64, 96)))
+    print("時間の誤差の係数（N = 64、閉じた式 − 半離散の最大 ÷ Δt²）：%s" % "・".join(
+        "%.3f" % (max(float(np.abs(modal_adv(64, "M2", "T6", steps=st)["field"][c] - semi[64]["field"][c]).max()) for c in (0, 1)) / (T_END / st) ** 2) for st in (64, 256, 1024)))
+
+
 if __name__ == "__main__":
-    entry9(tools, main, {"table": measure_table}, PRED, TOOLS, __file__)
+    entry9(tools, main, {"table": measure_table, "t9": measure_t9}, PRED, TOOLS, __file__)
