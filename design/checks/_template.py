@@ -28,6 +28,11 @@
     TOOLS = {"T1": {"長さ": "…"}, "S1 感度": {"長さ": "…"}}：道具の行ごとに、**答えに届くまでの長さ（ステップの数・反復の数・刻み）の根拠を 1 句**（時間発展でない行は「該当しない：理由」）。
     tools() が返す鍵の全てに、空でない "長さ" が無ければ、読む行も測るだけの行も流さない。
     entry5(tools, main, {"名前": 測るだけの関数}, PRED, TOOLS, __file__)   # 起動の引数は entry4 と同じ
+**丸めの床（#422 の F の対策〔12-06、順 91 の次数の線の件〕。次の台本からは `entry6`）**
+    PRED の各行に 6 つ目の欄 "床"：その線で読む量のうち、**最も小さくなる物の大きさ ÷ 最も厳しい組（最も細かい格子・最も高い次数・最も大きい密度比）での丸めの大きさ**を、数で書く
+    （例：6 次の誤差 7e-14 ÷ 丸め 1e-16 = 700 → `"床": 700`）。丸めに掛からない読み（代数の等式・数え上げ）は `"床": "該当しない：理由"`。
+    数が 10 未満なら、流さない（読む量が丸めに埋もれる：格子・刻み・読む点を選び直す）。「退化」の欄に「〜以下なら読めない」と書く時は、その閾も、この見積もりから決める。
+    entry6(tools, main, {"名前": 測るだけの関数}, PRED, TOOLS, __file__)   # 起動の引数は entry4・entry5 と同じ
 push の手順（別の命令 2 つ。2 つ目は、1 つ目から 120 秒以内でなければ push しない）
     python design/checks/_template.py --pr-state <PR の番号>            # PR の状態を取って、手元の印に書く（OPEN でなければ終了の値 1）
     python design/checks/_template.py --push <枝の名前> <PR の番号>     # 印が新しく OPEN の時だけ git push する
@@ -261,6 +266,25 @@ def entry5(tools, reading, measures, predictions, tool_notes, script, pushed_che
     return entry4(tools_checked, reading, measures, predictions, script, pushed_check, argv, stamp_dir)
 
 
+def entry6(tools, reading, measures, predictions, tool_notes, script, pushed_check=_pushed, argv=None, stamp_dir=None):
+    """entry5 に、見込みの「床」の欄（読む量の最小 ÷ 最も厳しい組の丸め。10 未満なら流さない）を足した物。"""
+    bad = None
+    if isinstance(predictions, dict):
+        for k, v in predictions.items():
+            fl = v.get("床", "") if isinstance(v, dict) else ""
+            if isinstance(fl, (int, float)) and not isinstance(fl, bool):
+                if not (fl >= 10):
+                    bad = "%s の 床 が 10 未満（%g）：読む量が丸めに埋もれる" % (k, fl)
+                    break
+            elif not (isinstance(fl, str) and fl.strip().startswith("該当しない") and len(fl.strip()) > len("該当しない：")):
+                bad = "%s に 床 が無い（読む量の最小 ÷ 最も厳しい組の丸め を数で。無ければ「該当しない：理由」）" % k
+                break
+    if bad is not None:
+        print("流さない（%s）。" % bad)
+        sys.exit(1)
+    return entry5(tools, reading, measures, predictions, tool_notes, script, pushed_check, argv, stamp_dir)
+
+
 def time_phase_table(rows, tol=1e-9):
     """比べる時刻の表。rows：(名前, 界面の始めの位置〔セルの単位〕, 1 ステップに進む距離〔セルの単位 = クーラン数〕, ステップの数) の並び。
     戻り値：{名前: {"切れ始めがステップの境": 真偽, "終わりが面の上": 真偽, "終わりの位置の端数": 値}}。印字もする。"""
@@ -400,6 +424,25 @@ def _selftest():
             ok = got == want and (code or 0) == wcode
             good = good and ok
             print("  entry5・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
+        # entry6：丸めの床
+        def run6(pred, av):
+            log.clear()
+            code = 0
+            try:
+                entry6(all_ok, rd, ms, pred, N5, "z.py", pushed_check=yes, argv=av, stamp_dir=td)
+            except SystemExit as e:
+                code = e.code
+            return list(log), code
+        P6a = {"Q1": dict(P5["Q1"], 床=700)}
+        P6b = {"Q1": dict(P5["Q1"], 床=3)}
+        P6c = {"Q1": dict(P5["Q1"], 床="該当しない：代数の等式")}
+        rows6 = (("床の欄が無い", P5, [], 1), ("床が 10 未満", P6b, [], 1), ("床が 10 以上", P6a, ["read"], 0), ("床は該当しない（理由つき）", P6c, ["read"], 0),
+                 ("床が「該当しない」だけ（理由なし）", {"Q1": dict(P5["Q1"], 床="該当しない：")}, [], 1))
+        for nm, pr, want, wcode in rows6:
+            got, code = run6(pr, ["--read"])
+            ok = got == want and (code or 0) == wcode
+            good = good and ok
+            print("  entry6・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
     finally:
         shutil.rmtree(td, ignore_errors=True)
     print("門の確かめ：%s" % ("当たり" if good else "外れ"))
