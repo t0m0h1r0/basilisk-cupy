@@ -38,7 +38,7 @@ def test_copy_of_d_numbers():
         assert "%.3f" % x in d["T-5"]
     for x in T.D_T7:
         assert "%.3f" % x in d["T-7"]
-    assert "%.6e" % T.D_T4[(32, 32768)] in d["T-4"] and "%.6e" % T.D_T4[(32, 65536)] in d["T-4"]
+    assert "%.6e" % T.D_T4["32_32768"] in d["T-4"] and "%.6e" % T.D_T4["32_65536"] in d["T-4"]
     assert "+%.4f" % T.D_T4["premise"] in d["T-4"]
     assert "+2.3e-14" in d["T-8"] and T.D_T8 == 2.3e-14
     assert "≤ 0.10" in d["T-4"] and T.LINES["T-4"] == 0.10
@@ -75,7 +75,7 @@ def test_runs_cover_the_readings():
 def fake(outdir, over=None, drop=(), t7=(4.0, 4.0)):
     """Records with D's values (T-4 / T-6), fields whose successive differences have ratios t7."""
     over = over or {}
-    base = {("M1", "T6", 32, 32768): T.D_T4[(32, 32768)], ("M1", "T6", 32, 65536): T.D_T6[32],
+    base = {("M1", "T6", 32, 32768): T.D_T4["32_32768"], ("M1", "T6", 32, 65536): T.D_T6[32],
             ("M1", "T6", 16, 65536): T.D_T6[16], ("M1", "T6", 24, 65536): T.D_T6[24]}
     d = [1e-6, 1e-6 / t7[0], 1e-6 / t7[0] / t7[1]]
     acc = [0.0, d[0], d[0] + d[1], d[0] + d[1] + d[2]]
@@ -179,3 +179,27 @@ def test_outdir_not_empty_refused(tmp_path):
 def test_t9_line_mutants_fail(tmp_path, monkeypatch, val):
     monkeypatch.setitem(T.LINES, "T-9", val)
     assert W(tmp_path)["T-9"]["word"] != "当たり"
+
+
+def test_main_to_the_end_small(tmp_path, monkeypatch):
+    """The real main to its last write (E 7461410037: the record's JSON failed on tuple keys), with the runs made
+    short: the run keys carry their step counts, so the workers run what the parent lists."""
+    monkeypatch.setattr(T, "T4_RUNS", ((16, 32), (16, 64)))
+    monkeypatch.setattr(T, "T5_NS", (8, 12, 16))
+    monkeypatch.setattr(T, "T5_STEPS", 64)
+    monkeypatch.setattr(T, "T7_N", 8)
+    monkeypatch.setattr(T, "T7_STEPS", (4, 8, 16, 32))
+    monkeypatch.setattr(T, "T9_NS", (8, 12, 16))
+    monkeypatch.setattr(T, "T9_STEPS", 64)
+    monkeypatch.setattr(T, "T9_PREMISE", (16, 32))
+    monkeypatch.setattr(T, "D_T6", {8: 1.0, 12: 1.0, 16: 1.0})          # the D numbers of the real grids are not read here
+    monkeypatch.setattr(T, "D_T9", {**T.D_T9, 8: 1.0, 12: 1.0, 16: 1.0})
+    monkeypatch.setenv("WORKERS", "2")
+    out = tmp_path / "o.json"
+    assert T.main([str(tmp_path / "runs"), str(out)]) == 0
+    res = json.load(open(out))
+    assert all(res["tools"].values())
+    for k in ("T-1", "T-2", "T-3", "T-4", "T-5", "T-6", "T-7", "T-8", "T-9"):
+        assert isinstance(res["words"][k]["word"], str) and res["words"][k]["word"]
+    assert res["words"]["missing"] == [] and len(res["words"]["errors"]) == len(T.runs())
+    assert res["words"]["T-4"]["D"]["32_32768"] == 1.134843e-08

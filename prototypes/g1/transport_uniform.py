@@ -56,7 +56,7 @@ T9_NS, T9_STEPS, T9_PREMISE = (32, 48, 64), 65536, (64, 32768)   # T-9 (D #577 7
 # D's numbers (#518 76.6, head 193f9bc): the script's values to copy (D: "A の本に写すのは 76.6 節の表")
 D_T1 = {16: -1.1165e-4, 32: -1.0726e-4, 64: -1.0618e-4, 128: -1.0589e-4}
 D_T1_FORMULA = -1.0 / 9450.0
-D_T4 = {(32, 32768): 1.134843e-08, (32, 65536): 1.120462e-08, "premise": 0.0128}
+D_T4 = {"32_32768": 1.134843e-08, "32_65536": 1.120462e-08, "premise": 0.0128}   # str keys: the record is JSON (E 7461410037)
 D_T5 = (5.996, 5.988)
 D_T6 = {16: 7.1368e-07, 24: 6.2746e-08, 32: 1.1205e-08}
 D_T7 = (4.006, 4.003)
@@ -394,7 +394,7 @@ def words(outdir):
 
     def e(k):
         return r[k]["error"] if (k in r and k not in bad) else None
-    a, b = e(("M1", "T6", 32, 32768)), e(("M1", "T6", 32, 65536))
+    a, b = (e(("M1", "T6") + k) for k in T4_RUNS)
     pr = (a - b) / b if (a and b) else None
     w["T-4"] = {"word": "確かめられない（本が欠けているか無効）" if pr is None else
                 ("当たり" if abs(pr) <= LINES["T-4"] else "外れ"), "signed": pr, "errors": [a, b], "D": D_T4}
@@ -449,7 +449,7 @@ def t9_word(es, ep):
     ro = ROUND_PER_STEP * T9_STEPS / es[-1]
     sl = [math.log(es[i] / es[i + 1]) / math.log(T9_NS[i + 1] / T9_NS[i]) for i in (0, 1)]
     rt = [x / D_T9[n] for x, n in zip(es, T9_NS)]
-    out = {"errors": es, "premise_signed": pr, "roundoff": ro, "slopes": sl, "over_D": rt, "D": D_T9}
+    out = {"errors": es, "premise_signed": pr, "roundoff": ro, "slopes": sl, "over_D": rt, "D": {str(k): v for k, v in D_T9.items()}}   # str keys (JSON)
     if abs(pr) > L["premise"]:
         out["word"] = "確かめられない（前提：時間の誤差）"
     elif ro > LINES["roundoff"]:
