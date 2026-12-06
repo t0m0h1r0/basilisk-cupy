@@ -1,6 +1,6 @@
 {
  "gate_sha256": "5b2564b582acd07bf747ea29c43b4527060cad44d0708ad4d4b73b0c06bfade4",
- "head": "5646908b0ef66239c5b2eb2d60e48f66848dccd2",
+ "head": "07428c5acf8f8afe2965c49ae956b9800ba07c8e",
  "need": "CCD",
  "reason": "CCD（周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない）。ただしライブラリの CCD の閉じ方つきの呼び出しは、内部の結合の式と CCD_WALL の端の行で照らす（界面・変係数は見ない）。壁の T₆（型 C）は作りで照らす（材料の CCD・内部の行・端の行が CCD の組の端の点で書ける事・対。係数の質と次数は見ない））",
  "space_operator_class": "CCD",
