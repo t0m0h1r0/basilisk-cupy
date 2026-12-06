@@ -111,6 +111,21 @@ def check_words():
     rec = _rec()
     rec[(1 / 8, 1.0)]["res_max"] = 2e-10
     assert A.make_words_spec(rec, TOOLS)["残差"] == "読めない（残差）"
+    rec[(1 / 8, 1.0)]["rows"]["Q1|全|Linf"]["order"] = [1.0, 1.0]                 # off the residual gate: not read
+    w = A.make_words_spec(rec, TOOLS)
+    assert w["M2"] == "界面の近く 2 次以上" and w["残差"] == "読めない（残差）"
+    rec = _rec()
+    rec[(3 / 8, 1e-3)]["rows"]["Q1|内部|Linf"]["order"] = [3.79, 4.0]              # M1 reads L-inf as well as L2
+    assert A.make_words_spec(rec, TOOLS)["M1"] == "内部 3.8 に届かない"
+    rec = _rec()
+    rec[(1 / 4, 10.0)]["rows"]["R3|sigma_err_minus|Linf"]["order"] = [1.0, 1.2]    # R3 true value: both sides
+    w = A.make_words_spec(rec, TOOLS)
+    assert w["R3_真値"]["sigma_err_minus"] == "1 次" and w["R3_真値"]["sigma_err_plus"] == "2 次以上"
+    rec = _rec()
+    rec[(1 / 4, 10.0)]["rows"]["R3|sigma_err_plus|Linf"]["order"] = [0.5, 1.2]
+    w = A.make_words_spec(rec, TOOLS)
+    assert w["R3_真値"]["sigma_err_plus"] == "0.50" and w["R3_真値"]["sigma_err_minus"] == "2 次以上"
+    assert A.under_floor(9.9e-14, 1e-14) and not A.under_floor(1.01e-13, 1e-14)  # the floor factor is 10
 
 
 def check_m34():
@@ -154,6 +169,13 @@ MUTANTS = [
     ("band 0.8", "(\"1 次\" if w >= 0.8 else", "(\"1 次\" if w >= 0.4 else"),
     ("residual ignored", "    if any(c[\"res_max\"] > 1e-10 for c in rec.values()):", "    if False:"),
     ("M3 line", "cons = all(v[\"D3\"] <= 1e-10 for v in S)", "cons = all(v[\"D3\"] <= 1e-9 for v in S)"),
+    ("floor factor 10 -> 0", "    return err < 10 * fl", "    return err < 0 * fl"),
+    ("floor factor 10 -> 1", "    return err < 10 * fl", "    return err < 1 * fl"),
+    ("M1 interior from L2 only", "    m1 = [word_line(_row(rec, \"Q1|内部|%s\" % nm), LINE_INT) for nm in (\"Linf\", \"L2\")]",
+     "    m1 = [word_line(_row(rec, \"Q1|内部|%s\" % nm), LINE_INT) for nm in (\"L2\",)]"),
+    ("R3 true-value bands use plus only", "for k in (\"sigma_err_plus\", \"sigma_err_minus\")}",
+     "for k in (\"sigma_err_plus\", \"sigma_err_plus\")}"),
+    ("residual cases kept", "    rec = {k: c for k, c in rec.items() if c[\"res_max\"] <= 1e-10}", "    pass"),
     ("M4 stability", "stab = all(v[\"D2_re\"] <= 1e-10 and v[k] <= 1 + 1e-10", "stab = all(v[k] <= 1 + 1e-10"),
 ]
 
@@ -165,7 +187,7 @@ def test_mutants_fail(name, old, new, monkeypatch):
     mod = types.ModuleType("adj_mut")
     mod.__file__ = A.__file__
     exec(compile(src.replace(old, new), "adj_mut", "exec"), mod.__dict__)
-    for k in ("make_words_spec", "word_line", "band", "m34", "_row"):
+    for k in ("make_words_spec", "word_line", "band", "m34", "_row", "under_floor"):
         monkeypatch.setattr(A, k, getattr(mod, k))
     failed = False
     for fn in (check_words, check_m34):

@@ -351,6 +351,11 @@ def floor(n, a, r, seed=0):
     return fl
 
 
+def under_floor(err, fl):
+    """E v1: an error under 10 x the measured floor is not read."""
+    return err < 10 * fl
+
+
 def read_case_spec(a, r):
     ns = [16 * q for q in SPEC_QS]
     per = [errors_one_grid(n, a, r) for n in ns]
@@ -363,7 +368,7 @@ def read_case_spec(a, r):
             if any(v is None for v in vals):
                 continue
             o = orders(vals, ns)
-            under = vals[-1] < 10 * fl.get(k, 0.0) if ni == 0 else None
+            under = under_floor(vals[-1], fl.get(k, 0.0)) if ni == 0 else None
             out["rows"]["|".join(map(str, k)) + "|" + norm] = {"err": vals, "slopes_all": [
                 math.log(vals[i] / vals[i + 1]) / math.log(ns[i + 1] / ns[i]) if vals[i] > 0 and vals[i + 1] > 0 else None
                 for i in range(len(ns) - 1)], "order": o, "under_floor": under}
@@ -401,6 +406,7 @@ def make_words_spec(rec, tools):
         return {"all": "読まない（道具の行）"}
     if any(c["res_max"] > 1e-10 for c in rec.values()):
         W_["残差"] = "読めない（残差）"
+    rec = {k: c for k, c in rec.items() if c["res_max"] <= 1e-10}        # E v1.1: a case off the residual gate is not read
     worst3 = SPEC_PHASES[:3]
     m2 = [word_line(_row(rec, "Q1|%s|%s" % (reg, nm)), LINE_NEAR, worst3) for reg in ("際セル", "近傍", "全")
           for nm in ("Linf", "L2")]
