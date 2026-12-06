@@ -1,0 +1,321 @@
+"""#482 順 114（B：#145 7456588449・#482 7456588681。行：G1。壁）：`T₆` の壁の端の行の、係数の質。#518 の 78 節。門つき（`_template.entry9`）。
+方式の名：**CCD から導いた `T₆`（閉じ方：CCD の組の端の数点で作り替えた端の行）**。CCD そのものではない。
+  順 113（77 節）と同じ対 `D = H_c⁻¹ 𝔻`、`G = −H_v⁻¹ 𝔻ᵀ`、同じ内部の行 `𝔻 = (15/8) Δ − (7h/16) M D₁ + (h²/32) Δ D₂`、同じ端 3 次の条件
+  （発散・勾配・壁の頂点の応力・`H_c` の求積）。**替えるのは、端の行の補正の形だけ**：
+  順 113（型 V）：頂点の値だけの補正 `E v`（K 行 × 列 0..W。W = 51）。
+  **この台本（型 C）：CCD の 1 回の結合の解きの組 `(v, p, q) = (v, D₁v, D₂v)` の、端の R + 1 点の線形結合**
+      `(𝔻 v)_i = (𝔻_ライブラリ v)_i + Σ_{r ≤ R} [α_ir v_r + β_ir p_r + γ_ir q_r]`（行 i < K）。
+  ねらい：ライブラリの形の「列（勾配）の条件の外れ」は、壁から 1 列あたり約 1/2 でしか減らない（77.2 節）。この尾は、CCD の結合の系の逆を通った
+      壁の閉じ方の影響で、`D₁ᵀ`・`D₂ᵀ` を端の数点の量に当てた物の尾と同じ形をしている筈：β・γ の項（`D₁ᵀβ`・`D₂ᵀγ`）で尾ごと打ち消せば、
+      未知数は端の数点だけで済む（**見込み。M0 で、式が解けるか〔残差〕を先に見る**）。
+  条件は α・β・γ・`H_v` について線形。式は、k 次のモーメントの行を長さの k 乗で割って解く（順 113 の教訓）。列の条件は j = 0..WC（= 70）の全てに課す。
+選び方：min（最小ノルム）、accp（`H_v` を min の値に固定し、端の行・列の 4 次のモーメントの二乗和を最小に）。順 113 と同じ決まり。
+模型：順 113 と同じ（射影：壁の文書の 5 節。Stokes の段：壁の文書の 6.3 節の模型、粘着壁、対から作る粘性）。
+
+道具の行（`--tools`）
+  (T1) 既知の答え：順 113 の主の形（型 V・accp・K = 5・W = 51）を、この台本の作り（`build`）に通した射影の模型の誤差が、順 113 の記録
+       （N = 128・256：4.0338e-05・7.0140e-07）に相対 1e-3。Stokes の段（N = 128・4096 ステップ）が 2.4901e-05 に相対 1e-3。
+  (T2) 既知の答え（比べの基準）：壁の文書の 6.3 節の CD のコンパクトな対（S-acc）の Stokes の段の誤差（N = 64・128：2.64e-6・1.61e-7）を相対 1 % で再現。
+  (T3) ライブラリの CCD の `D₁`・`D₂` は、端の行でも 3 次式に厳密（外れ ≤ 1e-10）：発散の条件の式の前提。
+  (S1 感度) 射影の模型が端の次数を見分ける：順 111 の (L)（全体 2 次）の傾きが 2.0 ± 0.1 で、順 113 の最小ノルムの解（3.83）と 1 以上違う。
+  (M0) 型 C の (K, R) の表（印字）：式の残差、階数、重みの正、4 次のモーメントの残差、射影の模型の N = 32・64 の誤差。
+
+見込み：下の PRED。**段 1（このコミット）は、作りの見込み P0 だけ。M0（式が解けるか、最小の組）を出した後、段 2 で見込みを足して固定する。**
+
+実行の記録
+  （段 1 の後に書く）
+"""
+from __future__ import annotations
+
+import importlib.util
+import math
+import os
+import sys
+
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
+
+import numpy as np  # noqa: E402
+from scipy.linalg import null_space  # noqa: E402
+
+_here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _here)
+sys.path.insert(0, os.path.dirname(os.path.dirname(_here)))
+from _template import entry9  # noqa: E402
+
+
+def _load(name, file):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(_here, file))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+P113 = _load("p113", "482_113_t6_wall.py")
+P111, SEL = P113.P111, P113.SEL
+NREF, WC, NHV = 256, 70, 7
+TYPES = ["型 C：CCD の組の端の数点で作り替えた端の行", "型 V：頂点の値だけの補正（順 113）"]
+
+TOOLS = {
+    "T1": {"長さ": "N = 128・256（順 113 の記録と同じ格子）。Stokes の段は N = 128・4096 ステップ"},
+    "T2": {"長さ": "N = 64・128、4096 ステップ（壁の文書の 6.3 節と同じ）"},
+    "T3": {"長さ": "N = 256（添字の単位。端の 12 行）"},
+    "S1 感度": {"長さ": "N = 128・256"},
+    "M0": {"長さ": "N = 32・64（印字だけ）。係数は n = 256 の行列から"},
+}
+
+PRED = {
+    "P0 随伴と厳密な射影は、端の行の形に依らず作りで成り立つ（型 C でも）": {
+        "線": "型 C（M0 の決まりで選んだ (K, R)・accp）、N = 64・128：重みが全て正、射影の後の発散 ≤ 1e-9、冪等 ≤ 1e-9、`H` のノルムの比 ≤ 1 + 1e-10",
+        "見積もり": "壁の文書の定理 1（どの 𝔻・どの正の対角の重みでも随伴）。重みが正でなければ「外れ」（存在しない）。式が解けなければ、この行は流れない（M0 で止まる）",
+        "感度": "S1 感度",
+        "時刻": "該当しない：定常の射影 1 回",
+        "退化": "重みに正でない成分が在れば「外れ」",
+        "床": "該当しない：丸めの量を読む行（線 1e-9 は、解きの丸め 1e-12 の 1000 倍）",
+        "型": ["型 C：CCD の組の端の数点で作り替えた端の行"],
+        "軸": {"格子": [64, 128]},
+        "最小": {"型 C：CCD の組の端の数点で作り替えた端の行": "該当しない：見積もりではなく、証明済みの定理（壁の文書の定理 1）の値。重みの正と式の残差は、M0 で先に出す"},
+    },
+}
+
+
+# ----------------------------------------------------------- 型 C の設計 -----------------------------------------------------------
+def ccd(n):
+    from basilisk_cupy.discretization.ccd import ccd_matrices
+    D1, D2 = ccd_matrices(n + 1, 1.0, "extrapolate", "extrapolate")[:2]
+    D1 = np.asarray(D1.todense() if hasattr(D1, "todense") else D1)
+    D2 = np.asarray(D2.todense() if hasattr(D2, "todense") else D2)
+    return D1, D2
+
+
+_CACHE = {}
+
+
+def design(K, R, kind):
+    """型 C の係数。返す：alpha・beta・gamma（K × (R+1)）、hc（K 点。先頭 5 点が求積の値）、hv（7 点。壁の頂点が先頭）、残差など。添字の単位。"""
+    key = (K, R, kind)
+    if key in _CACHE:
+        return _CACHE[key]
+    n = NREF
+    B = P113.bbd_lib(n)
+    D1, D2 = ccd(n)
+    hc = np.ones(K)
+    hc[:5] = P113.hc_ends()
+    nb = K * (R + 1)
+    nun = 3 * nb + NHV
+    idx = lambda t, i, r: t * nb + i * (R + 1) + r                         # noqa: E731  t = 0（α）・1（β）・2（γ）
+    jj = np.arange(n + 1)
+    cc = np.arange(n) + 0.5
+    A, b, Ao, bo = [], [], [], []
+    L = float(R + K)
+    for i in range(K):
+        for k in range(5):
+            row = np.zeros(nun)
+            w = (jj - (i + 0.5)) ** k
+            for r in range(R + 1):
+                row[idx(0, i, r)] = w[r]
+                row[idx(1, i, r)] = float(D1[r, :] @ w)
+                row[idx(2, i, r)] = float(D2[r, :] @ w)
+            tgt = (hc[i] if k == 1 else 0.0) - P113.row_mom(B, i, k)
+            s = L ** (-k)
+            (A if k < 4 else Ao).append(row * s)
+            (b if k < 4 else bo).append(tgt * s)
+    for j in range(WC + 1):
+        for k in range(5):
+            row = np.zeros(nun)
+            for i in range(K):
+                w = ((i + 0.5) - j) ** k
+                if j <= R:
+                    row[idx(0, i, j)] = w
+                for r in range(R + 1):
+                    row[idx(1, i, r)] = D1[r, j] * w
+                    row[idx(2, i, r)] = D2[r, j] * w
+            tgt = -P113.col_mom(B, j, k) - (1.0 if (k == 0 and j == 0) else 0.0)
+            if k == 1:
+                if j < NHV:
+                    row[3 * nb + j] = 1.0
+                else:
+                    tgt -= 1.0
+            s = max(L, float(j)) ** (-k)
+            (A if k < 4 else Ao).append(row * s)
+            (b if k < 4 else bo).append(tgt * s)
+    if kind == "accp":
+        hv_fix = design(K, R, "min")["hv"]
+        for j in range(NHV):
+            row = np.zeros(nun)
+            row[3 * nb + j] = 1.0
+            A.append(row); b.append(float(hv_fix[j]))
+    A, b, Ao, bo = np.array(A), np.array(b), np.array(Ao), np.array(bo)
+    x0 = np.zeros(nun)
+    x0[3 * nb:] = 1.0
+    dx, *_ = np.linalg.lstsq(A, b - A @ x0, rcond=None)
+    xp = x0 + dx
+    if kind == "accp":
+        Z = null_space(A)
+        if Z.shape[1]:
+            Aq = np.vstack([Ao @ Z, 1e-3 * Z])
+            bq = np.concatenate([bo - Ao @ xp, 1e-3 * (x0 - xp)])
+            z, *_ = np.linalg.lstsq(Aq, bq, rcond=None)
+            xp = xp + Z @ z
+    out = {"alpha": xp[:nb].reshape(K, R + 1), "beta": xp[nb:2 * nb].reshape(K, R + 1), "gamma": xp[2 * nb:3 * nb].reshape(K, R + 1),
+           "hc": hc, "hv": xp[3 * nb:], "K": K, "R": R, "residual": float(np.abs(A @ xp - b).max()),
+           "obj": float(np.linalg.norm(Ao @ xp - bo)), "rank": int(np.linalg.matrix_rank(A)), "shape": A.shape, "nullity": int(A.shape[1] - np.linalg.matrix_rank(A))}
+    _CACHE[key] = out
+    return out
+
+
+def build(n, sol):
+    """sol：型 C の設計（`design` の戻り）か、("V", 順 113 の kind)。返す：順 113 の `pair` と同じ鍵。"""
+    if isinstance(sol, tuple) and sol[0] == "V":
+        return P113.pair(n, sol[1])
+    h = 1.0 / n
+    B = P113.bbd_lib(n)
+    D1, D2 = ccd(n)
+    K, R = sol["K"], sol["R"]
+    assert n >= 2 * (max(K, R) + 2), "格子が、端の行の幅の 2 倍より小さい"
+    hc, hv = np.ones(n), np.ones(n + 1)
+    for i in range(K):
+        for r in range(R + 1):
+            a, be, g = sol["alpha"][i, r], sol["beta"][i, r], sol["gamma"][i, r]
+            B[i, r] += a
+            B[i, :] += be * D1[r, :] + g * D2[r, :]
+            B[n - 1 - i, n - r] -= a                                      # 鏡像：x → n − x で、v は同じ、p は符号が返る、q は同じ。作用素の出力は符号が返る
+            B[n - 1 - i, :] += be * D1[n - r, :] - g * D2[n - r, :]
+        hc[i] = hc[n - 1 - i] = sol["hc"][i]
+    for j in range(NHV):
+        hv[j] = hv[n - j] = sol["hv"][j]
+    Dfull = B / (hc[:, None] * h)
+    Hc, Hv = hc * h, hv * h
+    Gfull = -(Dfull.T * Hc) / Hv[:, None]
+    return {"D": Dfull, "G": Gfull, "Hc": Hc, "Hv": Hv, "Dy": Dfull[:, 1:n], "Gy": Gfull[1:n, :],
+            "Lu": Dfull @ Gfull, "Lv": (Gfull @ Dfull)[1:n, 1:n], "pos": bool(hc.min() > 0 and hv.min() > 0)}
+
+
+def proj(n, sol):
+    O = build(n, sol)
+    r = P111.project(n, O["Dy"], O["Gy"], O["Hc"], O["Hv"][1:n])
+    r["pos"] = O["pos"]
+    return r
+
+
+def stokes(n, sol, steps):
+    saved = SEL.build
+    try:
+        SEL.build = lambda nn, s: build(nn, s)
+        u, ue, emax, dmax = SEL.march(n, sol, steps)
+    finally:
+        SEL.build = saved
+    return float(np.abs(u - ue).max()), emax, dmax
+
+
+def stokes_structure(n, sol):
+    saved = SEL.build
+    try:
+        SEL.build = lambda nn, s: build(nn, s)
+        return SEL.structure(n, sol)
+    finally:
+        SEL.build = saved
+
+
+def slope(e1, e2, r=2.0):
+    return math.log(e1 / e2) / math.log(r)
+
+
+def end_moments(n, O, ks=(3, 4, 5, 6), rows=9):
+    """端の rows 行・列の、k 次のモーメントの外れの最大（添字の単位。自分の点のまわり。左の壁）。"""
+    h = 1.0 / n
+    B = O["D"] * (O["Hc"][:, None])                                       # 添字の単位の 𝔻
+    out = {}
+    for k in ks:
+        rd = max(abs(P113.row_mom(B, i, k) - (O["Hc"][i] / h if k == 1 else 0.0)) for i in range(rows))
+        cd = max(abs(P113.col_mom(B, j, k) + (O["Hv"][j] / h if k == 1 else 0.0)) for j in range(1, rows + 1))
+        out[k] = (rd, cd)
+    return out
+
+
+# ----------------------------------------------------------- 道具の行 -----------------------------------------------------------
+GRID_KR = [(5, 3), (5, 4), (5, 5), (5, 6), (5, 8), (6, 5), (6, 6), (8, 8)]
+
+
+def tools():
+    ok = {}
+    e = {n: proj(n, ("V", "accp"))["max"] for n in (128, 256)}
+    es = stokes(128, ("V", "accp"), 4096)[0]
+    ok["T1"] = abs(e[128] / 4.0338e-05 - 1) <= 1e-3 and abs(e[256] / 7.0140e-07 - 1) <= 1e-3 and abs(es / 2.4901e-05 - 1) <= 1e-3
+    print("(T1) 順 113 の主の形を、この台本の作りで：射影 %.4e・%.4e（記録 4.0338e-05・7.0140e-07）、Stokes の段 %.4e（記録 2.4901e-05）  %s"
+          % (e[128], e[256], es, "当たり" if ok["T1"] else "外れ"))
+    cd = P113._stokes_cd()
+    ok["T2"] = cd is not None and abs(cd[0] / 2.64e-6 - 1) <= 0.01 and abs(cd[1] / 1.61e-7 - 1) <= 0.01
+    print("(T2) CD のコンパクトな対（壁の文書の S-acc）の Stokes の段：%s（壁の文書 2.64e-6・1.61e-7）  %s"
+          % ("・".join("%.3e" % v for v in cd) if cd else "流せない", "当たり" if ok["T2"] else "外れ"))
+    D1, D2 = ccd(NREF)
+    jj = np.arange(NREF + 1)
+    d3 = 0.0
+    for r in range(12):
+        for k in range(4):
+            w = (jj - r) ** k
+            d3 = max(d3, abs(float(D1[r, :] @ w) - (1.0 if k == 1 else 0.0)), abs(float(D2[r, :] @ w) - (2.0 if k == 2 else 0.0)))
+    ok["T3"] = d3 <= 1e-10
+    print("(T3) ライブラリの D₁・D₂ の、端の 12 行の 3 次式までの外れ %.1e  %s" % (d3, "当たり" if ok["T3"] else "外れ"))
+    e2 = {n: proj(n, ("V", "lib4"))["max"] for n in (128, 256)}
+    e3 = {n: proj(n, ("V", "min"))["max"] for n in (128, 256)}
+    s2, s3 = slope(e2[128], e2[256]), slope(e3[128], e3[256])
+    ok["S1 感度"] = abs(s2 - 2.0) <= 0.1 and s3 - s2 >= 1.0
+    print("(S1 感度) 順 111 の (L) %.2f、順 113 の最小ノルムの解 %.2f  %s" % (s2, s3, "当たり" if ok["S1 感度"] else "外れ"))
+    m0()
+    ok["M0"] = True
+    return ok
+
+
+def m0():
+    print("(M0) 型 C の (K, R) の表（係数は n = %d の行列から。列の条件は j = 0..%d）" % (NREF, WC))
+    for K, R in GRID_KR:
+        for kind in ("min", "accp"):
+            S = design(K, R, kind)
+            line = "     K = %d・R = %d・%s：式 %d × 未知数 %d、階数 %d、式の残差 %.1e、4 次のモーメントの残差 %.3e、H_v（壁・1..6）%s" % (
+                K, R, kind, S["shape"][0], S["shape"][1], S["rank"], S["residual"], S["obj"], "・".join("%.4f" % v for v in S["hv"]))
+            if S["residual"] <= 1e-9:
+                r = {n: proj(n, S) for n in (32, 64)}
+                mm = end_moments(64, build(64, S))
+                line += "｜射影 N = 32・64：%.3e・%.3e（傾き %.2f）、重みは正 %s、係数の最大 α %.2f・β %.2f・γ %.2f、端のモーメントの外れ（行／列）k = 4：%.1e／%.1e、5：%.1e／%.1e、6：%.1e／%.1e" % (
+                    r[32]["max"], r[64]["max"], slope(r[32]["max"], r[64]["max"]), r[64]["pos"],
+                    float(np.abs(S["alpha"]).max()), float(np.abs(S["beta"]).max()), float(np.abs(S["gamma"]).max()),
+                    mm[4][0], mm[4][1], mm[5][0], mm[5][1], mm[6][0], mm[6][1])
+            else:
+                line += "｜解けない（残差が 1e-9 より大きい）"
+            print(line)
+    O = build(128, ("V", "accp"))
+    mm = end_moments(128, O, rows=9)
+    print("(M0) 比べ：順 113 の主の形（型 V・accp）の端のモーメントの外れ（行／列）k = 4：%.1e／%.1e、5：%.1e／%.1e、6：%.1e／%.1e"
+          % (mm[4][0], mm[4][1], mm[5][0], mm[5][1], mm[6][0], mm[6][1]))
+
+
+# ----------------------------------------------------------- 読む行 -----------------------------------------------------------
+def chosen():
+    """決まり：式の残差 ≤ 1e-9・重みが全て正の (K, R) のうち、R が最小（同じ R なら K が最小）の物の、accp。"""
+    for K, R in sorted(GRID_KR, key=lambda t: (t[1], t[0])):
+        S = design(K, R, "accp")
+        if S["residual"] <= 1e-9 and S["hv"].min() > 0 and S["hc"].min() > 0:
+            return S
+    return None
+
+
+def main():
+    res = {}
+    S = chosen()
+    hit = S is not None
+    if hit:
+        for n in (64, 128):
+            r = proj(n, S)
+            good = r["pos"] and r["div"] <= 1e-9 and r["idem"] <= 1e-9 and r["norm_ratio"] <= 1 + 1e-10
+            hit = hit and good
+            print("P0：型 C（K = %d・R = %d・accp）N = %d：重みは正 %s、発散 %.1e、冪等 %.1e、ノルムの比 %.6f" % (S["K"], S["R"], n, r["pos"], r["div"], r["idem"], r["norm_ratio"]))
+    else:
+        print("P0：決まりを満たす (K, R) が無い")
+    print("P0  %s" % ("当たり" if hit else "外れ"))
+    res[[k for k in PRED if k.startswith("P0")][0]] = hit
+    return res
+
+
+if __name__ == "__main__":
+    entry9(tools, main, {}, PRED, TOOLS, __file__)
