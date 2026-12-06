@@ -197,6 +197,8 @@ class B:
         for k in range(steps):
             ms.append(ms[-1] - self.tau * (P115.adv(self.O, flux_pts(n, (k + 0.5) * self.tau, self.c), "c") @ self.one))
         self.m = ms
+        self.mmin = float(min(x.min() for x in ms) / ms[0].min())       # 離散の質量の最小 ÷ 始めの最小（0.2 以下は退化：読まない）
+        self.bad = self.mmin <= 0.2
 
     def solve(self, name, tau, s0, Ss, LVs, s1, rhs, fs=None):
         """g の形の 1 ステップ（段の √質量 Ss、段の作用素 L + V の並び LVs、端の √質量）。rhs：g（列か行列）。fs：段の力（点の値）の並び。"""
@@ -250,6 +252,8 @@ class B:
     def props(self, arr):
         """全てのステップの最大：(ノルム − 1, 運動量の残り x・y の大きい方, 一様な流れの残り, 総質量の変化 ÷ 総質量, 質量の最小 ÷ 始めの最小)。"""
         n, m2 = self.n, self.n * self.n
+        if self.bad:
+            return (float("nan"),) * 4 + (self.mmin,)
         I = np.eye(2 * m2)
         ex, ey = np.concatenate([np.ones(m2), np.zeros(m2)]), np.concatenate([np.zeros(m2), np.ones(m2)])
         cu = W[0] * ex + W[1] * ey
@@ -263,7 +267,7 @@ class B:
                 w[1] = max(w[1], float(np.linalg.norm(Phi.T @ (s1 * e) - s0 * e) / np.linalg.norm(s0 * e)))
             w[2] = max(w[2], float(np.abs((Phi @ (s0 * cu)) / s1 - cu).max()))
         dm = abs(float(self.m[-1].sum() - self.m[0].sum())) / float(self.m[0].sum())
-        return w[0], w[1], w[2], dm, float(min(x.min() for x in self.m) / self.m[0].min())
+        return w[0], w[1], w[2], dm, self.mmin
 
     def march(self, arr):
         """製造解の力つきで t = T まで。返す：速度（点の値）。"""
@@ -289,12 +293,16 @@ def m0_print():
               % (n, meth, "・".join("%.4e" % x for x in e), e[0] / e[1], e[1] / e[2], "・".join("%+.1e" % a_norm(meth, n, NU, c) for c in (0.5, 5.0, 50.0)),
                  "・".join("%+.1e" % a_norm(meth, n, 0.0, c) for c in (0.5, 5.0, 50.0)), a_stiff(meth, n)))
     n = 6
-    for ratio in (3.0, 100.0):
+    for ratio in (3.0, 10.0, 100.0):
+        for nn in (6, 8):
+            print("(M0)(b) 離散の質量の最小 ÷ 始めの最小（N = %d・密度比 %.0f、4・8 ステップ）：%s" % (nn, ratio, "・".join("%.3f" % B(nn, ratio, 0.05, st).mmin for st in (4, 8))))
+    for ratio in (3.0, 10.0):
         for arr in ("A1m", "A3", "A2:S-b", "A2:S-a"):
             row = []
             for st in (4, 8):
-                p = B(n, ratio, 0.05, st).props(arr)
-                row.append("%d：ノルム − 1 %+.1e・運動量 %.1e・一様な流れ %.1e・総質量 %.1e（質量の最小の比 %.2f）" % ((st,) + p))
+                bb = B(n, ratio, 0.05, st)
+                p = bb.props(arr)
+                row.append(("%d：退化（質量の最小の比 %.2f）" % (st, bb.mmin)) if bb.bad else "%d：ノルム − 1 %+.1e・運動量 %.1e・一様な流れ %.1e・総質量 %.1e（質量の最小の比 %.2f）" % ((st,) + p))
             print("(M0)(b) N = %d・密度比 %.0f・μ = 0.05・%s：%s" % (n, ratio, arr, "、".join(row)))
     for arr in ("A1m", "A3", "A2:S-b"):
         d, ex = b_order(arr, n, 3.0, 0.05, (4, 8, 16, 32))
@@ -337,6 +345,9 @@ def main():
         for mu in (0.0, 0.05):
             for st in (4, 8):
                 bb = B(8, ratio, mu, st)
+                if bb.bad:
+                    print("    H1：(b) N = 8・密度比 %.0f・μ = %.2f・%d ステップは退化（質量の最小の比 %.3f）：読まない" % (ratio, mu, st, bb.mmin))
+                    continue
                 for arr in ("A1m", "A3"):
                     p = bb.props(arr)
                     wb = [max(wb[i], p[i]) for i in range(4)]
