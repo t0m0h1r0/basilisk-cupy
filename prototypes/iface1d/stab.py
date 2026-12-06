@@ -179,6 +179,8 @@ def v_columns(form, mu, rho, a):
     direct = s["x"][:-1][0::step]
     err = float(s["u_err"].max())
     out["V1"] = float(np.abs(sol - direct).max() / max(err, 1e-300))
+    # E 7450629193 minor 2: V1's floor -- the bordered system's condition number x eps x max|u|, over the error
+    out["V1_floor"] = float(np.linalg.cond(Bm) * EPS * np.abs(sol).max() / max(err, 1e-300))
     # V2: s fixed in time, backward Euler with a long step to the steady state
     sv = s_columns(form, n, mu, rho, a)
     out["S3_re_here"] = sv["S3_re"]
@@ -188,8 +190,13 @@ def v_columns(form, mu, rho, a):
     Ab = np.eye(n) - dtl * L
     for _ in range(200):
         u = np.linalg.solve(Ab, u - dtl * q)
+    # E 7450629193 important 2: the long-time limit of m u_t = Op u - rhs drifts along the constant with the MASS m as
+    # its column: the steady side is Op p + gamma m = rhs (not the unit column), pinned as sol
+    Bp = Bm.copy()
+    Bp[:n, n] = m
+    p_ = np.linalg.solve(Bp, np.r_[rhs, float(ex["u"](0.0))])[:n]
     wmean = lambda v: float(np.sum(m * v) / np.sum(m))          # noqa: E731
-    out["V2"] = float(np.abs((u - wmean(u)) - (sol - wmean(sol))).max() / np.abs(sol).max())
+    out["V2"] = float(np.abs((u - wmean(u)) - (p_ - wmean(p_))).max() / np.abs(p_).max())
     # V5: s = 0, the total
     u = 1 + np.cos(2 * np.pi * g.x) + 0.3 * np.sin(4 * np.pi * g.x)
     tot0 = float(np.sum(m * u) * g.h)
@@ -217,10 +224,20 @@ def v3_orders(form, mu, rho, a):
     return {"err": errs, "order": {k: R.orders(v, ns) for k, v in errs.items()}, "dt_tool": dtck}
 
 
+REF_M = 2048                                      # V4's reference: >= 16 x the finest m read (E 7450629193 minor 1)
+V4_MS = (16, 32, 64, 128)
+
+
+def v4_stable(order):
+    """V4's tool row (E 7450629193 important 1): the order is read only where it is stable in m (the last two
+    differ by <= 0.2); otherwise the range is before the asymptote (the stiff part not damped by the trapezoid)."""
+    return len(order) >= 2 and abs(order[-1] - order[-2]) <= 0.2
+
+
 def v4_orders(form, mu, rho, a, n=144):
-    ref, _, _ = unsteady(form, n, mu, rho, a, m_steps=2048)
+    ref, _, _ = unsteady(form, n, mu, rho, a, m_steps=REF_M)
     e = []
-    for m_ in (16, 32, 64, 128):
+    for m_ in V4_MS:
         u, _, _ = unsteady(form, n, mu, rho, a, m_steps=m_)
         e.append(float(np.abs(u - ref).max() / np.abs(ref).max()))
     return {"err": e, "order": [math.log2(e[i] / e[i + 1]) for i in range(3)]}
@@ -245,7 +262,15 @@ def make_words(rec):
             x["S3"] = x["S4"] = x["S6"] = "記録だけ（置けない）"
         x["S5"] = "当たり" if all(abs(sl - 2) <= 0.3 for sl in rec["S5"][f].values()) else "外れ"
         V = rec["V"][f]
-        x["V1"] = "当たり" if all(v["V1"] <= 1e-6 for v in V.values()) else "外れ"
+        v1 = []
+        for v in V.values():
+            if v["V1"] <= 1e-6:
+                v1.append("当たり")
+            elif "V1_floor" in v and v["V1"] <= 10 * v["V1_floor"]:
+                v1.append("読めない")
+            else:
+                v1.append("外れ")
+        x["V1"] = "外れ" if "外れ" in v1 else ("読めない（床：条件数 × 丸め）" if "読めない" in v1 else "当たり")
         left = {k: v["S3_re_here"] <= ROUND for k, v in V.items()}
         v2 = [v["V2"] <= 1e-9 for k, v in V.items() if f == "b" or left[k]]
         x["V2"] = ("確かめられない（S3 が左半面の組が無い）" if not v2 else ("当たり" if all(v2) else "外れ"))
@@ -256,12 +281,21 @@ def make_words(rec):
             else:
                 x["V3"] = "当たり" if all(v is not None and abs(v - 2) <= 0.35 for o in o3.values()
                                           for reg in o["order"].values() for v in reg) else "外れ"
-            x["V4"] = "当たり" if all(abs(v - 2) <= 0.2 for o in rec["V4"][f].values() for v in o["order"]) else "外れ"
+            if not all(v4_stable(o["order"]) for o in rec["V4"][f].values()):
+                x["V4"] = "読めない（道具の行：次数が m で安定しない）"
+            else:
+                x["V4"] = "当たり" if all(abs(v - 2) <= 0.2 for o in rec["V4"][f].values() for v in o["order"]) else "外れ"
             x["V5"] = "当たり" if all(v["V5"] <= 100 * EPS * v["V5_cond"] for v in V.values()) else "外れ"
         else:
             x["V3"] = "記録だけ（置けない）"
-            ok = [abs(v - 2) <= 0.2 for k, o in rec["V4"][f].items() if left.get(k, False) for v in o["order"]]
-            x["V4"] = "確かめられない（S3 が左半面の組が無い）" if not ok else ("当たり" if all(ok) else "外れ")
+            sel = [o for k, o in rec["V4"][f].items() if left.get(k, False)]
+            ok = [abs(v - 2) <= 0.2 for o in sel for v in o["order"]]
+            if not ok:
+                x["V4"] = "確かめられない（S3 が左半面の組が無い）"
+            elif not all(v4_stable(o["order"]) for o in sel):
+                x["V4"] = "読めない（道具の行：次数が m で安定しない）"
+            else:
+                x["V4"] = "当たり" if all(ok) else "外れ"
             x["V5"] = "当たり" if all(v["V5"] >= 1e3 * EPS * v["V5_cond"] for k, v in V.items()
                                       if not k.startswith("mu1_rho1_")) else "外れ"
         w[f] = x
