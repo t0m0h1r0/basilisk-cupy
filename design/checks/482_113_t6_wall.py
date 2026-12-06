@@ -36,7 +36,15 @@
 見込み：下の PRED。**段 1（このコミット）は、作りの見込み P0（随伴・厳密な射影は 𝔻 に依らない）だけ。M0 を出した後、段 2 で次数の見込みを足して固定する。**
 
 実行の記録
-  （段 1 の後に書く）
+  段 1 の初めの版（f8792aa。`--tools`、数秒）：道具の行 T1〜T4・S1 は全て当たり。M0 で 3 つの事が出た（見込みは、まだ固定していない）。
+    (i) ライブラリの形は、行（発散）は全ての行で 3 次式まで正確（外れ 1e-14）。列（勾配）の条件の外れは j = 0..11 で 0.3〜4.5、
+        j = 20・30・40・50 で 2.5e-3・3.3e-6・3.0e-9・2.3e-12：1 列あたり約 1/2 でしか減らない。W = 51（決まりで）。
+    (ii) (L6)（ライブラリの閉じ方のまま随伴の対に）は、勾配が定数に対して 0 にならず（列の和が 0 でない）、射影の模型の誤差は 1.58（N に依らない）：
+        整合しない。順 111 の (L)（T₄：壁の行を単位の行にして T x = x）と違い、対照の行にならない。
+    (iii) (R6・S-min)：重みは全て正（H_v 0.3643・1.1579・1.0622・0.8603・1.0443・1.0233・0.9878）、射影の模型 1.0161e-3・7.1598e-5（傾き 3.83）。
+        (R6・S-acc、H_v も動かす形)：**H_v に負の成分**（−1.0091・−0.9847）：重みが正でないので、対として成立しない（射影の模型の値 5.5e-5・8.7e-7、
+        傾き 6.00 は、読まない）。→ 選び方に「H_v を S-min の値に固定して、E だけで 4 次のモーメントを最小にする」(accp) と、補正の行の数 K = 8 を足し、
+        式を (W/2)^k で割って解く（初めの版の式の残差 2.7e-9 は、割らずに解いた丸め）。M0 の格子を N = 128 に（N = 64 は補正の幅 2(W + 1) より小さい）。
 """
 from __future__ import annotations
 
@@ -144,26 +152,31 @@ _CACHE = {}
 
 
 def design(kind):
-    """(R6) の E（K × (W+1)）と H_c（5 点）・H_v（7 点。壁の頂点が先頭）。kind："min"・"acc"。添字の単位、n = NREF の行列から。"""
+    """(R6) の E（K × (W+1)）と H_c（5 点）・H_v（7 点。壁の頂点が先頭）。添字の単位、n = NREF の行列から。
+    kind："min"（最小ノルム）・"acc"（H_v も動かして 4 次のモーメントを最小に）・"accp"（H_v を "min" の値に固定して、E だけで 4 次のモーメントを最小に）。
+    "名:K" で、補正する行の数 K を替える（既定 5。K > 5 の行の H_c は 1）。式は、k 次のモーメントの行を (W/2)^k で割って解く（条件数の為）。"""
     if kind in _CACHE:
         return _CACHE[kind]
+    name, _, kk = kind.partition(":")
+    K = int(kk) if kk else KROWS
     B = bbd_lib(NREF)
     rd, cd = lib_defects(B, NREF // 2)
     W = choose_w(cd)
-    K = KROWS
-    hc = hc_ends()
+    hc = np.ones(K)
+    hc[:5] = hc_ends()
     nE = K * (W + 1)
     nun = nE + NHV
     col = lambda i, j: i * (W + 1) + j                                     # noqa: E731
     A, b, Ao, bo = [], [], [], []
+    sc = lambda k: (W / 2.0) ** (-k)                                       # noqa: E731
     for i in range(K):
         for k in range(5):
             r = np.zeros(nun)
             for j in range(W + 1):
                 r[col(i, j)] = (j - (i + 0.5)) ** k
             tgt = (hc[i] if k == 1 else 0.0) - row_mom(B, i, k)
-            (A if k < 4 else Ao).append(r)
-            (b if k < 4 else bo).append(tgt)
+            (A if k < 4 else Ao).append(r * sc(k))
+            (b if k < 4 else bo).append(tgt * sc(k))
     for j in range(W + 1):
         for k in range(5):
             r = np.zeros(nun)
@@ -175,14 +188,20 @@ def design(kind):
                     r[nE + j] = 1.0
                 else:
                     tgt -= 1.0
-            (A if k < 4 else Ao).append(r)
-            (b if k < 4 else bo).append(tgt)
+            (A if k < 4 else Ao).append(r * sc(k))
+            (b if k < 4 else bo).append(tgt * sc(k))
+    if name == "accp":                                                    # H_v を "min" の値に固定（式として足す）
+        hv_fix = design("min" + (":%d" % K if kk else ""))["hv"]
+        for j in range(NHV):
+            r = np.zeros(nun)
+            r[nE + j] = 1.0
+            A.append(r); b.append(float(hv_fix[j]))
     A, b, Ao, bo = np.array(A), np.array(b), np.array(Ao), np.array(bo)
     x0 = np.zeros(nun)
     x0[nE:] = 1.0                                                          # E = 0、H_v = 1 からの最小ノルム
     dx, *_ = np.linalg.lstsq(A, b - A @ x0, rcond=None)
     xp = x0 + dx
-    if kind == "acc":
+    if name in ("acc", "accp"):
         Z = null_space(A)
         Aq = np.vstack([Ao @ Z, 1e-3 * Z])
         bq = np.concatenate([bo - Ao @ xp, 1e-3 * (x0 - xp)])
@@ -206,6 +225,7 @@ def pair(n, kind):
     else:
         S = design(kind)
         K, W = S["K"], S["W"]
+        assert n >= 2 * (W + 1), "格子が、補正の列の幅の 2 倍より小さい"
         for i in range(K):
             B[i, :W + 1] += S["E"][i]
             B[n - 1 - i, n - W:][::-1] -= S["E"][i]
@@ -303,22 +323,23 @@ def _stokes_cd():
 
 
 def m0():
-    S = {k: design(k) for k in ("min", "acc")}
+    KINDS = ("min", "acc", "accp", "min:8", "accp:8")
+    S = {k: design(k) for k in KINDS}
     d = S["min"]
     print("(M0) ライブラリの形の条件の外れ（k = 0..3 の最大。H_c = H_v = 1 として）：行 i = 0..9：%s" % "・".join("%.1e" % v for v in d["rd"][:10]))
     print("     列 j = 0..11：%s、j = 20・30・40・50・60：%s" % ("・".join("%.1e" % v for v in d["cd"][:12]), "・".join("%.1e" % d["cd"][j] for j in (20, 30, 40, 50, 60))))
     print("     K = %d、W = %d（決まりで）。式 %d × 未知数 %d、階数 %d" % (d["K"], d["W"], d["shape"][0], d["shape"][1], d["rank"]))
-    for k in ("min", "acc"):
+    for k in KINDS:
         s = S[k]
-        print("(M0) (R6・S-%s) 式の残差 %.1e、4 次のモーメントの残差のノルム %.3e、|E| の最大 %.3f、H_c %s、H_v（壁・1..6）%s"
-              % (k, s["residual"], s["obj"], float(np.abs(s["E"]).max()), "・".join("%.4f" % v for v in s["hc"]), "・".join("%.4f" % v for v in s["hv"])))
-    for kind, name in (("lib", "L6"), ("min", "R6・S-min"), ("acc", "R6・S-acc")):
-        O = pair(64, kind)
-        pe = poly_err(64, O)
+        print("(M0) (R6・%s) 式の残差（割った後）%.1e、4 次のモーメントの残差のノルム（× (W/2)⁴）%.3e、|E| の最大 %.3f、H_v（壁・1..6）%s"
+              % (k, s["residual"], s["obj"] * (s["W"] / 2.0) ** 4, float(np.abs(s["E"]).max()), "・".join("%.4f" % v for v in s["hv"])))
+    for kind, name in (("lib", "L6"),) + tuple((k, "R6・" + k) for k in KINDS):
+        O = pair(128, kind)
+        pe = poly_err(128, O)
         r = {n: proj(n, kind) for n in (128, 256)}
-        print("(M0) (%s) N = 64 の端の k 次式の誤差 ÷ h^{k−1}（D／G）：%s。重み：H_c/h %.4f〜%.4f、H_v/h %.4f〜%.4f（正：%s）"
-              % (name, "、".join("k = %d：%.1e／%.1e" % (k, pe[k][0], pe[k][1]) for k in (1, 2, 3, 4)),
-                 O["Hc"].min() * 64, O["Hc"].max() * 64, O["Hv"].min() * 64, O["Hv"].max() * 64, O["pos"]))
+        print("(M0) (%s) N = 128 の端の k 次式の誤差 ÷ h^{k−1}（D／G）：%s。重み：H_c/h %.4f〜%.4f、H_v/h %.4f〜%.4f（正：%s）"
+              % (name, "、".join("k = %d：%.1e／%.1e" % (k, pe[k][0], pe[k][1]) for k in (0, 1, 2, 3, 4)),
+                 O["Hc"].min() * 128, O["Hc"].max() * 128, O["Hv"].min() * 128, O["Hv"].max() * 128, O["pos"]))
         print("     射影の模型：最大の誤差 N = 128・256：%.4e・%.4e（傾き %.2f）、発散 %.1e、冪等 %.1e、ノルムの比 %.4f"
               % (r[128]["max"], r[256]["max"], slope(r[128]["max"], r[256]["max"]), r[256]["div"], r[256]["idem"], r[256]["norm_ratio"]))
 
