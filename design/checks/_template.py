@@ -39,6 +39,9 @@
     数え上げに依らない見込みは `"最小": "該当しない：理由"`。欄が無い・組や結果が空・結果の語が違う・残差が数でない時は、流さない。
     （最小の組を解く計算は、見込みの固定の前に流してよい：道具の行と同じ扱い。その計算の式・台本の場所を「組」に書く。）
     entry7(tools, main, {"名前": 測るだけの関数}, PRED, TOOLS, __file__)   # 起動の引数は entry4〜entry6 と同じ
+**比べの成立：界面の位相（#422 の F の対策〔12-06、位相の不一致の再発：順 94・順 102〕）**
+    次数を格子の列から読む台本は、道具の行に `phases_match(格子の並び, 界面の法線〔整数〕, 格子 → 界面の位置の並び)` を入れる（1 次元は法線 `(1,)`）。
+    界面の物理の式から、各格子で切られた区間の切片の集合を出して比べる。集合が違う格子の列の傾きは、次数として読まない（値だけ記録）。
 push の手順（別の命令 2 つ。2 つ目は、1 つ目から 120 秒以内でなければ push しない）
     python design/checks/_template.py --pr-state <PR の番号>            # PR の状態を取って、手元の印に書く（OPEN でなければ終了の値 1）
     python design/checks/_template.py --push <枝の名前> <PR の番号>     # 印が新しく OPEN の時だけ git push する
@@ -318,6 +321,45 @@ def entry7(tools, reading, measures, predictions, tool_notes, script, pushed_che
     return entry6(tools, reading, measures, predictions, tool_notes, script, pushed_check, argv, stamp_dir)
 
 
+def cut_phase_sets(N, normal, offsets):
+    """界面 `n·x = z_k`（mod 1。n は整数のベクトル、格子は単位の区間を N 等分、節点は格子の点）が、各軸の向きの線の区間を切る時の、
+    切片（区間の中の位置 a ∈ [0, 1)）の集合を、軸ごとに返す：{軸: 並べた切片の並び}。1 次元は normal = (1,)。
+    軸 d の線の上では z は 1 区間で n_d/N 進む。節点の z は (1/N) の整数倍なので、切片は `frac((z_k N − m)/n_d)`（m は整数）の形で、有限個。"""
+    import math
+    out = {}
+    for d, nd in enumerate(normal):
+        if nd == 0:
+            continue
+        others = [abs(v) for e, v in enumerate(normal) if e != d]
+        g = abs(nd)
+        for v in others:
+            g = math.gcd(g, v)
+        vals = set()
+        for z in offsets:
+            for m in range(0, abs(nd), g):
+                a = ((z * N - m) / nd) % 1.0
+                vals.add(round(a, 9) % 1.0)
+        out[d] = sorted(vals)
+    return out
+
+
+def phases_match(grids, normal, offsets_of, tol=1e-7, show=True):
+    """比べる格子どうしで、切片の集合が同じか（#422 の F の対策 7451120923：T5 を、次元と界面の形に依らない形に）。
+    offsets_of：格子 N → 界面の位置 z_k の並び（格子に依らない位置なら、同じ並びを返す関数）。戻り値：全ての格子で集合が同じなら True。"""
+    sets = {N: cut_phase_sets(N, normal, offsets_of(N)) for N in grids}
+    ref = sets[grids[0]]
+    same = True
+    for N in grids[1:]:
+        for d in ref:
+            a, b = ref[d], sets[N].get(d, [])
+            if len(a) != len(b) or any(min(abs(x - y), 1 - abs(x - y)) > tol for x, y in zip(a, b)):
+                same = False
+    if show:
+        for N in grids:
+            print("  切片の集合 N = %d：%s" % (N, " ｜ ".join("軸 %d：%s" % (d, "・".join("%.4f" % v for v in vs)) for d, vs in sets[N].items())))
+    return same
+
+
 def time_phase_table(rows, tol=1e-9):
     """比べる時刻の表。rows：(名前, 界面の始めの位置〔セルの単位〕, 1 ステップに進む距離〔セルの単位 = クーラン数〕, ステップの数) の並び。
     戻り値：{名前: {"切れ始めがステップの境": 真偽, "終わりが面の上": 真偽, "終わりの位置の端数": 値}}。印字もする。"""
@@ -476,6 +518,18 @@ def _selftest():
             ok = got == want and (code or 0) == wcode
             good = good and ok
             print("  entry6・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
+        # 切片の集合（位相）の照らし
+        z1 = lambda N: [5.2 / 16.0]                      # noqa: E731
+        rowsP = (("1 次元・格子 96・176（(q − 1)a が整数）", (96, 176), (1,), z1, True),
+                 ("1 次元・格子 32・48（位相が違う）", (32, 48), (1,), lambda N: [0.2637], False),
+                 ("2 次元 (1, 2)・格子 96・176", (96, 176), (1, 2), z1, True),
+                 ("2 次元 (1, 2)・格子 32・48・64（位置を固定）", (32, 48, 64), (1, 2), lambda N: [0.2637], False),
+                 ("1 次元・格子ごとに位相 0.5 に置き直す", (32, 64), (1,), lambda N: [(round(0.25 * N) + 0.5) / N], True))
+        for nm, gr, nv, of, want in rowsP:
+            got = phases_match(gr, nv, of, show=False)
+            ok = got == want
+            good = good and ok
+            print("  phases_match・%s：%s  %s" % (nm, got, "当たり" if ok else "外れ"))
         # entry7：最小の組
         def run7(pred, av):
             log.clear()

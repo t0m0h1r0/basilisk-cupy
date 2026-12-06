@@ -19,6 +19,8 @@ A の模型の代わりではない（角度 1 つ・比 1 つ・格子 3 つ）
 実行（1 回の起動に 1 種類）
   `--tools`
     (T1) 既知の答え：界面を格子にそろえた時（n = (1, 0)。位相は両方の格子で 0.5）、基準（T = I）の解の誤差の傾き（N = 32 → 64、比 10）が 2 ± 0.35（1 次元の結果に戻る）。
+    (T5) 〔#422 の F の対策 7451120923〕比べの成立：界面の式から出した切片の集合が、T1 の 2 つの格子で同じ。1 回目の T1 の組（32・48、位置を固定）は「違う」と出る事。
+         M0 の格子（斜め、位置を固定）の集合が同じかを印字する（違えば、M0 の傾きは次数として読まない）。
     (S1 感度) 対称の物差し：勾配の側を `T` にした形（随伴でない）は、`‖L − Lᵀ‖/‖L‖` が 1e-3 以上（N = 16、n = (1, 2)）。
     (M0 最小の組：値を出すだけ) n = (1, 2)、比 10、N = 32・48・64：基準と (d) の、解の誤差（際・内部）と傾き。
   `--read`：見込みは PRED（構造だけ）。 `--measure cause`：原因の切り分け（沿う勾配を 0 にした製造解、比 1）の値（測るだけ）。
@@ -51,7 +53,7 @@ import numpy as np  # noqa: E402
 _here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _here)
 sys.path.insert(0, os.path.dirname(os.path.dirname(_here)))
-from _template import entry7  # noqa: E402
+from _template import entry7, phases_match  # noqa: E402
 
 Z1, Z2 = 0.25 + 0.0137, 0.75 + 0.0137
 TWO_PI = 2 * math.pi
@@ -59,6 +61,7 @@ KW = 1.0                                               # 沿う向きの波数�
 
 TOOLS = {
     "T1": {"長さ": "該当しない：静的。格子 32 → 64（位相 0.5 にそろえた）"},
+    "T5": {"長さ": "該当しない：格子の表（界面の式から出した切片の集合）"},
     "S1 感度": {"長さ": "該当しない：行列の対称性"},
     "M0": {"長さ": "該当しない：静的。格子 32・48・64（最小の組。相 + の y の線の区間は 7・11・15）"},
 }
@@ -245,6 +248,12 @@ def tools():
     s = slopes([max(e[0], e[1]) for e in ev], g)[0]
     ok["T1"] = abs(s - 2.0) <= 0.35
     print("(T1) 界面を格子にそろえた時の基準の傾き %.2f（誤差 %.2e → %.2e）  %s" % (s, max(ev[0][:2]), max(ev[1][:2]), "当たり" if ok["T1"] else "外れ"))
+    t5 = phases_match(g, (1, 0), lambda N: [(round(0.25 * N) + 0.5) / N, (round(0.75 * N) + 0.5) / N], show=False)
+    t5_old = phases_match((32, 48), (1, 0), lambda N: [keep[0], keep[1]], show=False)      # 1 回目の T1 の組：位相が違う事を、物差しが見分けるか
+    m0_same = phases_match((32, 48, 64), (1, 2), lambda N: [keep[0], keep[1]], show=False)
+    ok["T5"] = t5 and not t5_old
+    print("(T5) 比べの成立（切片の集合）：T1 の格子 32・64 で同じ %s、1 回目の T1 の組（32・48、位置を固定）で同じ %s ｜ M0 の格子 32・48・64（斜め、位置を固定）で同じ %s：**M0 の傾きは、次数として読まない**  %s"
+          % (t5, t5_old, m0_same, "当たり" if ok["T5"] else "外れ"))
     L = assemble(16, (1, 2), 10.0, "nonadjoint")[0]
     a = float(np.abs(L - L.T).max() / np.abs(L).max())
     ok["S1 感度"] = a >= 1e-3
