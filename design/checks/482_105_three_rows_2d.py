@@ -508,7 +508,7 @@ def tools():
     nx, ny = g3.p / g3.nrm, g3.q / g3.nrm
     xc, yc = X + 0.5 * h, Y + 0.5 * h
     d = (g3.p * xc + g3.q * yc - zl) / g3.nrm
-    phi = np.where(d >= 0, 1.0, 1.0 / g3.r) * Fn * d + T * (-ny * xc + nx * yc)
+    phi = (np.where(d >= 0, 1.0, 1.0 / g3.r) * Fn * d + T * (-ny * xc + nx * yc)).ravel()
     G = grads(n)
     want = np.concatenate([(nx * Fn - ny * T * g3.beta(g3.seg(X, Y, 1, h))).ravel(), (ny * Fn + nx * T * g3.beta(g3.seg(X, Y, 0, h))).ravel()])
     zf = np.concatenate([(g3.p * X + g3.q * (Y + 0.5 * h)).ravel(), (g3.p * (X + 0.5 * h) + g3.q * Y).ravel()])
