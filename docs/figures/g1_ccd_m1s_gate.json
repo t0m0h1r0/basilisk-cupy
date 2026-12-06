@@ -1,6 +1,6 @@
 {
- "gate_sha256": "5f5ee995b535ad1029e79db3762ad066970f1eed829940345a85ad74cd8642e9",
- "head": "e10c0c96a3de09fd6673e963c592c0b99a1e0b84",
+ "gate_sha256": "8b345fec7108b823bf67a8292bfa1c37f0a49cd7845f7322909bffc195c0e16f",
+ "head": "94e7ba5c6bc53b18ee21d0271b1aa8f456d11bd0",
  "need": "CCD",
  "reason": "CCD（周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない））",
  "space_operator_class": "CCD",
@@ -19,6 +19,6 @@
    "table": "OK"
   }
  ],
- "space_scope": "周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない）",
+ "space_scope": "周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない）。ただしライブラリの CCD の閉じ方つきの呼び出しは、内部の結合の式と CCD_WALL の端の行で照らす（界面・変係数は見ない）",
  "status": "OK"
 }
