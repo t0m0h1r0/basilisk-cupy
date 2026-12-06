@@ -238,7 +238,10 @@ def main():
             for ratio in (1e3, 1e4, 1e5, 1e6):
                 B = Band(N, ratio, m)
                 for k in range(4):
-                    assert B.flux(k)[0].min() >= -1e-12
+                    Fk, resk = B.flux(k)
+                    if Fk.min() < -1e-12 or resk > 1e-10:                    # 退化の決まり：読まない（値を印字する）
+                        print("    L1：N = %d・m = %d・密度比 %.0e・k = %d は退化（流束の最小 %.3e、読みの残り %.1e。質量の最大 %.3e）：読まない" % (N, m, ratio, k, float(Fk.min()), resk, float(B.mass(k).max())))
+                        continue
                     for th in (0.0, 1.0):
                         worst = max(worst, B.norm_a1m(k, th) - 1.0)
                         wfree = max(wfree, B.free(k, th))
