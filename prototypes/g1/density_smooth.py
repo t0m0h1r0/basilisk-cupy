@@ -205,3 +205,207 @@ def null_m(O, m):
     Z = sla.null_space(O["D"])
     R = np.linalg.cholesky(Z.T @ (m[:, None] * Z))
     return Z @ np.linalg.inv(R.T)
+
+
+# ---------------------------------------------------------------- readings (D's #518 86.3, head 95f06b3; #518 7464296278)
+import json  # noqa: E402
+import os  # noqa: E402
+import sys  # noqa: E402
+import time  # noqa: E402
+
+from prototypes import opclass as OC  # noqa: E402
+from prototypes.g1 import ccd_stagger as CS  # noqa: E402
+
+D_HEAD = "95f06b3"
+N_B = 12
+RUNS = ((3.0, 8), (3.0, 16), (10.0, 8), (10.0, 16))           # B-0 .. B-4: density ratio x steps
+B5_STEPS = (8, 16, 32, 64)
+D_B0 = {(3.0, 8): 0.991, (3.0, 16): 0.992, (10.0, 8): 0.984, (10.0, 16): 0.983}
+D_B2C = {(3.0, 8): 7.506e-05, (3.0, 16): 9.390e-06, (10.0, 8): 2.694e-04, (10.0, 16): 3.864e-05}
+D_B3C = {(3.0, 8): 5.891e-05, (3.0, 16): 7.597e-06, (10.0, 8): 1.204e-04, (10.0, 16): 1.555e-05}
+D_B5 = {3.0: {"A1m": (2.9995e-04, 7.4629e-05, 1.8645e-05), "A3": (1.7083e-03, 4.2912e-04, 1.0735e-04),
+              "A2:S-b": (3.1699e-04, 7.7871e-05, 1.9328e-05)},
+        10.0: {"A1m": (5.7952e-04, 1.4370e-04, 3.5882e-05), "A3": (4.2297e-03, 1.0594e-03, 2.6446e-04),
+               "A2:S-b": (6.9379e-04, 1.7051e-04, 4.2704e-05)}}
+LINES = {"B-0": 0.9, "B-1": 1e-12, "B-2": 1e-10, "B-2c": (0.5, 2.0), "B-3": 1e-10, "B-4": 1e-10,
+         "B-5": {"ratio": (3.7, 4.3), "value": (0.9, 1.1)}}
+# K1's known answers: D's script 482_123 (B.march, head 5493da0) run by A: N = 8, mu = 0.05, 4 steps, error at T
+K1_N, K1_STEPS = 8, 4
+K1_D = {3.0: {"A1m": 1.563982821e-03, "A3": 8.397639470e-03, "A2:S-b": 1.561029484e-03},
+        10.0: {"A1m": 3.774651290e-03, "A3": 2.346420631e-02, "A2:S-b": 4.350724861e-03}}
+TOOL_LINES = {"K1": 1e-9, "S1": 1e-6}
+
+PRED = {
+    "B-0": {"D": "86.3 B-0：前提：離散の質量の最小 ÷ 始めの最小（全てのステップ）、線 ≥ 0.9。外れたら、その本の (A1m)・(A3) の全ての行"
+                 "（B-1〜B-5）を読まない。本ごとの値 0.991・0.992・0.984・0.983（密度比 3・10 × 8・16 ステップ）",
+            "A": "本ごとに mmin ≥ 0.9。外れた本は (A1m)・(A3) の B-1〜B-4 を読まない。B-5 は 8・16・32・64 ステップの 4 本のどれかが外れたら読まない"},
+    "B-1": {"D": "86.3 B-1：総質量の変化 ÷ 総質量：丸め（台本 ≤ 1.9e-16）、線 ≤ 1e-12。堅い",
+            "A": "本ごとに |Σm_T − Σm_0| ÷ Σm_0 ≤ 1e-12"},
+    "B-2": {"D": "86.3 B-2：一様な流れ (1, 0.5)（右辺 0）から始めた 1 ステップ目の速度の乱れの最大：(A1m)・(A3) ≤ 1e-10（堅い）。対照 A2:S-b は"
+                 " 7.506e-05・9.390e-06・2.694e-04・3.864e-05（台本の 0.5〜2 倍。読み）",
+            "A": "本ごとに：(A1m)・(A3) の max|u₁ − (1, 0.5)| ≤ 1e-10。対照は 4 本とも台本の [0.5, 2] 倍"},
+    "B-3": {"D": "86.3／#518 7464296278 の 3：始めの場＝製造解の t = 0、右辺 0、T まで。r = |Σ m_{n+1}u_{n+1} − Σ m_n u_n| ÷ (√(Σ m_n) × "
+                 "√(Σ m_n(u_n² + v_n²)))（成分ごと、時刻 n）、全てのステップ・2 成分の最大。(A1m)・(A3) ≤ 1.8e-16（線 ≤ 1e-10）。"
+                 "対照は記録だけ（5.891e-05・7.597e-06・1.204e-04・1.555e-05）",
+            "A": "本ごとに (A1m)・(A3) の r ≤ 1e-10。対照は記録"},
+    "B-4": {"D": "86.3／#518 7464296278 の 4：1 ステップの写像（g = √m u の上）の、発散 0 の空間の上の 2 ノルム − 1（質量の内積）。"
+                 "4 本・全てのステップ、線 ≤ 1e-10。(A1m)・(A3) は丸め、対照は −2.70e-07〜−7.79e-08",
+            "A": "本ごとに、3 つの形の全てのステップで ‖diag(s_{n+1}) Φ_u Z_n‖₂ − 1 ≤ 1e-10（Z_n は m_n の内積で正規直交な ker D の基底）"},
+    "B-5": {"D": "86.3 B-5（密度比 3）：(A1m) 2.9995e-04・7.4629e-05・1.8645e-05、(A3) 1.7083e-03・4.2912e-04・1.0735e-04、A2:S-b "
+                 "3.1699e-04・7.7871e-05・1.9328e-05。#518 7464296278 の 5（密度比 10）：(A1m) 5.7952e-04・1.4370e-04・3.5882e-05、"
+                 "(A3) 4.2297e-03・1.0594e-03・2.6446e-04、A2:S-b 6.9379e-04・1.7051e-04・4.2704e-05。比は [3.7, 4.3]、差は台本の 0.9〜1.1 倍",
+            "A": "密度比ごと・形ごとに、8・16・32・64 ステップの逐次の差 3 つが台本の [0.9, 1.1] 倍、比 2 つが [3.7, 4.3]"},
+}
+
+
+def b2_b3_b4(r, arr):
+    """One run's B-2 (uniform flow, 1 step), B-3 (momentum change, from the manufactured u(0), no force) and B-4 (the
+    one-step map's norm on the divergence-free space, mass inner product, every step)."""
+    O, n = r.O, r.n
+    m2 = n * n
+    cu = np.concatenate([np.full(m2, W[0]), np.full(m2, W[1])])
+    b2 = float(np.abs(r.step(arr, 0, cu.copy()) - cu).max())
+    u = AS.u_exact(n, 0.0)
+    b3 = 0.0
+    b4 = -9.0
+    for k in range(r.steps):
+        m0, m1 = r.mass_at(arr, k), r.mass_at(arr, k + 1)
+        Z = null_m(O, m0)
+        Phi = r.step(arr, k, Z)
+        b4 = max(b4, float(np.linalg.norm(np.sqrt(m1)[:, None] * Phi, 2)) - 1.0)
+        u1 = r.step(arr, k, u)
+        den_g = math.sqrt(float((m0 * u * u).sum()))
+        for sl in (slice(0, m2), slice(m2, 2 * m2)):
+            dm = abs(float((m1[sl] * u1[sl]).sum() - (m0[sl] * u[sl]).sum()))
+            b3 = max(b3, dm / (math.sqrt(float(m0[sl].sum())) * den_g))
+        u = u1
+    return b2, b3, b4
+
+
+def run_rows():
+    out = {}
+    for ratio, st in RUNS:
+        r = Run(N_B, ratio, MU, st)
+        row = {"B-0": r.mmin, "B-1": abs(float(r.m[-1].sum() - r.m[0].sum())) / float(r.m[0].sum())}
+        for arr in ARRS:
+            row[arr] = dict(zip(("B-2", "B-3", "B-4"), b2_b3_b4(r, arr)))
+        out[(ratio, st)] = row
+    return out
+
+
+def b5_rows():
+    out = {}
+    for ratio in (3.0, 10.0):
+        runs = [Run(N_B, ratio, MU, s) for s in B5_STEPS]
+        out[ratio] = {"mmin": [x.mmin for x in runs]}
+        for arr in ARRS:
+            us = [x.march(arr) for x in runs]
+            d = [float(np.abs(us[i] - us[i + 1]).max()) for i in range(3)]
+            out[ratio][arr] = {"diffs": d, "ratios": [d[0] / d[1], d[1] / d[2]]}
+    return out
+
+
+def words(rr, b5):
+    w = {}
+    ok0 = {k: v["B-0"] >= LINES["B-0"] for k, v in rr.items()}
+    w["B-0"] = {"word": "当たり" if all(ok0.values()) else "外れ", "values": {"%g_%d" % k: v["B-0"] for k, v in rr.items()}}
+    good = [k for k in rr if ok0[k]]
+
+    def main_word(key, test):
+        if not good:
+            return {"word": "確かめられない（前提：質量）"}
+        vals = {"%g_%d" % k: test(rr[k]) for k in good}
+        skipped = ["%g_%d" % k for k in rr if not ok0[k]]
+        return {"word": "当たり" if all(v[0] for v in vals.values()) else "外れ", "values": {k: v[1] for k, v in vals.items()},
+                "not_read": skipped}
+    w["B-1"] = main_word("B-1", lambda x: (x["B-1"] <= LINES["B-1"], x["B-1"]))
+    w["B-2"] = main_word("B-2", lambda x: (max(x["A1m"]["B-2"], x["A3"]["B-2"]) <= LINES["B-2"],
+                                          [x["A1m"]["B-2"], x["A3"]["B-2"]]))
+    lo, hi = LINES["B-2c"]
+    rc = {"%g_%d" % k: rr[k]["A2:S-b"]["B-2"] / D_B2C[k] for k in rr}
+    w["B-2 対照"] = {"word": "当たり" if all(lo <= x <= hi for x in rc.values()) else "外れ", "over_D": rc}
+    w["B-3"] = main_word("B-3", lambda x: (max(x["A1m"]["B-3"], x["A3"]["B-3"]) <= LINES["B-3"],
+                                          [x["A1m"]["B-3"], x["A3"]["B-3"]]))
+    w["B-3 対照（記録）"] = {"word": "記録", "values": {"%g_%d" % k: rr[k]["A2:S-b"]["B-3"] for k in rr},
+                         "D": {"%g_%d" % k: v for k, v in D_B3C.items()}}
+    w["B-4"] = main_word("B-4", lambda x: (max(x[a]["B-4"] for a in ARRS) <= LINES["B-4"], [x[a]["B-4"] for a in ARRS]))
+    L = LINES["B-5"]
+    per = {}
+    for ratio, row in b5.items():
+        bad0 = min(row["mmin"]) < LINES["B-0"]
+        for arr in ARRS:
+            key = "%g_%s" % (ratio, arr)
+            if bad0 and arr != "A2:S-b":
+                per[key] = {"ok": None, "why": "B-0"}
+                continue
+            rv = [x / y for x, y in zip(row[arr]["diffs"], D_B5[ratio][arr])]
+            per[key] = {"ok": all(L["ratio"][0] <= x <= L["ratio"][1] for x in row[arr]["ratios"])
+                        and all(L["value"][0] <= x <= L["value"][1] for x in rv), "ratios": row[arr]["ratios"], "over_D": rv}
+    read = [p["ok"] for p in per.values() if p["ok"] is not None]
+    w["B-5"] = {"word": ("当たり" if all(read) else "外れ") if read else "確かめられない（前提：質量）", "per": per}
+    return w
+
+
+# ---------------------------------------------------------------- tool rows
+def tools(verbose=True):
+    ok, info = {}, {}
+    k1 = {}
+    for ratio in (3.0, 10.0):
+        r = Run(K1_N, ratio, MU, K1_STEPS)
+        for arr in ARRS:
+            e = float(np.abs(r.march(arr) - AS.u_exact(K1_N, T_END)).max())
+            k1["%g_%s" % (ratio, arr)] = abs(e / K1_D[ratio][arr] - 1.0)
+    ok["K1"], info["K1"] = max(k1.values()) <= TOOL_LINES["K1"], k1
+    r = Run(K1_N, 3.0, MU, K1_STEPS)
+    s1 = b2_b3_b4(r, "A2:S-b")[1]
+    ok["S1"], info["S1"] = s1 >= TOOL_LINES["S1"], s1
+    for key, f, need in (("G1", CS.delta_vc, AS.CLASS_STAGGER), ("G2", CS.iota_c, AS.CLASS_STAGGER)):
+        with OC.trace() as tr:
+            OC.call(f, 16)
+        rec = OC.space_record(tr)
+        ok[key] = OC.gate_space(rec, need)[0] == "OK" and rec["space_operator_class"] == need
+        info[key] = rec["space_operator_class"]
+    with OC.trace() as tr:
+        AS.ccd_d2(16)
+    rec = OC.space_record(tr)
+    ok["G3"] = OC.gate_space(rec, "CCD")[0] == "OK" and rec["space_operator_class"] == "CCD"
+    info["G3"] = rec["space_operator_class"]
+    if verbose:
+        print("TOOLS " + " ".join("%s=%s" % (k, v) for k, v in ok.items()), flush=True)
+        print("TOOLS-INFO " + json.dumps(info, default=str), flush=True)
+    return ok, info
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["--tools"]:
+        ok, _ = tools()
+        return 0 if all(ok.values()) else 1
+    out = argv[0]
+    if os.path.exists(out):
+        print("stage=stopped (output exists)", flush=True)
+        return 1
+    t0 = time.time()
+    ok, info = tools()
+    if not all(ok.values()):
+        json.dump({"tools": ok, "tools_info": info, "word": "読まない（道具の行）"}, open(out, "w"), ensure_ascii=False,
+                  default=str, indent=1)
+        print("stage=stopped (tools)", flush=True)
+        return 1
+    rr = run_rows()
+    print("stage=B-0..B-4 %.0fs" % (time.time() - t0), flush=True)
+    b5 = b5_rows()
+    print("stage=B-5 %.0fs" % (time.time() - t0), flush=True)
+    w = words(rr, b5)
+    res = {"tools": ok, "tools_info": info, "words": w, "rows": {"%g_%d" % k: v for k, v in rr.items()},
+           "B5_rows": {"%g" % k: v for k, v in b5.items()}, "pred": PRED, "lines": LINES, "d_head": D_HEAD,
+           "seconds": time.time() - t0,
+           "note": "2 次元の輸送の組み立て（積・N_s・N_c）と質量の進め方は、門が機械で読む物ではない（道具の行 K1 で D の台本の値と照らす）"}
+    json.dump(res, open(out, "w"), ensure_ascii=False, default=float, indent=1, sort_keys=True)
+    print("WORDS " + " ".join("%s=%s" % (k, v["word"]) for k, v in sorted(w.items())), flush=True)
+    print("stage=done", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
