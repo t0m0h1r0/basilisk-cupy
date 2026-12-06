@@ -339,7 +339,7 @@ MUTANTS = [
     ("gate sha of another file", "    with open(__file__, \"rb\") as fh:\n        code", "    with open(inspect.__file__, \"rb\") as fh:\n        code"),
     ("keywords dropped (E 1)", "    if kw:\n        raise TypeError", "    if False:\n        raise TypeError"),
     ("size fixed at 64 (E 2)", "        apply, n = row[2](result)\n", "        apply, n = row[2](result)\n        n = 64\n"),
-    ("ops not in the output", "            \"head\": head, \"space_ops\": ops}", "            \"head\": head, \"space_ops\": []}"),
+    ("ops not in the output", "\"head\": head, \"space_ops\": ops, \"space_scope\": SCOPE}", "\"head\": head, \"space_ops\": [], \"space_scope\": SCOPE}"),
     ("call not traced", "    for tr in _ACTIVE:\n        tr.add(func, args, result)", "    for tr in []:\n        tr.add(func, args, result)"),
 ]
 
@@ -361,3 +361,96 @@ def test_mutants_fail(name, old, new, monkeypatch):
         except (Exception, pytest.fail.Exception):             # noqa: BLE001 -- a wrong result or a crash
             failed = True
     assert failed, name
+
+
+# ---- the output's fixed bytes and its head (#544 F 7449821192) ----------------------------------------------------
+def _copy_in_repo(tmp_path):
+    """A git repository holding a copy of opclass.py (committed); the copy imported as a module."""
+    import importlib.util
+    import shutil
+    import subprocess
+    r = tmp_path / "repo"
+    (r / "prototypes").mkdir(parents=True)
+    shutil.copy(O.__file__, r / "prototypes" / "opclass.py")
+    g = ["git", "-c", "user.name=t", "-c", "user.email=t", "-c", "commit.gpgsign=false", "-C", str(r)]
+    subprocess.run(g[:-2] + ["init", "-q", str(r)], check=True)
+    subprocess.run(g + ["add", "-A"], check=True)
+    subprocess.run(g + ["commit", "-qm", "c"], check=True)
+    head = subprocess.run(["git", "-C", str(r), "rev-parse", "HEAD"], stdout=subprocess.PIPE, text=True).stdout.strip()
+    spec = importlib.util.spec_from_file_location("opclass_copy", r / "prototypes" / "opclass.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return r, head, mod
+
+
+def test_output_bytes_fixed():
+    rec = run_with(lib_ccd())
+    out = O.gate_output(rec, "CCD", "d" * 40)
+    shuffled = dict(reversed(list(out.items())))
+    b = O.dumps(out)
+    assert b == O.dumps(shuffled) and b.endswith(b"\n") and b.count(b"\n") > 3
+    assert "周期・一様".encode("utf-8") in b                     # not escaped
+    assert O.dumps(O.gate_output(rec, "CCD", "d" * 40)) == b      # the same run: the same bytes
+    assert out["space_scope"] == O.SCOPE
+
+
+def test_head_is_the_commit_the_gate_ran_at(tmp_path, monkeypatch):
+    import hashlib
+    import json
+    r, head, mod = _copy_in_repo(tmp_path)
+    assert mod.run_head(str(r)) == head
+    scheme = run_with(lib_ccd())
+    (tmp_path / "scheme.json").write_text(json.dumps(scheme), encoding="utf-8")
+    monkeypatch.chdir(r)
+    assert mod.main([str(tmp_path / "scheme.json"), "CCD", str(tmp_path / "out.json")]) == 0
+    data = (tmp_path / "out.json").read_bytes()
+    out = json.loads(data)
+    assert out["head"] == head and out["space_operator_class"] == "CCD" and data == mod.dumps(out)
+    assert out["gate_sha256"] == hashlib.sha256((r / "prototypes" / "opclass.py").read_bytes()).hexdigest()
+    with open(r / "prototypes" / "opclass.py", "a") as fh:      # the gate's code changed after the commit
+        fh.write("\n# changed\n")
+    with pytest.raises(RuntimeError):
+        mod.run_head(str(r))
+    assert mod.main([str(tmp_path / "scheme.json"), "CCD"]) == 2
+
+
+OUT_MUTANTS = [
+    ("keys not sorted", "json.dumps(out, sort_keys=True, indent=1", "json.dumps(out, sort_keys=False, indent=1"),
+    ("escaped", "ensure_ascii=False) + \"\\n\").encode", "ensure_ascii=True) + \"\\n\").encode"),
+    ("dirty gate allowed", "    if rel.returncode != 0 or _git(cwd, \"diff\", \"--quiet\", \"HEAD\", \"--\", __file__).returncode != 0:",
+     "    if False:"),
+    ("scope dropped", "\"head\": head, \"space_ops\": ops, \"space_scope\": SCOPE}", "\"head\": head, \"space_ops\": ops}"),
+]
+
+
+@pytest.mark.parametrize("name,old,new", OUT_MUTANTS)
+def test_output_mutants_fail(name, old, new, tmp_path, monkeypatch):
+    src = open(O.__file__, encoding="utf-8").read()
+    assert src.count(old) == 1, name
+    r, head, _ = _copy_in_repo(tmp_path)
+    mutated = src.replace(old, new)
+    (r / "prototypes" / "opclass.py").write_text(mutated, encoding="utf-8")
+    import subprocess
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t", "-C", str(r), "commit", "-qam", "m"], check=True)
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("opclass_om", r / "prototypes" / "opclass.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(O, "dumps", mod.dumps)
+    monkeypatch.setattr(O, "gate_output", mod.gate_output)
+    monkeypatch.setattr(O, "_gate", mod._gate)
+    failed = False
+    for fn in (test_output_bytes_fixed, lambda: _head_dirty_refused(mod, r, tmp_path, monkeypatch)):
+        try:
+            fn()
+        except (Exception, pytest.fail.Exception):              # noqa: BLE001
+            failed = True
+    assert failed, name
+
+
+def _head_dirty_refused(mod, r, tmp_path, monkeypatch):
+    """The second half of test_head_is_the_commit_the_gate_ran_at on a given copy (for the mutants)."""
+    with open(r / "prototypes" / "opclass.py", "a") as fh:
+        fh.write("\n# changed\n")
+    with pytest.raises(RuntimeError):
+        mod.run_head(str(r))
