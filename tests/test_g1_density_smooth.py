@@ -213,6 +213,7 @@ def test_main_to_the_end_small(tmp_path, monkeypatch):
     res = json.load(open(out))
     for k in ("B-0", "B-1", "B-2", "B-2 対照", "B-3", "B-4", "B-5"):
         assert isinstance(res["words"][k]["word"], str) and res["words"][k]["word"], k
+    assert res["words"]["B-5"]["word"] in ("当たり", "外れ") and len(res["words"]["B-5"]["per"]) == 6   # B-5 is read
     assert S.main([str(out)]) == 1
 
 
