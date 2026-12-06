@@ -339,7 +339,7 @@ MUTANTS = [
     ("gate sha of another file", "    with open(__file__, \"rb\") as fh:\n        code", "    with open(inspect.__file__, \"rb\") as fh:\n        code"),
     ("keywords dropped (E 1)", "    if kw:\n        raise TypeError", "    if False:\n        raise TypeError"),
     ("size fixed at 64 (E 2)", "        apply, n = row[2](result)\n", "        apply, n = row[2](result)\n        n = 64\n"),
-    ("ops not in the output", "            \"head\": head, \"space_ops\": ops}", "            \"head\": head, \"space_ops\": []}"),
+    ("ops not in the output", "\"head\": head, \"space_ops\": ops, \"space_scope\": SCOPE}", "\"head\": head, \"space_ops\": [], \"space_scope\": SCOPE}"),
     ("call not traced", "    for tr in _ACTIVE:\n        tr.add(func, args, result)", "    for tr in []:\n        tr.add(func, args, result)"),
 ]
 
@@ -361,3 +361,159 @@ def test_mutants_fail(name, old, new, monkeypatch):
         except (Exception, pytest.fail.Exception):             # noqa: BLE001 -- a wrong result or a crash
             failed = True
     assert failed, name
+
+
+# ---- the output's fixed bytes and its head (#544 F 7449821192) ----------------------------------------------------
+def _copy_in_repo(tmp_path):
+    """A git repository holding a copy of opclass.py (committed); the copy imported as a module."""
+    import importlib.util
+    import shutil
+    import subprocess
+    r = tmp_path / "repo"
+    (r / "prototypes").mkdir(parents=True)
+    shutil.copy(O.__file__, r / "prototypes" / "opclass.py")
+    g = ["git", "-c", "user.name=t", "-c", "user.email=t", "-c", "commit.gpgsign=false", "-C", str(r)]
+    subprocess.run(g[:-2] + ["init", "-q", str(r)], check=True)
+    subprocess.run(g + ["add", "-A"], check=True)
+    subprocess.run(g + ["commit", "-qm", "c"], check=True)
+    head = subprocess.run(["git", "-C", str(r), "rev-parse", "HEAD"], stdout=subprocess.PIPE, text=True).stdout.strip()
+    spec = importlib.util.spec_from_file_location("opclass_copy", r / "prototypes" / "opclass.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return r, head, mod
+
+
+def test_output_bytes_fixed():
+    rec = run_with(lib_ccd())
+    out = O.gate_output(rec, "CCD", "d" * 40)
+    shuffled = dict(reversed(list(out.items())))
+    b = O.dumps(out)
+    assert b == O.dumps(shuffled) and b.endswith(b"\n") and b.count(b"\n") > 3
+    assert "周期・一様".encode("utf-8") in b                     # not escaped
+    assert O.dumps(O.gate_output(rec, "CCD", "d" * 40)) == b      # the same run: the same bytes
+    assert out["space_scope"] == O.SCOPE
+
+
+def test_head_is_the_commit_the_gate_ran_at(tmp_path, monkeypatch, capsys):
+    import hashlib
+    import json
+    r, head, mod = _copy_in_repo(tmp_path)
+    assert mod.run_head(str(r)) == head
+    scheme = run_with(lib_ccd())
+    (tmp_path / "scheme.json").write_text(json.dumps(scheme), encoding="utf-8")
+    monkeypatch.chdir(r)
+    capsys.readouterr()
+    assert mod.main([str(tmp_path / "scheme.json"), "CCD", str(tmp_path / "out.json")]) == 0
+    data = (tmp_path / "out.json").read_bytes()
+    assert capsys.readouterr().out.strip() == hashlib.sha256(data).hexdigest()   # E: the printed SHA-256 = the file's
+    out = json.loads(data)
+    assert out["head"] == head and out["space_operator_class"] == "CCD" and data == mod.dumps(out)
+    assert out["gate_sha256"] == hashlib.sha256((r / "prototypes" / "opclass.py").read_bytes()).hexdigest()
+    with open(r / "prototypes" / "opclass.py", "a") as fh:      # the gate's code changed after the commit
+        fh.write("\n# changed\n")
+    with pytest.raises(RuntimeError):
+        mod.run_head(str(r))
+    assert mod.main([str(tmp_path / "scheme.json"), "CCD"]) == 2
+    import subprocess
+    subprocess.run(["git", "-C", str(r), "checkout", "-q", "--", "prototypes/opclass.py"], check=True)
+    assert mod.run_head(str(r)) == head
+    (r / "other.py").write_text("x = 1\n")                     # another tracked file changed (E minor 1)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t", "-C", str(r), "add", "other.py"], check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t", "-C", str(r), "commit", "-qm", "o"], check=True)
+    head2 = mod.run_head(str(r))
+    (r / "other.py").write_text("x = 2\n")
+    with pytest.raises(RuntimeError):
+        mod.run_head(str(r))
+    (r / "untracked.txt").write_text("u")                      # untracked files do not stop it
+    (r / "other.py").write_text("x = 1\n")
+    assert mod.run_head(str(r)) == head2
+    _untracked_gate_refused(mod, tmp_path)
+    with pytest.raises(RuntimeError):                          # not a repository: RuntimeError (E 2)
+        mod.run_head(str(tmp_path / "nogit_dir_that_is_empty"))
+
+
+def _printed_sha_matches(mod, r, tmp_path, monkeypatch):
+    """The CLI's printed SHA-256 is the output file's (E 7449978145); a tracked change elsewhere stops run_head."""
+    import contextlib
+    import hashlib
+    import io
+    import json
+    import subprocess
+    (tmp_path / "s2.json").write_text(json.dumps(run_with(lib_ccd())), encoding="utf-8")
+    monkeypatch.chdir(r)
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        assert mod.main([str(tmp_path / "s2.json"), "CCD", str(tmp_path / "o2.json")]) == 0
+    assert buf.getvalue().strip() == hashlib.sha256((tmp_path / "o2.json").read_bytes()).hexdigest()
+    (r / "t.py").write_text("a = 1\n")
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t", "-C", str(r), "add", "t.py"], check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t", "-C", str(r), "commit", "-qm", "t"], check=True)
+    (r / "t.py").write_text("a = 2\n")
+    with pytest.raises(RuntimeError):
+        mod.run_head(str(r))
+
+
+OUT_MUTANTS = [
+    ("keys not sorted", "json.dumps(out, sort_keys=True, indent=1", "json.dumps(out, sort_keys=False, indent=1"),
+    ("escaped", "ensure_ascii=False) + \"\\n\").encode", "ensure_ascii=True) + \"\\n\").encode"),
+    ("dirty gate allowed", "    if rel.returncode != 0 or _git(cwd, \"diff\", \"--quiet\", \"HEAD\", \"--\", __file__).returncode != 0:",
+     "    if False:"),
+    ("printed SHA-256 of other bytes", "    print(hashlib.sha256(data).hexdigest())", "    print(hashlib.sha256(data + b\"x\").hexdigest())"),
+    ("tracked changes allowed", "    if st.returncode != 0 or st.stdout.strip():", "    if False:"),
+    ("scope dropped", "\"head\": head, \"space_ops\": ops, \"space_scope\": SCOPE}", "\"head\": head, \"space_ops\": ops}"),
+]
+
+
+@pytest.mark.parametrize("name,old,new", OUT_MUTANTS)
+def test_output_mutants_fail(name, old, new, tmp_path, monkeypatch):
+    src = open(O.__file__, encoding="utf-8").read()
+    assert src.count(old) == 1, name
+    r, head, _ = _copy_in_repo(tmp_path)
+    mutated = src.replace(old, new)
+    (r / "prototypes" / "opclass.py").write_text(mutated, encoding="utf-8")
+    import subprocess
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t", "-C", str(r), "commit", "-qam", "m"], check=True)
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("opclass_om", r / "prototypes" / "opclass.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    monkeypatch.setattr(O, "dumps", mod.dumps)
+    monkeypatch.setattr(O, "gate_output", mod.gate_output)
+    monkeypatch.setattr(O, "_gate", mod._gate)
+    failed = False
+    for fn in (test_output_bytes_fixed, lambda: _printed_sha_matches(mod, r, tmp_path, monkeypatch),
+               lambda: _head_dirty_refused(mod, r, tmp_path, monkeypatch)):
+        try:
+            fn()
+        except (Exception, pytest.fail.Exception):              # noqa: BLE001
+            failed = True
+    assert failed, name
+
+
+def _head_dirty_refused(mod, r, tmp_path, monkeypatch):
+    """The second half of test_head_is_the_commit_the_gate_ran_at on a given copy (for the mutants)."""
+    _untracked_gate_refused(mod, tmp_path)
+    with open(r / "prototypes" / "opclass.py", "a") as fh:
+        fh.write("\n# changed\n")
+    with pytest.raises(RuntimeError):
+        mod.run_head(str(r))
+
+
+def _untracked_gate_refused(mod, tmp_path):
+    """A repository where the gate's code is NOT tracked (another file committed): run_head refuses."""
+    import shutil
+    import subprocess
+    u = tmp_path / "untracked_repo"
+    (u / "prototypes").mkdir(parents=True)
+    g = ["git", "-c", "user.name=t", "-c", "user.email=t", "-c", "commit.gpgsign=false", "-C", str(u)]
+    subprocess.run(["git", "init", "-q", str(u)], check=True)
+    (u / "x.txt").write_text("x")
+    subprocess.run(g + ["add", "x.txt"], check=True)
+    subprocess.run(g + ["commit", "-qm", "c"], check=True)
+    shutil.copy(mod.__file__, u / "prototypes" / "opclass.py")
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("opclass_untracked", u / "prototypes" / "opclass.py")
+    m2 = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m2)
+    with pytest.raises(RuntimeError):
+        m2.run_head(str(u))
