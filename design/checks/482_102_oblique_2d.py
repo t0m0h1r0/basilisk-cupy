@@ -198,7 +198,8 @@ def errors(N, nvec, r, mode):
     fv = f.ravel() - f.mean()
     n2 = N * N
     scale = float(np.abs(np.diag(L)).max())
-    sol = np.linalg.solve(L - scale * np.ones((n2, n2)) / n2, fv)
+    L -= scale / n2                                      # 定数のベクトルの向きだけをずらす（階数 1）：正則にする
+    sol = np.linalg.solve(L, fv)
     e = (sol - u.ravel())
     e = (e - e.mean()).reshape(N, N)
     zz = np.mod(Z, 1.0)
