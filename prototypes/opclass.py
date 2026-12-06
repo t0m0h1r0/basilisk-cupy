@@ -5,15 +5,22 @@ How a run records it (M10: the object probed is the object called)
     with opclass.trace() as tr:          # the run
         ... opclass.call(op, *args) ...  # every spatial operator the stage uses goes through call()
     scheme.update(opclass.space_record(tr))
-space_record classifies EACH distinct function called (by probing that very object through its adapter) and writes
-    space_class   CCD / CCD の消去形 / CD / 基準 / 未知, or 確かめられない（...）; CCD only if every called operator is CCD
-    space_ops     [{op, symbol, match, module_sha, table}] per called function
+call() probes, AT THE CALL, what the operator RETURNED (the object the run then uses: a cached or a run-time-changed
+operator is seen as it is, C 7449550824), on the call's own size; one record per function and arguments.
+space_record writes (the key names as #544's merge_check reads them)
+    space_operator_class  CCD / CCD の消去形 / CD / 基準 / 未知, or 確かめられない（...）; CCD only if every call is CCD
+    space_ops     [{op, args, symbol, match, module_sha, table}] per function and arguments
     space_scope   the range of the check (M11): 周期・一様・1 つの向きの記号の照合
 A run that called nothing through call() records 確かめられない（呼んだ作用素の記録が無い）.
 
 The gate (gate_space): the fields must be there (M3); the class is DERIVED AGAIN from the named functions (imported
-by module and qualified name, probed through the table's adapter) and must equal the recorded one (M1, M5: a declared
-or edited class is not read); then it must equal the class the plan row needs. Otherwise INVALID / 確かめられない.
+by module and qualified name, called afresh -- unwrapped, no cache -- with the recorded arguments, probed through the
+table's adapter) and must equal the recorded one (M1, M5: a declared or edited class is not read); then it must equal
+the class the plan row needs. Otherwise INVALID / 確かめられない (neither is OK). gate_output adds the gate's code
+SHA-256 and the head it ran at (F 7449585946 3 (a)).
+The record is not authenticated (E 7449545305 minor 2): it is what trace() writes from the run; a hand-written or
+copied record that agrees with itself cannot be told apart here. C's verdict line (the functions read, cited) and the
+check that the run's script goes through call() cover that.
 
 Main check -- the symbol: the operator on the periodic modes exp(i theta j) (N = 64, h = 1/N, theta = 2 pi m / N, m =
 1..31); the response over the mode is the symbol (a response not proportional to the mode: 未知). |symbol| h is compared
@@ -30,7 +37,9 @@ Second check -- the table (E): module:qualname -> (class, SHA-256 of the source 
 with C / E approval (the test pins them). The symbol decides; the table only refuses.
 Limits (M11; C 7449437331): periodic, uniform, one direction. Walls, end rows, interfaces and variable coefficients are
 NOT seen: a CCD interior with CD / explicit end rows passes this gate. That is C's verdict line (the cited functions),
-not this gate. An operator called outside call() is not seen either.
+not this gate. An operator called outside call() is not seen either. The arguments are recorded (N, lo, hi) and the
+gate calls again with them. A call with wall arguments returns a matrix that is not translation-invariant, so its
+class is 未知（一様でない）: this gate passes periodic calls only.
 """
 
 from __future__ import annotations
@@ -47,21 +56,22 @@ TOL = 1e-9
 SCOPE = "周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない）"
 
 
-def _ccd_adapter(func, n):
-    h = 1.0 / n
+def _ccd_adapter(result):
+    """The library's CCD: the matrices the call RETURNED (D1, D2, ...) -- what the run uses, cache included."""
+    D1, D2 = result[:2]
 
     def apply(f):
-        D1, D2 = func(n, h, "periodic", "periodic")[:2]
         return D1 @ f, D2 @ f
-    return apply
+    return apply, D1.shape[0]
 
 
-def _g1_adapter(func, n):
+def _g1_adapter(result):
+    """G1's x operator D0 T from the symbols the call returned (no f'' output)."""
+    sym = (result["Dx"] * result["Tx"])[:, 0]
+
     def apply(f):
-        S = func(n)
-        sym = (S["Dx"] * S["Tx"])[:, 0]                      # G1's x operator D0 T (no f'' output)
         return np.fft.ifft(sym * np.fft.fft(f)), None
-    return apply
+    return apply, sym.shape[0]
 
 
 # module:qualname -> (class, SHA-256 of the source file, adapter). Changes need C / E approval (the test pins them).
@@ -123,9 +133,9 @@ def _match(s, refs):
     return None
 
 
-def classify(apply):
-    """The class from the output only, and the matched reference."""
-    t, s1, s2, uniform = _symbol(apply)
+def classify(apply, n=N_PROBE):
+    """The class from the output only, and the matched reference (modes m = 1 .. n/2 - 1 of a periodic n)."""
+    t, s1, s2, uniform = _symbol(apply, n)
     if not uniform:
         return "未知", "一様でない"
     R = references(t)
@@ -148,21 +158,22 @@ def _source_sha(func):
         return hashlib.sha256(fh.read()).hexdigest()
 
 
-def op_record(func):
-    """One called function: its symbol class (probed through the table's adapter on THIS object) and the table's
-    verdict. Not in the table: no adapter, not probed (確かめられない)."""
+def op_record(func, args, result):
+    """One call: the class of what the call RETURNED (the object the run uses), probed through the table's adapter
+    on the call's own size; the call's arguments; the table's verdict. Not in the table: not probed (確かめられない)."""
     name = name_of(func)
     row = TABLE.get(name)
     if row is None:
-        return {"op": name, "symbol": None, "match": None, "module_sha": None, "table": "表に無い"}
+        return {"op": name, "args": list(args), "symbol": None, "match": None, "module_sha": None, "table": "表に無い"}
     try:
-        sym, match = classify(row[2](func, N_PROBE))
+        apply, n = row[2](result)
+        sym, match = classify(apply, n)
     except Exception as exc:                                  # noqa: BLE001 -- recorded: the probe failed
         sym, match = "未知", "呼べない：%s" % type(exc).__name__
     sha = _source_sha(func)
     table = "OK" if (row[1] == sha and row[0] == sym) else (
         "hash が表と違う" if row[1] != sha else "類が表と違う（表 %s、記号 %s）" % (row[0], sym))
-    return {"op": name, "symbol": sym, "match": match, "module_sha": sha, "table": table}
+    return {"op": name, "args": list(args), "symbol": sym, "match": match, "module_sha": sha, "table": table}
 
 
 def _class_of(ops):
@@ -177,10 +188,12 @@ def _class_of(ops):
 
 class _Trace:
     def __init__(self):
-        self.funcs = {}
+        self.ops = {}
 
-    def add(self, func):
-        self.funcs.setdefault(name_of(func), func)
+    def add(self, func, args, result):
+        key = (name_of(func), repr(args))                       # one record per function and arguments
+        if key not in self.ops:
+            self.ops[key] = op_record(func, args, result)       # probed NOW, on what the call returned
 
 
 _ACTIVE = []
@@ -197,23 +210,26 @@ def trace():
 
 
 def call(func, *args, **kw):
-    """Call a spatial operator and note it in the active traces (the object called is the object probed)."""
+    """Call a spatial operator; the active traces probe what it returned (the object the run uses)."""
+    if kw:
+        raise TypeError("call(): positional arguments only (they are recorded)")
+    result = func(*args)
     for tr in _ACTIVE:
-        tr.add(func)
-    return func(*args, **kw)
+        tr.add(func, args, result)
+    return result
 
 
 def space_record(tr):
-    ops = [op_record(f) for f in tr.funcs.values()]
-    return {"space_class": _class_of(ops), "space_ops": ops, "space_scope": SCOPE}
+    ops = list(tr.ops.values())
+    return {"space_operator_class": _class_of(ops), "space_ops": ops, "space_scope": SCOPE}
 
 
 def gate_space(scheme, need):
     """The run's spatial operator against the class its plan row needs: (status, reason). The recorded class is not
     read as such: it is derived again from the named functions and must agree (M1, M5)."""
-    if not all(k in scheme for k in ("space_class", "space_ops", "space_scope")):
+    if not all(k in scheme for k in ("space_operator_class", "space_ops", "space_scope")):
         return "確かめられない", "空間の作用素の欄が無い"
-    funcs = []
+    again_ops = []
     for o in scheme["space_ops"]:
         mod, _, qual = str(o.get("op", "")).partition(":")
         try:
@@ -222,10 +238,30 @@ def gate_space(scheme, need):
                 obj = getattr(obj, part)
         except (ImportError, AttributeError, ValueError):
             return "確かめられない", "記録の作用素 %s が見つからない" % o.get("op")
-        funcs.append(obj)
-    again = _class_of([op_record(f) for f in funcs])
-    if again != scheme["space_class"]:
-        return "INVALID", "記録の類 %s と、作用素からの再導出 %s が違う" % (scheme["space_class"], again)
+        try:
+            args = tuple(o["args"])
+            result = inspect.unwrap(obj)(*args)                 # computed afresh (no cache), the recorded arguments
+        except Exception as exc:                              # noqa: BLE001
+            return "確かめられない", "記録の作用素 %s を呼べない：%s" % (o.get("op"), type(exc).__name__)
+        again_ops.append(op_record(obj, args, result))
+    again = _class_of(again_ops)
+    if again != scheme["space_operator_class"]:
+        return "INVALID", "記録の類 %s と、作用素からの再導出 %s が違う" % (scheme["space_operator_class"], again)
     if again != need:
         return "INVALID", "要る類 %s、呼んだ作用素は %s" % (need, again)
     return "OK", "%s（%s）" % (again, scheme["space_scope"])
+
+
+def gate_output(scheme, need, head):
+    """The gate's answer as a record (F 7449585946 3 (a); the key names as #544's merge_check reads them):
+    space_operator_class (the class derived again; 確かめられない / INVALID as the status says), status, reason, need,
+    gate_sha256 (SHA-256 of this file, the gate's code), head (the 40-hex commit the gate ran at)."""
+    import re
+    if not re.fullmatch(r"[0-9a-f]{40}", str(head)):
+        raise ValueError("head must be the 40-hex commit the gate ran at")
+    status, reason = gate_space(scheme, need)
+    with open(__file__, "rb") as fh:
+        code = hashlib.sha256(fh.read()).hexdigest()
+    cls = scheme.get("space_operator_class") if status == "OK" else status
+    return {"space_operator_class": cls, "status": status, "reason": reason, "need": need, "gate_sha256": code,
+            "head": head}
