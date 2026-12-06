@@ -632,6 +632,7 @@ CLOSED_MUTANTS = [
     ("coupling constant 0", "\"b1\": 1.0 / 16.0,", "\"b1\": 0.0,"),
     ("interior datum not checked", "                    np.abs(q1).max() * h / scale, np.abs(q2).max() * h * h / scale)",
      "                    0.0)"),
+    ("wall reference read at run time (C)", "    CCD_WALL = _WALL\n", "    from basilisk_cupy.discretization.ccd_coefficients import CCD_WALL\n"),
     ("closed path off", "        if name == CCD_LIB and len(args) >= 4 and (args[2], args[3]) != (\"periodic\", \"periodic\"):",
      "        if False:"),
 ]
@@ -648,8 +649,49 @@ def test_closed_mutants_fail(name, old, new, monkeypatch):
         if not k.startswith("__") and k in mod.__dict__:
             monkeypatch.setattr(O, k, mod.__dict__[k])
     failed = False
-    try:
-        check_closed()
-    except (Exception, pytest.fail.Exception):              # noqa: BLE001
-        failed = True
+    for fn in (check_closed, check_wall_runtime_change):
+        try:
+            fn()
+        except (Exception, pytest.fail.Exception):          # noqa: BLE001
+            failed = True
     assert failed, name
+
+
+def test_wall_copy_pinned():
+    """C on #551: the gate's end-row constants equal the library's CCD_WALL file (as written, not at run time)."""
+    import importlib.util
+    from basilisk_cupy.discretization import ccd_coefficients as CC
+    spec = importlib.util.spec_from_file_location("ccd_coefficients_file", CC.__file__)   # the file, fresh
+    fresh = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(fresh)
+    W = fresh.CCD_WALL
+    for kind, rows in O._WALL.items():
+        for label, r in rows.items():
+            w = W[kind][label]
+            assert tuple(r["terms"]) == tuple(w["terms"]), (kind, label)
+            assert np.allclose(r["implicit"], [float(v) for v in w["implicit"]], rtol=0, atol=1e-15), (kind, label)
+            assert np.allclose(r["explicit"], [float(v) for v in w["explicit"]], rtol=0, atol=1e-15), (kind, label)
+
+
+def check_wall_runtime_change():
+    """C on #551: CCD_WALL's extrapolate row II explicit set to 0 at run time -> the library's matrix changes; the gate,
+    whose reference is its own copy, refuses (end rows)."""
+    from basilisk_cupy.discretization import ccd
+    row = ccd.CCD_WALL["extrapolate"]["II"]                  # the dict the library's ccd_matrices reads
+    saved = row["explicit"]
+    clear = getattr(ccd.ccd_matrices, "cache_clear", lambda: None)
+    try:
+        row["explicit"] = tuple(0 * v for v in saved)
+        clear()
+        with O.trace() as tr:
+            O.call(ccd.ccd_matrices, 30, 1 / 30, "extrapolate", "extrapolate")
+    finally:
+        row["explicit"] = saved
+        clear()
+    rec = O.space_record(tr)
+    assert rec["space_ops"][0]["symbol"] == "未知" and rec["space_ops"][0]["match"].startswith("端の行")
+    assert rec["space_operator_class"] != "CCD"
+
+
+def test_wall_runtime_change():
+    check_wall_runtime_change()

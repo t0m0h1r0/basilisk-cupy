@@ -183,6 +183,17 @@ def _source_sha(func):
 CCD_LIB = "basilisk_cupy.discretization.ccd:ccd_matrices"
 # Chu-Fan's CCD interior rows, written here (not read from the library at run time)
 _CF = {"a1": 7.0 / 16.0, "A1": 15.0 / 16.0, "b1": 1.0 / 16.0, "be2": -1.0 / 8.0, "A2": 3.0, "b2": -9.0 / 8.0}
+# The end-row constants, written here from basilisk_cupy/discretization/ccd_coefficients.py (C on #551: not read from the
+# library at run time, so a run-time change of CCD_WALL cannot move the reference along with the operator). A test pins
+# this copy against the library's file.
+_WALL = {
+    "dirichlet": {"I": {"terms": ((2, 0), (1, 1), (2, 1)), "implicit": (1 / 2, 11 / 9, -1 / 6), "explicit": (32 / 27, -4.0, 76 / 27)},
+                  "II": {"terms": ((1, 0), (2, 1)), "implicit": (-3 / 4, 1 / 8), "explicit": (4.0, -21 / 4, 5 / 4)}},
+    "neumann": {"I": {"terms": ((2, 0), (1, 1), (2, 1)), "implicit": (3 / 10, 119 / 135, -11 / 90), "explicit": (-16 / 135, -2.0, 2.0)},
+                "II": {"terms": ((1, 1), (2, 1)), "implicit": (-8 / 9, 1 / 3), "explicit": (-8 / 9, 0.0, 0.0)}},
+    "extrapolate": {"I": {"terms": ((2, 0), (1, 1), (2, 1)), "implicit": (1 / 6, 1.0, -1 / 6), "explicit": (-2.0, 2.0)},
+                    "II": {"terms": ((1, 0), (2, 1)), "implicit": (3.0, 1 / 2), "explicit": (-3.0, 3.0)}},
+}
 
 
 def classify_ccd_closed(result, n, h, lo, hi):
@@ -190,10 +201,11 @@ def classify_ccd_closed(result, n, h, lo, hi):
     (d)): (1) the interior rows -- the returned (D1, D2) and their datum columns satisfy Chu-Fan's two coupled rows at
     every interior node (constants written above), and (2) the end rows -- the closure rows rebuilt here from the
     library's CCD_WALL constants (basilisk_cupy.discretization.ccd_coefficients) hold at both ends, with the datum
-    columns as the library's _closure_rows puts them. Both: ("CCD", "CCD（片側の閉じ方つき）"). The interior is checked
+    columns as the library's _closure_rows puts them. The end-row constants are the gate's own copy (_WALL), pinned by a
+test against the library's file. Both: ("CCD", "CCD（片側の閉じ方つき）"). The interior is checked
     through the coupled rows rather than the symbol: an eliminated non-periodic CCD is dense and its interior rows are
     not exactly translation-invariant, while the coupled rows hold exactly."""
-    from basilisk_cupy.discretization.ccd_coefficients import CCD_WALL
+    CCD_WALL = _WALL
     D1, D2, b1lo, b1hi, b2lo, b2hi = (np.asarray(x, float) for x in result)
     n = int(n)
     if D1.shape != (n, n) or D2.shape != (n, n):
