@@ -114,8 +114,10 @@ PRED_M2S = {
 T6_NS = (32, 48, 64, 96, 128)
 T6_STEPS = {32: 32768, 48: 32768, 64: 32768, 96: 32768, 128: 65536}
 T6_PREMISE = (128, 32768)
-T6_FORMULA = 8.09e-3                          # D (056d0f5): E_s = 8.09e-3 theta^6 (signed; v is the largest)
-T6_COEF = (0.9 * T6_FORMULA, 1.1 * T6_FORMULA)  # A's reading: the formula's 0.9 - 1.1 times (the M2s type)
+T6_FORMULA = 8.09e-3                          # D (056d0f5): E_s = 8.09e-3 theta^6 (signed; v is the largest): recorded
+T6_D_ERR = {32: 4.5572e-7, 48: 4.0389e-8, 64: 7.2118e-9, 96: 6.3477e-10, 128: 1.1260e-10}   # D's modal script
+#                                               (#518 f731c75, design/checks/482_111b_t6_modal.py): the values read
+T6_BAND = (0.9, 1.1)                          # A's reading: e(N) / D's value (the M2s-3 type)
 PRED_T6 = {
     "T6-0": {"D": "75.2：T₆ の相対の誤差 ÷ θ⁶ = +8.9e-5〜+9.2e-5（θ = 0.05〜0.39 で一定）：6 次。T₆ の記号は全ての波数で 1 以上（正）。"
                   "T₄ の相対の誤差 ÷ θ⁴ = −1.2152e-3",
@@ -131,7 +133,11 @@ PRED_T6 = {
                   "倍率つきの E_s/θ⁶：N = 32・48・64・96・128 で 7.94e-3・8.02e-3・8.05e-3・8.07e-3・8.08e-3。"
                   "u の成分が最大になる・e(N)/θ⁶ が N で 5 % を超えて動く、なら D の式が外れ。"
                   "後付けの範囲：符号つきの 8.09e-3 と格子の点の倍率は C の数（7454424777）を見た後に出した",
-             "A": "全ての N で e(N) ÷ θ⁶ が式の 0.9〜1.1 倍（[7.28e-3, 8.90e-3]、θ = 2π/N）。N による動き（最大 ÷ 最小 − 1）は記録"},
+             "A": "全ての N で e(N) ÷ D の台本の誤差が [0.9, 1.1]。e(N)/θ⁶ と、その N による動き（最大 ÷ 最小 − 1）は記録"},
+    "T6-3 の数": {"D": "#566 7454489630（足し）：写す数は台本（design/checks/482_111b_t6_modal.py、#518 head f731c75）の誤差 "
+                       "4.5572e-7・4.0389e-8・7.2118e-9・6.3477e-10・1.1260e-10（N = 32・48・64・96・128）。式の 8.09e-3 θ⁶ ではなく、この数を。"
+                       "台本はモードごとの半離散の、時間について厳密な解（時間の刻みは無い）",
+                  "A": "T6_D_ERR に写した。T6-3 はこの数で読む"},
     "退化": {"D": "（M2s と同じ型）誤差が 1e-11 より小さい本は読まない", "A": "どれかの本の誤差が 1e-11 未満なら、T6-2・T6-3 を読まない"},
 }
 
@@ -156,8 +162,9 @@ def t6_words(r):
         return w
     sl = [math.log(es[i] / es[i + 1]) / math.log(T6_NS[i + 1] / T6_NS[i]) for i in (len(T6_NS) - 3, len(T6_NS) - 2)]
     co = [x / (2 * math.pi / n) ** 6 for x, n in zip(es, T6_NS)]
-    w["T6-3"] = {"word": "当たり" if all(T6_COEF[0] <= c <= T6_COEF[1] for c in co) else "外れ", "errors": es, "coef": co,
-                 "spread": max(co) / min(co) - 1.0}
+    rt = [x / T6_D_ERR[n] for x, n in zip(es, T6_NS)]
+    w["T6-3"] = {"word": "当たり" if all(T6_BAND[0] <= q <= T6_BAND[1] for q in rt) else "外れ", "errors": es,
+                 "over_D": rt, "coef": co, "spread": max(co) / min(co) - 1.0}
     if w["T6-1"]["word"] != "当たり":
         w["T6-2"] = {"word": "確かめられない（前提）", "slopes": sl}
     else:
