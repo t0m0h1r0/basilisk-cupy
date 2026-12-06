@@ -252,7 +252,10 @@ def main(argv=None):
         print("stage=tools" if ok else "stage=stopped (tools)", flush=True)
         return 0 if ok else 1
     todo = sorted(runs(), key=lambda k: -k[2] ** 2 * k[3])
-    with ProcessPoolExecutor(int(os.environ.get("WORKERS", "2"))) as ex:
+    import multiprocessing
+    # spawn, not fork: the tool rows have initialised CUDA in this process, and a forked child cannot use it
+    # (the first launch of d293d35 stopped here with cudaErrorInitializationError, #573)
+    with ProcessPoolExecutor(int(os.environ.get("WORKERS", "2")), mp_context=multiprocessing.get_context("spawn")) as ex:
         list(ex.map(_do, [(outdir, k) for k in todo]))
     amp = {(f, s): amplification(64, s, f) for f in ("C10", "L") for s in (T16, 16)}
     R = {}

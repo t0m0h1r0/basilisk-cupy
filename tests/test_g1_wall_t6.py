@@ -173,6 +173,31 @@ def test_main_stops_on_tools_and_on_old_outputs(monkeypatch, tmp_path):
     assert WR.main([str(d), str(tmp_path / "x.json")]) == 2 and not ran        # never reads an old run back
 
 
+def test_pool_is_spawn(monkeypatch, tmp_path):
+    """#573's first launch: the tool rows initialise CUDA, so the pool's children must be spawned, not forked."""
+    seen = {}
+
+    class FakePool:
+        def __init__(self, n, mp_context=None):
+            seen["method"] = None if mp_context is None else mp_context.get_start_method()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def map(self, fn, items):
+            return []
+    import concurrent.futures as cf
+    monkeypatch.setattr(cf, "ProcessPoolExecutor", FakePool)
+    monkeypatch.setattr(WR, "tools", lambda: dict({r: {"ok": True} for r in WR.TOOL_ROWS},
+                                                   coef={"ok": True, "dev": 0.0}, ok=True))
+    monkeypatch.setattr(WR, "amplification", lambda n, s, f: 1.0)
+    WR.main([str(tmp_path / "o"), str(tmp_path / "r.json")])
+    assert seen["method"] == "spawn"
+
+
 def test_gate_under_main():
     """#566's lesson: the gate finds wall_pair_c10 under its module name (the run is python -m)."""
     src = open(W.__file__, encoding="utf-8").read()
