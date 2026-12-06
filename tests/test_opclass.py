@@ -258,6 +258,47 @@ def test_review_cases():
     check_review_cases()
 
 
+def check_review_cases_2():
+    """E 7449649622: call() refuses keyword arguments (they would be passed unrecorded); sizes other than 64 are
+    probed at their own size (N = 32 and 128: the CCD passes, G1 is CD); the gate's output carries space_ops with
+    module_sha (E 7449625663 important 2)."""
+    lib0 = lib_ccd()
+
+    def with_default(n, h, lo, hi="periodic"):              # a keyword dropped would still run (unrecorded)
+        return lib0(n, h, lo, hi)
+    with pytest.raises(TypeError):
+        with O.trace():
+            O.call(with_default, 32, 1 / 32, "periodic", hi="periodic")
+    for n in (32, 128):
+        with O.trace() as tr:
+            O.call(lib_ccd(), n, 1 / n, "periodic", "periodic")
+        rec = O.space_record(tr)
+        assert rec["space_operator_class"] == "CCD" and rec["space_ops"][0]["args"][0] == n
+        assert O.gate_space(rec, "CCD")[0] == "OK"
+        with O.trace() as tr:
+            O.call(g1_symbols(), n)
+        rec = O.space_record(tr)
+        assert rec["space_operator_class"] == "CD" and O.gate_space(rec, "CD")[0] == "OK"
+    # the CCD at N = 64 only, the central difference otherwise: called at 32 -> refused
+    lib = lib_ccd()
+
+    def only64(n, h, lo, hi):
+        return lib(n, h, lo, hi) if n == 64 else central2(n, h, lo, hi)
+    with O.trace() as tr:
+        O.call(renamed(only64, "basilisk_cupy.discretization.ccd", "ccd_matrices"), 32, 1 / 32, "periodic", "periodic")
+    assert O.space_record(tr)["space_ops"][0]["symbol"] == "基準"
+    import hashlib
+    import inspect as _i
+    out = O.gate_output(run_with(lib_ccd()), "CCD", "c" * 40)
+    with open(_i.getsourcefile(_i.unwrap(lib_ccd())), "rb") as fh:
+        sha = hashlib.sha256(fh.read()).hexdigest()
+    assert [(o["op"], o["module_sha"]) for o in out["space_ops"]] == [("basilisk_cupy.discretization.ccd:ccd_matrices", sha)]
+
+
+def test_review_cases_2():
+    check_review_cases_2()
+
+
 def test_table_pinned():
     """M6 / E's 7th: the table changes only with C / E approval -- written here again."""
     assert {k: v[:2] for k, v in O.TABLE.items()} == {
@@ -296,6 +337,9 @@ MUTANTS = [
     ("gate re-call cached", "            result = inspect.unwrap(obj)(*args)", "            result = obj(64, 1 / 64, \"periodic\", \"periodic\")"),
     ("head not checked", "    if not re.fullmatch(r\"[0-9a-f]{40}\", str(head)):", "    if False:"),
     ("gate sha of another file", "    with open(__file__, \"rb\") as fh:\n        code", "    with open(inspect.__file__, \"rb\") as fh:\n        code"),
+    ("keywords dropped (E 1)", "    if kw:\n        raise TypeError", "    if False:\n        raise TypeError"),
+    ("size fixed at 64 (E 2)", "        apply, n = row[2](result)\n", "        apply, n = row[2](result)\n        n = 64\n"),
+    ("ops not in the output", "            \"head\": head, \"space_ops\": ops}", "            \"head\": head, \"space_ops\": []}"),
     ("call not traced", "    for tr in _ACTIVE:\n        tr.add(func, args, result)", "    for tr in []:\n        tr.add(func, args, result)"),
 ]
 
@@ -311,7 +355,7 @@ def test_mutants_fail(name, old, new, monkeypatch):
         if not k.startswith("__") and k in mod.__dict__:
             monkeypatch.setattr(O, k, mod.__dict__[k])
     failed = False
-    for fn in (check_known_answers, check_mutants_m, test_table_pinned, check_review_cases):
+    for fn in (check_known_answers, check_mutants_m, test_table_pinned, check_review_cases, check_review_cases_2):
         try:
             fn()
         except (Exception, pytest.fail.Exception):             # noqa: BLE001 -- a wrong result or a crash

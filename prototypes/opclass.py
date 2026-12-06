@@ -225,10 +225,15 @@ def space_record(tr):
 
 
 def gate_space(scheme, need):
+    """(status, reason): see _gate."""
+    return _gate(scheme, need)[:2]
+
+
+def _gate(scheme, need):
     """The run's spatial operator against the class its plan row needs: (status, reason). The recorded class is not
     read as such: it is derived again from the named functions and must agree (M1, M5)."""
     if not all(k in scheme for k in ("space_operator_class", "space_ops", "space_scope")):
-        return "確かめられない", "空間の作用素の欄が無い"
+        return "確かめられない", "空間の作用素の欄が無い", []
     again_ops = []
     for o in scheme["space_ops"]:
         mod, _, qual = str(o.get("op", "")).partition(":")
@@ -237,31 +242,33 @@ def gate_space(scheme, need):
             for part in qual.split("."):
                 obj = getattr(obj, part)
         except (ImportError, AttributeError, ValueError):
-            return "確かめられない", "記録の作用素 %s が見つからない" % o.get("op")
+            return "確かめられない", "記録の作用素 %s が見つからない" % o.get("op"), again_ops
         try:
             args = tuple(o["args"])
             result = inspect.unwrap(obj)(*args)                 # computed afresh (no cache), the recorded arguments
         except Exception as exc:                              # noqa: BLE001
-            return "確かめられない", "記録の作用素 %s を呼べない：%s" % (o.get("op"), type(exc).__name__)
+            return "確かめられない", "記録の作用素 %s を呼べない：%s" % (o.get("op"), type(exc).__name__), again_ops
         again_ops.append(op_record(obj, args, result))
     again = _class_of(again_ops)
     if again != scheme["space_operator_class"]:
-        return "INVALID", "記録の類 %s と、作用素からの再導出 %s が違う" % (scheme["space_operator_class"], again)
+        return "INVALID", "記録の類 %s と、作用素からの再導出 %s が違う" % (scheme["space_operator_class"], again), again_ops
     if again != need:
-        return "INVALID", "要る類 %s、呼んだ作用素は %s" % (need, again)
-    return "OK", "%s（%s）" % (again, scheme["space_scope"])
+        return "INVALID", "要る類 %s、呼んだ作用素は %s" % (need, again), again_ops
+    return "OK", "%s（%s）" % (again, scheme["space_scope"]), again_ops
 
 
 def gate_output(scheme, need, head):
     """The gate's answer as a record (F 7449585946 3 (a); the key names as #544's merge_check reads them):
     space_operator_class (the class derived again; 確かめられない / INVALID as the status says), status, reason, need,
-    gate_sha256 (SHA-256 of this file, the gate's code), head (the 40-hex commit the gate ran at)."""
+    gate_sha256 (SHA-256 of this file, the gate's code), head (the 40-hex commit the gate ran at), space_ops (the
+    operators as the gate derived them again: op = module:qualname, args, symbol, module_sha = SHA-256 of the
+    operator's source file -- for #544 to tie C's cited functions to them, E 7449625663 important 2)."""
     import re
     if not re.fullmatch(r"[0-9a-f]{40}", str(head)):
         raise ValueError("head must be the 40-hex commit the gate ran at")
-    status, reason = gate_space(scheme, need)
+    status, reason, ops = _gate(scheme, need)
     with open(__file__, "rb") as fh:
         code = hashlib.sha256(fh.read()).hexdigest()
     cls = scheme.get("space_operator_class") if status == "OK" else status
     return {"space_operator_class": cls, "status": status, "reason": reason, "need": need, "gate_sha256": code,
-            "head": head}
+            "head": head, "space_ops": ops}
