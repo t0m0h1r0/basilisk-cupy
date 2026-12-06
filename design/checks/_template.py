@@ -509,6 +509,26 @@ def _absence_bad(lines):
     return out
 
 
+DOCPRED = ("式に入れただけ", "式に数を入れただけ")
+
+
+def _docpred_bad(lines):
+    """文書だけの見込みの数（台本の出力を名指していない物）を足す行（#422 の D の記録：#518 の 76.4 節の `E_s`・`E_t`〔順 120 で、0.873 倍・0.53 倍の誤りと分かった〕）。
+    止める行：(A) 見出し（`##`〜`#####`）に「見込み」が在り（「仮定つきの見込み」は除く）、その行に「台本：」も「数は無い」も無い物。
+              (B) 「式に入れただけ」「式に数を入れただけ」が在り、その行に「台本：」も「写す数ではない」も無い物。
+    取り消し線（~~）の中だけに在る行は数えない。"""
+    import re
+    out = []
+    for ln in lines:
+        bare = re.sub(r"~~.*?~~", "", ln)
+        head = re.match(r"^#{2,5}\s", bare) is not None
+        a = head and "見込み" in bare.replace("仮定つきの見込み", "") and "台本：" not in bare and "数は無い" not in bare
+        b = any(p in bare for p in DOCPRED) and "台本：" not in bare and "写す数ではない" not in bare
+        if a or b:
+            out.append(ln)
+    return out
+
+
 def _push(branch, pr, window=120.0):
     import os
     import subprocess
@@ -519,6 +539,13 @@ def _push(branch, pr, window=120.0):
     bad = _absence_bad(added)
     if bad:
         print("push しない（足した行に、探した範囲の無い「〜は無い」が %d 行）。行に「探した範囲：<開いた節・PR>」を書くか、語を直す：" % len(bad))
+        for ln in bad[:5]:
+            print("  " + ln[:160])
+        sys.exit(1)
+    bad = _docpred_bad(added)
+    if bad:
+        print("push しない（足した行に、台本を名指していない見込みの数が %d 行）。見込みの節の見出しに「台本：<design/checks の台本>」を書いて、数を台本の出力にする"
+              "（数の無い堅い行だけなら「数は無い」、ほかの担当が写さない数なら「写す数ではない」）：" % len(bad))
         for ln in bad[:5]:
             print("  " + ln[:160])
         sys.exit(1)
@@ -750,6 +777,22 @@ def _selftest():
             ok = got == want
             good = good and ok
             print("  無いの行・%s：止まる行 = %d  %s" % (nm, got, "当たり" if ok else "外れ"))
+        # 文書だけの見込みの数の確かめ。既知の違反の行＝#518 の 76.4 節の見出し（891d57a の文）と、75.2 節の、直す前の行の形
+        h764 = "### 76.4 見込み（流す前の固定。**型：周期・一様・一様な運ぶ速度。式が厳密な型なので、最小の組は「式の値」**。数は式に入れただけ）"
+        l752 = "- **周期の G1 への見込み（A が流す時。型：周期・一様。D は流していない：60.4 節の式に数を入れただけ）**：`T₆` + CCD の `D₂`"
+        rowsD = (("既知の違反：76.4 節の見出し", [h764], 1),
+                 ("既知の違反：式に数を入れただけの行", [l752], 1),
+                 ("見出しに台本を名指した", ["### 76.4 見込み（流す前の固定。台本：`design/checks/482_120_transport_modal.py` の出力）"], 0),
+                 ("見出しが「数は無い」", ["### 9.9 見込み（堅い行だけ：数は無い）"], 0),
+                 ("見出しの「仮定つきの見込み」", ["### 83.4 答え（証明・仮定つきの見込み・分からない）"], 0),
+                 ("見出しでない行の「見込み」", ["- 見込み 6 本、外れ 0 本。"], 0),
+                 ("取り消し線の中だけ", ["- ~~数は式に入れただけ~~ → 台本の値（76.6 節）"], 0),
+                 ("写す数ではない、と書いた行", ["- 目安（写す数ではない）：式に入れただけの値 0.3"], 0))
+        for nm, lines, want in rowsD:
+            got = len(_docpred_bad(lines))
+            ok = got == want
+            good = good and ok
+            print("  文書だけの見込み・%s：止まる行 = %d  %s" % (nm, got, "当たり" if ok else "外れ"))
     finally:
         shutil.rmtree(td, ignore_errors=True)
     print("門の確かめ：%s" % ("当たり" if good else "外れ"))
