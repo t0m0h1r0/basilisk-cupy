@@ -468,5 +468,30 @@ def measure_coeffs():
                   % (n, pe[3][0], pe[3][1], pe[4][0], pe[4][1], O["Hc"].min() * n, O["Hc"].max() * n, O["Hv"].min() * n, O["Hv"].max() * n))
 
 
+def measure_dump():
+    """主の形（K = R = 10・accp）の係数の表を、全桁で `design/checks/482_114_wall_t6_K10R10.json` に書く（A の門の写し・実験の台本の照らし用）。
+    添字の単位（h = 1）。`(𝔻 v)_i = (𝔻_ライブラリ v)_i + Σ_r [alpha[i][r] v_r + beta[i][r] (D₁v)_r + gamma[i][r] (D₂v)_r]`、i < K、r ≤ R。"""
+    import json
+    S = chosen("main")
+    out = {"what": "CCD から導いた T6（閉じ方：CCD の組の端の数点で作り替えた端の行）。#518 の 78 節の主の形",
+           "units": "添字の単位（h = 1）。D1・D2 は ccd_matrices(N + 1, 1.0, 'extrapolate', 'extrapolate') の 1 階・2 階",
+           "K": S["K"], "R": S["R"], "selection": "accp", "n_ref": NREF, "columns_checked": WC,
+           "hc": [float(v) for v in S["hc"]], "hv": [float(v) for v in S["hv"]],
+           "alpha": [[float(v) for v in r] for r in S["alpha"]], "beta": [[float(v) for v in r] for r in S["beta"]],
+           "gamma": [[float(v) for v in r] for r in S["gamma"]], "residual": S["residual"]}
+    path = os.path.join(_here, "482_114_wall_t6_K10R10.json")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    import hashlib
+    print("書いた：design/checks/482_114_wall_t6_K10R10.json（SHA-256 %s）。K = %d、R = %d、式の残差 %.1e" % (hashlib.sha256(open(path, "rb").read()).hexdigest(), S["K"], S["R"], S["residual"]))
+    # 書いた表から作り直した 𝔻 が、設計の 𝔻 と同じ事（N = 64・128）
+    back = json.load(open(path, encoding="utf-8"))
+    S2 = dict(S, alpha=np.array(back["alpha"]), beta=np.array(back["beta"]), gamma=np.array(back["gamma"]), hc=np.array(back["hc"]), hv=np.array(back["hv"]))
+    for n in (64, 128):
+        d = float(np.abs(build(n, S2)["D"] - build(n, S)["D"]).max() / np.abs(build(n, S)["D"]).max())
+        print("  表から作り直した 𝔻 と設計の 𝔻 の相対の差（N = %d）：%.1e" % (n, d))
+
+
 if __name__ == "__main__":
-    entry9(tools, main, {"coeffs": measure_coeffs}, PRED, TOOLS, __file__)
+    entry9(tools, main, {"coeffs": measure_coeffs, "dump": measure_dump}, PRED, TOOLS, __file__)
