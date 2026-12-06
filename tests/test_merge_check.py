@@ -325,6 +325,11 @@ def test_output_committed_after_the_run():
     ok = ident(regen=regen_g())
     assert reasons(ok, compare=ahead(["docs/figures/gate.json"]), fetch=LATER.get) == []
     assert reasons(ok, compare=ahead(["docs/figures/gate.json", "docs/notes/x.md"]), fetch=LATER.get) == []
+    # E 7450512506：門の出力が docs/ の外の正しい PR は通る（出力のファイル自体は間の変更から除く）
+    out_tree = dict(LATER, **{"out/gate.json": LATER["docs/figures/gate.json"]})
+    assert reasons(ident(out="out/gate.json", regen=regen_g()), compare=ahead(["out/gate.json"]), fetch=out_tree.get) == []
+    assert any("の他が変わった" in x for x in reasons(ident(out="out/gate.json", regen=regen_g()),
+               compare=ahead(["out/gate.json", "out/other.json"]), fetch=out_tree.get))
     cases = [
         (ahead(["docs/figures/gate.json", "basilisk_cupy/ccd.py"]), ok, "の他が変わった"),
         (lambda b: {"status": "diverged", "behind_by": 1, "files": []}, ok, "子孫でない"),
@@ -610,6 +615,7 @@ def test_compare_to_reads_status_and_files():
         MC.subprocess.run = _fake_run(json.dumps({"status": "ahead", "behind_by": 0, "files": ["docs/a.json"]}), 0, seen)
         assert MC._compare_to(H)(G) == {"status": "ahead", "behind_by": 0, "files": ["docs/a.json"]}
         assert seen[0][2].endswith("compare/%s...%s" % (G, H))
+        assert "previous_filename" in seen[0][4]                  # E 7450512506 軽微 1：改名の前の名も数える
         seen.clear()
         assert MC._compare_to(H)("main..x") is None and seen == []                      # 40 桁でなければ呼ばない
         MC.subprocess.run = _fake_run("", 1)

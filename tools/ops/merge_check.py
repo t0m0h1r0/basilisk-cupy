@@ -322,7 +322,7 @@ def _compare_to(head):
         if not re.fullmatch(r"[0-9a-f]{40}", base):
             return None
         p = subprocess.run(["gh", "api", "%s/compare/%s...%s" % (REPO, base, head), "--jq",
-                            "{status: .status, behind_by: .behind_by, files: [.files[]?.filename]}"],
+                            "{status: .status, behind_by: .behind_by, files: [.files[]? | .filename, (.previous_filename // empty)]}"],
                            capture_output=True, text=True)
         try:
             return json.loads(p.stdout) if p.returncode == 0 else None
