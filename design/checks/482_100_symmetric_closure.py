@@ -19,11 +19,16 @@ CD の G1 の壁の閉じ方は使っていない。ライブラリのコード�
   `--tools`
     (T1) 周期の `Q⁻¹N`（n = 32）が、ライブラリの周期の `h²D2` と一致（最大の成分の 1e-10 倍）。`Q⁻¹A` の行の和が 1。
     (T2) 内部の行：`A a_p = Q p_pt` が 3 次式まで厳密、4 次式で外れる（有理数）。
+    (T3) 〔1 回目の読みの後に足した〕ライブラリの周期の `T = I − h²D2/24`（n = 64）の 1 行で、`Σ_k k² t_k = −1/12`（1e-9）、`Σ_{k≥1} k² t_k = −1/24`：定理 100-1 の μ。
     (S1 感度) 連立の解き手：答えの分かっている場合（塊を付けない打ち切りのまま）は、行の和の条件を満たさない（食い違い 21/2 = 10.5 が出る）。
-  `--read`：見込みは PRED。 `--measure blocks`：解の係数、`Q_b` の固有値、`T_b` の性質（測るだけ）。
+  `--read`：見込みは PRED。 `--measure library`：ライブラリの片側の閉じ方（`extrapolate`）の `T` の、列の和（0 次の整合を保つ重み）と、行・列の 1 次のモーメント（測るだけ）。
 
 実行の記録
-  （まだ流していない）
+  `--tools`（コミット 329820a）：(T1) 1.2e-15・7.8e-16 ｜ (T2) 0・0・0・0・−21/16 ｜ (S1 感度) 21/2。全て当たり。
+  `--read`（コミット 329820a）：**見込み 2 本とも外れ**。X1：d = 1・2・3 の全てで、r = d + 2 でも r = d + 1 でも「解 無し」。X2：解が無いので読めず、外れ。
+    **外れの理由（読みの後。代数で確かめた：61.2 節の定理 100-1）**：数え上げが、対称な塊に効く恒等式を落としていた。対称な塊 Δ では `Σ_{ij} Δ_{ij}(j − i) = 0`。
+    一方、行の 1 次のモーメントを 0 にするには `Σ_{ij} Δ_{ij}(j − i) = −Σ_{k≥1} k² q_k = −12`（Q の打ち切りで欠けた分）が要る：**塊の大きさ r に依らず、解は無い**。
+    読みは、ここで止める（係数を替えて探さない）。この後に足した物：道具の行 T3（下）と、測るだけの行 `library`（ライブラリの片側の閉じ方の、列の和と列のモーメント）。
 """
 
 from __future__ import annotations
@@ -45,6 +50,7 @@ from _template import entry6  # noqa: E402
 TOOLS = {
     "T1": {"長さ": "該当しない：行列の一致"},
     "T2": {"長さ": "該当しない：有理数の恒等式"},
+    "T3": {"長さ": "該当しない：行列の成分（n = 64。対角から 32 セルまでの和：0.4553^32 = 1e-11）"},
     "S1 感度": {"長さ": "該当しない：有理数"},
 }
 
@@ -170,6 +176,14 @@ def tools():
         res.append(sum(a[m + 2] * avg_pow(m, k) for m in range(-2, 3)) - sum(q[m + 2] * sp.Integer(m) ** k for m in range(-2, 3)))
     ok["T2"] = all(v == 0 for v in res[:4]) and res[4] != 0
     print("(T2) 内部の行の食い違い（次数 0..4）：%s  %s" % ("・".join(str(v) for v in res), "当たり" if ok["T2"] else "外れ"))
+    n3 = 64
+    T3 = np.eye(n3) - ccd_matrices(n3, 1.0 / n3, "periodic", "periodic")[1] / (24.0 * n3 * n3)
+    ks = np.arange(-n3 // 2, n3 // 2)
+    row = np.array([T3[n3 // 2, (n3 // 2 + k) % n3] for k in ks])
+    m2 = float(np.sum(ks ** 2 * row))
+    mu = float(np.sum((ks[ks > 0] ** 2) * row[ks > 0]))
+    ok["T3"] = abs(m2 + 1.0 / 12.0) <= 1e-9 and abs(mu + 1.0 / 24.0) <= 1e-9
+    print("(T3) ライブラリの T の 2 次のモーメント %.10f（−1/12 = %.10f）、片側 μ = %.10f  %s" % (m2, -1.0 / 12.0, mu, "当たり" if ok["T3"] else "外れ"))
     Qt = trunc(q, 6)
     miss = 45 - sum(Qt[0, j] for j in range(6))
     ok["S1 感度"] = miss == sp.Rational(21, 2)
@@ -212,27 +226,22 @@ def main():
     return res
 
 
-def main_blocks():
-    for d in (1, 2, 3):
-        r = d + 2
-        sol, nfree, syms = solve_blocks(r, d)
-        if sol is None:
-            print("d = %d：解が無い" % d)
-            continue
-        print("d = %d、r = %d（自由度 %d）：%s" % (d, r, nfree, "、".join("%s = %s" % (s.name, sol[s]) for s in syms)))
-        n = 40
-        Q, A, _ = build(r, d, n)
-        evQ = np.linalg.eigvalsh(0.5 * (Q + Q.T))
-        evA = np.linalg.eigvalsh(0.5 * (A + A.T))
-        T = np.linalg.solve(Q, A)
-        evT = np.linalg.eigvals(T)
-        asym = float(np.abs(T - T.T).max() / np.abs(T).max())
-        D2 = 24.0 * (np.eye(n) - T)
-        ev2 = np.linalg.eigvals(D2)
-        print("  Q_b の固有値 %.3f〜%.3f、A_b の固有値 %.3f〜%.3f ｜ T_b：対称からの外れ ÷ 最大 %.3e、固有値の実部 %.4f〜%.4f、虚部の最大 %.2e ｜ D₂ = 24(I − T_b)：固有値の実部の最大 %.3e、虚部の最大 %.2e ｜ 端の行（T_b の行 0 の先頭 6 成分）%s"
-              % (evQ.min(), evQ.max(), evA.min(), evA.max(), asym, evT.real.min(), evT.real.max(), float(np.abs(evT.imag).max()), float(ev2.real.max()), float(np.abs(ev2.imag).max()),
-                 " ".join("%.4f" % v for v in T[0, :6])))
+def main_library():
+    from basilisk_cupy.discretization.ccd import ccd_matrices
+    for n in (32, 64):
+        h = 1.0 / n
+        D2 = ccd_matrices(n, h, "extrapolate", "extrapolate")[1]
+        T = np.eye(n) - (h * h / 24.0) * D2
+        idx = np.arange(n, dtype=float)
+        w = T.sum(axis=0)
+        rowsum = T.sum(axis=1)
+        rowm = np.array([np.sum(T[i, :] * (idx - i)) for i in range(n)])
+        colm = np.array([np.sum(T[:, f] * (idx - f)) for f in range(n)])
+        half = n // 2
+        print("n = %d：行の和 − 1 の最大 %.1e、行の 1 次のモーメントの最大 %.1e ｜ 列の和（先頭 8 つ）%s、最小 %.4f ｜ 列の 1 次のモーメント ÷ 列の和（先頭 8 つ）%s ｜ 左半分の、行のモーメントの和 %.6f、列のモーメントの和 %.6f（定理の μ の 2 倍 = −1/12 = %.6f）"
+              % (n, float(np.abs(rowsum - 1).max()), float(np.abs(rowm).max()), " ".join("%.4f" % v for v in w[:8]), float(w.min()),
+                 " ".join("%+.4f" % v for v in (colm / w)[:8]), float(rowm[:half].sum()), float(colm[:half].sum()), -1.0 / 12.0))
 
 
 if __name__ == "__main__":
-    entry6(tools, main, {"blocks": main_blocks}, PRED, TOOLS, __file__)
+    entry6(tools, main, {"library": main_library}, PRED, TOOLS, __file__)
