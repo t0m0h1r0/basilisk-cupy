@@ -519,6 +519,70 @@ def measure_split():
         print("右辺 0・%d ステップ（自由な減衰）：S-a %.4e｜(A1m) %.4e（%.2f 倍）｜(A3) %.4e（%.2f 倍）。解の大きさ %.3e" % (st, fsa, fmid, fmid / fsa, fa3, fa3 / fsa, float(np.abs(Z @ zF).max())))
 
 
+def sa_fast(Az, g, z, steps):
+    """S-a（いまの形）を、定数の行列・右辺 `g e^{−t}` に。行列の分解は 1 回。"""
+    from scipy.linalg import lu_factor, lu_solve
+    GAM = P115.GAM
+    tau = T_END / steps
+    lu = lu_factor(np.eye(Az.shape[0]) - GAM * tau * Az)
+    for k in range(steps):
+        t = k * tau
+        Z1 = lu_solve(lu, z + GAM * tau * g * math.exp(-(t + GAM * tau)))
+        K1 = (Z1 - z) / (GAM * tau)
+        z = lu_solve(lu, z + (1 - GAM) * tau * K1 + GAM * tau * g * math.exp(-(t + tau)))
+    return z
+
+
+def measure_v4():
+    """測るだけ（A の #518 7462432782 の 1）：79.5 節の V-4 を、本（S-a・4096 ステップ）で読む時の数。主（歪対称）と対照（保存）。"""
+    sl = lambda e0, e1, n0, n1: math.log(e0 / e1) / math.log(n1 / n0)   # noqa: E731
+    for form, nm in (("s", "主（歪対称）"), ("c", "対照（保存）")):
+        E, Ex = {}, {}
+        for n in (16, 24, 32):
+            O, Z, Az, F = P115.reduced(n, form)
+            g, z0, ue = Z.T @ P115.forcing0(n), Z.T @ P115.u_exact(n, 0.0), P115.u_exact(n, T_END)
+            Ex[n] = P115.space_error(n, form)[0]
+            for st in ((2048, 4096) if n == 32 else (4096,)):
+                E[(n, st)] = float(np.abs(Z @ sa_fast(Az, g, z0, st) - ue).max())
+        print("V-4・%s：S-a・4096 ステップの誤差（N = 16・24・32）%s、傾き %.3f・%.3f｜時間について厳密 %s｜前提：N = 32 の 2048 ステップ %.6e、(e(2048) − e(4096)) ÷ e(4096) = %+.2e｜丸めの積もり 1.3e-16 × 4096 ÷ e(32) = %.1e"
+              % (nm, "・".join("%.6e" % E[(n, 4096)] for n in (16, 24, 32)), sl(E[(16, 4096)], E[(24, 4096)], 16, 24), sl(E[(24, 4096)], E[(32, 4096)], 24, 32),
+                 "・".join("%.6e" % Ex[n] for n in (16, 24, 32)), E[(32, 2048)], (E[(32, 2048)] - E[(32, 4096)]) / E[(32, 4096)], 1.3e-16 * 4096 / E[(32, 4096)]))
+
+
+def measure_v7():
+    """測るだけ（同 3）：V-7（時間で変わる運ぶ場 `F(t) = F₀ + cos(Ωt) F₁`。運ぶ場の時刻を、段の時刻で／ステップの始めで）。`482_115` の `--measure extra` の (d) と同じ配置。"""
+    n, Om = 12, 20.0
+    O = P115.ops(n)
+    Z = O["Z"]
+    F0 = Z @ (Z.T @ P115.w_exact(n))
+    F1 = Z @ (Z.T @ P115.w_exact(n, amp=1.0, mean=(0.0, 0.0), ph=(2.1, 1.3)))
+    A0, A1 = Z.T @ (NU * P115.lap2(O) - P115.adv(O, F0, "s")) @ Z, -Z.T @ P115.adv(O, F1, "s") @ Z
+    z0 = Z.T @ P115.u_exact(n, 0.0)
+
+    def run(steps, frozen):
+        tau = T_END / steps
+        A = (lambda t: A0 + math.cos(Om * (math.floor(t / tau - 1e-9) * tau)) * A1) if frozen else (lambda t: A0 + math.cos(Om * t) * A1)
+        return P115.sdirk(A, z0, tau, steps)
+    ref = run(2048, False)
+    print("V-7 の配置：N = 12、ν = 0.05、右辺 0、始めの値 = 製造解の t = 0 の値（射影）、T = 0.25、Ω = 20、F₁ の最大 %.4f、F₀ の最大 %.4f" % (float(np.abs(F1).max()), float(np.abs(F0).max())))
+    for frozen in (False, True):
+        xs = [run(st, frozen) for st in (16, 32, 64, 128)]
+        e = [float(np.abs(Z @ (x - ref)).max()) for x in xs]
+        d = [float(np.abs(Z @ (xs[i] - xs[i + 1])).max()) for i in range(3)]
+        print("V-7・運ぶ場の時刻＝%s：細かい解（段の時刻・2048 ステップ）との差 %s（比 %s）｜逐次の差（16-32・32-64・64-128）%s（比 %.3f・%.3f）"
+              % ("ステップの始め" if frozen else "段の時刻", "・".join("%.4e" % v for v in e), "・".join("%.2f" % (e[i] / e[i + 1]) for i in range(3)),
+                 "・".join("%.4e" % v for v in d), d[0] / d[1], d[1] / d[2]))
+
+
+def measure_v1():
+    """測るだけ（同 4）：V-1（乱数の q と、射影した乱数の運ぶ場）。`482_115` の道具の行 S1 と同じ種（`rand_fields(12, 1)`）。"""
+    for n, seed in ((12, 1), (16, 1)):
+        O, q, Fp, Fr = P115.rand_fields(n, seed)
+        den = float(q @ q) * float(np.abs(Fp).max()) * n
+        vs, vc = abs(float(q @ P115.adv(O, Fp, "s") @ q)) / den, abs(float(q @ P115.adv(O, Fp, "c") @ q)) / den
+        print("V-1・N = %d・種 %d：`|qᵀN q| ÷ (‖q‖² ‖F‖_∞/h)`：歪対称 %.2e、保存 %.6e。‖F‖_∞ = %.6f、‖q‖² = %.6f、離散の発散の最大 %.1e" % (n, seed, vs, vc, float(np.abs(Fp).max()), float(q @ q), float(np.abs(O["D"] @ Fp).max())))
+
+
 def measure_diffs():
     """測るだけ：A が本で読める形の数（逐次の差、一様な流れから始めた 1 ステップ目の乱れ）。配置は 86 節の仕様と同じ（N = 12）。"""
     n = 12
@@ -542,4 +606,4 @@ def measure_diffs():
 
 
 if __name__ == "__main__":
-    entry10(tools, main, {"spec": measure_spec, "diffs": measure_diffs, "split": measure_split}, PRED, TOOLS, __file__)
+    entry10(tools, main, {"spec": measure_spec, "diffs": measure_diffs, "split": measure_split, "v4": measure_v4, "v7": measure_v7, "v1": measure_v1}, PRED, TOOLS, __file__)
