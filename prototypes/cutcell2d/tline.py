@@ -368,3 +368,27 @@ def _solve_reduced(M, D, b_idx, s_idx, binfo, Ds, diag, nP, nF, h, f, perturbs, 
             ginfo = {"flag": int(flag), "iterations": its[0], "lam": float(x[-1])}
     info = {"blocks": len(blks), "gmres": ginfo}
     return (out[0], info) if not perturbs else (out[0], out[1:], info)
+
+
+def K_T_dense(mesh):
+    """The dense K of the line-wise T form (small meshes; the structure rows): K = D_b M_b^-1 D_b^T + K_s +
+    sum_k D_k T diag(b) T^T D_k^T (T dense per block, from checked_system)."""
+    D, M = mesh.operators()
+    D = D.toarray() if hasattr(D, "toarray") else np.asarray(D)
+    M = M.toarray() if hasattr(M, "toarray") else np.asarray(M)
+    h, nF = mesh.h, mesh.nF
+    blks, _ = blocks(mesh)
+    in_blk = np.zeros(nF, bool)
+    for (_, _, dofs, _) in blks:
+        in_blk[dofs] = True
+    rest = np.flatnonzero(~in_blk)
+    Mr = M[np.ix_(rest, rest)]
+    K = D[:, rest] @ np.linalg.solve(Mr, D[:, rest].T)
+    diag = np.diag(M)
+    for (_, _, dofs, per) in blks:
+        m = len(dofs)
+        _, _, T, _ = checked_system(m, h, per)
+        bb = 1.0 / (T.T @ diag[dofs])
+        Dk = D[:, dofs]
+        K += Dk @ T @ np.diag(bb) @ T.T @ Dk.T
+    return K, D
