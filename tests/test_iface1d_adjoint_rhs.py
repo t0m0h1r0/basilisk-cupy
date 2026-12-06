@@ -7,6 +7,7 @@ import os
 import tempfile
 import types
 
+import numpy as np
 import pytest
 
 from prototypes.iface1d import adjoint as A
@@ -127,26 +128,43 @@ def _fake_case(r, res):
     return {"n": [144, 784], "res_max": res, "rows": rows}
 
 
-def run_main_fake(res_of_r, tvi_ok=True):
-    """E #557 7454495920: main with fake cases / structure / tools; returns (rc, record)."""
+def _fake_tvii(ok=True):
+    v = {"plain": [1.0] * 3, "bit_equal": True, "slopes": [[4.0, 4.0]] * 4, "spread": [0.8, 2.7], "unread": True}
+    g = dict(v, spread=[0.03, 0.02], unread=False)
+    return {"0.5_1000": v, "0.5_10": g, "zero": {"spread": [0.0, 0.0], "unread": False}, "ok": ok}
+
+
+def run_main_fake(res_of_r, tvi_ok=True, tvii_ok=True, round_cases=()):
+    """E #557 7454495920: main with fake cases / structure / tools; returns (rc, record). round_cases: (a, r) whose
+    interior rows are 読めない（丸め） (E #557 7455772253)."""
     G = R.main.__globals__                                # the module whose main runs (also a mutant's)
-    saved_G = {k: G[k] for k in ("t_iv", "t_v", "t4_i", "t4_ii", "t_vi", "v1_rows")}
+    saved_G = {k: G[k] for k in ("t_iv", "t_v", "t4_i", "t4_ii", "t_vi", "v1_rows", "t_round")}
+    seen = []
     saved_A = {k: getattr(A, k) for k in ("gate_row", "t1_row", "tools_v13", "read_case_spec", "structure")}
     st = {"D1": 1e-16, "D2_re": 0.0, "D3": 0.0, "D5_BE": 1.0, "D5_TR": 1.0, "D5_BE_pow": 1.0, "D5_TR_pow": 1.0,
           "v13": {"D1": 1e-16, "path": "eig", "pow": 1.0}}
     G.update({"t_iv": lambda: {"ok": True}, "t_v": lambda: {"ok": True, "ratio": {"x": 1.0}},
               "t4_i": lambda: {"ok": True}, "t4_ii": lambda: {"ok": True},
-              "t_vi": (G["t_vi"] if tvi_ok else (lambda: {"ok": False})), "v1_rows": lambda: {"x": [1.0005, 1.0001]}})
+              "t_vi": (G["t_vi"] if tvi_ok else (lambda: {"ok": False})), "v1_rows": lambda: {"x": [1.0005, 1.0001]},
+              "t_round": lambda: _fake_tvii(tvii_ok)})
     A.gate_row = lambda: {"status": "OK", "class": "CCD", "record": {}}
     A.t1_row = lambda: {"ok": True, "slope": 2.0}
     A.tools_v13 = lambda: {"ok": True}
-    A.read_case_spec = lambda a, r, corr=0: _fake_case(r, res_of_r(r))
+    def fake_case(a, r, corr=0, rounding=False, refine_ratios=()):
+        seen.append((rounding, tuple(refine_ratios)))
+        c = _fake_case(r, res_of_r(r))
+        if (a, r) in round_cases:
+            for nm in ("Linf", "L2v13"):
+                c["rows"]["Q1c|内部|%s" % nm]["round_unread"] = True
+        return c
+    A.read_case_spec = fake_case
     A.structure = lambda n, ph, r: dict(st)
     fd, p = tempfile.mkstemp(suffix=".json")
     os.close(fd)
     try:
         rc = R.main([p])
         rec = json.load(open(p, encoding="utf-8"))
+        rec["_seen"] = seen
     finally:
         os.remove(p)
         G.update(saved_G)
@@ -165,6 +183,94 @@ def check_main_wiring():
     assert rc == 0 and rec["words"]["v1.3"].get("残差") == "読めない（残差）" and len(rec["c_slopes"]) == 12
     rc, rec = run_main_fake(lambda r: 1e-12, tvi_ok=False)          # (vi) failing stops the run
     assert rc == 1 and rec["words"] == {"all": "読まない（道具の行）"}
+    # the re-measure (F 7455733487, E 7455772253)
+    rc, rec = run_main_fake(lambda r: 1e-12, tvii_ok=False)         # (vii) failing stops the run
+    assert rc == 1 and rec["words"] == {"all": "読まない（道具の行）"} and rec["tools"]["vii"]["ok"] is False
+    rc, rec = run_main_fake(lambda r: 1e-12)
+    assert rc == 0 and set(rec["_seen"]) == {(True, (1e3,))} and "numpy" in rec["env"]
+    assert rec["words"]["v1.3"]["M1"] == "内部 3.8 以上" and rec["pred_read"]["V3"] == "当たり"
+    rc, rec = run_main_fake(lambda r: 1e-12, round_cases=((0.5, 1e3),))   # one case not reproduced: not read
+    assert rec["words"]["v1.3"]["M1"] == "確かめられない（丸め）" and rec["pred_read"]["V3"] == "確かめられない（丸め）"
+    assert rec["pred_read"]["際"] == "当たり"
+
+
+def check_round():
+    """E #557 7455772253 (A1, A2): the row perturbation, the slopes' spread line 0.2, either floor stops."""
+    L = np.array([[2e9, 1e-160, 0.0], [0.0, 3.0, -1.0], [5.0, 0.0, 0.0]])
+    d = A.mat_add_row(L, np.random.default_rng(0), 1e-16)
+    assert np.all(d[L == 0] == 0) and np.all(d[L != 0] != 0)
+    assert abs(d[0, 1]) > 1e-9                                 # absolute (row max x 1e-16), not relative to 1e-160
+    assert np.all(np.abs(d) <= 1e-16 * np.abs(L).max(axis=1, keepdims=True) * 10)
+    assert np.all(A.mat_add_row(L, np.random.default_rng(0), 0.0) == 0)
+    K = ("Q1c", "内部")
+
+    def fake(delta):
+        def eog(n, a, r, perturb=None, mode="adjoint", corr=0, consts=None, mat_rng=None, refine=0, mat_eps=None):
+            p = 4.0 if mat_rng is None else 4.0 + delta
+            if mat_rng is not None:
+                mat_rng.standard_normal(1)
+            return {"res": 0.0, K: (n ** -p, None, None)}
+        return eog
+    saved = A.errors_one_grid
+    try:
+        for delta, want in ((0.25, True), (0.15, False), (-0.25, True), (0.0, False)):
+            A.errors_one_grid = fake(delta)
+            rr = A.round_rep(0.5, 1e3, ns=[528, 656, 784])["Q1c|内部|Linf"]
+            assert rr["unread"] is want and abs(max(rr["spread"]) - abs(delta)) < 1e-9, (delta, rr)
+    finally:
+        A.errors_one_grid = saved
+    rows = [(0.5, 1e3, {"order": [4.0, 4.0], "under_floor": False, "round_unread": True}),
+            (0.25, 10.0, {"order": [4.0, 4.0], "under_floor": False})]
+    assert A.word_line(rows, 3.8) == "unread_round"
+    rows[0][2]["under_floor"] = True
+    assert A.word_line(rows, 3.8) == "unread"                    # the value floor first
+    rec = _rec()
+    for c in rec.values():
+        c["rows"]["c|Linf"]["round_unread"] = False
+    k = next(iter(k for k in rec if k[1] != 1.0))
+    rec[k]["rows"]["Q1c|内部|Linf"]["round_unread"] = True
+    rec[k]["rows"]["c|Linf"]["round_unread"] = True
+    assert R.read_slopes(rec, "Q1c|内部|Linf", lambda v: v >= 3.5) == "確かめられない（丸め）"
+    assert R.read_c_slope(rec)[1] == "確かめられない（丸め）"
+
+
+def check_t_round():
+    """(vii) with the real solver (BLAS threads as the run: the bit check needs 1), then its ok-rule on fakes."""
+    t = R.t_round()
+    assert t["0.5_1000"]["unread"] and not t["0.5_10"]["unread"] and t["zero"]["spread"] == [0.0, 0.0]
+    saved = A.round_rep
+    try:
+        A.round_rep = lambda a, r, corr=0, ns=None, plain=None, eps=None, **kw: {"Q1c|内部|Linf": {
+            "slopes": [], "spread": [0.0, 0.0], "unread": False}}               # the violation not caught
+        assert R.t_round()["ok"] is False
+    finally:
+        A.round_rep = saved
+    return t
+
+
+def test_t_round():
+    import os
+    t = check_t_round()
+    if os.environ.get("OPENBLAS_NUM_THREADS") == "1" or os.environ.get("OMP_NUM_THREADS") == "1":
+        assert t["ok"] and t["0.5_1000"]["bit_equal"] and t["0.5_10"]["bit_equal"]
+
+
+def test_round():
+    check_round()
+
+
+def test_round_real_small():
+    """The real solver on small grids (known answers): ratio 10 reproduces its slopes; zero perturbation: spread 0."""
+    ns = [144, 272, 400]
+    rr = A.round_rep(0.5, 10.0, R.CORR, ns)["Q1c|内部|Linf"]
+    assert not rr["unread"] and max(rr["spread"]) < 0.05, rr
+    z = A.round_rep(0.5, 1e3, R.CORR, ns, eps=0.0)["Q1c|内部|Linf"]
+    assert z["spread"] == [0.0, 0.0]
+
+
+def test_round_constants():
+    assert A.MAT_EPS == 1e-16 and A.ROUND_DRAWS == 3 and A.ROUND_LINE == 0.2 and R.ROUNDING is True
+    assert R.REFINE_RATIOS == (1e3,) and set(R.REC_707F) == {(0.5, 1e3), (0.5, 10.0)}
 
 
 def test_main_wiring():
@@ -215,7 +321,7 @@ MUTANTS = [
     (R, "V1 tol", "def read_v1(rows, tol=1e-3):", "def read_v1(rows, tol=2e-3):"),
     (A, "make_words gate unscaled", "    if any(c[\"res_max\"] > res_line(k[1], res_scaled) for k, c in rec.items()):",
      "    if any(c[\"res_max\"] > res_line(k[1], False) for k, c in rec.items()):"),
-    (R, "t_vi ignored in ok", "t4[\"ok\"] and tvi[\"ok\"])", "t4[\"ok\"])"),
+    (R, "t_vi ignored in ok", "t4[\"ok\"] and tvi[\"ok\"] and tvii", "t4[\"ok\"] and tvii"),
     (R, "words use RES_SCALED false", "A.make_words_spec(cases, tools, \"L2v13\", CONST_ROW, RES_SCALED)",
      "A.make_words_spec(cases, tools, \"L2v13\", CONST_ROW, False)"),
     (R, "rd readable false", "    rd = readable(cases, RES_SCALED)", "    rd = readable(cases, False)"),
@@ -225,6 +331,17 @@ MUTANTS = [
      "        vals[\"inner\"].append(np.abs((e - e.mean())[inner]).max())"),
     (R, "T4 (i) bump dropped", "        e = h ** 4 * T4_G(x) + h * h * np.sum(", "        e = h ** 4 * T4_G(x) + 0 * h * h * np.sum("),
     (R, "T4 (ii) range", "(2.9 <= v <= 3.1) if \"|Q1a|\" in k else (3.9 <= v <= 4.1)", "(2.9 <= v <= 4.1)"),
+    (A, "round line 0.2 -> 0.3", "\"unread\": bool(max(sp) > ROUND_LINE)}", "\"unread\": bool(max(sp) > 0.3)}"),
+    (A, "round only the worst pair", "\"unread\": bool(max(sp) > ROUND_LINE)}", "\"unread\": bool(min(sp) > ROUND_LINE)}"),
+    (A, "round relative perturbation", "    return eps * np.abs(L).max(axis=1, keepdims=True) * rng.standard_normal(L.shape) * (L != 0)",
+     "    return eps * np.abs(L) * rng.standard_normal(L.shape) * (L != 0)"),
+    (A, "round ignored in word_line", "    if any(x[2].get(\"round_unread\") for x in sel):", "    if False:"),
+    (A, "M1 round word dropped", "\"確かめられない（丸め）\" if \"unread_round\" in m1 else", ""),
+    (R, "V3 round ignored", "    if any(x.get(\"round_unread\") for x in rows):", "    if False:"),
+    (R, "V2 round ignored", "        rnd = rnd or bool(row.get(\"round_unread\"))", "        rnd = False"),
+    (R, "vii ignored in ok", "tvi[\"ok\"] and tvii[\"ok\"])", "tvi[\"ok\"])"),
+    (R, "no rounding in the cases", "A.read_case_spec(a, r, corr=CORR, rounding=ROUNDING,", "A.read_case_spec(a, r, corr=CORR, rounding=False,"),
+    (R, "t_round (a) dropped", "    out[\"ok\"] = bool(v[\"unread\"] and not g[\"unread\"]", "    out[\"ok\"] = bool(not g[\"unread\"]"),
     (A, "Q1c as every mean", "           \"Q1c\": {\"err\": uh - u - (uh - u)[inner].mean(),", "           \"Q1c\": {\"err\": uh - u - (uh - u).mean(),"),
 ]
 
@@ -236,8 +353,9 @@ def test_mutants_fail(mod, name, old, new, monkeypatch):
     mut = types.ModuleType("mut")
     mut.__file__ = mod.__file__
     exec(compile(src.replace(old, new), "mut", "exec"), mut.__dict__)
-    names = (("b2", "b3", "jumps", "correction", "c_error", "quantities", "res_line", "make_words_spec") if mod is A else
-             ("c_measured", "c_formula", "t_iv", "t_v", "t4_i", "t4_ii", "t4_ii_ok", "t_vi", "read_v1", "read_slopes", "read_c_slope", "readable", "main"))
+    names = (("b2", "b3", "jumps", "correction", "c_error", "quantities", "res_line", "make_words_spec", "word_line",
+              "round_rep", "mat_add_row") if mod is A else
+             ("c_measured", "c_formula", "t_iv", "t_v", "t4_i", "t4_ii", "t4_ii_ok", "t_vi", "read_v1", "read_slopes", "read_c_slope", "readable", "main", "t_round"))
     for k in names:
         monkeypatch.setattr(mod, k, getattr(mut, k))
     if mod is R:
@@ -246,7 +364,7 @@ def test_mutants_fail(mod, name, old, new, monkeypatch):
         for k in names:
             monkeypatch.setattr(R.A, k, getattr(mut, k))
     failed = False
-    for fn in (check_formula, check_readings, check_stop, check_t4, check_main_wiring):
+    for fn in (check_formula, check_readings, check_stop, check_t4, check_main_wiring, check_round, check_t_round):
         try:
             fn()
         except (Exception, pytest.fail.Exception):          # noqa: BLE001

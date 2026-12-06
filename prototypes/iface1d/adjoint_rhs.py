@@ -22,7 +22,16 @@ extrapolate closures), T1 the reference 2nd order, the phase row, v1.3 (i)-(iii)
   (iv) ratio 1: [1/beta] = 0, the correction is exactly zero: every error equal with and without it;
   (v) D's 70.1 T1 known answer: the uncorrected flux constant over the h^2 + h^3 formula, N = 336, ratio 10, phases
       (0.2, 0.6), (0.4, 0.8), (0.8, 0.4): D's 1.0002, 1.0004, 1.0002 within 1e-4.
-Usage: python -m prototypes.iface1d.adjoint_rhs <out.json> [--tools]
+The re-measure (F #557 7455733487, once; E's definition #557 7455772253 -- the measure only, the lines unchanged):
+  (A2) L + (1e-16 x each row's largest |element|) x a normal on its non-zero elements (A.mat_add_row);
+  (A1) the last two slopes (528 -> 656 -> 784) of every row for the plain solve and 3 such draws (seed fixed): a row
+       whose slopes spread over 0.2 in either pair is 読めない（丸め）; a word that would use such a row is
+       確かめられない（丸め） (no word from the readable cases only); the value floor x 10 stays (either one stops);
+  refinement (2 steps, residual in long double) on the ratio 1e3 cases: recorded beside, not read;
+  tool row (vii) BEFORE any word: (a) the known violation (phase 1/2, ratio 1e3, plain) is 読めない（丸め）, (b) the
+       known good case (phase 1/2, ratio 10) is readable, (c) with the perturbation 0 the spread is 0, (d) the plain
+       errors (528, 656, 784) of both equal the approved run's record (707f66e) bit for bit (BLAS threads 1).
+Usage: OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m prototypes.iface1d.adjoint_rhs <out.json> [--tools]
 """
 
 from __future__ import annotations
@@ -40,6 +49,11 @@ SPEC_V14_FIXED = True                      # E v1.4 fixed (#145 7454087004)
 CONST_ROW = "Q1c"                          # v1.4: the constant by the interior nodes' mean (D 70.3)
 RES_SCALED = True                          # v1.4: the residual gate 1e-10 max(1, r)
 D_T1 = {(0.2, 0.6): 1.0002, (0.4, 0.8): 1.0004, (0.8, 0.4): 1.0002}
+ROUNDING = True                            # the re-measure (F 7455733487, E 7455772253)
+REFINE_RATIOS = (1e3,)                     # F (b): refinement recorded for these ratios (not read)
+# (vii)(d): Q1c|内部|Linf at n = 528, 656, 784 of the approved run (commit 707f66e, docs/figures/iface1d_adjoint_rhs.json)
+REC_707F = {(0.5, 1e3): [2.686002714471528e-09, 1.1309311892160942e-09, 6.092797599090621e-10],
+            (0.5, 10.0): [2.722761902039399e-09, 1.1416226492532394e-09, 5.612832520450111e-10]}
 
 PRED_SOURCE = "D：#518 70 節（head 9150f17）・#482 7451843191。A：その読み（この台本の行）"
 PRED = {
@@ -58,6 +72,10 @@ PRED = {
                "（E の線では、D の解き手で比 1e3 は 1 つ通り 2 つ通らない）",
           "A": "版 1.3 の語：M1＝内部 3.8 以上、M2＝界面の近く 2 次以上"},
     "R1-R3": {"D": "見込み無し", "A": "記録だけ（語は出す）"},
+    "丸め": {"D": "（D の見込みではない。測りの定義：E #557 7455772253、F の決め 7455733487。再測は 1 回だけ）",
+             "A": "行列の揺れ（各行の最大の 1e-16 倍、0 でない要素）3 本と素の値の 4 つで、最後の 2 対の傾きの差が 0.2 を超える行は"
+                  "「読めない（丸め）」。その行を使う語（V3・M1 など）は「確かめられない（丸め）」。値の床（10 倍）も残し、どちらかで止める。"
+                  "比 1e3 の反復改良の値は記録だけ。全ての組が読めなくても、それは「この精度では測れない」で、方式の外れでも届いたでもない"},
 }
 
 
@@ -161,17 +179,20 @@ def read_v1(rows, tol=1e-3):
 
 
 def read_slopes(rec, key, test, ratios_skip=()):
-    """Every read case's last two slopes of row ``key`` pass ``test``: '当たり' / '外れ' / '読めない'."""
+    """Every read case's last two slopes of row ``key`` pass ``test``: '当たり' / '外れ' / '読めない' /
+    '確かめられない（丸め）' (a case's slopes not reproduced under the matrix perturbation, E 7455772253)."""
     rows = [c["rows"].get(key) for (a, r), c in rec.items() if r not in ratios_skip]
     if any(x is None or x["under_floor"] or any(v is None for v in x["order"]) for x in rows):
         return "読めない"
+    if any(x.get("round_unread") for x in rows):
+        return "確かめられない（丸め）"
     return "当たり" if all(test(v) for x in rows for v in x["order"]) else "外れ"
 
 
 def read_c_slope(rec):
     """V2: |c| slope from the first to the last grid >= 3.6 (ratios != 1); the last grid's |c| under 10 x the measured
     floor (``under_floor``): 読めない (C #557 7452137201)."""
-    out, under = {}, False
+    out, under, rnd = {}, False, False
     for (a, r), c in rec.items():
         if r == 1.0:
             continue
@@ -179,8 +200,11 @@ def read_c_slope(rec):
         e = row["err"]
         out["%g_%g" % (a, r)] = math.log(e[0] / e[-1]) / math.log(c["n"][-1] / c["n"][0])
         under = under or bool(row["under_floor"])
+        rnd = rnd or bool(row.get("round_unread"))
     if under:
         return out, "読めない"
+    if rnd:
+        return out, "確かめられない（丸め）"
     return out, ("当たり" if all(v >= 3.6 for v in out.values()) else "外れ")
 
 
@@ -195,6 +219,38 @@ def t_vi():
     return {"ok": all(abs(A.res_line(r, True) - v) <= 1e-12 * v for r, v in want.items())}
 
 
+def t_round():
+    """(vii) E 7455772253 5 + 6: (a) known violation unreadable, (b) known good readable, (c) zero perturbation zero
+    spread, (d) the plain errors equal the approved record bit for bit."""
+    K = "Q1c|内部|Linf"
+    ns = [16 * q for q in A.SPEC_QS][-3:]
+    out = {}
+    for (a, r), want in REC_707F.items():
+        plain = [A.errors_one_grid(n, a, r, corr=CORR) for n in ns]
+        got = [p[("Q1c", "内部")][0] for p in plain]
+        rr = A.round_rep(a, r, CORR, ns, plain)[K]
+        out["%g_%g" % (a, r)] = {"plain": got, "bit_equal": got == want, "slopes": rr["slopes"], "spread": rr["spread"],
+                                 "unread": rr["unread"]}
+        if r == 1e3:
+            z = A.round_rep(a, r, CORR, ns, plain, eps=0.0)[K]
+            out["zero"] = {"spread": z["spread"], "unread": z["unread"]}
+    v, g = out["0.5_1000"], out["0.5_10"]
+    out["ok"] = bool(v["unread"] and not g["unread"] and out["zero"]["spread"] == [0.0, 0.0]
+                     and not out["zero"]["unread"] and v["bit_equal"] and g["bit_equal"])
+    return out
+
+
+def env_record():
+    """E 6: the BLAS threads and the versions."""
+    import os
+    info = {"numpy": np.__version__, "threads": {k: os.environ.get(k) for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS")}}
+    try:
+        info["blas"] = np.show_config(mode="dicts")["Build Dependencies"]["blas"]
+    except Exception as exc:                       # noqa: BLE001 -- recorded
+        info["blas"] = "読めない：%s" % type(exc).__name__
+    return info
+
+
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     rec = {"pred": PRED, "pred_source": PRED_SOURCE, "spec": {"version": "1.3", "v1.4_fixed": SPEC_V14_FIXED,
@@ -207,14 +263,21 @@ def main(argv=None):
     tiv, tv, t4 = t_iv(), t_v(), {"i": t4_i(), "ii": t4_ii()}
     t4["ok"] = t4["i"]["ok"] and t4["ii"]["ok"]
     tvi = t_vi()
+    tvii = t_round() if ROUNDING else {"ok": True, "skipped": True}
+    rec["env"] = env_record()
     rec["tools"] = {"T0": {x: tools["T0"][x] for x in ("status", "class")}, "T1": tools["T1"], "phase": tools["phase"],
-                    "v13": t13, "iv": tiv, "v": tv, "T4": t4, "vi": tvi}
+                    "v13": t13, "iv": tiv, "v": tv, "T4": t4, "vi": tvi, "vii": tvii}
     rec["tool_record"] = tools["T0"]["record"]
     ok = (tools["T0"]["status"] == "OK" and tools["T0"]["class"] == "CCD" and tools["T1"]["ok"] and tools["phase"]
-          and t13["ok"] and tiv["ok"] and tv["ok"] and t4["ok"] and tvi["ok"])
+          and t13["ok"] and tiv["ok"] and tv["ok"] and t4["ok"] and tvi["ok"] and tvii["ok"])
     print("TOOLS T0=%s/%s T1=%s phase=%s v13=%s iv=%s v=%s T4=%s/%s %s" % (
         tools["T0"]["status"], tools["T0"]["class"], tools["T1"]["ok"], tools["phase"], t13["ok"], tiv["ok"], tv["ok"],
         t4["i"]["ok"], t4["ii"]["ok"], {k: round(v, 6) for k, v in tv["ratio"].items()}), flush=True)
+    if ROUNDING:
+        print("TOOLS vii=%s violation=%s/%s good=%s/%s zero=%s bit=%s/%s" % (
+            tvii["ok"], tvii["0.5_1000"]["unread"], [round(x, 3) for x in tvii["0.5_1000"]["spread"]],
+            tvii["0.5_10"]["unread"], [round(x, 3) for x in tvii["0.5_10"]["spread"]], tvii["zero"]["spread"],
+            tvii["0.5_1000"]["bit_equal"], tvii["0.5_10"]["bit_equal"]), flush=True)
     stop = None
     if argv[1:] == ["--tools"]:
         stop = "stage=tools"
@@ -228,7 +291,8 @@ def main(argv=None):
         json.dump(rec, open(argv[0], "w"), ensure_ascii=False, default=float, indent=1, sort_keys=True)
         print(stop, flush=True)
         return 0 if stop == "stage=tools" else 1
-    cases = {(a, r): A.read_case_spec(a, r, corr=CORR) for a in A.SPEC_PHASES for r in A.SPEC_RATIOS}
+    cases = {(a, r): A.read_case_spec(a, r, corr=CORR, rounding=ROUNDING, refine_ratios=REFINE_RATIOS if ROUNDING else ())
+             for a in A.SPEC_PHASES for r in A.SPEC_RATIOS}
     st = [A.structure(16 * q, A._phase_pair(a), r) for a in A.SPEC_PHASES for r in A.SPEC_RATIOS for q in A.SPEC_QS[:2]]
     words = A.make_words_spec(cases, tools, "L2v13", CONST_ROW, RES_SCALED)
     words.update(A.m34_v13(st))

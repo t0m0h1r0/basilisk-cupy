@@ -445,13 +445,37 @@ def c_error(d, n, g):
     return float(np.mean(d[df > 10]))
 
 
-def quantities(n, a, r, perturb=None, mode="adjoint", corr=0):
+def _solve_bordered(A, rhs, refine=0):
+    """(solution, residual relative to max|rhs|, residual before refinement). refine > 0: that many steps of iterative
+    refinement with the residual taken in extended precision (np.longdouble; F #557 7455733487 (b))."""
+    sol = np.linalg.solve(A, rhs)
+    res0 = float(np.abs(A @ sol - rhs).max() / np.abs(rhs).max())
+    if not refine:
+        return sol, res0, res0
+    Al, bl, xl = A.astype(np.longdouble), rhs.astype(np.longdouble), sol.astype(np.longdouble)
+    for _ in range(refine):
+        rl = bl - Al @ xl
+        xl = xl + np.linalg.solve(A, rl.astype(np.float64)).astype(np.longdouble)
+    res = float(np.abs(bl - Al @ xl).max() / np.abs(bl).max())
+    return xl.astype(np.float64), res, res0
+
+
+def mat_add_row(L, rng, eps):
+    """E #557 7455772253 1 (A2): to each non-zero element, eps x (the largest |element| of its row) x a standard normal
+    (absolute, not relative: L is dense with elements from 2e9 down to 1e-160)."""
+    return eps * np.abs(L).max(axis=1, keepdims=True) * rng.standard_normal(L.shape) * (L != 0)
+
+
+def quantities(n, a, r, perturb=None, mode="adjoint", corr=0, mat_rng=None, refine=0, mat_eps=None):
     """The quantities of E's spec for one grid (form (d)): Q1 u, the flux-type and post-derivative u' and sigma per side,
     R3 (the discrete jumps and the errors against the true stress at the interfaces). ``perturb``: the right side's
-    random perturbation (the measured floor)."""
+    random perturbation (the measured floor). ``mat_rng``: L gets mat_add_row(L, mat_rng, mat_eps) (the matrix's own
+    rounding, E #557 7455772253 (A2)). ``refine``: steps of iterative refinement (F #557 7455733487 (b))."""
     from basilisk_cupy.discretization import ccd
     ph = _phase_pair(a)
     L, b, T, info = build(n, ph, r, mode)
+    if mat_rng is not None:
+        L = L + mat_add_row(L, mat_rng, MAT_EPS if mat_eps is None else mat_eps)
     x, u, f = exact(n, ph, r)
     h = 1.0 / n
     A = np.zeros((n + 1, n + 1))
@@ -463,8 +487,7 @@ def quantities(n, a, r, perturb=None, mode="adjoint", corr=0):
     rhs = np.r_[f + (Dm_ @ T @ (b * (T.T @ gam))) / h, u[0]]
     if perturb is not None:
         rhs = rhs + perturb
-    sol = np.linalg.solve(A, rhs)
-    res = float(np.abs(A @ sol - rhs).max() / np.abs(rhs).max())
+    sol, res, res0 = _solve_bordered(A, rhs, refine)
     uh = sol[:n]
     X = info["X"]
     beta = info["beta"]
@@ -475,7 +498,7 @@ def quantities(n, a, r, perturb=None, mode="adjoint", corr=0):
     sides = _side_masks(n, info)
     beta_iv = {"+": r, "-": 1.0}
     inner = _dist(x, X) > DELTA
-    out = {"res": res, "Q1": {"err": uh - u, "ref": u, "x": x},
+    out = {"res": res, "res_plain": res0, "Q1": {"err": uh - u, "ref": u, "x": x},
            "Q1c": {"err": uh - u - (uh - u)[inner].mean(), "ref": u, "x": x},   # the constant: the interior mean (v1.4)
            "Q1a": {"err": uh - u - (uh - u).mean(), "ref": u, "x": x},          # the constant: every node's mean
            "c": c_error(F - W_(xm), n, info["g"])}                             # the flux constant's error
@@ -525,12 +548,14 @@ def exact_c0(ph, r):
     return -(ip / r - ip) / (Lp / r + Lm)
 
 
-def errors_one_grid(n, a, r, perturb=None, mode="adjoint", corr=0, consts=None):
+def errors_one_grid(n, a, r, perturb=None, mode="adjoint", corr=0, consts=None, mat_rng=None, refine=0, mat_eps=None):
     """Every (quantity, side, kind, region, norm) error of one grid as a flat dict. ``consts`` (default: when
     corrected): also the rows Q1c (the interior mean, E v1.4) and Q1a (every node's mean)."""
     consts = bool(corr) if consts is None else consts
-    Q = quantities(n, a, r, perturb, mode, corr)
+    Q = quantities(n, a, r, perturb, mode, corr, mat_rng, refine, mat_eps)
     e = {"res": Q["res"]}
+    if refine:
+        e["res_plain"] = Q["res_plain"]
     for reg, m in Q["regions_u"].items():
         e[("Q1", reg)] = _norms(Q["Q1"]["err"], Q["Q1"]["ref"], m)
         if consts:
@@ -554,6 +579,12 @@ def Q_X(n, a):
     return ((5 + a) / 16.0, (11 + a) / 16.0)
 
 
+MAT_EPS = 1e-16                                   # E #557 7455772253 1: x the row's largest |element|
+ROUND_DRAWS = 3                                   # E 2: three draws + the plain value
+ROUND_SEED = 557                                  # fixed before the run
+ROUND_LINE = 0.2                                  # E 2: the slopes' spread over the 4 (3.8 vs 4.0)
+
+
 def floor(n, a, r, seed=0, corr=0):
     """The measured floor (#547's T5): the largest change of every quantity when the right side is perturbed by
     1e-15 x max|b| at random (3 draws)."""
@@ -573,15 +604,42 @@ def floor(n, a, r, seed=0, corr=0):
     return fl
 
 
+def round_rep(a, r, corr=0, ns=None, plain=None, eps=None, seed=ROUND_SEED, draws=ROUND_DRAWS):
+    """E #557 7455772253 2 (A1): the last two slopes (ns[-3] -> ns[-2] -> ns[-1]) of every quantity and norm, for the
+    plain solve and ``draws`` solves with L + mat_add_row (each grid its own draw, from one seed's sequence). Returns
+    {key|norm: {"slopes": [[s1, s2] x (1 + draws)], "spread": [d1, d2], "unread": spread > ROUND_LINE}}.
+    plain: the plain errors of the three grids (errors_one_grid dicts), if already computed."""
+    ns = ns or [16 * q for q in SPEC_QS][-3:]
+    plain = plain or [errors_one_grid(n, a, r, corr=corr) for n in ns]
+    rng = np.random.default_rng(seed)
+    runs = [plain] + [[errors_one_grid(n, a, r, corr=corr, mat_rng=rng, mat_eps=eps) for n in ns] for _ in range(draws)]
+    out = {}
+    for k in plain[0]:
+        if k in ("res", "res_plain"):
+            continue
+        for ni, norm in ((0, "Linf"), (1, "L2"), (2, "L2v13")):
+            vs = [[g[k][ni] for g in run] for run in runs]
+            if any(v is None or v <= 0 for row in vs for v in row):
+                continue
+            sl = [[math.log(v[i] / v[i + 1]) / math.log(ns[i + 1] / ns[i]) for i in range(len(ns) - 1)] for v in vs]
+            sp = [max(s[i] for s in sl) - min(s[i] for s in sl) for i in range(len(ns) - 1)]
+            out["|".join(map(str, k)) + "|" + norm] = {"slopes": sl, "spread": sp, "unread": bool(max(sp) > ROUND_LINE)}
+    return out
+
+
 def under_floor(err, fl):
     """E v1: an error under 10 x the measured floor is not read."""
     return err < 10 * fl
 
 
-def read_case_spec(a, r, corr=0):
+def read_case_spec(a, r, corr=0, rounding=False, refine_ratios=()):
+    """rounding (E #557 7455772253): every row also gets ``round`` (round_rep) and its ``unread``; refine_ratios: for
+    these ratios, the errors with 2 steps of refinement are recorded beside (``refined``; F 7455733487 (b), not read)."""
     ns = [16 * q for q in SPEC_QS]
     per = [errors_one_grid(n, a, r, corr=corr) for n in ns]
     fl = floor(ns[-1], a, r, corr=corr)
+    rr = round_rep(a, r, corr, ns[-3:], per[-3:]) if rounding else {}
+    ref = [errors_one_grid(n, a, r, corr=corr, refine=2) for n in ns] if r in refine_ratios else None
     keys = [k for k in per[0] if k != "res"]
     out = {"n": ns, "res_max": max(p["res"] for p in per), "rows": {}}
     for k in keys:
@@ -594,6 +652,15 @@ def read_case_spec(a, r, corr=0):
             out["rows"]["|".join(map(str, k)) + "|" + norm] = {"err": vals, "slopes_all": [
                 math.log(vals[i] / vals[i + 1]) / math.log(ns[i + 1] / ns[i]) if vals[i] > 0 and vals[i + 1] > 0 else None
                 for i in range(len(ns) - 1)], "order": o, "under_floor": under}
+            key = "|".join(map(str, k)) + "|" + norm
+            if rounding:
+                out["rows"][key]["round"] = rr.get(key)
+                out["rows"][key]["round_unread"] = bool(rr.get(key) is None or rr[key]["unread"])
+            if ref is not None:
+                rv = [p[k][ni] for p in ref]
+                out["rows"][key]["refined"] = {"err": rv, "order": orders(rv, ns)}
+    if ref is not None:
+        out["refined_res"] = {"before": [p["res_plain"] for p in ref], "after": [p["res"] for p in ref]}
     return out
 
 
@@ -609,6 +676,8 @@ def word_line(rows, line, phases=SPEC_PHASES):
         return "unread"
     if any(x[2]["under_floor"] for x in sel):
         return "unread"
+    if any(x[2].get("round_unread") for x in sel):                # E #557 7455772253 2 (A1)
+        return "unread_round"
     return "ok" if all(v is not None and v >= line for x in sel for v in x[2]["order"]) else "no"
 
 
@@ -643,17 +712,21 @@ def make_words_spec(rec, tools, l2="L2", q1="Q1", res_scaled=False):
                for nm in ("Linf", l2)]
     if "unread" in m2:
         W_["M2"] = "読めない（床・欠け）"
+    elif "unread_round" in m2 + m2_half:
+        W_["M2"] = "確かめられない（丸め）"
     elif all(x == "ok" for x in m2) and THEORY_ORDER >= 2:
         W_["M2"] = "界面の近く 2 次以上" if all(x == "ok" for x in m2_half) else "1/2 の位相で届かない（成立としない）"
     else:
         W_["M2"] = "界面の近く 2 次以上ではない"
     m1 = [word_line(_row(rec, "%s|内部|%s" % (q1, nm)), LINE_INT) for nm in ("Linf", l2)]
-    W_["M1"] = "読めない（床・欠け）" if "unread" in m1 else ("内部 3.8 以上" if all(x == "ok" for x in m1) else "内部 3.8 に届かない")
+    W_["M1"] = ("読めない（床・欠け）" if "unread" in m1 else "確かめられない（丸め）" if "unread_round" in m1 else
+                ("内部 3.8 以上" if all(x == "ok" for x in m1) else "内部 3.8 に届かない"))
     for kind in ("flux", "post"):
         for name, tag in (("du", "R1"), ("sigma", "R2")):
             ws = [word_line(_row(rec, "%s_%s|%s|%s|%s" % (name, kind, sd, reg, nm)), LINE_NEAR)
                   for sd in ("+", "-") for reg in ("際セル", "近傍") for nm in ("Linf", l2)]
-            W_["%s_%s" % (tag, kind)] = ("読めない（床・欠け）" if "unread" in ws else
+            W_["%s_%s" % (tag, kind)] = ("読めない（床・欠け）" if "unread" in ws else "確かめられない（丸め）"
+                                         if "unread_round" in ws else
                                          ("研究の目標：届いた" if all(x == "ok" for x in ws) else "研究の目標：届かない"))
     W_["R3_離散"] = {k: band(_row(rec, "R3|%s|Linf" % k)) for k in ("jump_u", "jump_sigma")}
     W_["R3_真値"] = {k: band(_row(rec, "R3|%s|Linf" % k)) for k in ("sigma_err_plus", "sigma_err_minus")}
