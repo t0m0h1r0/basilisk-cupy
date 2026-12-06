@@ -633,6 +633,18 @@ CLOSED_MUTANTS = [
     ("interior datum not checked", "                    np.abs(q1).max() * h / scale, np.abs(q2).max() * h * h / scale)",
      "                    0.0)"),
     ("wall reference read at run time (C)", "    CCD_WALL = _WALL\n", "    from basilisk_cupy.discretization.ccd_coefficients import CCD_WALL\n"),
+    ("interior r1 off (E)", "        worst = max(worst, np.abs(r1).max() * h / scale, np.abs(r2).max() * h * h / scale,",
+     "        worst = max(worst, np.abs(r2).max() * h * h / scale,"),
+    ("interior r2 off (E)", "        worst = max(worst, np.abs(r1).max() * h / scale, np.abs(r2).max() * h * h / scale,",
+     "        worst = max(worst, np.abs(r1).max() * h / scale,"),
+    ("skip node 1 (E)", "    for k in range(1, n - 1):\n        r1 =", "    for k in range(2, n - 1):\n        r1 ="),
+    ("skip node n-2 (E)", "    for k in range(1, n - 1):\n        r1 =", "    for k in range(1, n - 2):\n        r1 ="),
+    ("lower end only (E)", "    for side, kind in ((1, lo), (-1, hi)):", "    for side, kind in ((1, lo),):"),
+    ("upper end only (E)", "    for side, kind in ((1, lo), (-1, hi)):", "    for side, kind in ((-1, hi),):"),
+    ("unknown kind ignored (E)", "        if kind not in CCD_WALL:\n            return", "        if False:\n            return"),
+    ("row II only (E)", "        for main, label in ((1, \"I\"), (2, \"II\")):", "        for main, label in ((2, \"II\"),):"),
+    ("end datum compare off (E)", "err = max(np.abs(lhs_op - rhs).max(), np.abs(lhs_dat - dat).max())", "err = np.abs(lhs_op - rhs).max()"),
+    ("shape check off (E)", "    if D1.shape != (n, n) or D2.shape != (n, n):", "    if False:"),
     ("closed path off", "        if name == CCD_LIB and len(args) >= 4 and (args[2], args[3]) != (\"periodic\", \"periodic\"):",
      "        if False:"),
 ]
@@ -649,7 +661,7 @@ def test_closed_mutants_fail(name, old, new, monkeypatch):
         if not k.startswith("__") and k in mod.__dict__:
             monkeypatch.setattr(O, k, mod.__dict__[k])
     failed = False
-    for fn in (check_closed, check_wall_runtime_change):
+    for fn in (check_closed, check_wall_runtime_change, check_one_at_a_time):
         try:
             fn()
         except (Exception, pytest.fail.Exception):          # noqa: BLE001
@@ -695,3 +707,77 @@ def check_wall_runtime_change():
 
 def test_wall_runtime_change():
     check_wall_runtime_change()
+
+
+# ---- E 7451149863: one check at a time (a copy of the library's assembly with one row altered) --------------------
+def _assemble(n, h, lo, hi, node=None, eq=None, side_tweak=None, datum_tweak=False):
+    """The library's ccd_matrices assembly (ccd.py 84-123), with optionally: the interior equation ``eq`` (1 or 2) of
+    ``node`` altered; the closure row ``side_tweak = (side, label)`` of one end altered; the lower end's datum scaled."""
+    from basilisk_cupy.discretization import ccd
+    M = np.zeros((2 * n, 2 * n))
+    R = np.zeros((2 * n, n))
+    datum = np.zeros((2 * n, 2))
+    for k in range(1, n - 1):
+        km, kp = k - 1, k + 1
+        i, j = 2 * k, 2 * k + 1
+        a1 = ccd.ALPHA1 * (1.01 if (k == node and eq == 1) else 1.0)
+        be2 = ccd.BETA2 * (1.01 if (k == node and eq == 2) else 1.0)
+        M[i, i] = 1.0
+        M[i, 2 * km] += a1
+        M[i, 2 * kp] += a1
+        M[i, 2 * km + 1] += ccd.B1 * h
+        M[i, 2 * kp + 1] -= ccd.B1 * h
+        R[i, kp] += ccd.A1 / h
+        R[i, km] -= ccd.A1 / h
+        M[j, j] = 1.0
+        M[j, 2 * km + 1] += be2
+        M[j, 2 * kp + 1] += be2
+        M[j, 2 * km] += ccd.B2 / h
+        M[j, 2 * kp] -= ccd.B2 / h
+        R[j, km] += ccd.A2 / h ** 2
+        R[j, kp] += ccd.A2 / h ** 2
+        R[j, k] -= 2 * ccd.A2 / h ** 2
+    for side, kind in ((ccd.LOWER, lo), (ccd.UPPER, hi)):
+        saved = None
+        if side_tweak and side_tweak[0] == side:
+            row = ccd.CCD_WALL[kind][side_tweak[1]]
+            saved = row["implicit"]
+            row["implicit"] = tuple(v * 1.01 for v in saved)
+        try:
+            ccd._closure_rows(M, R, datum[:, 0 if side == ccd.LOWER else 1], kind, side, n, h)
+        finally:
+            if saved is not None:
+                ccd.CCD_WALL[kind][side_tweak[1]]["implicit"] = saved
+    if datum_tweak:
+        datum[0, 0] *= 1.01
+    T = np.linalg.solve(M, np.concatenate([R, datum], axis=1))
+    d1, d2 = T[0::2], T[1::2]
+    return d1[:, :n], d2[:, :n], d1[:, n], d1[:, n + 1], d2[:, n], d2[:, n + 1]
+
+
+def check_one_at_a_time():
+    from basilisk_cupy.discretization import ccd
+    n, h = 32, 1.0 / 32
+    good = _assemble(n, h, "dirichlet", "neumann")
+    assert O.classify_ccd_closed(good, n, h, "dirichlet", "neumann") == ("CCD", "CCD（片側の閉じ方つき）")
+    for node in (1, 15, n - 2):                                  # the nodes next to the ends included
+        for eq in (1, 2):                                        # extrapolate: no datum, so only r1 / r2 can see it
+            r = _assemble(n, h, "extrapolate", "extrapolate", node=node, eq=eq)
+            got = O.classify_ccd_closed(r, n, h, "extrapolate", "extrapolate")
+            assert got[0] == "未知" and got[1].startswith("内部の行"), (node, eq, got)
+    for side, word in ((ccd.LOWER, "端の行（下"), (ccd.UPPER, "端の行（上")):
+        for label in ("I", "II"):
+            r = _assemble(n, h, "dirichlet", "neumann", side_tweak=(side, label))
+            got = O.classify_ccd_closed(r, n, h, "dirichlet", "neumann")
+            assert got[0] == "未知" and got[1].startswith(word) and ("・%s）" % label) in got[1], (side, label, got)
+    r = _assemble(n, h, "dirichlet", "neumann", datum_tweak=True)        # the lower end's datum only
+    got = O.classify_ccd_closed(r, n, h, "dirichlet", "neumann")
+    assert got[0] == "未知" and got[1].startswith("端の行（下・dirichlet・I）"), got
+    assert O.classify_ccd_closed(good, n, h, "robin", "neumann")[1].startswith("端の閉じ方 robin")
+    bad = list(good)
+    bad[0] = np.vstack([good[0], good[0][:1]])
+    assert O.classify_ccd_closed(bad, n, h, "dirichlet", "neumann") == ("未知", "形が違う")
+
+
+def test_one_at_a_time():
+    check_one_at_a_time()

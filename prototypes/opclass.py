@@ -202,7 +202,9 @@ def classify_ccd_closed(result, n, h, lo, hi):
     every interior node (constants written above), and (2) the end rows -- the closure rows rebuilt here from the
     library's CCD_WALL constants (basilisk_cupy.discretization.ccd_coefficients) hold at both ends, with the datum
     columns as the library's _closure_rows puts them. The end-row constants are the gate's own copy (_WALL), pinned by a
-test against the library's file. Both: ("CCD", "CCD（片側の閉じ方つき）"). The interior is checked
+test against the library's file. "CCD（片側の閉じ方つき）" means the library's CCD_WALL closures as they are; the
+closures' order / quality is not checked (E 7451149863). A change of the library's closure constants needs _WALL and
+its test changed in the same PR. Both: ("CCD", "CCD（片側の閉じ方つき）"). The interior is checked
     through the coupled rows rather than the symbol: an eliminated non-periodic CCD is dense and its interior rows are
     not exactly translation-invariant, while the coupled rows hold exactly."""
     CCD_WALL = _WALL
