@@ -258,10 +258,17 @@ def check_t6_wall():
     r = _t6_wall(N, main_)
     r["R"] = 9                                                                       # declared R below the points used
     assert O.classify_t6_wall(r)[0] == "未知"
-    r = _t6_wall(N, main_)
-    r["Hc"] = r["Hc"].copy()
-    r["Hc"][N // 2] = -1.0                                                           # an interior weight not positive
-    assert O.classify_t6_wall(r)[0] == "未知"
+    for i in (1, N - 1):                                  # a wall-side Hv: only that wall's column moments see it
+        r = _t6_wall(N, main_)
+        r["Hv"] = r["Hv"].copy()
+        r["Hv"][i] *= 1.01
+        r["G"] = -r["D"].T / r["Hv"][:, None]
+        assert O.classify_t6_wall(r)[0] == "未知", i
+    for i, v in ((N // 2, -1.0), (N // 2, 2.0), (10, 0.5)):                       # D 7456859643: interior Hc
+        r = _t6_wall(N, main_)
+        r["Hc"] = r["Hc"].copy()
+        r["Hc"][i] = v
+        assert O.classify_t6_wall(r)[0] == "未知", (i, v)
     for name, r in cases.items():
         assert O.classify_t6_wall(r)[0] == "未知", name
     r = _t6_wall(N, main_)
@@ -561,7 +568,8 @@ MUTANTS = [
     ("wall: named CCD", "    return \"CCD から導いた作用素\", \"%s（K = %d", "    return \"CCD\", \"%s（K = %d"),
     ("wall: TOL loose", "    if worst > TOL:\n        return \"未知\", \"端の行が CCD", "    if worst > 1.0:\n        return \"未知\", \"端の行が CCD"),
     ("wall: order-3 check dropped", "    if o3 > TOL:", "    if False:"),
-    ("wall: positivity dropped", "    if not (np.all(Hv > 0) and np.all(Hc > 0)):", "    if False:"),
+    ("wall: interior rows' Hc not checked", "        rows = ((j[None, :] - c[:, None]) ** k * Dn).sum(axis=1)\n        want = Hc if k == 1 else np.zeros(N)",
+     "        rows = ((j[None, :] - c[:K, None]) ** k * Dn[:K]).sum(axis=1)\n        want = Hc[:K] if k == 1 else np.zeros(K)"),
     ("wall: left wall not checked", "    o3 = max(_t6_wall_order3(Dn, Hc, Hv, K, R),", "    o3 = max(0.0,"),
     ("wall: right wall not checked", "             _t6_wall_order3(-Dn[::-1, ::-1], Hc[::-1], Hv[::-1], K, R))", "             0.0)"),
     ("wall: dispatch dropped", "        elif row[2] == T6_WALL:", "        elif False:"),

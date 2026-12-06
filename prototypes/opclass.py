@@ -295,7 +295,8 @@ def _t6_wall_lib(D1, D2, h):
 
 def _t6_wall_order3(Dn, Hc, Hv, K, R):
     """D #145 7456784210 (the condition of #518 77.2, the left wall; index units h = 1, moments about each point):
-    rows i < K: sum_j D_ij (j - c_i)^k = Hc_i [k = 1]; columns 0 < j <= N/2: sum_i D_ij (c_i - j)^k = -Hv_j [k = 1];
+    rows (every row, D #572 7456859643: the interior Hc too): sum_j D_ij (j - c_i)^k = Hc_i [k = 1]; columns
+    0 < j <= N/2: sum_i D_ij (c_i - j)^k = -Hv_j [k = 1];
     the wall vertex j = 0: -1, -Hv_0, 0, 0 (k = 0..3); c_i = i + 1/2; each k-th moment divided by L^k (rows: L = R + K;
     columns: max(L, j)). Returns the largest misfit."""
     N = Dn.shape[0]
@@ -304,8 +305,8 @@ def _t6_wall_order3(Dn, Hc, Hv, K, R):
     j = np.arange(N + 1)
     worst = 0.0
     for k in range(4):
-        rows = ((j[None, :] - c[:K, None]) ** k * Dn[:K]).sum(axis=1)
-        want = Hc[:K] if k == 1 else np.zeros(K)
+        rows = ((j[None, :] - c[:, None]) ** k * Dn).sum(axis=1)
+        want = Hc if k == 1 else np.zeros(N)
         worst = max(worst, float(np.abs(rows - want).max()) / L ** k)
         cols = ((c[:, None] - j[None, :N // 2 + 1]) ** k * Dn[:, :N // 2 + 1]).sum(axis=0)
         want = -Hv[:N // 2 + 1] if k == 1 else np.zeros(N // 2 + 1)
