@@ -127,6 +127,9 @@ def c0_of(ph, r):
     return -(ip / r - ip) / (Lp / r + Lm)
 
 
+INNER = "cells"                                                           # 内部の領域の取り方："cells"（切られた区間から 10 節点より遠い：はじめの読み）／"phys"（界面から物理の距離 1/16 より遠い：読み直し）
+
+
 def run(n, ph, r, mode="adjoint", corrected=False, shift_R=0.0, noise=0.0, seed=0):
     """解いて、(c の測った値, c のばらつき, 解の誤差の際・内部, 合わせた s, 合わせた後の残り) を返す。"""
     L, b, T, info = P101.build(n, ph, r, mode)
@@ -168,6 +171,9 @@ def run(n, ph, r, mode="adjoint", corrected=False, shift_R=0.0, noise=0.0, seed=
     X = np.where(x <= x1, x + SR, np.where(x <= x2, x1 + (x - x1) / r, x1 + (x2 - x1) / r + (x - x2)))
     plus = (idx > g1) & (idx <= g2)
     far_n = ~nd
+    if INNER == "phys":                                                   # E の読みの仕様の [内部]：両方の界面から δ = 1/16 より離れた節点（物理の距離。#145 の 7451002268）
+        dph = np.minimum(np.abs(np.mod(x - x1 + 0.5, 1.0) - 0.5), np.abs(np.mod(x - x2 + 0.5, 1.0) - 0.5))
+        far_n = dph > 1.0 / 16.0
     A = np.stack([plus.astype(float), (~plus).astype(float), X], axis=1)[far_n]
     coef = np.linalg.lstsq(A, e[far_n], rcond=None)[0]
     resid = e[far_n] - A @ coef
@@ -267,5 +273,30 @@ def main():
     return res
 
 
+def pair_slopes(v):
+    return "・".join("%.2f" % slope(v[i], v[i + 1], GRIDS[i], GRIDS[i + 1]) for i in range(len(v) - 1))
+
+
+def main_reread():
+    """読み直し（F の知らせ、順 106 の報告 #482 7451722076 の後。1 回だけ）：内部の領域を、物理の距離（界面から 1/16 より遠い）に替えるだけ。
+    線・見込みの文は main と同じ（main をそのまま呼ぶ）。はじめの読み（節点の数で取った物）の語は、記録に「道具の誤り（領域の取り方）」として並べる。
+    足すのは、記録だけの印字：隣り合う格子の対ごとの傾き（粗い格子では、領域の端が界面に近く、際の誤差の尾が残る為）。"""
+    global INNER
+    INNER = "phys"
+    try:
+        res = main()
+        for r in (1.0,) + RATIOS:
+            for ph in PH:
+                rows = [run(N, ph, r) for N in GRIDS]
+                cor = [run(N, ph, r, corrected=True) for N in GRIDS] if r != 1.0 else None
+                print("記録 比 %g 位相 %s：内部の節点の数 %s｜対ごとの傾き：内部 %s｜1 次の成分を引いた残り %s%s"
+                      % (r, ph, "・".join(str(o["n_inner"]) for o in rows), pair_slopes([o["inner"] for o in rows]), pair_slopes([o["resid"] for o in rows]),
+                         "" if cor is None else "｜直した後の内部 %s" % pair_slopes([o["inner"] for o in cor])))
+        print("読み直し（内部 = 物理の距離 1/16 より遠い節点）：" + "  ".join("%s %s" % (k.split()[0], "当たり" if v else "外れ") for k, v in res.items()))
+    finally:
+        INNER = "cells"
+    return {}
+
+
 if __name__ == "__main__":
-    entry7(tools, main, {}, PRED, TOOLS, __file__)
+    entry7(tools, main, {"reread": main_reread}, PRED, TOOLS, __file__)
