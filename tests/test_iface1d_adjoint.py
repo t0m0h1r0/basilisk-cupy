@@ -1,6 +1,6 @@
-"""#145 (order 100's road, (2)): prototypes/iface1d/adjoint.py (model (d)) -- the tool rows (T1: the reference T = I is
-2nd order; the gate's answer on the one-sided closure call recorded), the structure's known answers (D's minimal set),
-the geometry, and the words at their edges with mutants."""
+"""#145: prototypes/iface1d/adjoint.py (model (d)) with E's reading spec v1-1.2.1 -- the tool rows (T1: the reference
+T = I is 2nd order; T0: the gate reads the one-sided closure calls as "CCD（片側の閉じ方つき）"; the phase gate), the
+structure's known answers (D's minimal set), and the spec's words at their edges with mutants."""
 
 import copy
 import types
@@ -16,10 +16,10 @@ def test_t1_reference_second_order():
     assert t["ok"] and abs(t["slope"] - 2) < 0.1
 
 
-def test_gate_answer_on_closure_call_is_recorded():
-    """The library's CCD with extrapolate closures is not periodic: the gate says 未知（一様でない） -> not OK."""
+def test_gate_reads_closed_ccd():
     g = A.gate_row()
-    assert g["status"] != "OK" and all(o["match"] == "一様でない" for o in g["record"]["space_ops"])
+    assert (g["status"], g["class"]) == ("OK", "CCD")
+    assert all(o["match"] == "CCD（片側の閉じ方つき）" for o in g["record"]["space_ops"])
 
 
 def test_structure_known_answers():
@@ -29,73 +29,132 @@ def test_structure_known_answers():
     assert max(s["D5_BE"], s["D5_TR"], s["D5_BE_pow"], s["D5_TR_pow"]) <= 1 + 1e-9
 
 
-def test_geometry_fixed_phase():
-    for ph in A.PHASES:
-        for q in A.QS:
-            n = 16 * q
-            g1, g2, a1, a2, x1, x2 = A.geometry(n, ph)
-            assert abs(a1 - ph[0]) < 1e-9 and abs(a2 - ph[1]) < 1e-9
-            assert g2 - g1 - 1 >= 16 and n - (g2 - g1) - 1 >= 16                    # D: phase runs >= 16
+def test_spec_grid_and_phases():
+    """E v1.1: q - 1 a multiple of 8, the phase a on every grid for both interfaces, the phase runs >= 16 nodes."""
+    assert A.SPEC_QS == (9, 17, 25, 33, 41, 49) and A.SPEC_PHASES == (1 / 8, 1 / 4, 3 / 8, 1 / 2)
+    assert A.SPEC_RATIOS == (1.0, 10.0, 1e3, 0.1, 1e-3) and A.DELTA == 1 / 16
+    for q in A.SPEC_QS:
+        assert (q - 1) % 8 == 0
+        for a in A.SPEC_PHASES:
+            g1, g2, a1, a2, x1, x2 = A.geometry(16 * q, (a, a))
+            assert abs(a1 - a) < 1e-9 and abs(a2 - a) < 1e-9 and g2 - g1 - 1 >= 16
 
 
-def _rec():
-    rec = {"T0": {"status": "OK", "class": "CCD"}, "T1": {"ok": True}}
-    st = {"D1": 1e-16, "D2_re": 1e-17, "D2_im": 0.0, "D3": 1e-16, "D4_min": 0.75, "D4_max": 1.46, "D5_BE": 1.0,
-          "D5_TR": 1.0, "D5_BE_pow": 1.0, "D5_TR_pow": 1.0}
-    rec["structure"] = {"k": dict(st)}
-    rec["orders"] = {"k": {"order": {"際": [2.0, 2.0], "内部": [2.0, 2.0], "全": [2.0, 2.0]}, "ratio_d_over_b": [2.5, 2.6],
-                           "res_ok": True, "degenerate": False}}
-    return rec
+def test_one_grid_rows_present():
+    e = A.errors_one_grid(144, 1 / 8, 10.0)
+    for reg in ("際セル", "近傍", "内部", "全"):
+        assert e[("Q1", reg)][0] is not None
+    for kind in ("flux", "post"):
+        for sd in ("+", "-"):
+            for reg in ("際セル", "近傍"):
+                assert e[("du_%s" % kind, sd, reg)][0] is not None and e[("sigma_%s" % kind, sd, reg)][0] is not None
+    assert e["res"] <= 1e-10
+
+
+def _case(o_near=2.0, o_int=4.0, o_r=2.0, o_r3=2.0, under=False):
+    rows = {}
+    for reg in ("際セル", "近傍", "全"):
+        for nm in ("Linf", "L2"):
+            rows["Q1|%s|%s" % (reg, nm)] = {"order": [o_near, o_near], "under_floor": under}
+    for nm in ("Linf", "L2"):
+        rows["Q1|内部|%s" % nm] = {"order": [o_int, o_int], "under_floor": False}
+    for name in ("du", "sigma"):
+        for kind in ("flux", "post"):
+            for sd in ("+", "-"):
+                for reg in ("際セル", "近傍"):
+                    for nm in ("Linf", "L2"):
+                        rows["%s_%s|%s|%s|%s" % (name, kind, sd, reg, nm)] = {"order": [o_r, o_r], "under_floor": False}
+    for k in ("jump_u", "jump_sigma", "sigma_err_plus", "sigma_err_minus"):
+        rows["R3|%s|Linf" % k] = {"order": [o_r3, o_r3], "under_floor": False}
+    return {"rows": rows, "res_max": 1e-12}
+
+
+def _rec(**kw):
+    return {(a, r): _case(**kw) for a in A.SPEC_PHASES for r in A.SPEC_RATIOS}
+
+
+TOOLS = {"T0": {"status": "OK", "class": "CCD"}, "T1": {"ok": True}, "phase": True}
 
 
 def check_words():
-    w = A.make_words(_rec())
-    assert all(w[k] == "当たり" for k in ("D1", "D2", "D3", "D4", "D5", "D6", "D7")), w
-    cases = [
-        (lambda r: r["structure"]["k"].update(D1=2e-9), "D1", "外れ"),
-        (lambda r: r["structure"]["k"].update(D2_im=2e-9), "D2", "外れ"),
-        (lambda r: r["structure"]["k"].update(D3=2e-10), "D3", "外れ"),
-        (lambda r: r["structure"]["k"].update(D4_min=-0.1), "D4", "外れ"),
-        (lambda r: r["structure"]["k"].update(D5_TR_pow=1 + 2e-9), "D5", "外れ"),
-        (lambda r: r["orders"]["k"]["order"].update({"際": [2.36, 2.0]}), "D6", "外れ"),
-        (lambda r: r["orders"]["k"]["order"].update({"際": [2.34, 1.66]}), "D6", "当たり"),
-        (lambda r: r["orders"]["k"].update(res_ok=False), "D6", "確かめられない（残差・退化）"),
-        (lambda r: r["orders"]["k"].update(ratio_d_over_b=[1.49, 2.0]), "D7", "外れ"),
-        (lambda r: r["orders"]["k"].update(ratio_d_over_b=[4.01, 2.0]), "D7", "外れ"),
-    ]
-    for ch, key, want in cases:
-        r = copy.deepcopy(_rec())
-        ch(r)
-        assert A.make_words(r)[key] == want, (key, A.make_words(r)[key], want)
-    r = _rec()
-    r["T0"]["class"] = "未知"
-    assert list(A.make_words(r)) == ["all"]
-    r = _rec()
-    r["T1"]["ok"] = False
-    assert list(A.make_words(r)) == ["all"]
+    w = A.make_words_spec(_rec(), TOOLS)
+    assert w["M2"] == "界面の近く 2 次以上" and w["M1"] == "内部 3.8 以上"
+    assert all(w["%s_%s" % (t, k)] == "研究の目標：届いた" for t in ("R1", "R2") for k in ("flux", "post"))
+    assert w["R3_離散"]["jump_u"] == "2 次以上"
+    rec = _rec()
+    rec[(1 / 8, 10.0)]["rows"]["Q1|近傍|L2"]["order"] = [1.79, 2.0]
+    assert A.make_words_spec(rec, TOOLS)["M2"] == "界面の近く 2 次以上ではない"
+    rec = _rec()
+    rec[(1 / 2, 10.0)]["rows"]["Q1|全|Linf"]["order"] = [1.7, 1.7]                   # the 1/2 row alone fails
+    assert A.make_words_spec(rec, TOOLS)["M2"] == "1/2 の位相で届かない（成立としない）"
+    rec = _rec()
+    rec[(3 / 8, 1e3)]["rows"]["Q1|際セル|Linf"]["under_floor"] = True
+    assert A.make_words_spec(rec, TOOLS)["M2"] == "読めない（床・欠け）"
+    rec = _rec()
+    rec[(1 / 4, 0.1)]["rows"]["Q1|内部|L2"]["order"] = [3.79, 4.0]
+    assert A.make_words_spec(rec, TOOLS)["M1"] == "内部 3.8 に届かない"
+    rec = _rec()
+    rec[(1 / 4, 0.1)]["rows"]["du_post|-|近傍|Linf"]["order"] = [1.0, 1.0]
+    w = A.make_words_spec(rec, TOOLS)
+    assert w["R1_post"] == "研究の目標：届かない" and w["R1_flux"] == "研究の目標：届いた"
+    rec = _rec()
+    rec[(1 / 2, 1e3)]["rows"]["sigma_flux|+|際セル|L2"]["order"] = [1.79, 1.9]       # R: all four phases
+    assert A.make_words_spec(rec, TOOLS)["R2_flux"] == "研究の目標：届かない"
+    rec = _rec()
+    rec[(1 / 8, 1.0)]["rows"]["R3|jump_sigma|Linf"]["order"] = [1.0, 1.2]
+    assert A.make_words_spec(rec, TOOLS)["R3_離散"]["jump_sigma"] == "1 次"
+    rec[(1 / 8, 1.0)]["rows"]["R3|jump_sigma|Linf"]["order"] = [0.5, 1.2]
+    assert A.make_words_spec(rec, TOOLS)["R3_離散"]["jump_sigma"] == "0.50"
+    for bad in ({"T0": {"status": "INVALID", "class": "未知"}}, {"T1": {"ok": False}}, {"phase": False}):
+        t = dict(TOOLS, **bad)
+        assert A.make_words_spec(_rec(), t) == {"all": "読まない（道具の行）"}
+    rec = _rec()
+    rec[(1 / 8, 1.0)]["res_max"] = 2e-10
+    assert A.make_words_spec(rec, TOOLS)["残差"] == "読めない（残差）"
+
+
+def check_m34():
+    good = {"D1": 1e-16, "D2_re": 1e-17, "D3": 1e-16, "D5_BE": 1.0, "D5_TR": 1.0, "D5_BE_pow": 1.0, "D5_TR_pow": 1.0}
+    assert A.m34([good])["条件5"] == "前提を満たす"
+    for k, v, col in (("D1", 2e-9, "M4"), ("D3", 2e-10, "M3"), ("D2_re", 2e-10, "M4"), ("D5_TR_pow", 1 + 2e-10, "M4")):
+        w = A.m34([dict(good, **{k: v})])
+        assert w["条件5"] == "採らない（条件 5）" and w[col].endswith("でない"), k
 
 
 def test_words():
     check_words()
 
 
+def test_m34():
+    check_m34()
+
+
+def test_summary_line():
+    s = A.summary({"M1": "x", "R3_離散": {"jump_u": "2 次以上"}}, 20)
+    assert s.startswith("SUMMARY cases=20 words=2 ") and "R3_離散:jump_u=2 次以上" in s
+
+
 def test_prediction_fields():
     for k, v in A.PRED.items():
         assert set(v) == {"D", "A"} and v["D"].startswith("62 " + k), k
-    assert A.PHASES == ((0.2, 0.6), (0.4, 0.8), (0.8, 0.4)) and A.QS == (6, 11, 16, 21) and A.RATIOS == (1.0, 10.0, 1e3)
+    assert A.LINE_NEAR == 1.8 and A.LINE_INT == 3.8 and A.THEORY_ORDER == 2
 
 
 MUTANTS = [
-    ("gate ignored", "    if rec[\"T0\"][\"status\"] != \"OK\" or rec[\"T0\"][\"class\"] != \"CCD\":\n        return",
-     "    if False:\n        return"),
-    ("T1 ignored", "    if not rec[\"T1\"][\"ok\"]:", "    if False:"),
-    ("D1 line", "w[\"D1\"] = \"当たり\" if all(v[\"D1\"] <= 1e-9", "w[\"D1\"] = \"当たり\" if all(v[\"D1\"] <= 1e-8"),
-    ("D2 imag", " and v[\"D2_im\"] <= 1e-9 for v in S", " for v in S"),
-    ("D3 line", "w[\"D3\"] = \"当たり\" if all(v[\"D3\"] <= 1e-10", "w[\"D3\"] = \"当たり\" if all(v[\"D3\"] <= 1e-9"),
-    ("D5 powers", "for k in (\"D5_BE\", \"D5_TR\", \"D5_BE_pow\", \"D5_TR_pow\"))", "for k in (\"D5_BE\", \"D5_TR\"))"),
-    ("D6 tolerance", "abs(v - 2) <= TOL_ORDER for o in O", "abs(v - 2) <= 0.5 for o in O"),
-    ("D6 residual", "    if any(not o[\"res_ok\"] or o[\"degenerate\"] for o in O):", "    if False:"),
-    ("D7 band", "1.5 <= x <= 4 for o in O", "1.4 <= x <= 4.1 for o in O"),
+    ("tools ignored", "    if tools[\"T0\"][\"status\"] != \"OK\" or tools[\"T0\"][\"class\"] != \"CCD\" or not tools[\"T1\"][\"ok\"] or not tools[\"phase\"]:",
+     "    if False:"),
+    ("phase gate ignored", " or not tools[\"phase\"]:", ":"),
+    ("near line", "LINE_NEAR, LINE_INT = 1.8, 3.8", "LINE_NEAR, LINE_INT = 1.7, 3.8"),
+    ("interior line", "LINE_NEAR, LINE_INT = 1.8, 3.8", "LINE_NEAR, LINE_INT = 1.8, 3.7"),
+    ("floor ignored", "    if any(x[2][\"under_floor\"] for x in sel):\n        return \"unread\"", "    if False:\n        return \"unread\""),
+    ("half row ignored", "if all(x == \"ok\" for x in m2_half) else", "if True else"),
+    ("R phases only 3", "            ws = [word_line(_row(rec, \"%s_%s|%s|%s|%s\" % (name, kind, sd, reg, nm)), LINE_NEAR)",
+     "            ws = [word_line(_row(rec, \"%s_%s|%s|%s|%s\" % (name, kind, sd, reg, nm)), LINE_NEAR, SPEC_PHASES[:3])"),
+    ("band 1.8", "return \"2 次以上\" if w >= 1.8 else", "return \"2 次以上\" if w >= 1.0 else"),
+    ("band 0.8", "(\"1 次\" if w >= 0.8 else", "(\"1 次\" if w >= 0.4 else"),
+    ("residual ignored", "    if any(c[\"res_max\"] > 1e-10 for c in rec.values()):", "    if False:"),
+    ("M3 line", "cons = all(v[\"D3\"] <= 1e-10 for v in S)", "cons = all(v[\"D3\"] <= 1e-9 for v in S)"),
+    ("M4 stability", "stab = all(v[\"D2_re\"] <= 1e-10 and v[k] <= 1 + 1e-10", "stab = all(v[k] <= 1 + 1e-10"),
 ]
 
 
@@ -106,10 +165,12 @@ def test_mutants_fail(name, old, new, monkeypatch):
     mod = types.ModuleType("adj_mut")
     mod.__file__ = A.__file__
     exec(compile(src.replace(old, new), "adj_mut", "exec"), mod.__dict__)
-    monkeypatch.setattr(A, "make_words", mod.make_words)
+    for k in ("make_words_spec", "word_line", "band", "m34", "_row"):
+        monkeypatch.setattr(A, k, getattr(mod, k))
     failed = False
-    try:
-        check_words()
-    except (Exception, pytest.fail.Exception):              # noqa: BLE001
-        failed = True
+    for fn in (check_words, check_m34):
+        try:
+            fn()
+        except (Exception, pytest.fail.Exception):          # noqa: BLE001
+            failed = True
     assert failed, name

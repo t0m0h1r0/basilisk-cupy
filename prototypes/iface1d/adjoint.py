@@ -22,6 +22,19 @@ cond(L) against r: recorded.
 The gate (tool row T0): the operator (d) calls is the library's CCD with extrapolate closures. prototypes.opclass
 probes periodic, uniform operators only (its stated limit M11): a closure call is "未知（一様でない）" -- the run is
 then NOT read unless F / C / E decide how the gate reads it (recorded, never bypassed).
+READING (E's spec v1 / 1.1 / 1.2 / 1.2.1, #145 7450998076 / 7451002268 / 7451169323 / 7451224043; replaces the D6 /
+D7 readings above for the words): grids q = 9 .. 49 (q - 1 a multiple of 8), phases a = 1/8, 1/4, 3/8, 1/2 for both
+interfaces, the viscosity ratios 1, 10, 1e3 and inverses; regions [際セル] / [近傍] (delta = 1/16) / [内部] / [全];
+norms L-inf (over max|exact|) and the normalised local L2; slopes of the last two pairs (33 -> 41 -> 49).
+  M2 (Q1 u): [際セル], [近傍], [全] x both norms, phases 1/8, 1/4, 3/8 all >= 1.8 and the theory order >= 2 (D: 2);
+     the 1/2 row must pass too (its own row). M1: [内部] both norms >= 3.8 on every phase. M3 / M4: the structure
+     (symmetry, conservation, stability) -> "採らない（条件 5）" if any fails.
+  R1 (u') / R2 (sigma = mu u'), per side (the side's own nodes / whole intervals only), [際セル] and [近傍], both
+     norms, all four phases, >= 1.8: [流束型] (the flux b T^T Gd u of (d)) and [後微分型] (the library CCD D1, extrapolate
+     closures, on the side's nodes) apart. R3: 離散 (each side's cubic extrapolation of u and of the flux to Gamma: the
+     jumps) and 真値 (each side's flux at Gamma against the exact flux), banded (>= 1.8 2 次以上, 0.8-1.8 1 次).
+  Floor: the measured floor (1e-15 x max|b| at random, 3 draws) per row; an error under 10 x the floor: 読めない.
+  The steady (P) only: the time gate and the uniform translation (v1.2.1 (vii), 2-D) do not apply.
 Usage: python -m prototypes.iface1d.adjoint <out.json>
 """
 
@@ -36,9 +49,16 @@ import numpy as np
 from prototypes import opclass as OC
 
 W = 6 * math.pi
-PHASES = ((0.2, 0.6), (0.4, 0.8), (0.8, 0.4))
+PHASES = ((0.2, 0.6), (0.4, 0.8), (0.8, 0.4))     # D's minimal set (T1, the structure's known answers)
 QS = (6, 11, 16, 21)
 RATIOS = (1.0, 10.0, 1e3)
+# E's reading spec, version 1 / 1.1 / 1.2 / 1.2.1 (#145 7450998076, 7451002268, 7451169323, 7451224043)
+SPEC_QS = (9, 17, 25, 33, 41, 49)                  # q - 1 a multiple of 8; the last two pairs (33 -> 41 -> 49)
+SPEC_PHASES = (1 / 8, 1 / 4, 3 / 8, 1 / 2)        # both interfaces at the same phase a; 1/2 its own row
+SPEC_RATIOS = (1.0, 10.0, 1e3, 0.1, 1e-3)          # the viscosity family (the steady (P): the density does not enter)
+DELTA = 1.0 / 16                                   # [近傍]: within delta of an interface
+LINE_NEAR, LINE_INT = 1.8, 3.8
+THEORY_ORDER = 2                                   # D's #518 62 D6 (2, 2, 2) for (d)
 TOL_ORDER = 0.35
 
 PRED = {
@@ -176,60 +196,275 @@ def t1_row():
     return {"slope": s, "ok": abs(s - 2) <= 0.35}
 
 
-def read_case(ph, r):
-    ns = [16 * q for q in QS]
-    out = {"err": {k: [] for k in ("際", "内部", "全")}, "ref_err": [], "res": []}
-    for n in ns:
-        e, res, L, b, info = solve(n, ph, r, "adjoint")
-        Rg = regions(n, info)
-        for k in out["err"]:
-            out["err"][k].append(float(e[Rg[k]].max()))
-        out["res"].append(res)
-        out["ref_err"].append(float(solve(n, ph, r, "identity")[0].max()))
-    out["order"] = {k: orders(v, ns) for k, v in out["err"].items()}
-    out["ratio_d_over_b"] = [a / b for a, b in zip(out["err"]["全"], out["ref_err"])]
-    out["degenerate"] = any(v[-1] < 1e-11 for v in out["err"].values())
-    out["res_ok"] = max(out["res"]) <= 1e-10
+def _phase_pair(a):
+    return (a, a)
+
+
+def _side_masks(n, info):
+    """Intervals g (between nodes g, g + 1) and nodes per side ("+": beta = r, "-": beta = 1), the cut intervals out."""
+    g1, g2 = info["g"]
+    iv_p = np.zeros(n, bool)
+    iv_p[g1 + 1:g2] = True
+    iv_m = np.ones(n, bool)
+    iv_m[g1:g2 + 1] = False
+    nd_p = np.zeros(n, bool)
+    nd_p[g1 + 1:g2 + 1] = True
+    nd_m = ~nd_p
+    return {"+": (iv_p, nd_p), "-": (iv_m, nd_m)}
+
+
+def _dist(x, X):
+    return np.min([np.minimum(np.abs(x - Xi), 1 - np.abs(x - Xi)) for Xi in X], axis=0)
+
+
+def _edge(mask, x, X, k=2):
+    """The k members of ``mask`` nearest to each interface (by distance)."""
+    out = np.zeros(mask.size, bool)
+    for Xi in X:
+        d = np.minimum(np.abs(x - Xi), 1 - np.abs(x - Xi))
+        d = np.where(mask, d, np.inf)
+        out[np.argsort(d)[:k]] = True
     return out
 
 
-def make_words(rec):
-    w = {}
-    if rec["T0"]["status"] != "OK" or rec["T0"]["class"] != "CCD":
-        return {"all": "読まない（門：%s）" % rec["T0"]["class"]}
-    if not rec["T1"]["ok"]:
-        return {"all": "読まない（道具の行 T1：基準が 2 次でない）"}
-    S = rec["structure"].values()
-    w["D1"] = "当たり" if all(v["D1"] <= 1e-9 for v in S) else "外れ"
-    w["D2"] = "当たり" if all(v["D2_re"] <= 1e-9 and v["D2_im"] <= 1e-9 for v in S) else "外れ"
-    w["D3"] = "当たり" if all(v["D3"] <= 1e-10 for v in S) else "外れ"
-    w["D4"] = "当たり" if all(v["D4_min"] > 0 for v in S) else "外れ"
-    w["D5"] = "当たり" if all(v[k] <= 1 + 1e-9 for v in S for k in ("D5_BE", "D5_TR", "D5_BE_pow", "D5_TR_pow")) else "外れ"
-    O = rec["orders"].values()
-    if any(not o["res_ok"] or o["degenerate"] for o in O):
-        w["D6"] = "確かめられない（残差・退化）"
+def _norms(err, ref, m):
+    """(L-inf over max|ref| on the whole line, the normalised local L2 over the region's exact L2)."""
+    if not m.any():
+        return None, None
+    return (float(np.abs(err[m]).max() / np.abs(ref).max()),
+            float(np.sqrt(np.sum(err[m] ** 2)) / max(np.sqrt(np.sum(ref[m] ** 2)), 1e-300)))
+
+
+def quantities(n, a, r, perturb=None):
+    """The quantities of E's spec for one grid (form (d)): Q1 u, the flux-type and post-derivative u' and sigma per side,
+    R3 (the discrete jumps and the errors against the true stress at the interfaces). ``perturb``: the right side's
+    random perturbation (the measured floor)."""
+    from basilisk_cupy.discretization import ccd
+    ph = _phase_pair(a)
+    L, b, T, info = build(n, ph, r, "adjoint")
+    x, u, f = exact(n, ph, r)
+    h = 1.0 / n
+    A = np.zeros((n + 1, n + 1))
+    A[:n, :n] = L
+    A[:n, n] = 1.0
+    A[n, 0] = 1.0
+    rhs = np.r_[f, u[0]]
+    if perturb is not None:
+        rhs = rhs + perturb
+    sol = np.linalg.solve(A, rhs)
+    res = float(np.abs(A @ sol - rhs).max() / np.abs(rhs).max())
+    uh = sol[:n]
+    X = info["X"]
+    beta = info["beta"]
+    xm = x + h / 2                                                # interval midpoints
+    W_ = lambda y: np.sin(W * y) + (exact_c0(ph, r))             # noqa: E731  the exact flux beta u'
+    Gd = np.roll(uh, -1) - uh
+    F = b * (T.T @ Gd)                                            # the flux of (d) on the intervals
+    sides = _side_masks(n, info)
+    beta_iv = {"+": r, "-": 1.0}
+    out = {"res": res, "Q1": {"err": uh - u, "ref": u, "x": x}}
+    for sd, (iv, nd) in sides.items():
+        mu = beta_iv[sd]
+        # flux type on the side's whole intervals
+        out["flux_" + sd] = {"sigma_err": F - W_(xm), "sigma_ref": W_(xm), "du_err": (F - W_(xm)) / mu,
+                             "du_ref": W_(xm) / mu, "mask": iv, "x": xm}
+        # post derivative: the library CCD D1 (extrapolate closures) on the side's nodes (a periodic wrap for "-")
+        idx = np.flatnonzero(nd)
+        if sd == "-":
+            idx = np.r_[idx[idx > info["g"][1]], idx[idx <= info["g"][0]]]
+        m = idx.size
+        D1 = OC.call(ccd.ccd_matrices, m, h, "extrapolate", "extrapolate")[0]
+        du_h = np.zeros(n)
+        du_h[idx] = D1 @ uh[idx]
+        du_ex = W_(x) / mu
+        out["post_" + sd] = {"du_err": np.where(nd, du_h - du_ex, 0.0), "du_ref": np.where(nd, du_ex, 0.0),
+                             "sigma_err": np.where(nd, mu * (du_h - du_ex), 0.0), "sigma_ref": np.where(nd, mu * du_ex, 0.0),
+                             "mask": nd, "x": x}
+    # R3: each side's values extrapolated to each interface (cubic through the side's 4 nearest points)
+    def extrap(vals, pts, mask, Xi):
+        d = np.minimum(np.abs(pts - Xi), 1 - np.abs(pts - Xi))
+        sel = np.argsort(np.where(mask, d, np.inf))[:4]
+        p_ = pts[sel] - Xi
+        p_ = np.where(p_ > 0.5, p_ - 1, np.where(p_ < -0.5, p_ + 1, p_))
+        return float(np.polyval(np.polyfit(p_, vals[sel], 3), 0.0))
+    r3 = []
+    for Xi in X:
+        up = extrap(uh, x, sides["+"][1], Xi)
+        um = extrap(uh, x, sides["-"][1], Xi)
+        sp = extrap(F, xm, sides["+"][0], Xi)
+        sm = extrap(F, xm, sides["-"][0], Xi)
+        sx = float(W_(np.array(Xi)))
+        scale_s = float(np.abs(W_(xm)).max())
+        r3.append({"jump_u": abs(up - um) / np.abs(u).max(), "jump_sigma": abs(sp - sm) / scale_s,
+                   "sigma_err_plus": abs(sp - sx) / scale_s, "sigma_err_minus": abs(sm - sx) / scale_s})
+    out["R3"] = {k: max(v[k] for v in r3) for k in r3[0]}
+    out["regions_u"] = {"際セル": _edge(np.ones(n, bool), x, X), "近傍": _dist(x, X) <= DELTA,
+                        "内部": _dist(x, X) > DELTA, "全": np.ones(n, bool)}
+    return out
+
+
+def exact_c0(ph, r):
+    x1, x2 = (5 + ph[0]) / 16.0, (11 + ph[1]) / 16.0
+    Lp, Lm = x2 - x1, 1.0 - (x2 - x1)
+    ip = (-math.cos(W * x2) + math.cos(W * x1)) / W
+    return -(ip / r - ip) / (Lp / r + Lm)
+
+
+def errors_one_grid(n, a, r, perturb=None):
+    """Every (quantity, side, kind, region, norm) error of one grid as a flat dict."""
+    Q = quantities(n, a, r, perturb)
+    e = {"res": Q["res"]}
+    for reg, m in Q["regions_u"].items():
+        e[("Q1", reg)] = _norms(Q["Q1"]["err"], Q["Q1"]["ref"], m)
+    for kind in ("flux", "post"):
+        for sd in ("+", "-"):
+            q = Q["%s_%s" % (kind, sd)]
+            near = _dist(q["x"], Q_X(n, a)) <= DELTA
+            for reg, m in (("際セル", _edge(q["mask"], q["x"], Q_X(n, a))), ("近傍", q["mask"] & near)):
+                for name in ("du", "sigma"):
+                    e[("%s_%s" % (name, kind), sd, reg)] = _norms(q[name + "_err"], q[name + "_ref"], m)
+    for k, v in Q["R3"].items():
+        e[("R3", k)] = (v, None)
+    return e
+
+
+def Q_X(n, a):
+    return ((5 + a) / 16.0, (11 + a) / 16.0)
+
+
+def floor(n, a, r, seed=0):
+    """The measured floor (#547's T5): the largest change of every quantity when the right side is perturbed by
+    1e-15 x max|b| at random (3 draws)."""
+    base = errors_one_grid(n, a, r)
+    rng = np.random.default_rng(seed)
+    fl = {}
+    ph = _phase_pair(a)
+    x, u, f = exact(n, ph, r)
+    scale = max(np.abs(f).max(), abs(u[0]))
+    for _ in range(3):
+        e = errors_one_grid(n, a, r, 1e-15 * scale * rng.standard_normal(n + 1))
+        for k, v in base.items():
+            if k == "res" or v[0] is None:
+                continue
+            d = abs(e[k][0] - v[0])
+            fl[k] = max(fl.get(k, 0.0), d)
+    return fl
+
+
+def read_case_spec(a, r):
+    ns = [16 * q for q in SPEC_QS]
+    per = [errors_one_grid(n, a, r) for n in ns]
+    fl = floor(ns[-1], a, r)
+    keys = [k for k in per[0] if k != "res"]
+    out = {"n": ns, "res_max": max(p["res"] for p in per), "rows": {}}
+    for k in keys:
+        for ni, norm in ((0, "Linf"), (1, "L2")):
+            vals = [p[k][ni] for p in per]
+            if any(v is None for v in vals):
+                continue
+            o = orders(vals, ns)
+            under = vals[-1] < 10 * fl.get(k, 0.0) if ni == 0 else None
+            out["rows"]["|".join(map(str, k)) + "|" + norm] = {"err": vals, "slopes_all": [
+                math.log(vals[i] / vals[i + 1]) / math.log(ns[i + 1] / ns[i]) if vals[i] > 0 and vals[i + 1] > 0 else None
+                for i in range(len(ns) - 1)], "order": o, "under_floor": under}
+    return out
+
+
+def _row(rec, key):
+    """The rows of every phase / ratio for one row key."""
+    return [(a, r, c["rows"].get(key)) for (a, r), c in rec.items()]
+
+
+def word_line(rows, line, phases=SPEC_PHASES):
+    """All phases (and every ratio), both last slopes >= line, the floor not under: 'ok' / 'no' / 'unread'."""
+    sel = [x for x in rows if x[0] in phases]
+    if not sel or any(x[2] is None for x in sel):
+        return "unread"
+    if any(x[2]["under_floor"] for x in sel):
+        return "unread"
+    return "ok" if all(v is not None and v >= line for x in sel for v in x[2]["order"]) else "no"
+
+
+def band(rows, phases=SPEC_PHASES):
+    """Q4's bands (E v1 2): the worst last slope: >= 1.8 2 次以上, 0.8-1.8 1 次, else the value."""
+    vals = [v for x in rows if x[0] in phases and x[2] for v in x[2]["order"] if v is not None]
+    if not vals:
+        return "読めない"
+    w = min(vals)
+    return "2 次以上" if w >= 1.8 else ("1 次" if w >= 0.8 else "%.2f" % w)
+
+
+def make_words_spec(rec, tools):
+    """The words of E's spec (M1-M4, R1-R3) from the per-case records ``rec[(a, r)]``."""
+    W_ = {}
+    if tools["T0"]["status"] != "OK" or tools["T0"]["class"] != "CCD" or not tools["T1"]["ok"] or not tools["phase"]:
+        return {"all": "読まない（道具の行）"}
+    if any(c["res_max"] > 1e-10 for c in rec.values()):
+        W_["残差"] = "読めない（残差）"
+    worst3 = SPEC_PHASES[:3]
+    m2 = [word_line(_row(rec, "Q1|%s|%s" % (reg, nm)), LINE_NEAR, worst3) for reg in ("際セル", "近傍", "全")
+          for nm in ("Linf", "L2")]
+    m2_half = [word_line(_row(rec, "Q1|%s|%s" % (reg, nm)), LINE_NEAR, (1 / 2,)) for reg in ("際セル", "近傍", "全")
+               for nm in ("Linf", "L2")]
+    if "unread" in m2:
+        W_["M2"] = "読めない（床・欠け）"
+    elif all(x == "ok" for x in m2) and THEORY_ORDER >= 2:
+        W_["M2"] = "界面の近く 2 次以上" if all(x == "ok" for x in m2_half) else "1/2 の位相で届かない（成立としない）"
     else:
-        w["D6"] = "当たり" if all(abs(v - 2) <= TOL_ORDER for o in O for reg in o["order"].values() for v in reg) else "外れ"
-    w["D7"] = "当たり" if all(1.5 <= x <= 4 for o in O for x in o["ratio_d_over_b"]) else "外れ"
-    w["D8"] = "記録だけ"
-    return w
+        W_["M2"] = "界面の近く 2 次以上ではない"
+    m1 = [word_line(_row(rec, "Q1|内部|%s" % nm), LINE_INT) for nm in ("Linf", "L2")]
+    W_["M1"] = "読めない（床・欠け）" if "unread" in m1 else ("内部 3.8 以上" if all(x == "ok" for x in m1) else "内部 3.8 に届かない")
+    for kind in ("flux", "post"):
+        for name, tag in (("du", "R1"), ("sigma", "R2")):
+            ws = [word_line(_row(rec, "%s_%s|%s|%s|%s" % (name, kind, sd, reg, nm)), LINE_NEAR)
+                  for sd in ("+", "-") for reg in ("際セル", "近傍") for nm in ("Linf", "L2")]
+            W_["%s_%s" % (tag, kind)] = ("読めない（床・欠け）" if "unread" in ws else
+                                         ("研究の目標：届いた" if all(x == "ok" for x in ws) else "研究の目標：届かない"))
+    W_["R3_離散"] = {k: band(_row(rec, "R3|%s|Linf" % k)) for k in ("jump_u", "jump_sigma")}
+    W_["R3_真値"] = {k: band(_row(rec, "R3|%s|Linf" % k)) for k in ("sigma_err_plus", "sigma_err_minus")}
+    return W_
+
+
+def m34(structure_rows):
+    """M3 (conservation) and M4 (symmetry, stability): E v1 6."""
+    S = structure_rows
+    sym = all(v["D1"] <= 1e-9 for v in S)
+    cons = all(v["D3"] <= 1e-10 for v in S)
+    stab = all(v["D2_re"] <= 1e-10 and v[k] <= 1 + 1e-10 for v in S for k in ("D5_BE", "D5_TR", "D5_BE_pow", "D5_TR_pow"))
+    return {"M3": "保存" if cons else "保存でない", "M4": "対称・安定" if (sym and stab) else "対称・安定でない",
+            "条件5": "前提を満たす" if (sym and cons and stab) else "採らない（条件 5）"}
+
+
+def summary(words, nrec):
+    flat = []
+    for k, v in words.items():
+        flat += [(k + ":" + kk, vv) for kk, vv in v.items()] if isinstance(v, dict) else [(k, v)]
+    return "SUMMARY cases=%d words=%d %s" % (nrec, len(flat), " ".join("%s=%s" % kv for kv in flat))
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
-    rec = {"pred": PRED, "phases": PHASES, "qs": QS, "ratios": RATIOS}
-    rec["T0"] = gate_row()
-    rec["T1"] = t1_row()
-    if rec["T0"]["status"] != "OK" or rec["T0"]["class"] != "CCD":
-        rec["words"] = make_words(rec)
+    rec = {"pred": PRED}
+    tools = {"T0": gate_row(), "T1": t1_row()}
+    tools["phase"] = all(abs(geometry(16 * q, _phase_pair(a))[2] - a) <= 1e-9 and abs(geometry(16 * q, _phase_pair(a))[3] - a) <= 1e-9
+                         for q in SPEC_QS for a in SPEC_PHASES)
+    rec["tools"] = {k: ({x: v[x] for x in ("status", "class")} if k == "T0" else v) for k, v in tools.items()}
+    rec["tool_record"] = tools["T0"]["record"]
+    if tools["T0"]["status"] != "OK" or tools["T0"]["class"] != "CCD":
+        rec["words"] = {"all": "読まない（門：%s）" % tools["T0"]["class"]}
         json.dump(rec, open(argv[0], "w"), ensure_ascii=False, default=str, indent=1, sort_keys=True)
         print("stage=stopped (gate)", flush=True)
         return 1
-    rec["structure"] = {"%g_%g_%g_%d" % (ph[0], ph[1], r, 16 * q): structure(16 * q, ph, r)
-                        for ph in PHASES for r in RATIOS for q in QS[:2]}
-    rec["orders"] = {"%g_%g_%g" % (ph[0], ph[1], r): read_case(ph, r) for ph in PHASES for r in RATIOS}
-    rec["words"] = make_words(rec)
+    cases = {(a, r): read_case_spec(a, r) for a in SPEC_PHASES for r in SPEC_RATIOS}
+    st = [structure(16 * q, _phase_pair(a), r) for a in SPEC_PHASES for r in SPEC_RATIOS for q in SPEC_QS[:2]]
+    words = make_words_spec(cases, tools)
+    words.update(m34(st))
+    rec["cases"] = {"%g_%g" % k: v for k, v in cases.items()}
+    rec["structure"] = st
+    rec["words"] = words
+    rec["summary"] = summary(words, len(cases))
     json.dump(rec, open(argv[0], "w"), ensure_ascii=False, default=float, indent=1, sort_keys=True)
+    print(rec["summary"], flush=True)
     print("stage=done", flush=True)
     return 0
 
