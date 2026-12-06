@@ -263,3 +263,130 @@ def test_m1s_mutants_fail(name, old, new, monkeypatch):
         except (Exception, pytest.fail.Exception):          # noqa: BLE001
             failed = True
     assert failed, name
+
+
+def m2s_errors(ccd_slope=4.0, cd_slope=4.0, scale=1.0, cd_scale=1.0, prem=0.002):
+    r = {}
+    for f, sl, sc in (("CCD", ccd_slope, scale), ("CD", cd_slope, cd_scale)):
+        e64 = C.M2S_FORMULA[f][64] * sc
+        for n in C.M2S_NS:
+            r[(f, n, C.T32)] = e64 * (64 / n) ** sl
+    r[("CCD", 256, C.T16)] = r[("CCD", 256, C.T32)] * (1 + prem)
+    return r
+
+
+def check_m2s():
+    w = C.m2s_words(m2s_errors())
+    assert {k: v["word"] for k, v in w.items()} == {f"M2s-{i}": "当たり" for i in range(1, 6)}, w
+    W = lambda **kw: {k: v["word"] for k, v in C.m2s_words(m2s_errors(**kw)).items()}    # noqa: E731
+    assert W(prem=0.031)["M2s-1"] == "外れ" and W(prem=0.031)["M2s-2"] == "確かめられない（前提）"
+    assert W(prem=-0.029)["M2s-1"] == "当たり" and W(prem=-0.031)["M2s-1"] == "外れ"
+    assert W(ccd_slope=4.21)["M2s-2"] == "外れ" and W(ccd_slope=3.79)["M2s-2"] == "外れ"
+    assert W(scale=1.12)["M2s-3"] == "外れ" and W(scale=0.88)["M2s-3"] == "外れ"
+    assert W(scale=1.08)["M2s-3"] == "当たり"
+    assert W(cd_slope=4.21)["M2s-4"] == "外れ" and W(cd_scale=1.15)["M2s-4"] == "外れ"
+    r = m2s_errors()                                     # CD sizes in [0.9, 1.1] but 128 -> 256 slope 3.74
+    r[("CD", 128, C.T32)] *= 0.91
+    r[("CD", 256, C.T32)] *= 1.09
+    w = C.m2s_words(r)
+    assert w["M2s-4"]["word"] == "外れ" and all(0.9 <= q <= 1.1 for q in w["M2s-4"]["over_formula"])
+    assert W(scale=1.0, cd_scale=0.8)["M2s-5"] == "外れ"            # ccd / cd = 0.13 / 0.8 = 0.165
+    assert W(scale=1.0, cd_scale=1.35)["M2s-5"] == "外れ"           # 0.13 / 1.35 = 0.098
+    r = m2s_errors()
+    del r[("CD", 128, C.T32)]
+    w = C.m2s_words(r)
+    assert w["M2s-4"]["word"].startswith("確かめられない") and w["M2s-5"]["word"].startswith("確かめられない")
+    assert w["M2s-2"]["word"] == "当たり"
+    r = m2s_errors()
+    r[("CCD", 256, C.T32)], r[("CCD", 256, C.T16)] = 5e-12, 5e-12
+    assert C.m2s_words(r)["M2s-2"]["word"] == "確かめられない（退化）"
+    r = m2s_errors()
+    r[("CD", 256, C.T32)] = 5e-12
+    w = C.m2s_words(r)
+    assert w["M2s-4"]["word"] == "確かめられない（退化）" and w["M2s-5"]["word"].startswith("確かめられない")
+    r = m2s_errors()                                     # the pairs 64 -> 128, 128 -> 256 (not 32 -> 64)
+    r[("CCD", 32, C.T32)] = r[("CCD", 64, C.T32)] * 2 ** 3
+    w = C.m2s_words(r)
+    assert w["M2s-2"]["word"] == "当たり" and all(abs(x - 4) < 1e-9 for x in w["M2s-2"]["slopes"])
+    del r[("CCD", 256, C.T16)]
+    assert C.m2s_words(r)["M2s-1"]["word"] == "確かめられない（本が欠けている）"
+
+
+def check_read_m2s(tmp=None):
+    """read_m2s: the recorded errors from the main record, the new runs from the outdir, invalid runs left out."""
+    import json
+    import os
+    import tempfile
+    d = tempfile.mkdtemp()
+    try:
+        r = m2s_errors()
+        rec = {"run_commit": "x", "space_M2": {"errors": [r[("CCD", n, C.T32)] for n in C.NS]},
+               "compare": {"M2_n64": {"cd": r[("CD", 64, C.T32)]}}, "div_max": {"CCD_M2_n64_T32768": 1e-15}}
+        for k in C.runs_m2s():
+            json.dump({"error": r[(k[0], k[2], k[3])], "div_max": 1e-15}, open(os.path.join(d, C.name(*k) + ".json"), "w"))
+        tool = {"status": "OK", "class": "CCD"}
+        res = C.read_m2s(d, rec, tool)
+        assert {k: v["word"] for k, v in res["M2s"].items()} == {f"M2s-{i}": "当たり" for i in range(1, 6)}
+        assert C.read_m2s(d, rec, {"status": "INVALID", "class": "CD"})["word"].startswith("読まない")
+        json.dump({"error": 1.0, "div_max": 1e-9}, open(os.path.join(d, "CD_M2_n128_T32768.json"), "w"))
+        res = C.read_m2s(d, rec, tool)
+        assert "CD_M2_n128_T32768" in res["invalid"] and res["M2s"]["M2s-4"]["word"].startswith("確かめられない")
+        rec["div_max"]["CCD_M2_n64_T32768"] = 1e-9
+        assert C.read_m2s(d, rec, tool)["word"] == "読まない（記録の本が無効）"
+    finally:
+        for f in os.listdir(d):
+            os.remove(os.path.join(d, f))
+        os.rmdir(d)
+
+
+def test_m2s():
+    check_m2s()
+
+
+def test_read_m2s():
+    check_read_m2s()
+
+
+def test_m2s_copy():
+    assert C.M2S_NS == (32, 64, 128, 256)
+    assert C.M2S_FORMULA == {"CCD": {32: 6.47e-6, 64: 4.09e-7, 128: 2.57e-8, 256: 1.60e-9},
+                             "CD": {32: 5.0e-5, 64: 3.1e-6, 128: 1.9e-7, 256: 1.2e-8}}
+    assert C.runs_m2s() == [("CCD", "M2", 256, C.T16), ("CD", "M2", 32, C.T32), ("CD", "M2", 128, C.T32),
+                            ("CD", "M2", 256, C.T32)]
+    for k, v in C.PRED_M2S.items():
+        assert set(v) == {"D", "A"}, k
+
+
+MUTANTS_M2S = [
+    ("M2s-1 line", "(\"当たり\" if prem <= 0.03 else \"外れ\")", "(\"当たり\" if prem <= 0.05 else \"外れ\")"),
+    ("M2s-1 signed", "    prem = abs(eh - e) / e if", "    prem = (eh - e) / e if"),
+    ("M2s-2 width", "\"当たり\" if all(abs(x - 4) <= 0.2 for x in sc) else", "\"当たり\" if all(abs(x - 4) <= 0.3 for x in sc) else"),
+    ("M2s-2 premise ignored", "        if w[\"M2s-1\"][\"word\"] != \"当たり\":", "        if False:"),
+    ("M2s pairs", "return [math.log2(xs[i] / xs[i + 1]) for i in (1, 2)], xs", "return [math.log2(xs[i] / xs[i + 1]) for i in (0, 1)], xs"),
+    ("M2s-3 band", "return q, all(0.9 <= x <= 1.1 for x in q)", "return q, all(0.85 <= x <= 1.15 for x in q)"),
+    ("M2s-4 slope ignored", "\"当たり\" if (ok and all(abs(x - 4) <= 0.2 for x in sd)) else", "\"当たり\" if ok else"),
+    ("M2s-5 band", "if all(0.10 <= x <= 0.16 for x in rt)", "if all(0.09 <= x <= 0.17 for x in rt)"),
+    ("M2s degenerate CCD", "    elif min(ec) < 1e-11:", "    elif False:"),
+    ("M2s degenerate CD", "    elif min(ed) < 1e-11:", "    elif False:"),
+    ("read: invalid kept", "            invalid[name(*k)] = j[\"div_max\"]\n            continue", "            invalid[name(*k)] = j[\"div_max\"]"),
+    ("read: record invalid ignored", "    if rec_invalid:\n        res[\"word\"] = \"読まない（記録の本が無効）\"", "    if False:\n        res[\"word\"] = \"読まない（記録の本が無効）\""),
+    ("read: gate ignored", "        res[\"word\"] = \"読まない（門が CCD と判定しない）\"\n        return res\n    r = {", "        pass\n    r = {"),
+]
+
+
+@pytest.mark.parametrize("name,old,new", MUTANTS_M2S)
+def test_m2s_mutants_fail(name, old, new, monkeypatch):
+    src = open(C.__file__, encoding="utf-8").read()
+    assert src.count(old) == 1, name
+    mod = types.ModuleType("g1c_mut3")
+    mod.__file__ = C.__file__
+    exec(compile(src.replace(old, new), "g1c_mut3", "exec"), mod.__dict__)
+    monkeypatch.setattr(C, "m2s_words", mod.m2s_words)
+    monkeypatch.setattr(C, "read_m2s", mod.read_m2s)
+    failed = False
+    for fn in (check_m2s, check_read_m2s):
+        try:
+            fn()
+        except (Exception, pytest.fail.Exception):          # noqa: BLE001
+            failed = True
+    assert failed, name
