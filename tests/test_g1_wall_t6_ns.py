@@ -137,20 +137,123 @@ def test_tools_ok_needs_every_row():
         assert not NS.tools_ok(o)
 
 
-def test_main_refuses_and_stops(tmp_path, monkeypatch):
-    """A non-empty output place or an existing record: no run. A failed tool row: the record says 読まない, no run."""
+def _boom(*a, **k):
+    raise AssertionError("must not be called")
+
+
+def test_main_refuses_a_non_empty_place(tmp_path, monkeypatch):
+    monkeypatch.setattr(NS, "tools", _boom)
+    monkeypatch.setattr(NS, "_do", _boom)
     d = tmp_path / "runs"
     d.mkdir()
     (d / "x").write_text("x")
     assert NS.main([str(d), str(tmp_path / "o.json")]) == 2
+
+
+def test_main_keeps_an_existing_record(tmp_path, monkeypatch):
+    monkeypatch.setattr(NS, "tools", _boom)
+    monkeypatch.setattr(NS, "_do", _boom)
     out = tmp_path / "o2.json"
     out.write_text("keep")
     assert NS.main([str(tmp_path / "runs2"), str(out)]) == 2 and out.read_text() == "keep"
+
+
+def test_main_stops_on_a_tool_row(tmp_path, monkeypatch):
     bad = {k: {"ok": True} for k in NS.TOOL_ROWS}
     bad["known"] = {"ok": False}
     monkeypatch.setattr(NS, "tools", lambda: bad)
-    monkeypatch.setattr(NS, "_do", lambda a: (_ for _ in ()).throw(AssertionError("ran")))
+    monkeypatch.setattr(NS, "_do", _boom)
     out3 = tmp_path / "o3.json"
     assert NS.main([str(tmp_path / "runs3"), str(out3)]) == 1
     import json
     assert json.load(open(out3))["words"] == {"all": "読まない（道具の行）"}
+
+
+def test_main_pool_is_spawn(tmp_path, monkeypatch):
+    """The pool of the runs uses spawn (the tool rows initialise CUDA in the parent: #573's fork failure)."""
+    import concurrent.futures as cf
+    seen = {}
+
+    class Pool:
+        def __init__(self, workers, mp_context=None):
+            seen["ctx"] = mp_context.get_start_method()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def map(self, f, xs):
+            return []
+    monkeypatch.setattr(cf, "ProcessPoolExecutor", Pool)
+    monkeypatch.setattr(NS, "tools", lambda: {k: {"ok": True} for k in NS.TOOL_ROWS})
+    monkeypatch.setattr(NS, "amplification", lambda n, s, f: 1.0)
+    assert NS.main([str(tmp_path / "r"), str(tmp_path / "o.json")]) == 0
+    assert seen["ctx"] == "spawn" and NS.POOL_CONTEXT == "spawn"
+
+
+def test_tool_lines_pinned():
+    assert NS.TOOL_LINES == {"walls": 1e-14, "fields_n1": 1e-14, "sym": 1e-12, "slip": 1e-8, "gpu_cpu": 1e-10,
+                             "border_lambda": 1e-12}
+
+
+def test_cheap_tool_rows_true():
+    assert NS.walls_row()["ok"] and NS.fields_row()["ok"] and NS.sym_neg_row()["ok"] and NS.border_row()["ok"]
+
+
+def test_sym_neg_needs_negative_eigenvalues():
+    v = {"sym_u": 0.0, "sym_v": 0.0, "eig_u": -1.0, "eig_v": -1.0}
+    assert NS.sym_neg_ok(v)
+    assert not NS.sym_neg_ok({**v, "eig_u": 1e-3}) and not NS.sym_neg_ok({**v, "eig_v": 0.0})
+    assert not NS.sym_neg_ok({**v, "sym_u": 2e-12})
+
+
+def test_amplification_uses_the_mass_weights():
+    """K2 reads the norm in the H weights: without them the value changes."""
+    w = NS.amplification(16, 16, "C10")
+    real = NS.y_ops
+
+    def flat(n, form, wall="noslip"):
+        o = list(real(n, form, wall))
+        o[4], o[5] = np.ones_like(o[4]), np.ones_like(o[5])
+        return tuple(o)
+    import unittest.mock as um
+    with um.patch.object(NS, "y_ops", flat):
+        w0 = NS.amplification(16, 16, "C10")
+    assert w <= 1 + NS.K2_LINE and abs(w - w0) > 1e-6
+
+
+def test_run_cpu_known_answer():
+    """The run loop itself (numpy): N = 32, T/16384 against D's value (catches the force times and the border)."""
+    e = NS.run(32, NS.T16, "N1", "C10", xp_name="numpy")["error"]
+    assert abs(e / NS.KNOWN_N32[("C10", "N1")] - 1) <= NS.KNOWN_TOL
+
+
+# ---------------------------------------------------------------- words: each part read
+def test_k1_line_per_n():
+    R = R_fake()
+    R[("C10", "N1", 256, NS.T16)]["div_max"] = 4e-12          # under 256's 6e-12: valid
+    assert NS.words(R, AMP)["K1"]["word"] == "当たり"
+    R[("C10", "N1", 128, NS.T16)]["div_max"] = 4e-12          # over 128's 3e-12
+    assert NS.words(R, AMP)["K1"]["word"] == "外れ"
+
+
+def test_k3_reads_the_last_two_pairs():
+    R = R_fake()
+    e = R[("C10", "N1", 32, NS.T16)]
+    e["error"] *= 2.0 ** 1.5                                   # the first pair (32 -> 64) out of the band: not read
+    assert NS.words(R, AMP)["K3_C10_N1"]["word"] == "当たり"
+    R = R_fake()
+    R[("C10", "N1", 256, NS.T16)]["error"] *= 2.0 ** -0.5     # the last pair 4.2 + 0.5 = 4.7 > 4.6
+    w = NS.words(R, AMP)["K3_C10_N1"]
+    assert w["word"] == "外れ"
+    R = R_fake()
+    R[("C10", "N2", 64, NS.T16)]["error"] *= 2.0 ** 0.5       # the middle pair 64 -> 128: 4.7
+    assert NS.words(R, AMP)["K3_C10_N2"]["word"] == "外れ"
+
+
+def test_premise_divides_by_three():
+    assert NS.words(R_fake(prem=0.0099), AMP)["premise"]["ok"]
+    assert not NS.words(R_fake(prem=0.0101), AMP)["premise"]["ok"]
+    assert abs(NS.words(R_fake(prem=0.005), AMP)["premise"]["value"] - 0.005) < 1e-12

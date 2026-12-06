@@ -44,6 +44,9 @@ KNOWN_N32 = {("C10", "N1"): 4.318357e-05, ("L", "N1"): 2.208680e-03,
 KNOWN_TOL = 1e-4                                                # D's guide (relative); A's line
 SLIP_REC = 6.581173107e-05                                      # #573's record: C10, M1 (slip), N = 32, T/16384
 SLIP_TOL = 1e-8
+# the tool rows' tolerances, named (E #586 7466837405: each pinned by a test)
+TOOL_LINES = {"walls": 1e-14, "fields_n1": 1e-14, "sym": 1e-12, "slip": SLIP_TOL, "gpu_cpu": 1e-10, "border_lambda": 1e-12}
+POOL_CONTEXT = "spawn"                                          # the tool rows initialise CUDA in the parent (#573)
 WN_REC = (1.646004453532829e-04, 1.2270339613831838e-05, 8.339526598993147e-07, 5.428337613026975e-08)  # #469 W-n record
 _P1 = Pn.polymul(Pn.polymul([0, 0, 1], [1, -1]), [1, -1])      # y^2 (1 - y)^2
 _P2 = Pn.polymul(_P1, [0.5, 1.5])                               # y^2 (1 - y)^2 (1 + 3y) / 2
@@ -270,27 +273,9 @@ def tools_ok(out):
 
 
 def tools():
-    from prototypes.g1 import formal_wn as FW
     from prototypes.g1 import wall_t6 as W
     from prototypes.g1 import wall_t6_run as WR
-    out = {}
-    y = np.array([0.0, 1.0])
-    gw = {s: [float(np.abs(g_deriv(y, m, SOL_DEF[s][1])).max()) for m in (0, 1)] for s in SOLS}
-    out["walls"] = {"g_g1_at_walls": gw, "ok": bool(max(max(v) for v in gw.values()) <= 1e-14)}
-    dfw = max(float(np.abs(a - b).max()) for part in ("q", "f") for a, b in zip(fields(32, 0.3, part, "N1"),
-                                                                              FW.fields(32, 0.3, part)))
-    out["fields_n1"] = {"diff": dfw, "ok": bool(dfw <= 1e-14)}
-    sn = {}
-    for form in ("C10", "L", "C5"):
-        for n in (32, 64):
-            Dy, Gy, Lu, Lv, hc, hv = y_ops(n, form)
-            HL, HV = hc[:, None] * Lu, hv[:, None] * Lv
-            sn["%s_%d" % (form, n)] = {"sym_u": float(np.abs(HL - HL.T).max() / np.abs(HL).max()),
-                                       "sym_v": float(np.abs(HV - HV.T).max() / np.abs(HV).max()),
-                                       "eig_u": float(np.linalg.eigvals(Lu).real.max()),
-                                       "eig_v": float(np.linalg.eigvals(Lv).real.max())}
-    out["sym_neg"] = {"rows": sn, "ok": bool(all(v["sym_u"] <= 1e-12 and v["sym_v"] <= 1e-12 and v["eig_u"] < 0
-                                                and v["eig_v"] < 0 for v in sn.values()))}
+    out = {"walls": walls_row(), "fields_n1": fields_row(), "sym_neg": sym_neg_row()}
     gr = W.gate_rows()
     out["gate"] = {"status": gr["status"], "class": gr["class"], "record": gr["record"],
                    "ok": bool(gr["status"] == "OK" and gr["class"] == "CCD から導いた作用素")}
@@ -300,12 +285,48 @@ def tools():
     out["known"] = {"errors": kn, "rel": {"%s_%s" % k: kn["%s_%s" % k] / v - 1 for k, v in KNOWN_N32.items()},
                     "ok": bool(all(abs(kn["%s_%s" % k] / v - 1) <= KNOWN_TOL for k, v in KNOWN_N32.items()))}
     e_slip = run_slip_m1(32, T16)["error"]
-    out["slip"] = {"error": e_slip, "record": SLIP_REC, "ok": bool(abs(e_slip / SLIP_REC - 1) <= SLIP_TOL)}
+    out["slip"] = {"error": e_slip, "record": SLIP_REC, "ok": bool(abs(e_slip / SLIP_REC - 1) <= TOOL_LINES["slip"])}
     rel = []
     for n in (32, 64):
         a, b = run(n, 8, "N1", "C10", xp_name="cupy"), run(n, 8, "N1", "C10", xp_name="numpy")
         rel.append(max(float(np.abs(a["field"][q] - b["field"][q]).max() / np.abs(b["field"][q]).max()) for q in (0, 1)))
-    out["gpu_cpu"] = {"rel": rel, "ok": bool(max(rel) <= 1e-10)}
+    out["gpu_cpu"] = {"rel": rel, "ok": bool(max(rel) <= TOOL_LINES["gpu_cpu"])}
+    out["border"] = border_row()
+    out["ok"] = tools_ok(out)
+    return out
+
+
+def walls_row():
+    y = np.array([0.0, 1.0])
+    gw = {s: [float(np.abs(g_deriv(y, m, SOL_DEF[s][1])).max()) for m in (0, 1)] for s in SOLS}
+    return {"g_g1_at_walls": gw, "ok": bool(max(max(v) for v in gw.values()) <= TOOL_LINES["walls"])}
+
+
+def fields_row():
+    from prototypes.g1 import formal_wn as FW
+    dfw = max(float(np.abs(a - b).max()) for part in ("q", "f") for a, b in zip(fields(32, 0.3, part, "N1"),
+                                                                              FW.fields(32, 0.3, part)))
+    return {"diff": dfw, "ok": bool(dfw <= TOOL_LINES["fields_n1"])}
+
+
+def sym_neg_ok(v):
+    return bool(v["sym_u"] <= TOOL_LINES["sym"] and v["sym_v"] <= TOOL_LINES["sym"] and v["eig_u"] < 0 and v["eig_v"] < 0)
+
+
+def sym_neg_row():
+    sn = {}
+    for form in ("C10", "L", "C5"):
+        for n in (32, 64):
+            Dy, Gy, Lu, Lv, hc, hv = y_ops(n, form)
+            HL, HV = hc[:, None] * Lu, hv[:, None] * Lv
+            sn["%s_%d" % (form, n)] = {"sym_u": float(np.abs(HL - HL.T).max() / np.abs(HL).max()),
+                                       "sym_v": float(np.abs(HV - HV.T).max() / np.abs(HV).max()),
+                                       "eig_u": float(np.linalg.eigvals(Lu).real.max()),
+                                       "eig_v": float(np.linalg.eigvals(Lv).real.max())}
+    return {"rows": sn, "ok": bool(all(sym_neg_ok(v) for v in sn.values()))}
+
+
+def border_row():
     bd = {}
     rng = np.random.default_rng(0)
     for n in (32, 64):
@@ -316,9 +337,8 @@ def tools():
             x = inv[kx] @ np.concatenate([rng.standard_normal(m), np.zeros(n + 1)])
             lam, res = max(lam, abs(x[-1])), max(res, float(np.abs(C[kx] @ x[:m]).max()))
         bd[n] = {"lambda": lam, "Cx": res}
-    out["border"] = {"rows": bd, "ok": bool(all(v["lambda"] <= 1e-12 and v["Cx"] <= LINE_W[n] for n, v in bd.items()))}
-    out["ok"] = tools_ok(out)
-    return out
+    return {"rows": bd, "ok": bool(all(v["lambda"] <= TOOL_LINES["border_lambda"] and v["Cx"] <= LINE_W[n]
+                                       for n, v in bd.items()))}
 
 
 def _do(a):
@@ -361,7 +381,7 @@ def main(argv=None):
         return 0 if ok else 1
     todo = sorted(runs(), key=lambda k: -k[2] ** 2 * k[3])
     # spawn: the tool rows initialised CUDA in this process (#573)
-    with ProcessPoolExecutor(int(os.environ.get("WORKERS", "2")), mp_context=multiprocessing.get_context("spawn")) as ex:
+    with ProcessPoolExecutor(int(os.environ.get("WORKERS", "2")), mp_context=multiprocessing.get_context(POOL_CONTEXT)) as ex:
         list(ex.map(_do, [(outdir, k) for k in todo]))
     amp = {(f, s): amplification(64, s, f) for f in ("C10", "L") for s in (T16, 16)}
     R = {}
