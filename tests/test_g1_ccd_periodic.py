@@ -199,8 +199,27 @@ def check_m1s():
     assert C.m1s_words(r)["M1s-4"]["word"] == "確かめられない（本が欠けている）"
 
 
+def check_m1s_pairs():
+    """E 7451328991: M1s-2 reads the pairs 24 -> 32 and 32 -> 48 (not 16 -> 24): errors with a different slope on the
+    first pair give the slopes of the last two pairs."""
+    r = {}
+    errs = {16: 1.0e-6, 24: 1.0e-6 * (16 / 24) ** 3.0, 32: None, 48: None}             # 16 -> 24: slope 3
+    errs[32] = errs[24] * (24 / 32) ** 6.0
+    errs[48] = errs[32] * (32 / 48) ** 6.0
+    for n, e in errs.items():
+        r[("CCD", n, C.M1S_STEPS)] = e
+        r[("CD", n, C.M1S_STEPS)] = 6.2e-5 * (16 / n) ** 4
+    r[("CCD", 48, C.M1S_STEPS // 2)] = errs[48] * 1.05
+    w = C.m1s_words(r)
+    assert w["M1s-2"]["word"] == "当たり" and all(abs(x - 6) < 1e-9 for x in w["M1s-2"]["slopes"])
+
+
 def test_m1s():
     check_m1s()
+
+
+def test_m1s_pairs():
+    check_m1s_pairs()
 
 
 def test_m1s_copy():
@@ -219,6 +238,7 @@ MUTANTS_M1S = [
     ("M1s-3 band", "if all(0.6 <= e / M1S_FORMULA[n] <= 1.6 for e, n in zip(ec, M1S_NS)) else \"外れ\",\n                      \"errors\": ec, \"over",
      "if all(0.5 <= e / M1S_FORMULA[n] <= 1.8 for e, n in zip(ec, M1S_NS)) else \"外れ\",\n                      \"errors\": ec, \"over"),
     ("M1s-4 width", "if all(abs(x - 4) <= 0.3 for x in sd)", "if all(abs(x - 4) <= 0.5 for x in sd)"),
+    ("pairs (E)", "for i in (1, 2)], e", "for i in (0, 1)], e"),
     ("degenerate CCD", "    elif any(x < 1e-11 for x in ec):", "    elif False:"),
 ]
 
@@ -233,7 +253,7 @@ def test_m1s_mutants_fail(name, old, new, monkeypatch):
     monkeypatch.setattr(C, "m1s_words", mod.m1s_words)
     monkeypatch.setattr(C, "space_word", mod.space_word)
     failed = False
-    for fn in (check_m1s, check_premise_first):
+    for fn in (check_m1s, check_premise_first, check_m1s_pairs):
         try:
             fn()
         except (Exception, pytest.fail.Exception):          # noqa: BLE001
