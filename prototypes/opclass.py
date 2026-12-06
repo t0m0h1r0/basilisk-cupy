@@ -287,14 +287,18 @@ def _git(cwd, *args):
 
 
 def run_head(cwd="."):
-    """The commit the gate runs at: HEAD of the working place, refused if the gate's code differs from it (the
-    output's gate_sha256 and head must name the same code)."""
+    """The commit the gate runs at: HEAD of the working place, refused (RuntimeError) if the gate's code differs from
+    it or any tracked file has an uncommitted change (the output's gate_sha256, head and the operators' module_sha
+    must name the same code)."""
     h = _git(cwd, "rev-parse", "HEAD")
     if h.returncode != 0:
         raise RuntimeError("HEAD を読めない")
     rel = _git(cwd, "ls-files", "--full-name", "--error-unmatch", __file__)
     if rel.returncode != 0 or _git(cwd, "diff", "--quiet", "HEAD", "--", __file__).returncode != 0:
         raise RuntimeError("門のコードが HEAD のコミットと違う（未コミットの変更か、追跡されていない）")
+    st = _git(cwd, "status", "--porcelain", "--untracked-files=no")
+    if st.returncode != 0 or st.stdout.strip():                # E 7449978145 minor 1: the operators the gate
+        raise RuntimeError("追跡しているファイルに未コミットの変更がある")   # imports (e.g. ccd.py) must be the commit's too
     return h.stdout.strip()
 
 
