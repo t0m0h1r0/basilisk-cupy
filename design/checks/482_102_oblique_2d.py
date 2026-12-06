@@ -21,12 +21,15 @@ A の模型の代わりではない（角度 1 つ・比 1 つ・格子 3 つ）
     (T1) 既知の答え：界面を格子にそろえた時（n = (1, 0)。位相は両方の格子で 0.5）、基準（T = I）の解の誤差の傾き（N = 32 → 64、比 10）が 2 ± 0.35（1 次元の結果に戻る）。
     (S1 感度) 対称の物差し：勾配の側を `T` にした形（随伴でない）は、`‖L − Lᵀ‖/‖L‖` が 1e-3 以上（N = 16、n = (1, 2)）。
     (M0 最小の組：値を出すだけ) n = (1, 2)、比 10、N = 32・48・64：基準と (d) の、解の誤差（際・内部）と傾き。
-  `--read`：見込みは PRED（構造だけ）。
+  `--read`：見込みは PRED（構造だけ）。 `--measure cause`：原因の切り分け（沿う勾配を 0 にした製造解、比 1）の値（測るだけ）。
 
 実行の記録
   `--tools` 1 回目（コミット 5674eda）：**(T1) 外れ**（傾き 0.53、誤差 1.40e-2 → 1.13e-2）。(M0) の値（際 0.09〜0.16、傾き 0.2〜1.3）は、同じ誤りの下の物で、使わない。
     D の組み方の誤り 2 つ：(i) 製造解の右辺 f が界面で跳ぶのに、節点の点の値を右辺にした（1 次の誤り：順 98 の求積の式）。(ii) T1 の 2 つの格子で、界面の位相が違った（51 節と同じ型）。
     直し：(i) 製造解の `V⁺″` を、f が界面で連続になる値に。(ii) T1 は位相を 0.5 にそろえ、格子 32 → 64。
+  `--tools` 2 回目（コミット 7ed20fe）：(T1) 傾き 1.91（1.64e-2 → 4.36e-3）｜ (S1 感度) 3.06e-1 ｜ (M0) n = (1, 2)・比 10・N = 32・48・64：
+    基準：解・際 1.24e-1・7.78e-2・4.13e-2（傾き 1.14・2.20）、内部 8.22e-2・4.43e-2・2.72e-2（1.53・1.69）。
+    (d)：解・際 1.15e-1・7.10e-2・3.94e-2（1.18・2.04）、内部 9.20e-2・5.36e-2・3.49e-2（1.33・1.49）。短い区間 0。全て当たり。
 """
 
 from __future__ import annotations
@@ -48,6 +51,7 @@ from _template import entry7  # noqa: E402
 
 Z1, Z2 = 0.25 + 0.0137, 0.75 + 0.0137
 TWO_PI = 2 * math.pi
+KW = 1.0                                               # 沿う向きの波数の倍率（0 にすると u = V(z)：沿う勾配が 0 の対照）
 
 TOOLS = {
     "T1": {"長さ": "該当しない：静的。格子 32 → 64（位相 0.5 にそろえた）"},
@@ -78,7 +82,7 @@ class Vprof:
         for z in (Z1, Z2):
             # 2 階の目標：右辺 f = β|n|²(V″ − 4π²V) cos が界面で連続になる値（β⁺V⁺″ = β⁻V⁻″ − 4π²V(β⁻ − β⁺)）。
             # 〔直し〕はじめは 0.7 V⁻″：f が界面で跳び、節点の点の値の右辺が 1 次の誤りを持った（順 98 の求積の式と同じ。道具の行 T1 が止めた）
-            tgt += [self.m(z, 0), self.m(z, 1) / r * L, (self.m(z, 2) - TWO_PI ** 2 * self.m(z, 0) * (1.0 - r)) / r * L * L]
+            tgt += [self.m(z, 0), self.m(z, 1) / r * L, (self.m(z, 2) - (TWO_PI * KW) ** 2 * self.m(z, 0) * (1.0 - r)) / r * L * L]
         A = np.zeros((6, 6))
         for row, (t, k) in enumerate(((0.0, 0), (0.0, 1), (0.0, 2), (1.0, 0), (1.0, 1), (1.0, 2))):
             for mm in range(k, 6):
@@ -190,10 +194,10 @@ def exact(N, nvec, r):
     v0, plus = V.d(Z, 0)
     v2, _ = V.d(Z, 2)
     nn = float(nx * nx + ny * ny)
-    cw = np.cos(TWO_PI * Wc)
+    cw = np.cos(TWO_PI * KW * Wc)
     u = v0 * cw
     beta = np.where(plus, r, 1.0)
-    f = beta * nn * (v2 - TWO_PI ** 2 * v0) * cw
+    f = beta * nn * (v2 - (TWO_PI * KW) ** 2 * v0) * cw
     return u, f, Z
 
 
@@ -268,5 +272,19 @@ def main():
     return res
 
 
+def main_cause():
+    """測るだけ（原因の切り分け）：n = (1, 2)、N = 32・48・64。(i) 沿う勾配を 0 にした製造解（u = V(z)）、比 10。(ii) 比 1（界面なしと同じ係数）、沿う勾配あり。"""
+    global KW
+    grids = (32, 48, 64)
+    for label, kw, r in (("沿う勾配 0（u = V(z)）・比 10", 0.0, 10.0), ("沿う勾配あり・比 1", 1.0, 1.0)):
+        KW = kw
+        for mode, nm in (("identity", "基準"), ("adjoint", "(d)")):
+            ev = [errors(N, (1, 2), r, mode) for N in grids]
+            print("%s %s：解・際 %s（傾き %s）｜ 解・内部 %s（傾き %s）"
+                  % (label, nm, "・".join("%.2e" % e[0] for e in ev), "・".join("%.2f" % v for v in slopes([e[0] for e in ev], grids)),
+                     "・".join("%.2e" % e[1] for e in ev), "・".join("%.2f" % v for v in slopes([e[1] for e in ev], grids))))
+    KW = 1.0
+
+
 if __name__ == "__main__":
-    entry7(tools, main, {}, PRED, TOOLS, __file__)
+    entry7(tools, main, {"cause": main_cause}, PRED, TOOLS, __file__)
