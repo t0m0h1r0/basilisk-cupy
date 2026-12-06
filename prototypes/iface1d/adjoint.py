@@ -501,7 +501,21 @@ def mat_add_row(L, rng, eps):
     return eps * np.abs(L).max(axis=1, keepdims=True) * rng.standard_normal(L.shape) * (L != 0)
 
 
-def quantities(n, a, r, perturb=None, mode="adjoint", corr=0, mat_rng=None, refine=0, mat_eps=None):
+def balance_scale(A):
+    """F #557 7456503742: S = diag(1 / sqrt|a_ii|); a zero diagonal uses the row's largest |element|."""
+    d = np.abs(np.diag(A)).copy()
+    z = d == 0
+    d[z] = np.abs(A[z]).max(axis=1)
+    return 1.0 / np.sqrt(d)
+
+
+def solve_balanced(A, rhs):
+    """Solve S A S y = S rhs and return x = S y (the same solution; only the solve's scaling changes)."""
+    s = balance_scale(A)
+    return s * np.linalg.solve(s[:, None] * A * s[None, :], s * rhs)
+
+
+def quantities(n, a, r, perturb=None, mode="adjoint", corr=0, mat_rng=None, refine=0, mat_eps=None, balance=False):
     """The quantities of E's spec for one grid (form (d)): Q1 u, the flux-type and post-derivative u' and sigma per side,
     R3 (the discrete jumps and the errors against the true stress at the interfaces). ``perturb``: the right side's
     random perturbation (the measured floor). ``mat_rng``: L gets mat_add_row(L, mat_rng, mat_eps) (the matrix's own
@@ -522,7 +536,7 @@ def quantities(n, a, r, perturb=None, mode="adjoint", corr=0, mat_rng=None, refi
     rhs = np.r_[f + (Dm_ @ T @ (b * (T.T @ gam))) / h, u[0]]
     if perturb is not None:
         rhs = rhs + perturb
-    sol = np.linalg.solve(A, rhs)
+    sol = solve_balanced(A, rhs) if balance else np.linalg.solve(A, rhs)
     res = float(np.abs(A @ sol - rhs).max() / np.abs(rhs).max())
     rinfo = None
     if refine:                                          # E #557 7455886896: the flux form, extended precision
@@ -591,11 +605,12 @@ def exact_c0(ph, r):
     return -(ip / r - ip) / (Lp / r + Lm)
 
 
-def errors_one_grid(n, a, r, perturb=None, mode="adjoint", corr=0, consts=None, mat_rng=None, refine=0, mat_eps=None):
+def errors_one_grid(n, a, r, perturb=None, mode="adjoint", corr=0, consts=None, mat_rng=None, refine=0, mat_eps=None,
+                    balance=False):
     """Every (quantity, side, kind, region, norm) error of one grid as a flat dict. ``consts`` (default: when
     corrected): also the rows Q1c (the interior mean, E v1.4) and Q1a (every node's mean)."""
     consts = bool(corr) if consts is None else consts
-    Q = quantities(n, a, r, perturb, mode, corr, mat_rng, refine, mat_eps)
+    Q = quantities(n, a, r, perturb, mode, corr, mat_rng, refine, mat_eps, balance)
     if Q.get("refine_failed"):
         return {"refine": Q["refine"], "refine_failed": True}
     e = {"res": Q["res"]}
