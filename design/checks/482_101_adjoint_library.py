@@ -16,7 +16,7 @@ A の模型の代わりではない（格子 2 つ・位相 1 つ・比 1 つだ
     (T1) 既知の答え：`T = I`（2 点の流束・抵抗の形＝基準）にすると、解の誤差の傾き（n = 96 → 176、位相 (0.4, 0.8)、比 10）が 2 ± 0.35。
     (S1 感度) 対称の物差し：勾配の側を `Tᵀ` でなく `T` にした形（随伴でない）は、`‖L − Lᵀ‖/‖L‖` が 1e-3 以上。
     (M0 最小の組：値を出すだけ) 随伴の対 + ライブラリの閉じ方で、同じ組（n = 96 → 176、位相 (0.4, 0.8)、比 10）の、解の誤差の傾き（全領域・最大ノルム）。
-  `--read`：見込みは PRED（構造だけ）。
+  `--read`：見込みは PRED（構造だけ）。 `--measure flux`：〔順 101 (i) の最小の組〕解と流束の誤差を、界面の際・内部・全体の L2 に分けた値（測るだけ。位相 1 つ・比 10・格子 4 つ）。
 
 実行の記録
   `--tools` 1 回目（コミット 47df8cc）：**(T1) 外れ**（基準の傾き 0.99、誤差 8.6e-2）。D の組み方の誤り：差の行列 `Dm` の向きが逆（`roll(−1)`）で、区間の番号と抵抗 `R_g` が 1 つずれていた。
@@ -167,5 +167,46 @@ def main():
     return res
 
 
+def main_flux():
+    """測るだけ（順 101 (i) の最小の組）：解・流束の誤差を、界面の際（切られた区間から 10 区間以内）・内部（それ以外）・全体の L2 に分けて。位相 (0.4, 0.8)、比 10。"""
+    grids = (96, 176, 256, 336)
+    ph, r = PH[1], 10.0
+    rows = {}
+    for mode in ("identity", "adjoint"):
+        out = []
+        for n in grids:
+            L, b, T, info = build(n, ph, r, mode)
+            g1, g2, a1, a2, x1, x2, beta, R = info
+            x, u, f = exact(n, ph, r)
+            sol = np.linalg.lstsq(L, f - f.mean(), rcond=1e-13)[0]
+            e = sol - u
+            e = e - e.mean()
+            Dm = np.eye(n) - np.roll(np.eye(n), 1, axis=0)
+            Gd = -Dm.T
+            xm = (np.arange(n) + 0.5) / n
+            c0 = None
+            # 厳密な流束（区間の中点の F）。c₀ は exact と同じ式
+            Lp, Lm = x2 - x1, 1.0 - (x2 - x1)
+            ip = (-math.cos(W * x2) + math.cos(W * x1)) / W
+            c0 = -(ip / r - ip) / (Lp / r + Lm)
+            Fex = np.sin(W * xm) + c0
+            Fh = b * (T.T @ (Gd @ sol))
+            ef = Fh - Fex
+            idx = np.arange(n)
+            dist = np.minimum(np.minimum(np.abs(idx - g1), n - np.abs(idx - g1)), np.minimum(np.abs(idx - g2), n - np.abs(idx - g2)))
+            near = dist <= 10
+            nd = np.minimum(np.minimum(np.abs(idx - g1), np.abs(idx - g1 - 1)), np.minimum(np.abs(idx - g2), np.abs(idx - g2 - 1))) <= 10
+            # 界面での流束の跳びの残り：切られた区間の両隣の流束の差から、厳密な差を引いた物
+            jr = max(abs((Fh[g1 + 1] - Fh[g1 - 1]) - (Fex[g1 + 1] - Fex[g1 - 1])), abs((Fh[g2 + 1] - Fh[g2 - 1]) - (Fex[g2 + 1] - Fex[g2 - 1])))
+            out.append((float(np.abs(e[nd]).max()), float(np.abs(e[~nd]).max()), float(np.abs(ef[near]).max()), float(np.abs(ef[~near]).max()),
+                        float(np.sqrt(np.mean(ef ** 2))), float(jr)))
+        rows[mode] = out
+        names = ("解・際", "解・内部", "流束・際", "流束・内部", "流束・全体の L2", "界面の両隣の流束の差の残り")
+        for k, nm in enumerate(names):
+            v = [o[k] for o in out]
+            sl = [math.log(v[i] / v[i + 1]) / math.log(grids[i + 1] / grids[i]) for i in range(3)]
+            print("%s %s：%s ｜ 傾き %s" % ("基準（T = I）" if mode == "identity" else "随伴の対 + ライブラリの閉じ方", nm, "・".join("%.2e" % z for z in v), "・".join("%.2f" % z for z in sl)))
+
+
 if __name__ == "__main__":
-    entry6(tools, main, {}, PRED, TOOLS, __file__)
+    entry6(tools, main, {"flux": main_flux}, PRED, TOOLS, __file__)
