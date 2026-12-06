@@ -518,7 +518,7 @@ def check_t6_gate(run_P, monkeypatch):
     with OC.trace() as tr:
         r6 = run_P(16, 1, "M2", "CCD", "T6")
     ops = [o["op"] for o in OC.space_record(tr)["space_ops"]]
-    assert len(ops) == 1 and ops[0].endswith(":symbols_t6"), ops                 # the run's T6 path goes through call
+    assert ops == ["prototypes.g1.ccd_periodic:symbols_t6"], ops       # the run's T6 path: call, the table's name
     assert np.array_equal(r6["T"], C.symbols_ccd(16, "T6")["Tx"])
     with OC.trace() as tr:
         run_P(16, 1, "M2", "CCD", "T4")
@@ -538,10 +538,12 @@ def test_t6_gate_counter(monkeypatch):
 
 
 MUTANTS_T6_GATE = [
-    ("run path not through call", "            P.symbols = lambda m: OC.call(symbols_t6, m)",
-     "            P.symbols = lambda m: symbols_t6(m)"),
-    ("run path T4", "            P.symbols = lambda m: OC.call(symbols_t6, m)",
+    ("run path not through call", "            P.symbols = lambda m: OC.call(_t6_entry(), m)",
+     "            P.symbols = lambda m: _t6_entry()(m)"),
+    ("run path T4", "            P.symbols = lambda m: OC.call(_t6_entry(), m)",
      "            P.symbols = lambda m: OC.call(symbols_ccd, m)"),
+    ("run path local name", "            P.symbols = lambda m: OC.call(_t6_entry(), m)",
+     "            P.symbols = lambda m: OC.call(symbols_t6, m)"),
 ]
 
 
@@ -558,3 +560,23 @@ def test_t6_gate_mutants_fail(name, old, new, monkeypatch):
     except (Exception, pytest.fail.Exception):          # noqa: BLE001
         failed = True
     assert failed, name
+
+
+def test_t6_gate_under_main(monkeypatch):
+    """#566: the run is `python -m prototypes.g1.ccd_periodic`, so the module runs as __main__ -- the gate must still
+    find symbols_t6 in its table (the first launch stopped with __main__:symbols_t6, 表に無い)."""
+    from prototypes import opclass as OC
+    from prototypes.g1 import formal as F
+    mod = types.ModuleType("__main__")
+    mod.__file__ = C.__file__
+    src = open(C.__file__, encoding="utf-8").read()
+    guard = 'if __name__ == "__main__":\n    raise SystemExit(main())\n'
+    assert src.count(guard) == 1                          # main must not run here: the guard is cut off
+    exec(compile(src.replace(guard, ""), C.__file__, "exec"), mod.__dict__)
+    assert mod.symbols_t6.__module__ == "__main__"         # the situation of the real launch
+    g = mod.tool_row_t6()
+    assert g["status"] == "OK" and g["class"] == "CCD から導いた作用素", g["class"]
+    monkeypatch.setattr(F, "run_P", lambda n, steps, sol: {"T": P.symbols(n)["Tx"]})
+    with OC.trace() as tr:
+        mod.run_P(16, 1, "M2", "CCD", "T6")
+    assert [o["op"] for o in OC.space_record(tr)["space_ops"]] == ["prototypes.g1.ccd_periodic:symbols_t6"]

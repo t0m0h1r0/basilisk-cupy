@@ -407,7 +407,7 @@ def run_P(n, steps, sol, form, tmode="T4"):
         if form != "CCD":
             P.symbols = _G1_SYMBOLS
         elif tmode == "T6":
-            P.symbols = lambda m: OC.call(symbols_t6, m)                 # formal.run_P: P.symbols(n)
+            P.symbols = lambda m: OC.call(_t6_entry(), m)                # formal.run_P: P.symbols(n)
         else:
             P.symbols = lambda m: symbols_ccd(m, tmode)
         r = F.run_P(n, steps, sol)
@@ -439,10 +439,17 @@ def tool_row():
     return {"status": OC.gate_space(rec, "CCD")[0], "class": rec["space_operator_class"], "record": rec}
 
 
+def _t6_entry():
+    """symbols_t6 from the imported module: under ``python -m`` this file runs as __main__, whose symbols_t6 would be
+    recorded as __main__:symbols_t6 (not in the gate's table; the first launch stopped on it, #566)."""
+    import importlib
+    return importlib.import_module("prototypes.g1.ccd_periodic").symbols_t6
+
+
 def tool_row_t6(n=64):
     """The T6 runs' gate: their symbols_t6 call through opclass.call, read as "CCD から導いた作用素"."""
     with OC.trace() as tr:
-        OC.call(symbols_t6, n)
+        OC.call(_t6_entry(), n)
     rec = OC.space_record(tr)
     return {"status": OC.gate_space(rec, T6_CLASS)[0], "class": rec["space_operator_class"], "record": rec}
 

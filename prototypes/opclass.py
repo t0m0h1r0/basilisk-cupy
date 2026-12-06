@@ -96,7 +96,7 @@ TABLE = {
     "prototypes.iface1d.forms:flux2_rows": ("基準", "e0521b8f240c71d0a244dca2c501bbeaa5e7c19fab667dd787c0b9df9f89a5ab", "prototypes.iface1d.forms:adapter_d2_rows"),
     "prototypes.iface1d.forms:pade2_rows": ("CD", "e0521b8f240c71d0a244dca2c501bbeaa5e7c19fab667dd787c0b9df9f89a5ab", "prototypes.iface1d.forms:adapter_d2_rows"),
     # #566 (G 7454529904: the row once A's function exists): the T6 runs' symbols, D0 T6 read by the G1 adapter
-    "prototypes.g1.ccd_periodic:symbols_t6": ("CCD から導いた作用素", "fdefadbd997c956043f5b0dad2036dc5ce8f0f5a8164ad5af658c6c58e7ba3fb", _g1_adapter),
+    "prototypes.g1.ccd_periodic:symbols_t6": ("CCD から導いた作用素", "793fe871f39509361e582f580e390fca33bf18259ba8166f31be37a27cd6b539", _g1_adapter),
 }
 
 
