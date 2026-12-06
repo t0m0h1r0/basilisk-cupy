@@ -255,101 +255,223 @@ esac
     assert r.returncode == 0, r.stdout + r.stderr
 
 
-# ---- 方式の同一性（#422 記録 12 の対策 (3)、ユーザーの指示その 57） ----
-ID_TREE = {"basilisk_cupy/ccd.py": "import x\n\ndef ccd_d1(f):\n    return f\n",
-         "docs/figures/gate.json": json.dumps({"space_operator_class": "CCD"}),
-         "docs/figures/gate_cd.json": json.dumps({"space_operator_class": "CD"}),
-         "docs/figures/nogate.json": json.dumps({"other": 1})}
-FETCH = ID_TREE.get
-IDENT_OK = ("【C 監修】#9（head `2a0d7a1`）：**判定：OK**\n方式の同一性：同一\n要る類：CCD\n門の名札：CCD\n"
-            "門の出力：docs/figures/gate.json\n引用：basilisk_cupy/ccd.py::ccd_d1")
+# ---- 方式の同一性（#422 記録 12 の対策 (3)、ユーザーの指示その 57。C 7449578649 の 1〜4、F の決定 7449585946） ----
+import base64      # noqa: E402
+import hashlib     # noqa: E402
+
+GATE_SRC = b"# the gate\nSCOPE = 'x'\n"                           # prototypes/opclass.py on main (fake)
+GATE_SRC_SHA = hashlib.sha256(GATE_SRC).hexdigest()
+
+
+CCD_SRC = b"import x\n\ndef ccd_d1(f):\n    return f\n\nclass Op:\n    def apply(self, f):\n        return f\n"
+CCD_SHA = hashlib.sha256(CCD_SRC).hexdigest()
+FAKE_OPS = [{"op": "basilisk_cupy.ccd:ccd_d1", "args": [], "symbol": "CCD", "module_sha": CCD_SHA},
+       {"op": "basilisk_cupy.ccd:Op.apply", "args": [], "symbol": "CCD", "module_sha": CCD_SHA}]
+
+
+def gate(cls, head=H, code=None, wrap=None, status="OK", need=None, ops=None):
+    """The shape of opclass.gate_output (#542 d8d5596)."""
+    d = {"space_operator_class": cls, "status": status, "reason": "", "need": cls if need is None else need,
+         "gate_sha256": GATE_SRC_SHA if code is None else code, "head": head, "space_ops": FAKE_OPS if ops is None else ops}
+    return json.dumps(d if wrap is None else {wrap: d}, ensure_ascii=False).encode()
+
+
+ID_TREE = {"basilisk_cupy/ccd.py": CCD_SRC,
+           "docs/figures/gate.json": gate("CCD"),
+           "docs/figures/gate_cd.json": gate("CD"),
+           "docs/figures/gate_base.json": gate("基準"),
+           "docs/figures/gate_elim.json": gate("CCD の消去形"),
+           "docs/figures/gate_oldhead.json": gate("CCD", head="1" * 40),
+           "docs/figures/gate_badcode.json": gate("CCD", code="0" * 64),
+           "docs/figures/gate_invalid.json": gate("INVALID", status="INVALID", need="CCD"),
+           "docs/figures/gate_need.json": gate("CD", need="CCD"),
+           "docs/figures/gate_otherop.json": gate("CCD", ops=[dict(FAKE_OPS[0], op="basilisk_cupy.ccd:other")]),
+           "docs/figures/gate_othersha.json": gate("CCD", ops=[dict(FAKE_OPS[0], module_sha="f" * 64)]),
+           "docs/figures/gate_nested.json": gate("CCD", wrap="scheme"),
+           "docs/figures/nogate.json": json.dumps({"space_operator_class": "CCD"}).encode(),
+           "docs/figures/notjson.json": b"CCD",
+           "docs/figures/big.json": MC.TOO_BIG}
+MAIN_TREE = {"prototypes/opclass.py": GATE_SRC}
+FETCH, FETCH_MAIN = ID_TREE.get, MAIN_TREE.get
+
+
+def sha16(path):
+    return hashlib.sha256(ID_TREE[path]).hexdigest()[:16]
+
+
+def ident(kind="同一", need="CCD", label="CCD", out="docs/figures/gate.json", regen=None,
+          cite="basilisk_cupy/ccd.py::ccd_d1", extra=""):
+    regen = regen if regen is not None else "`python prototypes/opclass.py --gate x` head `2a0d7a1` 出力 `%s`" % sha16(out.split("#")[0])
+    return ("【C 監修】#9（head `2a0d7a1`）：**判定：OK**\n方式の同一性：%s\n要る類：%s\n門の名札：%s\n門の出力：%s\n"
+            "門の再生成：%s\n引用：%s%s" % (kind, need, label, out, regen, cite, extra))
+
+
+def reasons(body, changed=(), e_body=""):
+    return MC.identity_reasons(body, FETCH, H, FETCH_MAIN, changed, e_body)
 
 
 def test_identity_line_required_and_not_applicable_passes():
-    assert any("方式の同一性" in x for x in MC.identity_reasons("【C 監修】#9：**判定：OK**", FETCH))
-    assert MC.identity_reasons("【C 監修】#9：**判定：OK**\n方式の同一性：該当なし", FETCH) == []
+    assert any("方式の同一性" in x for x in reasons("【C 監修】#9：**判定：OK**"))
+    assert reasons("【C 監修】#9：**判定：OK**\n方式の同一性：該当なし", ["tools/ops/x.py", "docs/a.md"]) == []
 
 
 def test_identity_same_with_gate_and_existing_citation_passes():
-    assert MC.identity_reasons(IDENT_OK, FETCH) == []
+    assert reasons(ident()) == []
+    assert reasons(ident(cite="basilisk_cupy/ccd.py::ccd_d1, basilisk_cupy/ccd.py::Op.apply")) == []    # 修飾名
+
+
+def test_fetch_paths_are_refused_before_gh():
+    """E 重要 1・軽微 3 (c)：? # % & .. 先頭の / を含むパスは、gh を呼ぶ前に拒む（二重の守り）。"""
+    called = []
+    real = MC.subprocess.run
+    MC.subprocess.run = lambda *a, **k: called.append(a) or real(["false"])
+    try:
+        f = MC._fetch_at(H)
+        for bad in ("gate.json?ref=x&y=", "gate.json#a", "docs/%2e%2e/x.json", "../x.json", "a/../b.json", "/etc/x.json"):
+            assert f(bad) is None, bad
+        assert called == []
+        assert MC._read(lambda p: b"x", "a/../b.py", "x")[1] is not None
+    finally:
+        MC.subprocess.run = real
+
+
+def test_identity_gate_classes_in_japanese_pass():          # C の 2：門の類の値をそのまま通す
+    assert reasons(ident("基準", "基準", "基準", "docs/figures/gate_base.json")) == []
+    assert reasons(ident("比較", "CCD", "CD", "docs/figures/gate_cd.json")) == []
+    assert reasons(ident("等価", "CCD", "CCD の消去形", "docs/figures/gate_elim.json", extra="\n証明：docs/notes/999_x.md 3 節")) == []
+    assert reasons(ident(out="docs/figures/gate_nested.json#scheme")) == []          # 実行の記録の中の辞書を指す
 
 
 def test_identity_refusals():
     cases = [
-        (IDENT_OK.replace("ccd.py::ccd_d1", "ccd.py::ccd_d2"), "定義されていない"),           # 引用の名が無い
-        (IDENT_OK.replace("basilisk_cupy/ccd.py", "basilisk_cupy/nope.py"), "head に無い"),    # 引用のファイルが無い
-        (IDENT_OK.replace("gate.json", "gate_cd.json"), "門の出力の答え（CD）と違う"),        # C の語 ≠ 門の答え
-        (IDENT_OK.replace("gate.json", "nogate.json"), "名札（space_operator_class）が無い"),  # 門の答えが無い
-        (IDENT_OK.replace("gate.json", "missing.json"), "門の出力が head に無い"),
-        (IDENT_OK.replace("門の名札：CCD", "門の名札：CD").replace("gate.json", "gate_cd.json"), "要る類（CCD）と門の名札（CD）が違う"),
-        (IDENT_OK.replace("方式の同一性：同一", "方式の同一性：等価"), "証明"),
-        (IDENT_OK.replace("引用：basilisk_cupy/ccd.py::ccd_d1\n", "").rstrip("\n").replace("\n引用：basilisk_cupy/ccd.py::ccd_d1", ""), "「引用：」の行が無い"),
-        (IDENT_OK.replace("::ccd_d1", ""), "引用の形が違う"),
-        (IDENT_OK.replace("門の名札：CCD", "門の名札：CCD; rm"), "門の名札 の形が違う"),
+        (ident(cite="basilisk_cupy/ccd.py::ccd_d2"), "定義されていない"),
+        (ident(cite="basilisk_cupy/ccd.py::Op.nope"), "定義されていない"),
+        (ident(cite="basilisk_cupy/nope.py::ccd_d1"), "引用のファイル（head）が無い"),
+        (ident(cite="basilisk_cupy/ccd.py"), "引用の形が違う"),
+        (ident(cite="../x.py::f"), "パスが不正"),
+        (ident(label="CCD", out="docs/figures/gate_cd.json"), "門の出力の答え（CD）と違う"),           # C の語 ≠ 門の答え
+        (ident(label="CD", out="docs/figures/gate_cd.json"), "要る類（CCD）と門の名札（CD）が違う"),
+        (ident(out="docs/figures/nogate.json"), "gate_sha256"),                                   # 手書きの 1 行（C の 3）
+        (ident(out="docs/figures/notjson.json"), "JSON として読めない"),                          # E 軽微 3 (d)
+        (ident(label="INVALID", out="docs/figures/gate_invalid.json"), "OK でない"),
+        (ident(label="CD", need="CD", out="docs/figures/gate_need.json"), "need"),
+        (ident(out="docs/figures/gate_otherop.json"), "space_ops）に無い"),                      # E 重要 2 (a)
+        (ident(out="docs/figures/gate_othersha.json"), "作用素の物と違う"),                       # E 重要 2 (b)
+        (ident(cite=","), "引用が空"),                                                            # E 軽微 3 (a)
+        (ident(out="docs/figures/gate.json?ref=attacker&x=", regen="`x` head `2a0d7a1` 出力 `%s`" % ("0" * 16)), "門の出力の形が違う"),  # E 重要 1
+        (ident(out="docs/figures/%2e%2e/gate.json", regen="`x` head `2a0d7a1` 出力 `%s`" % ("0" * 16)), "門の出力の形が違う"),
+        (ident(out="docs/figures/missing.json", regen="`x` head `2a0d7a1` 出力 `%s`" % ("0" * 16)), "門の出力（head）が無い"),
+        (ident(out="docs/figures/big.json", regen="`x` head `2a0d7a1` 出力 `%s`" % ("0" * 16)), "1 MB"),
+        (ident(out="docs/figures/gate.json#scheme"), "鍵が無い"),
+        (ident(out="docs/figures/gate.txt", regen="`x` head `2a0d7a1` 出力 `%s`" % ("0" * 16)), "門の出力の形が違う"),
+        (ident(out="docs/figures/gate_oldhead.json"), "PR の今の head"),                         # F (a)：今の head
+        (ident(out="docs/figures/gate_badcode.json"), "main と違う"),                            # F (a)：main の門のコード
+        (ident(regen="`x` head `2a0d7a1` 出力 `%s`" % ("0" * 16)), "C が再生成した門の出力"),     # F (b)：手書きの出力
+        (ident(regen="`x` head `1111111` 出力 `%s`" % sha16("docs/figures/gate.json")), "門の再生成の head"),
+        (ident(regen="再生成した"), "門の再生成の形が違う"),
+        (ident().replace("\n門の再生成：", "\n門の再生成なし："), "「門の再生成：」の行が無い"),
+        (ident(kind="等価"), "証明"),
+        (ident(need="XYZ", label="CCD"), "要る類が門の類"),
+        (ident().replace("\n引用：basilisk_cupy/ccd.py::ccd_d1", ""), "「引用：」の行が無い"),
     ]
     for body, frag in cases:
-        r = MC.identity_reasons(body, FETCH)
+        r = reasons(body)
         assert any(frag in x for x in r), (frag, r)
 
 
-def test_identity_comparison_with_gate_cd_passes_and_equivalent_with_proof_passes():
-    cmp_ = IDENT_OK.replace("方式の同一性：同一", "方式の同一性：比較").replace("門の名札：CCD", "門の名札：CD").replace("gate.json", "gate_cd.json")
-    assert MC.identity_reasons(cmp_, FETCH) == []                                  # 比較の方式（CD）として正しく言う
-    eq = IDENT_OK.replace("方式の同一性：同一", "方式の同一性：等価") + "\n証明：docs/notes/999_x.md の 3 節"
-    assert MC.identity_reasons(eq, FETCH) == []
+def test_handwritten_gate_output_refused():
+    """C の 3 の再現（手書きの {"space_class": "CCD"}）と、F (a)(b)：門の出力を書き換えた PR は、C の再生成と合わない。"""
+    forged = dict(ID_TREE, **{"docs/figures/gate.json": gate("CCD").replace(b'"CCD"', b'"CCD" ')})
+    r = MC.identity_reasons(ident(), forged.get, H, FETCH_MAIN, (), "")
+    assert any("C が再生成した門の出力" in x for x in r), r
 
 
-def test_latest_c_ok_only_when_latest_is_ok():
+def test_not_applicable_with_operator_files_needs_reason_and_e_line():      # C の 4・F の決定
+    na = "【C 監修】#9（head `2a0d7a1`）：**判定：OK**\n方式の同一性：該当なし"
+    ch = ["prototypes/g1/ops.py", "docs/notes/x.md"]
+    r = reasons(na, ch, "【E 品質保証】#9（head `2a0d7a1`）：**判定：OK**")
+    assert any("「理由：」" in x for x in r) and any(MC.E_NA in x for x in r), r
+    ok_e = "【E 品質保証】#9（head `2a0d7a1`）：**判定：OK**\n" + MC.E_NA + "（作用素は変えていない、差分を読んだ）"
+    assert reasons(na + "\n理由：作図の引数だけ", ch, ok_e) == []
+    for path in ("basilisk_cupy/a.py", "cases/b/c.py", "prototypes/d.py"):
+        assert reasons(na, [path], ok_e) != [], path
+    for path in ("basilisk_cupy/a.md", "tools/ops/x.py", "prototypes_x/d.py"):
+        assert reasons(na, [path], "") == [], path
+
+
+def test_identity_conflicting_lines_refused():
+    assert any("食い違う" in x for x in reasons(ident() + "\n方式の同一性：該当なし"))
+    assert any("食い違う" in x for x in reasons(ident() + "\n門の名札：CD"))
+    assert reasons(ident() + "\n門の名札：CCD") == []          # 同じ値の重ねは通す
+
+
+def test_latest_ok_only_when_latest_is_ok():
     a = com("【C 監修】#9（head `2a0d7a1`）：**判定：OK**\n方式の同一性：該当なし", "2026-12-06T01:00:00Z")
     b = com("【C 監修】#9（head `2a0d7a1`）：**判定：要修正**", "2026-12-06T02:00:00Z")
+    e = com("【E 品質保証】#9（head `2a0d7a1`）：**判定：OK**", "2026-12-06T03:00:00Z")
     assert MC.latest_c_ok([a])["body"] == a["body"]
-    assert MC.latest_c_ok([a, b]) is None
+    assert MC.latest_c_ok([a, b, e]) is None
+    assert MC.latest_ok([a, b, e], "E")["body"] == e["body"]
+    stranger = com("【C 監修】#9（head `2a0d7a1`）：**判定：要修正**", "2026-12-06T04:00:00Z", "NONE")   # E 軽微 3 (b)
+    assert MC.latest_c_ok([a, stranger])["body"] == a["body"]
+
+
+def test_gate_keys_match_the_gate_code():
+    """C の 1：鍵の名と類の値は、門のコード（prototypes/opclass.py）が書く物と同じ。門が main に在る時だけ照らす。"""
+    path = os.path.join(ROOT, "prototypes", "opclass.py")
+    if not os.path.exists(path):
+        pytest.skip("門（#542）がまだ main に無い")
+    src = open(path, encoding="utf-8").read()
+    for k in MC.GATE_KEYS:
+        assert '"%s"' % k in src, k
+    for c in MC.CLASSES:
+        assert c in src, c
 
 
 def test_main_identity_reads_files_at_the_checked_head(tmp_path):
-    """統合：main() が、C の最新の OK の同一性の行を、確かめた head の木（gh api contents?ref=<head>）で照らす。"""
-    import base64
+    """統合：main() が、C の最新の OK の同一性の行を、確かめた head の木と main の木（gh api contents?ref=）で照らす。"""
     b = tmp_path / "bin"
     b.mkdir()
-    (b / "files.json").write_text(json.dumps([]))
     (b / "body").write_text(json.dumps("本文\n\n" + MC.section([])))
-    tree = tmp_path / "tree"
-    for p, s in ID_TREE.items():
-        (tree / p).parent.mkdir(parents=True, exist_ok=True)
-        (tree / p).write_text(base64.b64encode(s.encode()).decode())
+    for ref, tree in ((H, ID_TREE), ("main", MAIN_TREE)):
+        for p, v in tree.items():
+            if v is MC.TOO_BIG:
+                continue
+            q = tmp_path / "tree" / ref / p
+            q.parent.mkdir(parents=True, exist_ok=True)
+            q.write_text(json.dumps({"content": base64.b64encode(v).decode(), "encoding": "base64", "size": len(v)}))
     (b / "gh").write_text("""#!/usr/bin/env bash
 d="$(dirname "$0")"
 case "$*" in
   *"pulls/498 --jq "*) echo '{"sha": "%s", "body": '"$(cat "$d/body")"'}' ;;
   *"issues/498/comments"*) cat "$d/comments.json" ;;
   *"pulls/498/files"*) cat "$d/files.json" ;;
-  *"/contents/"*"?ref=%s --jq .content")
-     p="${2#*/contents/}"; p="${p%%%%\\?ref=*}"; [ -f "%s/$p" ] && cat "%s/$p" || exit 1 ;;
+  *"/contents/"*"?ref="*" --jq "*)
+     p="${2#*/contents/}"; ref="${p##*\\?ref=}"; p="${p%%\\?ref=*}"
+     [ -f "%s/$ref/$p" ] && cat "%s/$ref/$p" || exit 1 ;;
   *) exit 9 ;;
 esac
-""" % (H, H, tree, tree))
+""" % (H, tmp_path / "tree", tmp_path / "tree"))
     (b / "gh").chmod(0o755)
     env = dict(os.environ, PATH="%s:%s" % (b, os.environ["PATH"]))
 
-    def run(c_body):
+    def run(c_body, files=(), e_body=E_OK):
+        (b / "files.json").write_text(json.dumps([{"filename": f, "status": "added", "deletions": 0} for f in files]))
         (b / "comments.json").write_text(json.dumps([com(c_body, "2026-12-02T14:00:00Z"),
-                                                     com(E_OK, "2026-12-02T14:01:00Z")]), encoding="utf-8")
+                                                     com(e_body, "2026-12-02T14:01:00Z")]), encoding="utf-8")
         return subprocess.run(["python3", os.path.join(OPS, "merge_check.py"), "498"], env=env,
                               capture_output=True, text=True)
-    ok = IDENT_OK.replace("#9（head `2a0d7a1`）", "#498（head `2a0d7a1`）")
+    ok = ident().replace("#9（head `2a0d7a1`）", "#498（head `2a0d7a1`）")
     r = run(ok)
-    assert r.returncode == 0, r.stdout + r.stderr                                   # 実在の引用・門の名札 CCD
-    r = run(ok.replace("gate.json", "gate_cd.json"))
-    assert r.returncode == 1 and "門の名札" in r.stdout                             # 門の出力が CD
-    r = run(ok.replace("::ccd_d1", "::ccd_d2"))
-    assert r.returncode == 1 and "引用" in r.stdout                                 # head に無い関数
-    r = run(ok.replace("basilisk_cupy/ccd.py", "basilisk_cupy/nofile.py"))
-    assert r.returncode == 1 and "引用" in r.stdout                                 # head に無いファイル
+    assert r.returncode == 0, r.stdout + r.stderr                                   # 実在の引用・門の答え・再生成が合う
+    for repl, frag in ((("gate.json", "gate_cd.json"), "門の名札"), (("::ccd_d1", "::ccd_d2"), "引用"),
+                       (("gate.json", "gate_badcode.json"), "main と違う"), (("gate.json", "gate_oldhead.json"), "今の head")):
+        r = run(ok.replace(*repl))
+        assert r.returncode == 1 and frag in r.stdout, (frag, r.stdout)
     r = run(C_OK.split("\n")[0])
     assert r.returncode == 1 and "方式の同一性" in r.stdout                         # 行が無い
-
-
-def test_identity_conflicting_lines_refused():
-    assert any("食い違う" in x for x in MC.identity_reasons(IDENT_OK + "\n方式の同一性：該当なし", FETCH))
-    assert any("食い違う" in x for x in MC.identity_reasons(IDENT_OK + "\n門の名札：CD", FETCH))
-    assert MC.identity_reasons(IDENT_OK + "\n門の名札：CCD", FETCH) == []          # 同じ値の重ねは通す
+    na = C_OK.replace("該当なし（作用素を作る・選ぶ PR ではない）", "該当なし")
+    r = run(na, ["prototypes/x.py"])
+    assert r.returncode == 1 and "理由" in r.stdout and MC.E_NA in r.stdout       # 作用素のファイルの該当なし
+    r = run(na + "\n理由：引数の名だけ", ["prototypes/x.py"], E_OK + "\n" + MC.E_NA)
+    assert r.returncode == 0, r.stdout + r.stderr
