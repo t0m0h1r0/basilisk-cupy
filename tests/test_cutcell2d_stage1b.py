@@ -21,6 +21,30 @@ def test_constants_and_pred():
     assert B.T1_LINES == (3.8, (1.8, 2.2), 1e-12) and B.T2_BAND == (0.9e-3, 1.1e-3)
     assert B.T3_LINES == (1e-12, -1e-10, 1e-12, 1 + 1e-10) and B.MAX_FAIL_FRACTION == 0.25
     assert B.T7_TOL == 1e-8 and B.TOOL_ROWS == ("T1", "T2", "T3", "T4", "T5", "T6", "T7")
+    assert B.ALT_SLOPE_TOL == 0.2 and B.T6_FRAC == 0.1 and B.T4_TOL == 1e-12
+    from prototypes.cutcell2d import tline as TL
+    assert TL.GMRES_RTOL == 1e-12 and TL.GMRES_MAXITER == 20 and TL.GMRES_RESTART == 100
+
+
+def check_measures():
+    """E #575 7459232254 3 and minor: the sum ratio (sign, normalisation), the subtracted amount, [遠]'s range, the
+    T6 rule, the unread reasons."""
+    f = np.array([1.0, -1.0, 2.0, -2.0])
+    assert B.rk_ratio(f) == 0.0
+    g = f + np.array([0.0, 0.0, 0.0, -0.6])                  # the sum negative: |sum| is read
+    assert abs(B.rk_ratio(g) - 0.6 / 6.6) < 1e-15 and B.rk_ratio(g) > 0
+    assert abs(B.rk_ratio(10 * g) - B.rk_ratio(g)) < 1e-15   # normalised by sum |rhs|
+    assert B.subtracted(np.array([1.0, 2.0, 3.0]), 3) == 2.0
+    d = np.array([0.0, 0.2499, 0.25, 0.2501, 0.5])
+    assert list(B.far_mask(d)) == [False, False, False, True, True]
+    assert B.t6_ok({"a": (0.099, 1.0), "b": (0.0, 1e-9)}) and not B.t6_ok({"a": (0.101, 1.0)})
+    for k, why in (("under_floor", "床"), ("solver_unread", "解き手"), ("res_unread", "残差"), ("iter_unread", "反復")):
+        assert B.unread({k: True}) == why
+    assert B.unread(None) == "欠け" and B.unread({}) is None
+
+
+def test_measures():
+    check_measures()
     a = {k: v["A"] for k, v in B.PRED.items()}
     assert all(set(v) == {"D", "A"} for v in B.PRED.values())
     assert "LINE_INT = %g" % B.LINE_INT in a["i"] and "RK_LINE = %g" % B.RK_LINE in a["ii"]
@@ -56,12 +80,19 @@ def check_words():
     ok = {"a": _case((3.9, 4.0)), "b": _case((3.8, 3.81))}
     assert B.word_i(ok, {}, None)["word"] == "戻る"
     assert B.word_i(dict(ok, c=_case((3.79, 4.0))), {}, None)["word"] == "戻らない"
-    assert B.word_i(dict(ok, c=_case((4.0, 4.0), under=True)), {}, None)["word"] == "確かめられない（床・欠け）"
+    assert B.word_i(dict(ok, c=_case((4.0, 4.0), under=True)), {}, None)["word"] == "確かめられない（床）"
     assert B.word_ii(ok)["word"] == "当たり"
     assert B.word_ii(dict(ok, c=_case((4, 4), rk=1.1e-12)))["word"] == "外れ"
     assert B.word_ii(dict(ok, c=_case((4, 4), rk=0.9e-12)))["word"] == "当たり"
     assert B.word_iii(ok)["word"] == "低次は [遠] に伝わらない"
     assert B.word_iii(dict(ok, c=_case((4, 4), far=(3.7, 4.0))))["word"] == "低次は全体に伝わる"
+    assert B.word_iii(dict(ok, c=_case((4, 4), under=True)))["word"] == "確かめられない（床）"
+    c = _case((4.0, 4.0))
+    c["rows"]["Q1|内部|Linf"]["solver_unread"] = True
+    assert B.word_i(dict(ok, c=c), {}, None)["word"] == "確かめられない（解き手）"
+    c = _case((4.0, 4.0))
+    c["rows"]["Q1|遠|Linf"]["res_unread"] = True
+    assert B.word_iii(dict(ok, c=c))["word"] == "確かめられない（残差）"
     s = {"sym": 1e-13, "min_eig": -1e-11, "null": 1, "colsum": 1e-13, "step": 1.0}
     assert B.structure_ok(s)
     for k, v in (("sym", 2e-12), ("min_eig", -2e-10), ("null", 2), ("colsum", 2e-12), ("step", 1 + 2e-10)):
@@ -100,10 +131,16 @@ def test_main_cap_rule(monkeypatch, tmp_path):
 
 
 MUTANTS = [
+    ("rk signed", "    return float(abs(f.sum()) / np.abs(f).sum())", "    return float(f.sum() / np.abs(f).sum())"),
+    ("rk not normalised", "    return float(abs(f.sum()) / np.abs(f).sum())", "    return float(abs(f.sum()))"),
+    ("far region", "    return dist > FAR", "    return dist > 0"),
+    ("subtracted", "    return float(f.sum() / nP)", "    return float(f.sum())"),
+    ("T6 rule", "    return bool(all(dd <= T6_FRAC * ee for dd, ee in rows.values()))", "    return True"),
+    ("word_iii floor", "    rows = [c[\"rows\"].get(\"Q1|遠|Linf\") for c in cases.values()]\n    why = sorted({unread(x) for x in rows} - {None})",
+     "    rows = [c[\"rows\"].get(\"Q1|遠|Linf\") for c in cases.values()]\n    why = []"),
     ("interior line", "\nLINE_INT = 3.8 ", "\nLINE_INT = 3.7 "),
     ("rk line", "\nRK_LINE = 1e-12 ", "\nRK_LINE = 1e-10 "),
-    ("floor ignored", "    if any(x is None for x in rows) or any(x.get(\"under_floor\") for x in rows):",
-     "    if any(x is None for x in rows):"),
+    ("floor ignored", "(\"under_floor\", \"床\"), ", ""),
     ("step line", "s[\"step\"] <= T3_LINES[3])", "s[\"step\"] <= 1.01)"),
 ]
 
@@ -119,7 +156,7 @@ def test_mutants_fail(name, old, new, monkeypatch):
         if not k.startswith("__") and k in mut.__dict__:
             monkeypatch.setattr(B, k, mut.__dict__[k])
     failed = False
-    for fn in (check_words, test_constants_and_pred):
+    for fn in (check_words, test_constants_and_pred, check_measures):
         try:
             fn()
         except (Exception, pytest.fail.Exception):          # noqa: BLE001

@@ -120,8 +120,9 @@ def _face_mid(orient, k, line, h):
     return (k * h, (line + 0.5) * h) if orient == "x" else ((line + 0.5) * h, k * h)
 
 
-GMRES_RTOL = 1e-11                             # F (#145, plan (A)): the iterative solve's stopping residual (relative)
+GMRES_RTOL = 1e-12                             # E v2D-1b-1.1 1 (#145 7458601419): |Ax - b| / |b| <= 1e-12 (GMRES's 2-norm)
 GMRES_RESTART = 100
+GMRES_MAXITER = 20                             # restarts: at most 2000 iterations; a case at the cap is not read
 
 
 def solve_T(mesh, f, ex=None, perturbs=(), border="lam", order="COLAMD", method="direct"):
@@ -350,9 +351,11 @@ def _solve_reduced(M, D, b_idx, s_idx, binfo, Ds, diag, nP, nF, h, f, perturbs, 
     for q in [None] + list(perturbs):
         rhs = np.r_[np.zeros(nb), f + (0.0 if q is None else q), mean]
         its = [0]
-        x, flag = sla.gmres(Aop, rhs, M=Mop, rtol=GMRES_RTOL, atol=0.0, restart=GMRES_RESTART, maxiter=20,
+        x, flag = sla.gmres(Aop, rhs, M=Mop, rtol=GMRES_RTOL, atol=0.0, restart=GMRES_RESTART, maxiter=GMRES_MAXITER,
                             callback=lambda _: its.__setitem__(0, its[0] + 1), callback_type="pr_norm")
-        res = float(np.abs(mv(x) - rhs).max() / max(np.abs(rhs).max(), 1e-300))
+        rr = mv(x) - rhs
+        res = float(np.abs(rr).max() / max(np.abs(rhs).max(), 1e-300))
+        res2 = float(np.linalg.norm(rr) / max(np.linalg.norm(rhs), 1e-300))
         phi = x[nb:nb + nP]
         F = np.zeros(nF)
         F[b_idx] = x[:nb]
@@ -365,7 +368,7 @@ def _solve_reduced(M, D, b_idx, s_idx, binfo, Ds, diag, nP, nF, h, f, perturbs, 
             F[dofs] = w - c * fz.solve(Rc @ w)[1::2]
         out.append((phi, F, res))
         if q is None:
-            ginfo = {"flag": int(flag), "iterations": its[0], "lam": float(x[-1])}
+            ginfo = {"flag": int(flag), "iterations": its[0], "lam": float(x[-1]), "res2": res2}
     info = {"blocks": len(blks), "gmres": ginfo}
     return (out[0], info) if not perturbs else (out[0], out[1:], info)
 

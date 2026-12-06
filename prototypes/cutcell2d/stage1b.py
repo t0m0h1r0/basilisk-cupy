@@ -39,12 +39,13 @@ FAR = 0.25                                    # E (iii): [遠] = distance > 1/4
 LINE_INT = 3.8                                # E (i): the interior's last two slopes, (iii) the far region's
 RK_LINE = 1e-12                               # E (ii): |sum rhs| / sum|rhs| on every case and grid
 RES_FRAC = 0.1                                # F / E T6: the stopping residual <= 1/10 of every row's error
-ALT_RTOL = 1e-10                              # E: the slopes with the looser stop, compared (recorded)
+ALT_RTOL = 1e-10                              # E v2D-1b-1.1 3: the looser stop at q = 25, 33 ...
+ALT_SLOPE_TOL = 0.2                           # ... the [内部] / [遠] last two slopes within 0.2 of the 1e-12 ones
 T1_LINES = (3.8, (1.8, 2.2), 1e-12)           # E T1: (M) both >= 3.8, (C1) both in [1.8, 2.2], the sum ratio
 T2_BAND = (0.9e-3, 1.1e-3)                    # E T2: a uniform 1e-3 max|rhs| addition read as 1e-3 (relative)
 T3_LINES = (1e-12, -1e-10, 1e-12, 1 + 1e-10)  # E T3: sym, min eig, colsum, step norm
 T4_TOL = 1e-12                                # E T4: sparse = dense, S M^-1 R = the library's D2
-T6_TOL = 1e-9                                 # A: the iterative vs direct solve at N <= 144 (relative, phi and F)
+T6_FRAC = 0.1                                 # E v2D-1b-1.2: iterative - direct <= 1/10 of every read row's error
 MAX_FAIL_FRACTION = 0.25                      # E: more than 1/4 of the cases at the iteration cap: (A) not built
 FORMS = ("M", "C1")
 
@@ -62,6 +63,20 @@ PRED = {
            "A": "N = 32 の全ての組で、K の非対称 ≤ 1e-12・最小固有値 ≥ -1e-10・零空間 1・列の和 ≤ 1e-12・1 段の写像 ≤ 1 + 1e-10 なら「保たれる」"},
     "v": {"D": "（E の仕様）", "A": "時間・メモリ・nnz・反復の数を記録。語なし"},
 }
+
+
+def rk_ratio(f):
+    """E (ii): |sum rhs| / sum |rhs|."""
+    return float(abs(f.sum()) / np.abs(f).sum())
+
+
+def subtracted(f, nP):
+    """What the border absorbs (the rows' sum / the number of sub-cells)."""
+    return float(f.sum() / nP)
+
+
+def far_mask(dist):
+    return dist > FAR
 
 
 def source(g, ex, x, y, beta):
@@ -104,7 +119,7 @@ def _errs(m, g, ex, F, phi, Fh, res):
     dist = g.dist(xc[:, 0], xc[:, 1])
     e = phi - u
     e = e - e[dist > S1.DELTA].mean()
-    far = dist > FAR
+    far = far_mask(dist)
     out[("Q1", "遠")] = (float(np.abs(e[far]).max() / np.abs(u).max()), S1.local_l2(e, u, m.volumes(), far)) \
         if far.any() else (None, None)
     out["argmax_dist"] = float(dist[int(np.argmax(np.abs(e)))])
@@ -118,7 +133,7 @@ def one_grid(n, cfg, a, r, form, draws=0, seed=0, rtol=None):
     ex = Mo.Exact(g)
     F, f0 = Mo.exact_fluxes(m, ex)
     f = rhs_1b(m, g, ex, f0)
-    rk = float(abs(f.sum()) / np.abs(f).sum())
+    rk = rk_ratio(f)
     t1 = time.time()
     rng = np.random.default_rng(seed)
     perts = [np.r_[np.zeros(m.nF), 1e-15 * np.abs(f).max() * rng.standard_normal(m.nP), 0.0] for _ in range(draws)]
@@ -132,7 +147,7 @@ def one_grid(n, cfg, a, r, form, draws=0, seed=0, rtol=None):
     t2 = time.time()
     e = _errs(m, g, ex, F, *base)
     e["rk"] = rk
-    e["subtracted"] = float(f.sum() / m.nP)
+    e["subtracted"] = subtracted(f, m.nP)
     e["gmres"] = info.get("gmres") if isinstance(info, dict) else None
     e["seconds"] = {"build": t1 - t0, "solve": t2 - t1}
     e["maxrss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
@@ -161,8 +176,19 @@ def read_case(cfg, a, r, form, qs=SPEC_QS):
            "maxrss_mb": max(p["maxrss_mb"] for p in per)}
     rk = [x for x in out["rk"] if x > 0]
     out["rk_slope"] = (math.log(rk[-2] / rk[-1]) / math.log(ns[-1] / ns[-2])) if len(rk) == len(ns) else None
-    errs = [v["err"][-1] for k, v in rows.items() if v["err"][-1] is not None]
-    out["res_over_min_err"] = out["res_max"] / min(errs) if errs else None
+    capped = form == "M" and any(p["gmres"] and p["gmres"].get("flag", 0) != 0 for p in per)
+    alt = [one_grid(n, cfg, a, r, form, rtol=ALT_RTOL) for n in ns[-2:]] if form == "M" else None
+    for key, v in rows.items():
+        k0, reg, nm = key.split("|")
+        ni = 0 if nm == "Linf" else 1
+        v["res_unread"] = bool(any(per[i]["res"] > RES_FRAC * v["err"][i] for i in range(len(ns) - 3, len(ns))))
+        v["iter_unread"] = bool(capped)
+        if alt is not None and k0 == "Q1" and reg in ("内部", "遠"):
+            av = [v["err"][-3], alt[0][(k0, reg)][ni], alt[1][(k0, reg)][ni]]
+            sa = [math.log(av[i] / av[i + 1]) / math.log(ns[len(ns) - 2 + i] / ns[len(ns) - 3 + i]) for i in (0, 1)]
+            v["alt_slopes"] = sa
+            v["solver_unread"] = bool(any(abs(x - y) > ALT_SLOPE_TOL for x, y in zip(sa, v["order"])))
+    out["capped"] = bool(capped)
     return out
 
 
@@ -268,10 +294,35 @@ def t5():
     return {"status": st[0], "class": rec["space_operator_class"], "record": rec, "ok": st[0] == "OK"}
 
 
-def t6():
-    """F's condition 1 (#145): the iterative (M) solve = the direct one at N <= 144 (phi and F, relative)."""
+def t6_rows(m, g, ex, phi1, phi2):
+    """Per read row: the iterative - direct difference (as the error is normalised) and the row's error."""
+    xc = m.centroids()
+    u = ex.u(xc[:, 0], xc[:, 1])
+    dist = g.dist(xc[:, 0], xc[:, 1])
+    regs = S1.regions(m, dist)
+    regs["遠"] = far_mask(dist)
+    V = m.volumes()
+    e = phi2 - u
+    e = e - e[dist > S1.DELTA].mean()
+    d = phi1 - phi2
     out = {}
-    for n in (48, 96, 144):
+    for k, msk in regs.items():
+        if not msk.any():
+            continue
+        out["Q1|%s|Linf" % k] = (float(np.abs(d[msk]).max() / np.abs(u).max()), float(np.abs(e[msk]).max() / np.abs(u).max()))
+        out["Q1|%s|L2v13" % k] = (S1.local_l2(d, u, V, msk), S1.local_l2(e, u, V, msk))
+    return out
+
+
+def t6_ok(rows):
+    return bool(all(dd <= T6_FRAC * ee for dd, ee in rows.values()))
+
+
+def t6():
+    """E v2D-1b-1.2 (F's condition 1): at N = 48, 64, 96, 144 the iterative (M) solve and the direct one differ by at
+    most 1/10 of every read row's error."""
+    out = {}
+    for n in (48, 64, 96, 144):
         g = S1.geo((1, 2), 0.25, 1e3)
         m = Mo.Mesh(n, g)
         ex = Mo.Exact(g)
@@ -279,9 +330,9 @@ def t6():
         f = rhs_1b(m, g, ex, f0)
         (p1, F1, r1), info = TL.solve_T(m, f, ex, method="reduced")
         (p2, F2, r2), _ = TL.solve_T(m, f, ex, border="pin")
-        out[str(n)] = {"phi": float(np.abs(p1 - p2).max() / np.abs(p2).max()), "F": float(np.abs(F1 - F2).max() / np.abs(F2).max()),
-                  "iterations": info["gmres"]["iterations"], "residual": r1}
-    out["ok"] = bool(all(max(v["phi"], v["F"]) <= T6_TOL for v in out.values() if isinstance(v, dict)))
+        rows = t6_rows(m, g, ex, p1, p2)
+        out[str(n)] = {"rows": rows, "ok": t6_ok(rows), "iterations": info["gmres"]["iterations"], "residual": r1}
+    out["ok"] = bool(all(v["ok"] for v in out.values() if isinstance(v, dict)))
     return out
 
 
@@ -309,10 +360,22 @@ def tools():
 
 
 # ---------------------------------------------------------------- words
+def unread(x):
+    """A row not read: missing, the floor, the solver's tolerance (1e-10 vs 1e-12), the residual over 1/10 of the
+    error, the iteration cap (E v2D-1b-1.0 / 1.1 / 1.2)."""
+    if x is None:
+        return "欠け"
+    for k, why in (("under_floor", "床"), ("solver_unread", "解き手"), ("res_unread", "残差"), ("iter_unread", "反復")):
+        if x.get(k):
+            return why
+    return None
+
+
 def word_i(cases, c1, c0):
     rows = [c["rows"].get("Q1|内部|%s" % nm) for c in cases.values() for nm in ("Linf", "L2v13")]
-    if any(x is None for x in rows) or any(x.get("under_floor") for x in rows):
-        return {"word": "確かめられない（床・欠け）"}
+    why = sorted({unread(x) for x in rows} - {None})
+    if why:
+        return {"word": "確かめられない（%s）" % "・".join(why)}
     w = "戻る" if all(v >= LINE_INT for x in rows for v in x["order"]) else "戻らない"
     return {"word": w, "slopes": {k: [c["rows"]["Q1|内部|%s" % nm]["order"] for nm in ("Linf", "L2v13")]
                                   for k, c in cases.items()},
@@ -328,8 +391,9 @@ def word_ii(cases):
 
 def word_iii(cases):
     rows = [c["rows"].get("Q1|遠|Linf") for c in cases.values()]
-    if any(x is None or x["under_floor"] for x in rows):
-        return {"word": "確かめられない（床・欠け）"}
+    why = sorted({unread(x) for x in rows} - {None})
+    if why:
+        return {"word": "確かめられない（%s）" % "・".join(why)}
     ok = all(v >= LINE_INT for x in rows for v in x["order"])
     return {"word": "低次は [遠] に伝わらない" if ok else "低次は全体に伝わる",
             "argmax_dist": {k: c["argmax_dist"] for k, c in cases.items()}}
