@@ -61,6 +61,28 @@ PRED = {
 }
 TOL_ORDER = 0.35
 
+# F (#422, after C's report): each copied row with D's text (where it is) and A's reading (the numbers the code uses)
+# in separate fields. D's rows: #518 design/482_26_integration_skeleton.md at head 34969ba, section 55.3 (#145 D
+# 7450139148).
+PRED_SOURCE = {
+    "R1": {"D": "55.3 の 2378 行：(a) p ≤ 4（5 では丸めにならない）・(b) p ≤ 1・(c) p ≤ 3（4 では丸めにならない）。"
+                "線：誤差 ÷ 解の大きさ ≤ 1e-9（連立の条件数 × 丸め）。「ならない」は ≥ 1e-6。(b) の p ≤ 1 は既知の跳び "
+                "g₁ ≠ 0 の本で読む",
+           "A": "p ≤ 見込みの全てで誤差 ≤ 1e-9、かつ p + 1 で ≥ 1e-6 なら当たり。(b) は跳びの本が無いので p ≤ 1 は"
+                "確かめられない、p = 2 の ≥ 1e-6 だけを読む"},
+    "R2": {"D": "55.3 の R2 の行：丸め（≤ 1e-9 相対）", "A": "補間の値・流束の跳びの最大 ÷ 解の最大 ≤ 1e-9"},
+    "R3": {"D": "55.3 の R3 の行：(a) 4・4・4、(b) 2・2・2、(c) 3・3・3（際・内部・全）。± 0.35、全ての位相・比",
+           "A": "最後の 2 組（n = 208 → 272 → 336）の傾き、各領域の最大ノルム、全ての位相・比で ± 0.35 の内"},
+    "R4": {"D": "55.3 の R4 の行：(a) の u′ の際・内部 4・4", "A": "u′ の誤差の傾きが ± 0.35 の内（R3 と同じ取り方）"},
+    "R7": {"D": "55.3 の R7 の行：(a)(c) 界面の近くの列で 1e-3 以上、(b) 丸め（≤ 1e-12）",
+           "A": "Σ h (βD₂) の列 ÷ Σ h |列|。(a)(c) は界面の近くの 6 節点の列の最大、比 1 は読まない"},
+    "R8": {"D": "55.3 の R8 の行：(a)(c) 丸めより 3 桁以上大きい、(b) 丸め",
+           "A": "後ろ向き Euler・dt = h・100 回の総量の変化。(a)(c) ≥ 1e-10、(b) ≤ 1e-12（D の「丸め」に A が付けた数）"},
+    "R9": {"D": "55.3 の R9 の行：(a)(c) 置けない、(b) 固有値は実数・0 以下、冪のノルムの最大 1（丸め）",
+           "A": "固有値の実部・虚部の最大 ≤ 1e-10 × 固有値の大きさ、冪のノルム ≤ 1 + 1e-10"},
+    "R10": {"D": "55.3 の R10 の行：(b) 比に比例", "A": "比 10 → 1e3 の対数の傾きが 1 ± 0.2"},
+}
+
 
 def exact(r, a):
     X1, X2 = (4 + a) / 16, (11 + a) / 16
@@ -135,6 +157,26 @@ def floor(s, seed=0):
     return d / s["scale"]
 
 
+def t3_ok(res):
+    """T3: every solve's relative residual <= 1e-10."""
+    return max(res) <= 1e-10
+
+
+def t5_ok(errs, fl):
+    """T5: every read error on the finest grid >= 10 x the measured floor."""
+    return all(errs[k][-1] >= 10 * fl for k in errs)
+
+
+def is_degenerate(errs):
+    """An error under 1e-11 of the solution on the finest grid: not read (D's degenerate case)."""
+    return any(v[-1] < 1e-11 for v in errs.values())
+
+
+def t4_word(T4):
+    """T4: the plain controls' orders over the whole line, (a) 6 and (c) 4, within +-0.35."""
+    return {f: all(v is not None and abs(v - w) <= TOL_ORDER for v in T4[f]["order"]["全"]) for f, w in (("a", 6), ("c", 4))}
+
+
 def orders(errs, ns):
     """The last two pairs' slopes log(e1/e2)/log(n2/n1) of the errors over ns."""
     out = []
@@ -180,11 +222,11 @@ def read_orders(form, r, a, record, plain=False):
         res.append(s["res"])
         if q == QS[-1]:
             fl = floor(s)
-            floor_ok = all(errs[k][-1] >= 10 * fl for k in errs)
+            floor_ok = t5_ok(errs, fl)
             cond = s["cond"]
     out = {"n": ns, "err": errs, "order": {k: orders(v, ns) for k, v in errs.items()}, "res_max": max(res),
-           "T3": max(res) <= 1e-10, "T5": floor_ok, "floor_finest": fl, "cond_finest": cond,
-           "degenerate": any(v[-1] < 1e-11 for v in errs.values())}
+           "T3": t3_ok(res), "T5": floor_ok, "floor_finest": fl, "cond_finest": cond,
+           "degenerate": is_degenerate(errs)}
     if form == "a" and not plain:
         out["du_order"] = {k: orders(v, ns) for k, v in derrs.items()}
     return out
@@ -351,8 +393,7 @@ def main(argv=None):
     record["T4"] = {f: read_orders(f, 1.0, 0.5, record, plain=True) for f in ("a", "c")}
     record["orders"] = {f: {"%g_%g" % (r, a): read_orders(f, r, a, record) for r in RATIOS for a in PHASES}
                         for f in FORMS}
-    record["T4_word"] = {f: all(v is not None and abs(v - w) <= TOL_ORDER for v in record["T4"][f]["order"]["全"])
-                         for f, w in (("a", 6), ("c", 4))}
+    record["T4_word"] = t4_word(record["T4"])
     record["R1"] = {f: {p: r1_solve(f, p) for p in range(0, PRED["R1"][f] + 2)} for f in FORMS}
     record["R2"] = {f: max(r2_jumps(f, r, a, 16 * QS[-1]) for r in RATIOS for a in PHASES) for f in ("a", "c")}
     record["R7_10"] = {f: {"%g" % r: r7_to_r10(f, r) for r in RATIOS} for f in FORMS}
