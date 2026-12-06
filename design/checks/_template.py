@@ -33,6 +33,12 @@
     （例：6 次の誤差 7e-14 ÷ 丸め 1e-16 = 700 → `"床": 700`）。丸めに掛からない読み（代数の等式・数え上げ）は `"床": "該当しない：理由"`。
     数が 10 未満なら、流さない（読む量が丸めに埋もれる：格子・刻み・読む点を選び直す）。「退化」の欄に「〜以下なら読めない」と書く時は、その閾も、この見積もりから決める。
     entry6(tools, main, {"名前": 測るだけの関数}, PRED, TOOLS, __file__)   # 起動の引数は entry4・entry5 と同じ
+**最小の組（#422 の F の対策〔12-06、数え上げの見込みが 3 回外れた件：順 94 の 2 回・順 100〕。次の台本からは `entry7`）**
+    PRED の各行に 7 つ目の欄 "最小"。**数え上げ（未知数と条件の数）から「解ける・解けない・届く次数」を言う見込み**は、固定の前に、最も小さい組を実際に解いて、
+    その結果を書く：`"最小": {"組": "どの組か（例：d = 1・r = 2）", "結果": "解ける" か "解けない", "残差": 数}`。
+    数え上げに依らない見込みは `"最小": "該当しない：理由"`。欄が無い・組や結果が空・結果の語が違う・残差が数でない時は、流さない。
+    （最小の組を解く計算は、見込みの固定の前に流してよい：道具の行と同じ扱い。その計算の式・台本の場所を「組」に書く。）
+    entry7(tools, main, {"名前": 測るだけの関数}, PRED, TOOLS, __file__)   # 起動の引数は entry4〜entry6 と同じ
 push の手順（別の命令 2 つ。2 つ目は、1 つ目から 120 秒以内でなければ push しない）
     python design/checks/_template.py --pr-state <PR の番号>            # PR の状態を取って、手元の印に書く（OPEN でなければ終了の値 1）
     python design/checks/_template.py --push <枝の名前> <PR の番号>     # 印が新しく OPEN の時だけ git push する
@@ -285,6 +291,33 @@ def entry6(tools, reading, measures, predictions, tool_notes, script, pushed_che
     return entry5(tools, reading, measures, predictions, tool_notes, script, pushed_check, argv, stamp_dir)
 
 
+def entry7(tools, reading, measures, predictions, tool_notes, script, pushed_check=_pushed, argv=None, stamp_dir=None):
+    """entry6 に、見込みの「最小」の欄（数え上げの見込みは、最小の組を実際に解いた結果を書く。無ければ流さない）を足した物。"""
+    bad = None
+    if isinstance(predictions, dict):
+        for k, v in predictions.items():
+            m = v.get("最小", None) if isinstance(v, dict) else None
+            if isinstance(m, str):
+                if not (m.strip().startswith("該当しない") and len(m.strip()) > len("該当しない：")):
+                    bad = "%s の 最小 が、理由の無い文字列" % k
+            elif isinstance(m, dict):
+                r = m.get("残差", None)
+                if not (isinstance(m.get("組", None), str) and m["組"].strip()):
+                    bad = "%s の 最小 に、組 が無い" % k
+                elif m.get("結果", None) not in ("解ける", "解けない"):
+                    bad = "%s の 最小 の 結果 が「解ける」「解けない」でない" % k
+                elif not (isinstance(r, (int, float)) and not isinstance(r, bool)):
+                    bad = "%s の 最小 の 残差 が数でない" % k
+            else:
+                bad = "%s に 最小 が無い（数え上げの見込みは、最小の組を実際に解いた結果を。数え上げでなければ「該当しない：理由」）" % k
+            if bad is not None:
+                break
+    if bad is not None:
+        print("流さない（%s）。" % bad)
+        sys.exit(1)
+    return entry6(tools, reading, measures, predictions, tool_notes, script, pushed_check, argv, stamp_dir)
+
+
 def time_phase_table(rows, tol=1e-9):
     """比べる時刻の表。rows：(名前, 界面の始めの位置〔セルの単位〕, 1 ステップに進む距離〔セルの単位 = クーラン数〕, ステップの数) の並び。
     戻り値：{名前: {"切れ始めがステップの境": 真偽, "終わりが面の上": 真偽, "終わりの位置の端数": 値}}。印字もする。"""
@@ -443,6 +476,28 @@ def _selftest():
             ok = got == want and (code or 0) == wcode
             good = good and ok
             print("  entry6・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
+        # entry7：最小の組
+        def run7(pred, av):
+            log.clear()
+            code = 0
+            try:
+                entry7(all_ok, rd, ms, pred, N5, "w.py", pushed_check=yes, argv=av, stamp_dir=td)
+            except SystemExit as e:
+                code = e.code
+            return list(log), code
+        base7 = dict(P6a["Q1"])
+        rows7 = (("最小の欄が無い", {"Q1": base7}, [], 1),
+                 ("最小が、理由の無い「該当しない」", {"Q1": dict(base7, 最小="該当しない：")}, [], 1),
+                 ("最小に組が無い", {"Q1": dict(base7, 最小={"結果": "解ける", "残差": 0.0})}, [], 1),
+                 ("最小の結果の語が違う", {"Q1": dict(base7, 最小={"組": "d = 1・r = 2", "結果": "たぶん解ける", "残差": 0.0})}, [], 1),
+                 ("最小の残差が数でない", {"Q1": dict(base7, 最小={"組": "d = 1・r = 2", "結果": "解けない", "残差": "大"})}, [], 1),
+                 ("最小がそろっている", {"Q1": dict(base7, 最小={"組": "d = 1・r = 2", "結果": "解けない", "残差": 12.0})}, ["read"], 0),
+                 ("最小は該当しない（理由つき）", {"Q1": dict(base7, 最小="該当しない：数え上げでない")}, ["read"], 0))
+        for nm, pr, want, wcode in rows7:
+            got, code = run7(pr, ["--read"])
+            ok = got == want and (code or 0) == wcode
+            good = good and ok
+            print("  entry7・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
     finally:
         shutil.rmtree(td, ignore_errors=True)
     print("門の確かめ：%s" % ("当たり" if good else "外れ"))
