@@ -271,4 +271,56 @@ def gate_output(scheme, need, head):
         code = hashlib.sha256(fh.read()).hexdigest()
     cls = scheme.get("space_operator_class") if status == "OK" else status
     return {"space_operator_class": cls, "status": status, "reason": reason, "need": need, "gate_sha256": code,
-            "head": head, "space_ops": ops}
+            "head": head, "space_ops": ops, "space_scope": SCOPE}
+
+
+def dumps(out):
+    """The output's bytes, fixed (F 7449821192: C regenerates and compares the SHA-256 of the bytes): sorted keys,
+    indent 1, UTF-8 without escapes, one newline at the end."""
+    import json
+    return (json.dumps(out, sort_keys=True, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
+
+
+def _git(cwd, *args):
+    import subprocess
+    return subprocess.run(["git", "-C", cwd, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+
+
+def run_head(cwd="."):
+    """The commit the gate runs at: HEAD of the working place, refused (RuntimeError) if the gate's code differs from
+    it or any tracked file has an uncommitted change (the output's gate_sha256, head and the operators' module_sha
+    must name the same code)."""
+    h = _git(cwd, "rev-parse", "HEAD")
+    if h.returncode != 0:
+        raise RuntimeError("HEAD を読めない")
+    rel = _git(cwd, "ls-files", "--full-name", "--error-unmatch", __file__)
+    if rel.returncode != 0 or _git(cwd, "diff", "--quiet", "HEAD", "--", __file__).returncode != 0:
+        raise RuntimeError("門のコードが HEAD のコミットと違う（未コミットの変更か、追跡されていない）")
+    st = _git(cwd, "status", "--porcelain", "--untracked-files=no")
+    if st.returncode != 0 or st.stdout.strip():                # E 7449978145 minor 1: the operators the gate
+        raise RuntimeError("追跡しているファイルに未コミットの変更がある")   # imports (e.g. ccd.py) must be the commit's too
+    return h.stdout.strip()
+
+
+def main(argv=None):
+    """python -m prototypes.opclass <scheme.json> <need> <out.json>: the gate's output for a run's scheme (the
+    dossier's scheme with space_*), written in the fixed bytes; head = the working place's HEAD. Prints the output's
+    SHA-256. The output file goes into a LATER commit (F 7449821192: merge_check compares that the PR's head descends
+    from the output's head and only the output and docs/ changed between)."""
+    import json
+    import sys
+    argv = sys.argv[1:] if argv is None else argv
+    if len(argv) != 3:
+        print("使い方：python -m prototypes.opclass <scheme.json> <need> <out.json>", file=sys.stderr)
+        return 2
+    with open(argv[0], encoding="utf-8") as fh:
+        scheme = json.load(fh)
+    data = dumps(gate_output(scheme, argv[1], run_head()))
+    with open(argv[2], "wb") as fh:
+        fh.write(data)
+    print(hashlib.sha256(data).hexdigest())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
