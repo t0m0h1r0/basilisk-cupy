@@ -325,6 +325,18 @@ COND_LAYOUTS = (("band", 0.5), ("band", 0.1), ("band", 0.02), ("corner", 0.1), (
 COND_NS = (32, 64)
 
 
+def k_checks(K, svd):
+    """kappa (the null space's one eigenvalue left out) and the tool rows (a) null 1, (c) symmetric / PSD, the roundoff
+    (kappa 2.2e-16 <= 1e-6) and, if ``svd``, (d) kappa from the singular values within 1e-8."""
+    k, w = kappa(K)
+    c = {"null": null_dim(K) == 1, "sym": bool(np.abs(K - K.T).max() <= 1e-12 * w[-1]),
+         "psd": bool(w[0] >= -1e-12 * w[-1]), "roundoff": bool(k * 2.2e-16 <= 1e-6)}
+    if svd:
+        sv = np.linalg.svd(K, compute_uv=False)
+        c["svd"] = bool(abs(sv[0] / sv[-2] - k) <= 1e-8 * k)
+    return k, c
+
+
 def ref_ok(ar):
     """Tool row (b): the reference's slope in [0.9, 1.1] (kappa proportional to r: a known property)."""
     return bool(0.9 <= ar <= 1.1)
@@ -345,15 +357,9 @@ def cond_scan(ns=COND_NS, layouts=COND_LAYOUTS, ratios=COND_RATIOS, svd_all_n=(3
                     m = Mo.Mesh(n, g)
                     ok, fmin = layout_check(m, eps)
                     chk["layout"] &= ok
-                    K = Mo.K_matrix(m)
-                    k, w = kappa(K)
-                    chk["null"] &= null_dim(K) == 1
-                    chk["sym"] &= bool(np.abs(K - K.T).max() <= 1e-12 * w[-1])
-                    chk["psd"] &= bool(w[0] >= -1e-12 * w[-1])
-                    chk["roundoff"] &= k * 2.2e-16 <= 1e-6
-                    if n in svd_all_n or r == ratios[-1]:
-                        sv = np.linalg.svd(K, compute_uv=False)
-                        chk["svd"] &= bool(abs(sv[0] / sv[-2] - k) <= 1e-8 * k)
+                    k, c = k_checks(Mo.K_matrix(m), n in svd_all_n or r == ratios[-1])
+                    for key, v in c.items():
+                        chk[key] &= v
                     ks.append(k)
                     kr.append(kappa(Mo.K_reference(n, g))[0])
                 a, ar = fit_slope(ratios, ks), fit_slope(ratios, kr)

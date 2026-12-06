@@ -150,6 +150,50 @@ def check_h6():
     assert S.ref_ok(0.9) and S.ref_ok(1.1) and not S.ref_ok(0.89) and not S.ref_ok(1.11)
 
 
+def check_spec_holes():
+    """E #564 7453250400: the spec's constants, the pairs read, the L2 denominator, the H6 rows and tool rows."""
+    assert S.SPEC_QS == (9, 17, 25, 33) and S.SPEC_PHASES == (1 / 8, 1 / 4, 3 / 8, 1 / 2)
+    assert S.SPEC_RATIOS == (1.0, 10.0, 1e3, 0.1, 1e-3) and S.DELTA == 1.0 / 16 and S.COND_LINE == (0.5, 1.0)
+    assert S.COND_NS == (32, 64) and S.COND_RATIOS == (10.0, 100.0, 1e3, 1e4)
+    assert S.COND_LAYOUTS == (("band", 0.5), ("band", 0.1), ("band", 0.02), ("corner", 0.1), ("corner", 0.02))
+    assert (S.LINE_FLUX_EDGE, S.LINE_FLUX_INT, S.LINE_NEAR) == (0.8, 1.8, 1.8) and S.SPEC_2D_FIXED
+    ns = [16 * q for q in S.SPEC_QS]
+    e = [n ** -2.0 for n in ns]
+    e[0] = e[1] * 5.0                                       # the first pair broken: only the last two are read
+    assert all(abs(v - 2) < 1e-12 for v in S.slopes(e, ns))
+    e = [n ** -2.0 for n in ns]
+    e[3] = e[2] * (ns[2] / ns[3]) ** 3                      # the last pair 3: read
+    sl = S.slopes(e, ns)
+    assert abs(sl[0] - 2) < 1e-12 and abs(sl[1] - 3) < 1e-12
+    V = np.array([1.0, 3.0])                                # the denominator weighted: u = (1, 3), e = (1, 0)
+    got = S.local_l2(np.array([1.0, 0.0]), np.array([1.0, 3.0]), V, np.array([True, False]))
+    assert abs(got - 1.0 / math.sqrt((1 * 1 + 3 * 9) / 4.0)) < 1e-15
+    bad = dict(_h6row(1.2))
+    bad["checks"] = dict(bad["checks"], svd=False)
+    assert S.word_h6([bad, _h6row(0.0)]).startswith("読めない")         # a failed row is never the stop (c)
+    for eps in (0.1, 0.02):
+        m = Mo.Mesh(32, S.thin_geo("band", eps, 32, 10.0))
+        assert S.layout_check(m, eps)[0] and S.layout_check(m, eps + 5e-10)[0]
+        assert not S.layout_check(m, eps + 2e-9)[0] and not S.layout_check(m, eps - 2e-9)[0]
+    mixed = Mo.Geo(1, 0, (8 + 1 - 0.1) / 32, (24 + 1 - 0.1) / 32, 10.0)     # thin "+" at one line, "-" at the other
+    assert not S.layout_check(Mo.Mesh(32, mixed), 0.1)[0]
+    Q = np.linalg.qr(np.random.default_rng(3).standard_normal((6, 6)))[0]
+    K = Q @ np.diag([1e-17, 1.0, 2.0, 5.0, 50.0, 100.0]) @ Q.T
+    K = 0.5 * (K + K.T)
+    k, c = S.k_checks(K, True)
+    assert abs(k - 100.0) < 1e-9 and all(c.values())
+    Kn = K.copy()
+    Kn[0, 1] += 1e-3                                         # not symmetric: the SVD's kappa differs
+    assert not S.k_checks(Kn, True)[1]["svd"] and "svd" not in S.k_checks(Kn, False)[1]
+    Kr = np.diag([0.0, 1.0, 1.0, 1.0, 1.0, 1e23])           # kappa 1e23: kappa 2.2e-16 > 1e-6
+    kr, cr = S.k_checks(Kr, False)
+    assert kr > 1e22 and not cr["roundoff"]
+
+
+def test_spec_holes():
+    check_spec_holes()
+
+
 def test_h6():
     check_h6()
 
@@ -280,6 +324,21 @@ MUTANTS = [
     (S, "H6 bad rows counted", "    bad = [r for r in rows if not all(r[\"checks\"].values())]", "    bad = []"),
     (S, "layout phase", "    side = plus[thin].any() if abs(eps - 0.5) <= 1e-12 else plus[thin].all()",
      "    side = True"),
+    (S, "slopes last pair only", "for i in (len(ns) - 3, len(ns) - 2)]", "for i in (len(ns) - 2, len(ns) - 2)]"),
+    (S, "slopes first pairs", "for i in (len(ns) - 3, len(ns) - 2)]", "for i in (0, 1)]"),
+    (S, "L2 unweighted denom", "/ math.sqrt(np.sum(V * u ** 2) / np.sum(V)))", "/ math.sqrt(np.mean(u ** 2)))"),
+    (S, "h6 bad rows used for stop", "    if any(r[\"b\"] >= line[1] for r in good):", "    if any(r[\"b\"] >= line[1] for r in rows):"),
+    (S, "layout tol", "    return bool(abs(fr.min() - eps) <= 1e-9 and side), float(fr.min())",
+     "    return bool(abs(fr.min() - eps) <= 1e-6 and side), float(fr.min())"),
+    (S, "layout side all->any", "    side = plus[thin].any() if abs(eps - 0.5) <= 1e-12 else plus[thin].all()",
+     "    side = plus[thin].any()"),
+    (S, "kappa w[0]", "    return float(w[-1] / w[1]), w", "    return float(w[-1] / w[0]), w"),
+    (S, "svd check dropped", "        c[\"svd\"] = bool(abs(sv[0] / sv[-2] - k) <= 1e-8 * k)", "        c[\"svd\"] = True"),
+    (S, "roundoff dropped", "\"roundoff\": bool(k * 2.2e-16 <= 1e-6)}", "\"roundoff\": True}"),
+    (S, "COND_NS", "COND_NS = (32, 64)", "COND_NS = (32,)"),
+    (S, "ratios", "COND_RATIOS = (10.0, 100.0, 1e3, 1e4)", "COND_RATIOS = (10.0, 100.0, 1e3)"),
+    (S, "layouts drop band 0.02", "(\"band\", 0.1), (\"band\", 0.02), (\"corner\"", "(\"band\", 0.1), (\"corner\""),
+    (S, "SPEC_QS", "SPEC_QS = (9, 17, 25, 33)", "SPEC_QS = (9, 17, 25)"),
     (S, "corner t", "    t = math.sqrt(2 * eps)", "    t = math.sqrt(eps)"),
     (S, "H9 tol", "def word_h9(base, alt, tol=0.1):", "def word_h9(base, alt, tol=0.2):"),
     (S, "H1 null", "and v[\"null\"] == 1 for v in rows)", "for v in rows)"),
@@ -303,10 +362,12 @@ def test_mutants_fail(mod, name, old, new, monkeypatch):
     else:
         for k in ("z1", "z2", "z4", "z5", "z6", "z8", "_pl_residual", "_errs", "read_case", "word_h4", "word_h5",
                   "word_h9", "h123", "structure", "floor_of", "geo", "under_floor", "regions", "local_l2", "z_l2_weights",
-                  "thin_geo", "layout_check", "fit_slope", "word_h6", "ref_ok"):
+                  "thin_geo", "layout_check", "fit_slope", "word_h6", "ref_ok", "k_checks", "kappa", "slopes"):
+            monkeypatch.setattr(S, k, getattr(mut, k))
+        for k in [x for x in vars(mut) if x.isupper()]:      # the spec's constants too (E #564)
             monkeypatch.setattr(S, k, getattr(mut, k))
     failed = False
-    for fn in (check_mesh, check_exact, check_flux, check_h6, check_l2_regions, check_tools, check_words, check_interior_mean, check_tolerance_large_grid):
+    for fn in (check_mesh, check_exact, check_flux, check_spec_holes, check_h6, check_l2_regions, check_tools, check_words, check_interior_mean, check_tolerance_large_grid):
         try:
             fn()
         except (Exception, pytest.fail.Exception):          # noqa: BLE001
