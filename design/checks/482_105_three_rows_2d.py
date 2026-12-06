@@ -328,7 +328,8 @@ def masks(n, geo):
     dx, dy = geo.dist(X, Y + 0.5 * h), geo.dist(X + 0.5 * h, Y)
     hx, hy = geo.heavy(geo.p * X + geo.q * (Y + 0.5 * h)), geo.heavy(geo.p * (X + 0.5 * h) + geo.q * Y)
     cat = lambda a, b: np.concatenate([a.ravel(), b.ravel()])              # noqa: E731
-    return dict(edge=cat(ex, ey), touch=cat(tx, ty), dist=cat(dx, dy), heavy=cat(hx, hy), cell=geo.dist(X + 0.5 * h, Y + 0.5 * h).ravel())
+    return dict(edge=cat(ex, ey), touch=cat(tx, ty), dist=cat(dx, dy), heavy=cat(hx, hy), cell=geo.dist(X + 0.5 * h, Y + 0.5 * h).ravel(),
+                cellcut=cut(geo.area(X, Y, h, h)).ravel())
 
 
 def exact_fields(n, ex):
@@ -361,6 +362,8 @@ def solve(n, geo, form, ex=None, want=False):
     for nm, sel in (("際", mk["cell"] <= 2.0 * h), ("近傍", mk["cell"] <= 1.0 / 16.0), ("全", np.ones(n * n, bool))):
         out["解 " + nm] = float(np.abs(ep[sel]).max() / us)
         out["解2 " + nm] = float(np.sqrt(np.mean(ep[sel] ** 2)) / us)
+    out["解 切"] = float(np.abs(ep[mk["cellcut"]]).max() / us)                      # 記録だけ：切られたセルと、切られていない際のセルを分ける
+    out["解 純際"] = float(np.abs(ep[~mk["cellcut"] & (mk["cell"] <= 4.0 * h)]).max() / us)
     inner = mk["dist"] >= 1.0 / 16.0
     out["内部"] = float(ef[inner].max())
     out["辺"] = float(ef[mk["edge"]].max() / aF[mk["edge"]].max())
@@ -650,8 +653,9 @@ def main():
                             hit[w] &= ok
                         txt.append("%s %s（%.2f・%.2f）%s" % (key, "・".join("%.2e" % o[key] for o in rows), s0, s1, "" if ok else "✗"))
                 print("比 %g 位相 %s %s：%s" % (r, ph, NAMES[f], "｜".join(txt)))
-                print("    記録：解の L2（全）%s｜内部（各側、相対）重 %s 軽 %s"
-                      % ("・".join("%.2e" % o["解2 全"] for o in rows), "・".join("%.2e" % o["内部 重"] for o in rows), "・".join("%.2e" % o["内部 軽"] for o in rows)))
+                print("    記録：解・切られたセル %s（%.2f）｜解・切られていない際のセル %s（%.2f）｜解の L2（全）%s（%.2f）｜内部（各側、相対）重 %s 軽 %s"
+                      % ("・".join("%.2e" % o["解 切"] for o in rows), sl(rows, "解 切", 0), "・".join("%.2e" % o["解 純際"] for o in rows), sl(rows, "解 純際", 0),
+                         "・".join("%.2e" % o["解2 全"] for o in rows), sl(rows, "解2 全", 0), "・".join("%.2e" % o["内部 重"] for o in rows), "・".join("%.2e" % o["内部 軽"] for o in rows)))
     ok6 = True
     for r in RATIOS:
         g = Geo(1, 2, offsets(PHASES[0]), r)
