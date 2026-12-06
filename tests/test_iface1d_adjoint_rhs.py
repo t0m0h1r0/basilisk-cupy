@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import os
 import tempfile
 import types
@@ -134,11 +135,11 @@ def _fake_tvii(ok=True):
     return {"0.5_1000": v, "0.5_10": g, "zero": {"spread": [0.0, 0.0], "unread": False}, "ok": ok}
 
 
-def run_main_fake(res_of_r, tvi_ok=True, tvii_ok=True, round_cases=()):
+def run_main_fake(res_of_r, tvi_ok=True, tvii_ok=True, round_cases=(), tviii_ok=True):
     """E #557 7454495920: main with fake cases / structure / tools; returns (rc, record). round_cases: (a, r) whose
     interior rows are 読めない（丸め） (E #557 7455772253)."""
     G = R.main.__globals__                                # the module whose main runs (also a mutant's)
-    saved_G = {k: G[k] for k in ("t_iv", "t_v", "t4_i", "t4_ii", "t_vi", "v1_rows", "t_round")}
+    saved_G = {k: G[k] for k in ("t_iv", "t_v", "t4_i", "t4_ii", "t_vi", "v1_rows", "t_round", "t_refine")}
     seen = []
     saved_A = {k: getattr(A, k) for k in ("gate_row", "t1_row", "tools_v13", "read_case_spec", "structure")}
     st = {"D1": 1e-16, "D2_re": 0.0, "D3": 0.0, "D5_BE": 1.0, "D5_TR": 1.0, "D5_BE_pow": 1.0, "D5_TR_pow": 1.0,
@@ -146,7 +147,8 @@ def run_main_fake(res_of_r, tvi_ok=True, tvii_ok=True, round_cases=()):
     G.update({"t_iv": lambda: {"ok": True}, "t_v": lambda: {"ok": True, "ratio": {"x": 1.0}},
               "t4_i": lambda: {"ok": True}, "t4_ii": lambda: {"ok": True},
               "t_vi": (G["t_vi"] if tvi_ok else (lambda: {"ok": False})), "v1_rows": lambda: {"x": [1.0005, 1.0001]},
-              "t_round": lambda: _fake_tvii(tvii_ok)})
+              "t_round": lambda: _fake_tvii(tvii_ok),
+              "t_refine": lambda: {"ok": tviii_ok, "ld_eps": 1.08e-19, "e": tviii_ok, "f": tviii_ok}})
     A.gate_row = lambda: {"status": "OK", "class": "CCD", "record": {}}
     A.t1_row = lambda: {"ok": True, "slope": 2.0}
     A.tools_v13 = lambda: {"ok": True}
@@ -186,8 +188,11 @@ def check_main_wiring():
     # the re-measure (F 7455733487, E 7455772253)
     rc, rec = run_main_fake(lambda r: 1e-12, tvii_ok=False)         # (vii) failing stops the run
     assert rc == 1 and rec["words"] == {"all": "読まない（道具の行）"} and rec["tools"]["vii"]["ok"] is False
+    rc, rec = run_main_fake(lambda r: 1e-12, tviii_ok=False)        # (viii) failing stops the run
+    assert rc == 1 and rec["words"] == {"all": "読まない（道具の行）"} and rec["tools"]["viii"]["ok"] is False
     rc, rec = run_main_fake(lambda r: 1e-12)
     assert rc == 0 and set(rec["_seen"]) == {(True, (1e3,))} and "numpy" in rec["env"]
+    assert set(rec["refine_vs_D"]) == {"0.125", "0.25", "0.375", "0.5"}
     assert rec["words"]["v1.3"]["M1"] == "内部 3.8 以上" and rec["pred_read"]["V3"] == "当たり"
     rc, rec = run_main_fake(lambda r: 1e-12, round_cases=((0.5, 1e3),))   # one case not reproduced: not read
     assert rec["words"]["v1.3"]["M1"] == "確かめられない（丸め）" and rec["pred_read"]["V3"] == "確かめられない（丸め）"
@@ -255,6 +260,136 @@ def test_t_round():
         assert t["ok"] and t["0.5_1000"]["bit_equal"] and t["0.5_10"]["bit_equal"]
 
 
+def check_refine():
+    """E #557 7455886896 + spec 3: the flux-form refinement (real solver, a small grid), the extended-precision guard,
+    a failed refinement is not used, and (viii)'s ok-rule."""
+    K = ("Q1c", "内部")
+    n, a, r = 144, 0.5, 1e3
+    q = A.errors_one_grid(n, a, r, corr=R.CORR, refine=1)
+    p = A.errors_one_grid(n, a, r, corr=R.CORR)
+    i = q["refine"]
+    assert i["converged"] and i["last_update"] <= 1e-16 and i["res_refined"] <= 1e-3 * i["res_plain"]
+    assert abs(q[K][0] / p[K][0] - 1) < 0.05                     # the same error to rounding at this grid
+    saved = A.LD_EPS_MAX
+    try:
+        A.LD_EPS_MAX = 1e-30                                      # "no extended precision": not refined, not used
+        f = A.errors_one_grid(n, a, r, corr=R.CORR, refine=1)
+        assert f.get("refine_failed") and "拡張精度が無い" in f["refine"]["skipped"]
+    finally:
+        A.LD_EPS_MAX = saved
+    saved = A.REFINE_CONV
+    try:
+        A.REFINE_CONV = 1e-30                                     # never converged: the case has no refined values
+        f = A.errors_one_grid(n, a, r, corr=R.CORR, refine=1)
+        assert f.get("refine_failed") and f["refine"]["converged"] is False
+    finally:
+        A.REFINE_CONV = saved
+    saved = A.errors_one_grid
+    try:
+        def fake(n, a, r, perturb=None, mode="adjoint", corr=0, consts=None, mat_rng=None, refine=0, mat_eps=None,
+                 good=(1e-12, 1e-9, True)):
+            base = {"res": 0.0, K: (1e-9, None, None)}
+            if not refine:
+                return base
+            rr, rp, cv = good
+            return dict(base, refine={"converged": cv, "res_refined": rr, "res_plain": rp, "last_update": 1e-18})
+        A.errors_one_grid = fake
+        assert R.t_refine()["ok"]
+        A.errors_one_grid = lambda *x, **k: fake(*x, **k, good=(2e-12, 1e-6, True))      # over 1e-12 x max|rhs|
+        assert not R.t_refine()["f"]
+        A.errors_one_grid = lambda *x, **k: fake(*x, **k, good=(1e-13, 1e-11, True))     # over 1e-3 x the plain one
+        assert not R.t_refine()["f"]
+        A.errors_one_grid = lambda *x, **k: fake(*x, **k, good=(1e-13, 1e-9, False))     # not converged
+        assert not R.t_refine()["f"]
+    finally:
+        A.errors_one_grid = saved
+    cases = {(a_, 1e3): {"rows": {"Q1c|内部|Linf": {"refined": {"err": [1.0, 2.0, w], "order": [4.0, 4.0]}}}}
+             for a_, w in R.D_REFINED.items()}
+    assert all(v["in_D"] for v in R.refine_vs_D(cases).values())
+    cases[(0.5, 1e3)]["rows"]["Q1c|内部|Linf"]["refined"]["order"] = [3.98, 4.0]
+    assert R.refine_vs_D(cases)["0.5"]["in_D"] is False
+    cases[(0.5, 1e3)]["rows"]["Q1c|内部|Linf"]["refined"] = {"err": [1.0, 2.0, R.D_REFINED[0.5] * 1.005], "order": [4.0, 4.0]}
+    assert R.refine_vs_D(cases)["0.5"]["in_D"] is False                    # 0.5 % off D's number: out of +-0.1 %
+
+
+def check_round_gaps():
+    """E #557 7455928388 1-5: either pair, a missing round row stops, M2 / R1 / R2 rounding, (vii)'s each condition."""
+    K = ("Q1c", "内部")
+    ns = [528, 656, 784]
+
+    def fake(mult):                       # draws multiply the plain n^-4 errors by mult[n]
+        def eog(n, a, r, perturb=None, mode="adjoint", corr=0, consts=None, mat_rng=None, refine=0, mat_eps=None):
+            if mat_rng is not None:
+                mat_rng.standard_normal(1)
+            return {"res": 0.0, K: (n ** -4.0 * (mult.get(n, 1.0) if mat_rng is not None else 1.0), None, None)}
+        return eog
+    k1 = math.exp(0.25 * math.log(656 / 528))              # the first pair's slope moves 0.25, the second -0.25 x c
+    saved = A.errors_one_grid
+    try:
+        for mult, want in (({656: k1, 784: k1}, True),       # only the first pair moves (the second stays)
+                           ({784: math.exp(-0.25 * math.log(784 / 656))}, True),   # only the last pair moves
+                           ({784: math.exp(-0.15 * math.log(784 / 656))}, False)):
+            A.errors_one_grid = fake(mult)
+            rr = A.round_rep(0.5, 1e3, ns=ns)["Q1c|内部|Linf"]
+            assert rr["unread"] is want, (mult, rr["spread"])
+        A.errors_one_grid = fake({656: k1, 784: k1})
+        sp = A.round_rep(0.5, 1e3, ns=ns)["Q1c|内部|Linf"]["spread"]
+        assert sp[0] > 0.2 and sp[1] < 1e-9                      # the pairs apart: the rule is "either pair"
+    finally:
+        A.errors_one_grid = saved
+    # a row without its round record is stopped (not readable)
+    saved = (A.errors_one_grid, A.round_rep, A.floor)
+    try:
+        A.errors_one_grid = fake({})
+        A.floor = lambda n, a, r, seed=0, corr=0: {}
+        A.round_rep = lambda *x, **k: {}
+        c = A.read_case_spec(0.5, 10.0, rounding=True)
+        assert c["rows"]["Q1c|内部|Linf"]["round_unread"] is True
+        c = A.read_case_spec(0.5, 10.0, rounding=False)
+        assert "round_unread" not in c["rows"]["Q1c|内部|Linf"]
+    finally:
+        A.errors_one_grid, A.round_rep, A.floor = saved
+    # M2 / R1 / R2 take the rounding too
+    tools = {"T0": {"status": "OK", "class": "CCD"}, "T1": {"ok": True}, "phase": True}
+    for key, word in (("Q1c|際セル|Linf", "M2"), ("du_flux|+|際セル|Linf", "R1_flux"), ("sigma_post|-|近傍|L2v13", "R2_post")):
+        rec = {(a, r): _fake_case(r, 1e-12) for a in A.SPEC_PHASES for r in A.SPEC_RATIOS}
+        base = A.make_words_spec(rec, tools, "L2v13", "Q1c", True)[word]
+        rec[(1 / 4, 1e3)]["rows"][key]["round_unread"] = True
+        got = A.make_words_spec(rec, tools, "L2v13", "Q1c", True)[word]
+        assert base != "確かめられない（丸め）" and got == "確かめられない（丸め）", (key, base, got)
+    # (vii): each condition alone makes ok false
+    saved = (A.errors_one_grid, A.round_rep)
+    try:
+        def run(bad):
+            def eog(n, a, r, corr=0, **kw):
+                v = R.REC_707F[(a, r)][[528, 656, 784].index(n)]
+                return {"res": 0.0, K: (v * (1 + 1e-15) if bad == "bit" and r == 10.0 else v, None, None)}
+
+            def rr(a, r, corr=0, ns=None, plain=None, eps=None, **kw):
+                if eps == 0.0:
+                    sp = [0.0, 1e-3] if bad == "zero" else [0.0, 0.0]
+                elif r == 1e3:
+                    sp = [0.1, 0.1] if bad == "violation" else [0.8, 2.7]
+                else:
+                    sp = [0.3, 0.0] if bad == "good" else [0.03, 0.02]
+                return {"Q1c|内部|Linf": {"slopes": [], "spread": sp, "unread": max(sp) > 0.2}}
+            A.errors_one_grid, A.round_rep = eog, rr
+            return R.t_round()["ok"]
+        assert run(None) is True
+        for bad in ("violation", "good", "zero", "bit"):
+            assert run(bad) is False, bad
+    finally:
+        A.errors_one_grid, A.round_rep = saved
+
+
+def test_round_gaps():
+    check_round_gaps()
+
+
+def test_refine():
+    check_refine()
+
+
 def test_round():
     check_round()
 
@@ -270,6 +405,7 @@ def test_round_real_small():
 
 def test_round_constants():
     assert A.MAT_EPS == 1e-16 and A.ROUND_DRAWS == 3 and A.ROUND_LINE == 0.2 and R.ROUNDING is True
+    assert A.ROUND_SEED == 557 and A.REFINE_STEPS == 8 and A.REFINE_CONV == 1e-16 and A.LD_EPS_MAX == 2e-19
     assert R.REFINE_RATIOS == (1e3,) and set(R.REC_707F) == {(0.5, 1e3), (0.5, 10.0)}
 
 
@@ -339,9 +475,27 @@ MUTANTS = [
     (A, "M1 round word dropped", "\"確かめられない（丸め）\" if \"unread_round\" in m1 else", ""),
     (R, "V3 round ignored", "    if any(x.get(\"round_unread\") for x in rows):", "    if False:"),
     (R, "V2 round ignored", "        rnd = rnd or bool(row.get(\"round_unread\"))", "        rnd = False"),
-    (R, "vii ignored in ok", "tvi[\"ok\"] and tvii[\"ok\"])", "tvi[\"ok\"])"),
+    (R, "vii ignored in ok", "tvi[\"ok\"] and tvii[\"ok\"] and tviii", "tvi[\"ok\"] and tviii"),
     (R, "no rounding in the cases", "A.read_case_spec(a, r, corr=CORR, rounding=ROUNDING,", "A.read_case_spec(a, r, corr=CORR, rounding=False,"),
     (R, "t_round (a) dropped", "    out[\"ok\"] = bool(v[\"unread\"] and not g[\"unread\"]", "    out[\"ok\"] = bool(not g[\"unread\"]"),
+    (A, "refine on the assembled L", "        o[:n] = dm(flux(np.roll(uu, -1) - uu)) / hl + v[n]",
+     "        o[:n] = (M[:n, :n].astype(LD) @ uu) + v[n]"),
+    (A, "refine no guard", "    if eps > LD_EPS_MAX:", "    if False:"),
+    (A, "refine failed used", "        if xr is not None and rinfo[\"converged\"]:", "        if xr is not None:"),
+    (R, "(f) plain ratio dropped", "fi[\"res_refined\"] <= 1e-3 * fi[\"res_plain\"]\n", "True\n"),
+    (R, "(f) absolute dropped", "                    and fi[\"res_refined\"] <= 1e-12)", "                    )"),
+    (R, "viii ignored in ok", "tvii[\"ok\"] and tviii[\"ok\"])", "tvii[\"ok\"])"),
+    (R, "D band", "abs(row[\"err\"][-1] / want - 1) <= 1e-3 and", "abs(row[\"err\"][-1] / want - 1) <= 1e-2 and"),
+    # E #557 7455928388's survivors (the seed is fixed by test_round_constants on the real module)
+    (A, "only last pair", "\"unread\": bool(max(sp) > ROUND_LINE)}", "\"unread\": bool(sp[-1] > ROUND_LINE)}"),
+    (A, "missing round row = readable", "bool(rr.get(key) is None or rr[key][\"unread\"])",
+     "bool(rr.get(key) is not None and rr[key][\"unread\"])"),
+    (A, "M2 round dropped", "    elif \"unread_round\" in m2 + m2_half:", "    elif False:"),
+    (A, "R1/R2 round dropped", "                                         if \"unread_round\" in ws else", "                                         if False else"),
+    (R, "t_round ok drops good", "bool(v[\"unread\"] and not g[\"unread\"] and", "bool(v[\"unread\"] and"),
+    (R, "t_round ok drops zero", " and out[\"zero\"][\"spread\"] == [0.0, 0.0]\n                     and not out[\"zero\"][\"unread\"] and",
+     "\n                     and"),
+    (R, "t_round ok drops bit", " and v[\"bit_equal\"] and g[\"bit_equal\"])", ")"),
     (A, "Q1c as every mean", "           \"Q1c\": {\"err\": uh - u - (uh - u)[inner].mean(),", "           \"Q1c\": {\"err\": uh - u - (uh - u).mean(),"),
 ]
 
@@ -354,8 +508,8 @@ def test_mutants_fail(mod, name, old, new, monkeypatch):
     mut.__file__ = mod.__file__
     exec(compile(src.replace(old, new), "mut", "exec"), mut.__dict__)
     names = (("b2", "b3", "jumps", "correction", "c_error", "quantities", "res_line", "make_words_spec", "word_line",
-              "round_rep", "mat_add_row") if mod is A else
-             ("c_measured", "c_formula", "t_iv", "t_v", "t4_i", "t4_ii", "t4_ii_ok", "t_vi", "read_v1", "read_slopes", "read_c_slope", "readable", "main", "t_round"))
+              "round_rep", "mat_add_row", "refine_flux", "errors_one_grid", "read_case_spec") if mod is A else
+             ("c_measured", "c_formula", "t_iv", "t_v", "t4_i", "t4_ii", "t4_ii_ok", "t_vi", "read_v1", "read_slopes", "read_c_slope", "readable", "main", "t_round", "t_refine", "refine_vs_D"))
     for k in names:
         monkeypatch.setattr(mod, k, getattr(mut, k))
     if mod is R:
@@ -364,7 +518,8 @@ def test_mutants_fail(mod, name, old, new, monkeypatch):
         for k in names:
             monkeypatch.setattr(R.A, k, getattr(mut, k))
     failed = False
-    for fn in (check_formula, check_readings, check_stop, check_t4, check_main_wiring, check_round, check_t_round):
+    for fn in (check_formula, check_readings, check_stop, check_t4, check_main_wiring, check_round, check_t_round,
+               check_refine, check_round_gaps):
         try:
             fn()
         except (Exception, pytest.fail.Exception):          # noqa: BLE001

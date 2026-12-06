@@ -27,10 +27,15 @@ The re-measure (F #557 7455733487, once; E's definition #557 7455772253 -- the m
   (A1) the last two slopes (528 -> 656 -> 784) of every row for the plain solve and 3 such draws (seed fixed): a row
        whose slopes spread over 0.2 in either pair is 読めない（丸め）; a word that would use such a row is
        確かめられない（丸め） (no word from the readable cases only); the value floor x 10 stays (either one stops);
-  refinement (2 steps, residual in long double) on the ratio 1e3 cases: recorded beside, not read;
+  refinement on the ratio 1e3 cases (E #557 7455886896 + spec 3): the residual in the flux form in np.longdouble,
+       8 updates preconditioned by the double LU; converged if the last update <= 1e-16 max|x|; recorded beside with
+       |plain - refined| and D's numbers (#557 7455865160), not read;
   tool row (vii) BEFORE any word: (a) the known violation (phase 1/2, ratio 1e3, plain) is 読めない（丸め）, (b) the
        known good case (phase 1/2, ratio 10) is readable, (c) with the perturbation 0 the spread is 0, (d) the plain
-       errors (528, 656, 784) of both equal the approved run's record (707f66e) bit for bit (BLAS threads 1).
+       errors (528, 656, 784) of both equal the approved run's record (707f66e) bit for bit (BLAS threads 1);
+  tool row (viii): np.longdouble eps <= 2e-19; (e) ratio 10, phase 1/2, n = 784: refined within 1e-2 of the plain
+       error and |plain - refined| <= 1 % of it; (f) ratio 1e3, phase 1/2, n = 784: converged, the flux-form residual
+       <= 1e-3 x the plain one and <= 1e-12 x max|right side|.
 Usage: OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m prototypes.iface1d.adjoint_rhs <out.json> [--tools]
 """
 
@@ -49,6 +54,9 @@ SPEC_V14_FIXED = True                      # E v1.4 fixed (#145 7454087004)
 CONST_ROW = "Q1c"                          # v1.4: the constant by the interior nodes' mean (D 70.3)
 RES_SCALED = True                          # v1.4: the residual gate 1e-10 max(1, r)
 D_T1 = {(0.2, 0.6): 1.0002, (0.4, 0.8): 1.0004, (0.8, 0.4): 1.0002}
+# D #557 7455865160 sec. 2 (fixed before the run; a check of the measure, not a reading line): the refined ratio-1e3
+# errors at n = 784 (+-0.1 %) and the last two slopes in [3.99, 4.01]
+D_REFINED = {1 / 8: 4.9013e-10, 1 / 4: 4.5806e-10, 3 / 8: 5.5350e-10, 1 / 2: 5.6518e-10}
 ROUNDING = True                            # the re-measure (F 7455733487, E 7455772253)
 REFINE_RATIOS = (1e3,)                     # F (b): refinement recorded for these ratios (not read)
 # (vii)(d): Q1c|内部|Linf at n = 528, 656, 784 of the approved run (commit 707f66e, docs/figures/iface1d_adjoint_rhs.json)
@@ -72,6 +80,9 @@ PRED = {
                "（E の線では、D の解き手で比 1e3 は 1 つ通り 2 つ通らない）",
           "A": "版 1.3 の語：M1＝内部 3.8 以上、M2＝界面の近く 2 次以上"},
     "R1-R3": {"D": "見込み無し", "A": "記録だけ（語は出す）"},
+    "改良（記録だけ）": {"D": "#557 7455865160 2 節（#518 70.5、head 69e3e2e）：流束の形・拡張精度の改良で、比 1e3 の最後の 2 つの傾きは "
+                              "4 組とも [3.99, 4.01]、n = 784 の誤差は 4.9013e-10・4.5806e-10・5.5350e-10・5.6518e-10（位相 1/8〜1/2、±0.1 %）",
+                        "A": "改良した解の値と D の数を並べて記録する（refine_vs_D）。読みには使わない。外れても線は変えない（E 7455886896 6）"},
     "丸め": {"D": "（D の見込みではない。測りの定義：E #557 7455772253、F の決め 7455733487。再測は 1 回だけ）",
              "A": "行列の揺れ（各行の最大の 1e-16 倍、0 でない要素）3 本と素の値の 4 つで、最後の 2 対の傾きの差が 0.2 を超える行は"
                   "「読めない（丸め）」。その行を使う語（V3・M1 など）は「確かめられない（丸め）」。値の床（10 倍）も残し、どちらかで止める。"
@@ -240,10 +251,47 @@ def t_round():
     return out
 
 
+def t_refine():
+    """(viii) E #557 7455886896 3, 5 (+ spec 3): extended precision, (e) the ratio-10 control, (f) the ratio-1e3
+    refinement's convergence and residual."""
+    eps = float(np.finfo(np.longdouble).eps)
+    out = {"ld_eps": eps, "ld_ok": eps <= A.LD_EPS_MAX}
+    K = ("Q1c", "内部")
+    for (a, r) in ((0.5, 10.0), (0.5, 1e3)):
+        p = A.errors_one_grid(784, a, r, corr=CORR)
+        q = A.errors_one_grid(784, a, r, corr=CORR, refine=1)
+        if q.get("refine_failed"):
+            out["%g_%g" % (a, r)] = {"refine": q["refine"], "failed": True}
+            continue
+        e0, e1 = p[K][0], q[K][0]
+        out["%g_%g" % (a, r)] = {"plain": e0, "refined": e1, "rel": abs(e1 - e0) / e0, "refine": q["refine"]}
+    c, v = out.get("0.5_10", {}), out.get("0.5_1000", {})
+    out["e"] = bool(not c.get("failed") and c.get("rel", 1.0) <= 1e-2)          # |plain - refined| <= 1 % covers both
+    fi = v.get("refine", {}) or {}
+    out["f"] = bool(not v.get("failed") and fi.get("converged") and fi["res_refined"] <= 1e-3 * fi["res_plain"]
+                    and fi["res_refined"] <= 1e-12)
+    out["ok"] = bool(out["ld_ok"] and out["e"] and out["f"])
+    return out
+
+
+def refine_vs_D(cases):
+    """The refined ratio-1e3 values beside D's numbers (record only)."""
+    out = {}
+    for a, want in D_REFINED.items():
+        row = cases.get((a, 1e3), {}).get("rows", {}).get("Q1c|内部|Linf", {}).get("refined")
+        if row is None:
+            out["%g" % a] = None
+            continue
+        out["%g" % a] = {"err784": row["err"][-1], "D": want, "rel": row["err"][-1] / want - 1, "slopes": row["order"],
+                         "in_D": bool(abs(row["err"][-1] / want - 1) <= 1e-3 and all(3.99 <= x <= 4.01 for x in row["order"]))}
+    return out
+
+
 def env_record():
     """E 6: the BLAS threads and the versions."""
     import os
-    info = {"numpy": np.__version__, "threads": {k: os.environ.get(k) for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS")}}
+    info = {"numpy": np.__version__, "threads": {k: os.environ.get(k) for k in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS")},
+            "longdouble_eps": float(np.finfo(np.longdouble).eps)}
     try:
         info["blas"] = np.show_config(mode="dicts")["Build Dependencies"]["blas"]
     except Exception as exc:                       # noqa: BLE001 -- recorded
@@ -264,12 +312,13 @@ def main(argv=None):
     t4["ok"] = t4["i"]["ok"] and t4["ii"]["ok"]
     tvi = t_vi()
     tvii = t_round() if ROUNDING else {"ok": True, "skipped": True}
+    tviii = t_refine() if ROUNDING else {"ok": True, "skipped": True}
     rec["env"] = env_record()
     rec["tools"] = {"T0": {x: tools["T0"][x] for x in ("status", "class")}, "T1": tools["T1"], "phase": tools["phase"],
-                    "v13": t13, "iv": tiv, "v": tv, "T4": t4, "vi": tvi, "vii": tvii}
+                    "v13": t13, "iv": tiv, "v": tv, "T4": t4, "vi": tvi, "vii": tvii, "viii": tviii}
     rec["tool_record"] = tools["T0"]["record"]
     ok = (tools["T0"]["status"] == "OK" and tools["T0"]["class"] == "CCD" and tools["T1"]["ok"] and tools["phase"]
-          and t13["ok"] and tiv["ok"] and tv["ok"] and t4["ok"] and tvi["ok"] and tvii["ok"])
+          and t13["ok"] and tiv["ok"] and tv["ok"] and t4["ok"] and tvi["ok"] and tvii["ok"] and tviii["ok"])
     print("TOOLS T0=%s/%s T1=%s phase=%s v13=%s iv=%s v=%s T4=%s/%s %s" % (
         tools["T0"]["status"], tools["T0"]["class"], tools["T1"]["ok"], tools["phase"], t13["ok"], tiv["ok"], tv["ok"],
         t4["i"]["ok"], t4["ii"]["ok"], {k: round(v, 6) for k, v in tv["ratio"].items()}), flush=True)
@@ -278,6 +327,7 @@ def main(argv=None):
             tvii["ok"], tvii["0.5_1000"]["unread"], [round(x, 3) for x in tvii["0.5_1000"]["spread"]],
             tvii["0.5_10"]["unread"], [round(x, 3) for x in tvii["0.5_10"]["spread"]], tvii["zero"]["spread"],
             tvii["0.5_1000"]["bit_equal"], tvii["0.5_10"]["bit_equal"]), flush=True)
+        print("TOOLS viii=%s ld_eps=%.3g e=%s f=%s" % (tviii["ok"], tviii["ld_eps"], tviii["e"], tviii["f"]), flush=True)
     stop = None
     if argv[1:] == ["--tools"]:
         stop = "stage=tools"
@@ -304,7 +354,7 @@ def main(argv=None):
              "際": read_slopes(rd, CONST_ROW + "|際セル|Linf", lambda v: 1.65 <= v <= 2.35),
              "V2": v2}
     rec.update({"cases": {"%g_%g" % k: v for k, v in cases.items()}, "structure": st, "v1_rows": v1, "c_slopes": cs,
-                "words": {"v1.3": words}, "pred_read": preds, "summary": A.summary(words, len(cases))})
+                "words": {"v1.3": words}, "pred_read": preds, "refine_vs_D": refine_vs_D(cases) if ROUNDING else None, "summary": A.summary(words, len(cases))})
     json.dump(rec, open(argv[0], "w"), ensure_ascii=False, default=float, indent=1, sort_keys=True)
     print(rec["summary"].replace("SUMMARY", "SUMMARY v1.3"), flush=True)
     print("PRED " + " ".join("%s=%s" % kv for kv in preds.items()), flush=True)

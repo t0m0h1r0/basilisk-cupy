@@ -445,19 +445,54 @@ def c_error(d, n, g):
     return float(np.mean(d[df > 10]))
 
 
-def _solve_bordered(A, rhs, refine=0):
-    """(solution, residual relative to max|rhs|, residual before refinement). refine > 0: that many steps of iterative
-    refinement with the residual taken in extended precision (np.longdouble; F #557 7455733487 (b))."""
-    sol = np.linalg.solve(A, rhs)
-    res0 = float(np.abs(A @ sol - rhs).max() / np.abs(rhs).max())
-    if not refine:
-        return sol, res0, res0
-    Al, bl, xl = A.astype(np.longdouble), rhs.astype(np.longdouble), sol.astype(np.longdouble)
-    for _ in range(refine):
-        rl = bl - Al @ xl
-        xl = xl + np.linalg.solve(A, rl.astype(np.float64)).astype(np.longdouble)
-    res = float(np.abs(bl - Al @ xl).max() / np.abs(bl).max())
-    return xl.astype(np.float64), res, res0
+REFINE_STEPS = 8                                  # E #557 7455886896 2
+REFINE_CONV = 1e-16                               # E's spec 3: the last update <= 1e-16 x max|x|
+LD_EPS_MAX = 2e-19                                # E's spec 2 3: np.longdouble must be the x86 80-bit type
+
+
+def refine_flux(M, T, b, gam, f, u0, h, steps=REFINE_STEPS):
+    """E #557 7455886896 (written from D's #518 70.5, not imported): the bordered system's residual taken in the flux
+    form v -> Dm (T (b o (T^T (Gd v)))) / h (+ the constant column, the v[0] row) and the right side f +
+    Dm T diag(b) T^T gamma / h, all in np.longdouble with the double T, b of build; the double bordered matrix M
+    preconditions ``steps`` updates. Returns (x0 (double, plain), x (double, refined), info): info has
+    "converged" (the last update <= REFINE_CONV max|x|), "last_update", "res_plain", "res_refined" (the flux-form
+    residuals / max|right side|). np.longdouble not extended: (x0, None, {"skipped": ...})."""
+    eps = float(np.finfo(np.longdouble).eps)
+    n = T.shape[0]
+    x0 = None
+    LD = np.longdouble
+    Tl, bl, hl = T.astype(LD), b.astype(LD), LD(1) / LD(round(1.0 / h))
+
+    def flux(g):
+        return Tl @ (bl * (Tl.T @ g))
+
+    def dm(v):
+        return v - np.roll(v, 1)
+    rhs = np.empty(n + 1, dtype=LD)
+    rhs[:n] = f.astype(LD) + dm(flux(gam.astype(LD))) / hl
+    rhs[n] = LD(u0)
+
+    def app(v):
+        uu = v[:n]
+        o = np.empty(n + 1, dtype=LD)
+        o[:n] = dm(flux(np.roll(uu, -1) - uu)) / hl + v[n]
+        o[n] = v[0]
+        return o
+    x0 = np.linalg.solve(M, rhs.astype(np.float64))
+    scale = float(np.abs(rhs).max())
+    if eps > LD_EPS_MAX:
+        return x0, None, {"skipped": "拡張精度が無い（eps %.3g）" % eps}
+    xl = x0.astype(LD)
+    res0 = float(np.abs(rhs - app(xl)).max()) / scale
+    last = None
+    for _ in range(steps):
+        d = np.linalg.solve(M, (rhs - app(xl)).astype(np.float64))
+        xl = xl + d.astype(LD)
+        last = float(np.abs(d).max())
+    xm = float(np.abs(xl).max())
+    info = {"converged": bool(last <= REFINE_CONV * xm), "last_update": last / xm, "res_plain": res0,
+            "res_refined": float(np.abs(rhs - app(xl)).max()) / scale, "ld_eps": eps}
+    return x0, xl.astype(np.float64), info
 
 
 def mat_add_row(L, rng, eps):
@@ -487,7 +522,15 @@ def quantities(n, a, r, perturb=None, mode="adjoint", corr=0, mat_rng=None, refi
     rhs = np.r_[f + (Dm_ @ T @ (b * (T.T @ gam))) / h, u[0]]
     if perturb is not None:
         rhs = rhs + perturb
-    sol, res, res0 = _solve_bordered(A, rhs, refine)
+    sol = np.linalg.solve(A, rhs)
+    res = float(np.abs(A @ sol - rhs).max() / np.abs(rhs).max())
+    rinfo = None
+    if refine:                                          # E #557 7455886896: the flux form, extended precision
+        _, xr, rinfo = refine_flux(A, T, b, gam, f, u[0], h)
+        if xr is not None and rinfo["converged"]:
+            sol = xr
+        else:
+            return {"refine": rinfo, "refine_failed": True}
     uh = sol[:n]
     X = info["X"]
     beta = info["beta"]
@@ -498,7 +541,7 @@ def quantities(n, a, r, perturb=None, mode="adjoint", corr=0, mat_rng=None, refi
     sides = _side_masks(n, info)
     beta_iv = {"+": r, "-": 1.0}
     inner = _dist(x, X) > DELTA
-    out = {"res": res, "res_plain": res0, "Q1": {"err": uh - u, "ref": u, "x": x},
+    out = {"res": res, "refine": rinfo, "Q1": {"err": uh - u, "ref": u, "x": x},
            "Q1c": {"err": uh - u - (uh - u)[inner].mean(), "ref": u, "x": x},   # the constant: the interior mean (v1.4)
            "Q1a": {"err": uh - u - (uh - u).mean(), "ref": u, "x": x},          # the constant: every node's mean
            "c": c_error(F - W_(xm), n, info["g"])}                             # the flux constant's error
@@ -553,9 +596,11 @@ def errors_one_grid(n, a, r, perturb=None, mode="adjoint", corr=0, consts=None, 
     corrected): also the rows Q1c (the interior mean, E v1.4) and Q1a (every node's mean)."""
     consts = bool(corr) if consts is None else consts
     Q = quantities(n, a, r, perturb, mode, corr, mat_rng, refine, mat_eps)
+    if Q.get("refine_failed"):
+        return {"refine": Q["refine"], "refine_failed": True}
     e = {"res": Q["res"]}
     if refine:
-        e["res_plain"] = Q["res_plain"]
+        e["refine"] = Q["refine"]
     for reg, m in Q["regions_u"].items():
         e[("Q1", reg)] = _norms(Q["Q1"]["err"], Q["Q1"]["ref"], m)
         if consts:
@@ -615,7 +660,9 @@ def round_rep(a, r, corr=0, ns=None, plain=None, eps=None, seed=ROUND_SEED, draw
     runs = [plain] + [[errors_one_grid(n, a, r, corr=corr, mat_rng=rng, mat_eps=eps) for n in ns] for _ in range(draws)]
     out = {}
     for k in plain[0]:
-        if k in ("res", "res_plain"):
+        if k == "refine":
+            continue
+        if k in ("res", "refine"):
             continue
         for ni, norm in ((0, "Linf"), (1, "L2"), (2, "L2v13")):
             vs = [[g[k][ni] for g in run] for run in runs]
@@ -634,12 +681,17 @@ def under_floor(err, fl):
 
 def read_case_spec(a, r, corr=0, rounding=False, refine_ratios=()):
     """rounding (E #557 7455772253): every row also gets ``round`` (round_rep) and its ``unread``; refine_ratios: for
-    these ratios, the errors with 2 steps of refinement are recorded beside (``refined``; F 7455733487 (b), not read)."""
+    these ratios, the errors of the flux-form refinement (refine_flux) are recorded beside: per row ``refined`` (err,
+    order, dev = |plain - refined|), and ``refine_info`` per grid; a grid not converged: no refined values for the case
+    (E #557 7455886896 2, 4: not read, not compared)."""
     ns = [16 * q for q in SPEC_QS]
     per = [errors_one_grid(n, a, r, corr=corr) for n in ns]
     fl = floor(ns[-1], a, r, corr=corr)
     rr = round_rep(a, r, corr, ns[-3:], per[-3:]) if rounding else {}
-    ref = [errors_one_grid(n, a, r, corr=corr, refine=2) for n in ns] if r in refine_ratios else None
+    ref = [errors_one_grid(n, a, r, corr=corr, refine=1) for n in ns] if r in refine_ratios else None
+    ref_info = [p.get("refine") for p in ref] if ref is not None else None
+    if ref is not None and any(p.get("refine_failed") for p in ref):
+        ref = None
     keys = [k for k in per[0] if k != "res"]
     out = {"n": ns, "res_max": max(p["res"] for p in per), "rows": {}}
     for k in keys:
@@ -658,9 +710,10 @@ def read_case_spec(a, r, corr=0, rounding=False, refine_ratios=()):
                 out["rows"][key]["round_unread"] = bool(rr.get(key) is None or rr[key]["unread"])
             if ref is not None:
                 rv = [p[k][ni] for p in ref]
-                out["rows"][key]["refined"] = {"err": rv, "order": orders(rv, ns)}
-    if ref is not None:
-        out["refined_res"] = {"before": [p["res_plain"] for p in ref], "after": [p["res"] for p in ref]}
+                out["rows"][key]["refined"] = {"err": rv, "order": orders(rv, ns),
+                                               "dev": [abs(x - y) for x, y in zip(vals, rv)]}
+    if ref_info is not None:
+        out["refine_info"] = {"grids": ref_info, "used": ref is not None}
     return out
 
 
