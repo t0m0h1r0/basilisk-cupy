@@ -42,6 +42,19 @@
     (S1) 比 1e3・n = 784・位相 1/2：|倍精度 − 拡張精度| = 4.41e-11
     (M0) (r10) 位相 1/4：n = 272・400 で 3.6246e-08・6.8234e-09（傾き 4.33）。倍精度との差 1.4e-14・6.5e-14
     (M0) (r1e3) 位相 1/4：n = 272・400 で 3.5982e-08・6.7533e-09（傾き 4.34）。倍精度との差 7.5e-13・5.5e-13
+  段 2（7c66cda。見込み Q1〜Q4 を固定）→ 読む行（`--read`、数秒）：見込み 5 本、外れ 1 本（Q2）。`--ack … 1`。
+    Q0 当たり：比 1 の直しの項は 0、|拡張精度 − 倍精度| 3.7e-14・5.3e-14
+    Q1 当たり：拡張精度の解の傾き（528 → 656、656 → 784）は、比 1e3・比 10 の 4 つの位相とも 3.999〜4.000。
+       比 1e3 の誤差（528・656・784）：位相 1/8 2.3818e-09・9.9979e-10・4.9013e-10｜1/4 2.2257e-09・9.3428e-10・4.5806e-10｜
+                                    3/8 2.6896e-09・1.1290e-09・5.5350e-10｜1/2 2.7471e-09・1.1531e-09・5.6518e-10
+       比 10 の誤差：1/8 2.2947e-09・9.6318e-10・4.7218e-10｜1/4 2.2487e-09・9.4392e-10・4.6277e-10｜3/8 2.6693e-09・1.1205e-09・5.4932e-10｜
+                    1/2 2.7219e-09・1.1423e-09・5.5995e-10
+    Q2 外れ：比 1e3 ÷ 比 10 ＝ 0.9898〜1.0380（線 [0.95, 1.03]）。位相 1/8 が 1.038。見積もりは位相 1/4 の最小の組だけから置いた
+       （型を比だけで分け、位相で分けなかった：1 つの位相の値を、4 つの位相に当てた D の誤り）。
+    Q3 当たり：|倍精度 − 拡張精度|、比 1e3（位相 × n = 528・656・784）：8.81e-12・3.27e-12・8.49e-12｜3.25e-11・3.99e-12・2.50e-11｜
+       4.04e-11・9.33e-12・3.53e-11｜6.11e-11・2.21e-11・4.41e-11。比 10：2.0e-13〜1.33e-12。÷ (r n 1.1e-16) の最大 1.05（比 1e3）・1.55（比 10）
+    Q4 当たり：比 1e3・n = 784 の |丸めた L の厳密な解 − 拡張精度| ＝ 5.27e-12・1.73e-11・2.81e-11・3.18e-11（位相 1/8〜1/2）
+  測るだけの行（この後に書く）
 """
 from __future__ import annotations
 
@@ -164,7 +177,7 @@ def inner_err(S, sol):
     return float(np.abs(e[S["inner"]]).max() / np.abs(S["u"]).max())       # A の `_norms` と同じ：全体の max|u| で割る
 
 
-def solve64(S, how="bordered"):
+def solve64(S, how="bordered", L=None):
     """倍精度（組み立てた L）。how = "bordered"：A の `adjoint.solve` 135〜143 行と同じ縁つきの行列の解き（u_0 を固定）。
     how = "lstsq"：`482_107` の `run` と同じ最小二乗。"""
     n = S["n"]
@@ -174,7 +187,7 @@ def solve64(S, how="bordered"):
     if how == "lstsq":
         return np.linalg.lstsq(S["L"], rhs - rhs.mean(), rcond=1e-13)[0]
     A = np.zeros((n + 1, n + 1))
-    A[:n, :n] = S["L"]
+    A[:n, :n] = S["L"] if L is None else L
     A[:n, n] = 1.0
     A[n, 0] = 1.0
     return np.linalg.solve(A, np.r_[rhs, S["u"][0]])[:n]
@@ -326,5 +339,51 @@ def main():
     return res
 
 
+# ----------------------------------------------------------- 測るだけの行（見込みは無い） -----------------------------------------------------------
+def measure_table():
+    """A の読む最後の 3 つの格子での、拡張精度（丸めの無い解）と倍精度（縁つき）の内部の誤差と傾き。比 1e3・1e-3・0.1。"""
+    ns = (528, 656, 784)
+    for r in (1e3, 1e-3, 0.1):
+        for a in PHASES:
+            c = [case(n, a, r) for n in ns]
+            el, ef = [x["ld"] for x in c], [x["f64"] for x in c]
+            print("比 %g・位相 %g：拡張精度 %s（傾き %.3f・%.3f）｜倍精度 %s（傾き %.3f・%.3f）"
+                  % (r, a, "・".join("%.4e" % v for v in el), slope(el[0], el[1], 528, 656), slope(el[1], el[2], 656, 784),
+                     "・".join("%.4e" % v for v in ef), slope(ef[0], ef[1], 528, 656), slope(ef[1], ef[2], 656, 784)))
+
+
+def measure_floors():
+    """床の作りの確かめ：真の丸めの乱れ（|倍精度 − 拡張精度|）を、行列の揺れで作る床が覆うか。n = 656・784、比 1e3・10・1e-3。
+    揺れ (rel)：L の各要素 × (1 + 1e-16 ξ)（A・E の試しと同じ。倍精度では 1 + 1e-16 ξ は |ξ| > 1.1 の時だけ 1 から動く）。
+    揺れ (row)：各行の max|L| × 1e-16 × ξ を、0 でない要素に足す（A の案 A2）。ξ は標準正規、種 0・1・2。"""
+    for r in (1e3, 10.0, 1e-3):
+        for a in PHASES:
+            S = {n: setup(n, a, r) for n in (656, 784)}
+            base = {n: inner_err(S[n], solve64(S[n])) for n in S}
+            true = {}
+            for n in S:
+                apply, rhs = factored(S[n])
+                true[n] = inner_err(S[n], refine(S[n], apply, rhs)[0])
+            out = {}
+            for kind in ("rel", "row"):
+                ev = {n: [] for n in S}
+                for seed in (0, 1, 2):
+                    for n in S:
+                        rng = np.random.default_rng(1000 * seed + n)
+                        L = S[n]["L"]
+                        xi = rng.standard_normal(L.shape)
+                        Lp = L * (1.0 + 1e-16 * xi) if kind == "rel" else L + 1e-16 * np.abs(L).max(axis=1)[:, None] * xi * (L != 0)
+                        ev[n].append(inner_err(S[n], solve64(S[n], L=Lp)))
+                fl = max(abs(v - base[784]) for v in ev[784])
+                sl = [slope(ev[656][k], ev[784][k], 656, 784) for k in range(3)] + [slope(base[656], base[784], 656, 784)]
+                out[kind] = (fl, max(sl) - min(sl))
+            tr = abs(base[784] - true[784])
+            print("比 %g・位相 %g：n = 784 の誤差 倍精度 %.4e・拡張精度 %.4e、真の乱れ %.2e（誤差の %.1f %%）、傾き 656 → 784 倍精度 %.3f・拡張精度 %.3f"
+                  "｜床 (rel) %.2e（真の乱れの %.2f 倍、誤差 ÷ 床 = %.0f）・傾きの幅 %.2f｜床 (row) %.2e（%.2f 倍、誤差 ÷ 床 = %.0f）・傾きの幅 %.2f"
+                  % (r, a, base[784], true[784], tr, 100 * tr / true[784], slope(base[656], base[784], 656, 784), slope(true[656], true[784], 656, 784),
+                     out["rel"][0], out["rel"][0] / tr, base[784] / out["rel"][0], out["rel"][1],
+                     out["row"][0], out["row"][0] / tr, base[784] / out["row"][0], out["row"][1]))
+
+
 if __name__ == "__main__":
-    entry8(tools, main, {}, PRED, TOOLS, __file__)
+    entry8(tools, main, {"table": measure_table, "floors": measure_floors}, PRED, TOOLS, __file__)
