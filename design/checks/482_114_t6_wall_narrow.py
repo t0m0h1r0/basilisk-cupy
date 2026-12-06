@@ -493,5 +493,64 @@ def measure_dump():
         print("  表から作り直した 𝔻 と設計の 𝔻 の相対の差（N = %d）：%.1e" % (n, d))
 
 
+def _gate_checks(n, B, hc, hv, K, R):
+    """G の仕様（#145 の 7456753279）の 2・3 と、D の足しの案（端 3 次の条件）を、添字の単位の 𝔻（= B）に当てる。返す：
+    (2 の外れ〔端の K 行を除く行の max|B − B_lib| ÷ max|B_lib|〕、3 の残差〔端の K 行が span{e_r, D₁[r,:], D₂[r,:] : r ≤ R} に入るか。左右の大きい方〕、
+     張る組の階数、端 3 次の条件の外れ〔行 i < K・列 j ≤ n/2、k = 0..3。長さの k 乗で割った最大〕、重みが全て正か)。"""
+    Bl = P113.bbd_lib(n)
+    D1, D2 = ccd(n)
+    sc = float(np.abs(Bl).max())
+    E = B - Bl
+    c2 = float(np.abs(E[K:n - K]).max() / sc)
+    c3, rank = 0.0, 0
+    for side in (0, 1):
+        rows = [np.eye(n + 1)[r if side == 0 else n - r] for r in range(R + 1)]
+        rows += [D1[r if side == 0 else n - r] for r in range(R + 1)] + [D2[r if side == 0 else n - r] for r in range(R + 1)]
+        S_ = np.array(rows).T
+        sv = np.linalg.svd(S_, compute_uv=False)
+        rank = int((sv > sv[0] * 1e-12).sum())
+        for i in range(K):
+            e = E[i if side == 0 else n - 1 - i]
+            x, *_ = np.linalg.lstsq(S_, e, rcond=1e-12)
+            c3 = max(c3, float(np.abs(S_ @ x - e).max() / sc))
+    L = float(R + K)
+    c5 = 0.0
+    for i in range(K):
+        for k in range(4):
+            c5 = max(c5, abs(P113.row_mom(B, i, k) - (hc[i] if k == 1 else 0.0)) / L ** k)
+    for j in range(n // 2 + 1):
+        for k in range(4):
+            t = -(hv[j] if k == 1 else 0.0) - (1.0 if (k == 0 and j == 0) else 0.0)
+            c5 = max(c5, abs(P113.col_mom(B, j, k) - t) / max(L, float(j)) ** k)
+    return c2, c3, rank, c5, bool(min(hc.min(), hv.min()) > 0)
+
+
+def measure_gate():
+    """G の門の仕様（作りの照合：2＝内部の行、3＝端の行が CCD の組の端の R + 1 点の張る空間に入る）が、既知の違反の行を止めるかの確かめ。N = 128。
+    見込みは無い（測るだけ）。線は G の TOL = 1e-9。"""
+    n = 128
+    h = 1.0 / n
+    cases = []
+    for nm, sol, K, R in (("型 C・主の形（K = R = 10）", chosen("main"), 10, 10), ("型 C・最小の幅（K = R = 5）", chosen("narrow"), 5, 5),
+                          ("違反：ライブラリの閉じ方のまま（L6。補正なし）", ("V", "lib"), 10, 10),
+                          ("違反：順 113 の型 V（頂点の値だけ・幅 51 列）", ("V", "accp"), 10, 10),
+                          ("違反：順 111 の (L)（T₄・ライブラリの閉じ方のまま）", ("V", "lib4"), 10, 10)):
+        O = build(n, sol)
+        cases.append((nm, O["D"] * O["Hc"][:, None], O["Hc"] / h, O["Hv"] / h, K, R))
+    cd = SEL.build(n, SEL.select(SEL.C6.hc_block(5), "acc"))               # 壁の文書の CD のコンパクトな対（S-acc）
+    cases.append(("違反：CD のコンパクトな壁の対（壁の文書の S-acc）", cd["D"] * cd["Hc"][:, None], cd["Hc"] / h, cd["Hv"] / h, 10, 10))
+    rng = np.random.default_rng(7)
+    Sr = dict(chosen("main"))
+    Sr.update(alpha=0.05 * rng.standard_normal((10, 11)), beta=0.05 * rng.standard_normal((10, 11)), gamma=0.05 * rng.standard_normal((10, 11)),
+              hc=np.ones(10), hv=np.ones(NHV))
+    O = build(n, Sr)
+    cases.append(("違反：乱数の係数の型 C（端 3 次の条件を満たさない）", O["D"] * O["Hc"][:, None], O["Hc"] / h, O["Hv"] / h, 10, 10))
+    for nm, B, hc, hv, K, R in cases:
+        c2, c3, rank, c5, pos = _gate_checks(n, B, hc, hv, K, R)
+        g = c2 <= 1e-9 and c3 <= 1e-9
+        print("%s：2 の外れ %.1e、3 の残差 %.1e（張る組の階数 %d）→ G の仕様で %s｜端 3 次の条件の外れ %.1e、重みは正 %s → 足しの案で %s"
+              % (nm, c2, c3, rank, "名札される" if g else "止まる", c5, pos, "名札される" if (g and c5 <= 1e-9 and pos) else "止まる"))
+
+
 if __name__ == "__main__":
-    entry9(tools, main, {"coeffs": measure_coeffs, "dump": measure_dump}, PRED, TOOLS, __file__)
+    entry9(tools, main, {"coeffs": measure_coeffs, "dump": measure_dump, "gate": measure_gate}, PRED, TOOLS, __file__)
