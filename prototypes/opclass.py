@@ -318,6 +318,35 @@ def _t6_wall_order3(Dn, Hc, Hv, K, R):
     return worst
 
 
+def _t6_wall_inner(E, K, big):
+    """Check 2: the largest |E| on the rows K .. N - K - 1 (every row but the K end rows at each wall) / big."""
+    N = E.shape[0]
+    return float(np.abs(E[K:N - K]).max()) / big if N > 2 * K else 0.0
+
+
+def _t6_wall_span(E, D1, D2, h, K, R, big):
+    """Check 3: the largest residual of the end rows of E projected on span{e_r, h D1[r], h^2 D2[r] : r <= R} (left
+    rows 0 .. K - 1) and its mirror span{e_{N-r}, h D1[N-r], h^2 D2[N-r]} (right rows N - K .. N - 1); the singular
+    values cut at 1e-12 x the largest (the set's rank is R + 3: G 7456753279); / big."""
+    N = E.shape[0]
+    I = np.eye(N + 1)
+    worst = 0.0
+    for side in (0, 1):
+        pts = [r if side == 0 else N - r for r in range(R + 1)]
+        B = np.array([v for r in pts for v in (I[r], h * D1[r], h * h * D2[r])])
+        U, S, _ = np.linalg.svd(B.T, full_matrices=False)
+        P = U[:, S > 1e-12 * S[0]]
+        for i in (range(K) if side == 0 else range(N - K, N)):
+            e = E[i]
+            worst = max(worst, float(np.abs(e - P @ (P.T @ e)).max()) / big)
+    return worst
+
+
+def _t6_wall_weights_ok(Hc, Hv):
+    """Check 5 (part): every weight positive."""
+    return bool(np.all(Hv > 0) and np.all(Hc > 0))
+
+
 def classify_t6_wall(result):
     """G's spec #145 7456753279 (D's #518 78.2 type C; the formulas: 77.1, 77.2, 78.2 -- not reviewed sections): the
     construction, not the coefficients' quality or the order. ``result``: a dict with "D" (N x (N + 1), = scale x
@@ -348,19 +377,10 @@ def classify_t6_wall(result):
     base = _t6_wall_lib(D1, D2, h)
     E = Dn - base
     big = np.abs(base).max()
-    inner = float(np.abs(E[K:N - K]).max()) / big if N > 2 * K else 0.0
+    inner = _t6_wall_inner(E, K, big)
     if inner > TOL:
         return "未知", "内部の行が T₆ の作りでない（%.1e）" % inner
-    worst = 0.0
-    for side in (0, 1):
-        pts = [r if side == 0 else N - r for r in range(R + 1)]
-        B = np.array([v for r in pts for v in (np.eye(N + 1)[r], h * D1[r], h * h * D2[r])])
-        U, S, Vt = np.linalg.svd(B.T, full_matrices=False)
-        keep = S > 1e-12 * S[0]
-        P = U[:, keep]
-        for i in (range(K) if side == 0 else range(N - K, N)):
-            e = E[i]
-            worst = max(worst, float(np.abs(e - P @ (P.T @ e)).max()) / big)
+    worst = _t6_wall_span(E, D1, D2, h, K, R, big)
     if worst > TOL:
         return "未知", "端の行が CCD の組の端の R + 1 点で書けていない（%.1e）" % worst
     Hv = np.asarray(result["Hv"], float)
@@ -372,7 +392,7 @@ def classify_t6_wall(result):
     gerr = float(np.abs(G - gref).max()) / max(float(np.abs(gref).max()), 1e-300)
     if G.shape != gref.shape or gerr > TOL:
         return "未知", "対が D から作られていない（%.1e）" % gerr
-    if not (np.all(Hv > 0) and np.all(Hc > 0)):
+    if not _t6_wall_weights_ok(Hc, Hv):
         return "未知", "重みに正でない物がある"
     o3 = max(_t6_wall_order3(Dn, Hc, Hv, K, R),
              _t6_wall_order3(-Dn[::-1, ::-1], Hc[::-1], Hv[::-1], K, R))
