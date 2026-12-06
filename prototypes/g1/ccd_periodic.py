@@ -109,14 +109,17 @@ PRED_M2S = {
 }
 
 
-# T6 (D's #518 75.2, head 891d57a; T6-3 / T6-1 revised by D #566 7454489630, head 056d0f5), copied: D's text and A's
-# reading apart
-T6_NS = (32, 48, 64, 96, 128)
-T6_STEPS = {32: 32768, 48: 32768, 64: 32768, 96: 32768, 128: 65536}
-T6_PREMISE = (128, 32768)
+# T6 (D's #518 75.2, head 891d57a; T6-3 / T6-1 revised by D #566 7454489630, head 056d0f5; the numbers and the reading
+# by D #566 7455253454 (#518 e24d964) and F's decision on #566: plan 1 -- read N <= 96, N = 128 a record row without a
+# word), copied: D's text and A's reading apart
+T6_NS = (32, 48, 64, 96)
+T6_STEPS = {32: 32768, 48: 32768, 64: 32768, 96: 32768}
+T6_PREMISE = (96, 16384)
+T6_REF = ((128, 32768), (128, 65536))         # run and recorded (e - D's value, per step), no word (plan 1)
 T6_FORMULA = 8.09e-3                          # D (056d0f5): E_s = 8.09e-3 theta^6 (signed; v is the largest): recorded
-T6_D_ERR = {32: 4.5572e-7, 48: 4.0389e-8, 64: 7.2118e-9, 96: 6.3477e-10, 128: 1.1260e-10}   # D's modal script
-#                                               (#518 f731c75, design/checks/482_111b_t6_modal.py): the values read
+T6_D_ERR = {32: 4.557271e-7, 48: 4.039819e-8, 64: 7.221436e-9, 96: 6.444176e-10}   # D's closed form with the time
+#                     step (7455253454 sec. 1; design/checks/482_111b_t6_modal.py, #518 e24d964), 32768 steps: read
+T6_D_REF = {(128, 32768): 1.222573e-10, (128, 65536): 1.150173e-10, (96, 16384): 6.733538e-10}   # same: recorded
 T6_CLASS = "CCD から導いた作用素"                # the gate's class of the T6 runs' D0 T (#567, opclass TABLE)
 T6_BAND = (0.9, 1.1)                          # A's reading: e(N) / D's value (the M2s-3 type)
 PRED_T6 = {
@@ -124,39 +127,56 @@ PRED_T6 = {
                   "T₄ の相対の誤差 ÷ θ⁴ = −1.2152e-3",
              "A": "道具の行：同じ θ で T₆ の比が [8.9e-5, 9.2e-5]、全ての格子で T₆ ≥ 1、T₄ の比が −1.2152e-3 ± 1e-6"},
     "T6-1": {"D": "75.2：時間の誤差の上限は Δt ≤ √(E_s/0.415)（N = 64 で 1.4e-4：ステップ数 3600 以上）。"
-                  "#566 7454489630：差 ÷ e(128, 65536) の見込みは 0.063〜0.066（時間の誤差の符号で幅）。線 0.1 は成り立つ見込み。"
-                  "前提で読む差 7e-12 は丸めの積もりの最悪の見積もりと同じ桁（D は確かめていない）",
-             "A": "全ての本がこの上限を満たすステップ数（N = 128 は 65536）。前提：|e(128, 32768) − e(128, 65536)| ÷ e(128, 65536) ≤ 0.1"
-                  "（A の線。外れたら次数を読まない）"},
-    "T6-2": {"D": "75.2：T₆ + CCD の D₂ で、M2 の空間の誤差は 6 次。傾き 6（線 6 ± 0.3）",
-             "A": "M2、N = 64 → 96 → 128 の 2 つの傾き（log の比）が共に [5.7, 6.3]"},
+                  "#566 7455253454（案 1。前の 7454489630 の 0.063〜0.066 は丸めを入れない N = 128 の値で、これに置き換える）："
+                  "|e(96, 16384) − e(96, 32768)| ÷ e(96, 32768) ≤ 0.1。見込み 0.045（丸めの帯 1.3e-16 × ステップ数 で 0.035〜0.055）。"
+                  "足す本は (96, 16384) の 1 本",
+             "A": "全ての本がこの上限を満たすステップ数。前提：|e(96, 16384) − e(96, 32768)| ÷ e(96, 32768) ≤ 0.1"
+                  "（外れたら次数を読まない）"},
+    "T6-2": {"D": "75.2：T₆ + CCD の D₂ で、M2 の空間の誤差は 6 次。傾き 6（線 6 ± 0.3）。"
+                  "#566 7455253454（案 1）：傾き 48 → 64 と 64 → 96（どちらも 32768 ステップ）が [5.7, 6.3]。見込み 5.985・5.960",
+             "A": "M2、32768 ステップ、N = 48 → 64 → 96 の 2 つの傾き（log の比）が共に [5.7, 6.3]"},
     "T6-3": {"D": "#566 7454489630（75.2 節 head 056d0f5、「9e-3（0.8〜1.0e-2）」を取り下げ）：E_s = 8.09e-3 θ⁶（符号つき。最大は v）。"
                   "倍率つきの E_s/θ⁶：N = 32・48・64・96・128 で 7.94e-3・8.02e-3・8.05e-3・8.07e-3・8.08e-3。"
                   "u の成分が最大になる・e(N)/θ⁶ が N で 5 % を超えて動く、なら D の式が外れ。"
                   "後付けの範囲：符号つきの 8.09e-3 と格子の点の倍率は C の数（7454424777）を見た後に出した",
-             "A": "全ての N で e(N) ÷ D の台本の誤差が [0.9, 1.1]。e(N)/θ⁶ と、その N による動き（最大 ÷ 最小 − 1）は記録"},
+             "A": "N = 32・48・64・96 の全てで e(N) ÷ D の値（T6-3 の数）が [0.9, 1.1]。e(N)/θ⁶ と、その N による動き（最大 ÷ 最小 − 1）は記録"},
     "T6-3 の数": {"D": "#566 7454489630（足し）：写す数は台本（design/checks/482_111b_t6_modal.py、#518 head f731c75）の誤差 "
                        "4.5572e-7・4.0389e-8・7.2118e-9・6.3477e-10・1.1260e-10（N = 32・48・64・96・128）。式の 8.09e-3 θ⁶ ではなく、この数を。"
                        "台本はモードごとの半離散の、時間について厳密な解（時間の刻みは無い）",
-                  "A": "T6_D_ERR に写した。T6-3 はこの数で読む"},
+                  "A": "（7455253454 の数に置き換えた：下の行）"},
+    "T6-3 の数（案 1）": {"D": "#566 7455253454 1 節：時間の刻みつきの閉じた式の誤差（丸めは入らない）。(32, 32768) 4.557271e-7、"
+                              "(48, 32768) 4.039819e-8、(64, 32768) 7.221436e-9、(96, 32768) 6.444176e-10、(96, 16384) 6.733538e-10、"
+                              "(128, 32768) 1.222573e-10、(128, 65536) 1.150173e-10。T6-3：N = 32・48・64・96 の e ÷ この値が [0.9, 1.1]。"
+                              "見込み 1.00（丸めの帯で ±0.7 %）",
+                        "A": "T6_D_ERR（N ≤ 96、32768）と T6_D_REF（そのほか）に写した。T6-3 は T6_D_ERR で読む"},
+    "N = 128": {"D": "#566 7455253454（案 1）：N = 128 の 2 本（32768・65536）は流して記録するが、語は付けない。"
+                     "e − 閉じた式 を、T₆ の本の丸めの積もりの測りとして残す",
+                "A": "(128, 32768)・(128, 65536) を流し、e・e − T6_D_REF・それ ÷ ステップ数 を記録。語は無い。読まない理由（流す前）："
+                     "7455253454 3 節で、N = 128 の前提・96 → 128 の傾き・比は、丸めの積もりの符号だけで当たり外れが変わりうる"
+                     "（余白 0.02〜2.6 %）。測りたい物（空間 6 次・時間の誤差が小さい事）は N = 32〜96 で読む（F の決め、E 7455263941）"},
     "退化": {"D": "（M2s と同じ型）誤差が 1e-11 より小さい本は読まない", "A": "どれかの本の誤差が 1e-11 未満なら、T6-2・T6-3 を読まない"},
 }
 
 
 def runs_t6():
-    return [("CCD", "M2", n, T6_STEPS[n]) for n in T6_NS] + [("CCD", "M2", T6_PREMISE[0], T6_PREMISE[1])]
+    return ([("CCD", "M2", n, T6_STEPS[n]) for n in T6_NS] + [("CCD", "M2", T6_PREMISE[0], T6_PREMISE[1])]
+            + [("CCD", "M2", n, s) for n, s in T6_REF])
 
 
-def t6_words(r):
-    """r: {(n, steps): error} of the T6 M2 runs."""
+def t6_words(r, invalid=()):
+    """r: {(n, steps): error} of the T6 M2 runs; invalid: the keys whose div_max is over the line (not in r)."""
     w = {}
     n0, s0 = T6_PREMISE
+
+    def gone(keys):                          # E 7455176955 minor 3: an invalid run is not "missing"
+        return "確かめられない（本が無効）" if any(k in invalid for k in keys) else "確かめられない（本が欠けている）"
     e, eh = r.get((n0, T6_STEPS[n0])), r.get((n0, s0))
     pr = abs(eh - e) / e if (e and eh) else None
-    w["T6-1"] = {"value": pr, "word": "確かめられない（本が欠けている）" if pr is None else ("当たり" if pr <= 0.1 else "外れ")}
+    w["T6-1"] = {"value": pr, "word": gone([(n0, T6_STEPS[n0]), (n0, s0)]) if pr is None else
+                 ("当たり" if pr <= 0.1 else "外れ")}
     es = [r.get((n, T6_STEPS[n])) for n in T6_NS]
     if any(x is None for x in es):
-        w["T6-2"] = w["T6-3"] = {"word": "確かめられない（本が欠けている）"}
+        w["T6-2"] = w["T6-3"] = {"word": gone([(n, T6_STEPS[n]) for n in T6_NS])}
         return w
     if min(es) < 1e-11:
         w["T6-2"] = w["T6-3"] = {"word": "確かめられない（退化）", "errors": es}
@@ -173,6 +193,16 @@ def t6_words(r):
     return w
 
 
+def t6_ref_rows(r):
+    """N = 128 (plan 1): no word -- e, e - D's closed form, and that per step (the T6 runs' roundoff measure)."""
+    out = {}
+    for n, s in T6_REF:
+        e = r.get((n, s))
+        out["%d_%d" % (n, s)] = None if e is None else {"error": e, "minus_D": e - T6_D_REF[(n, s)],
+                                                       "per_step": (e - T6_D_REF[(n, s)]) / s}
+    return out
+
+
 def symbols_ok(r6min, r6max, r4, pos):
     """T6-0: D's numbers -- T6's relative error / theta^6 in [8.9e-5, 9.2e-5], T4's / theta^4 = -1.2152e-3 +- 1e-6,
     T6 >= 1."""
@@ -187,7 +217,7 @@ def t6_tools(main_record=None, n_sym=128):
     ks = [k for k in range(1, n_sym // 2) if 0.05 - 1e-9 <= th[k] <= 0.39 + 1e-9]
     r6 = [float((T6[k] - ex[k]) / ex[k] / th[k] ** 6) for k in ks]
     r4 = float((T4[ks[0]] - ex[ks[0]]) / ex[ks[0]] / th[ks[0]] ** 4)
-    pos = all(float(t_symbol(n, "T6").min()) >= 1.0 - 1e-14 for n in T6_NS)
+    pos = all(float(t_symbol(n, "T6").min()) >= 1.0 - 1e-14 for n in T6_NS + (128,))
     a, b = symbols_t6(64), symbols_ccd(64, "T6")             # the run's path (direct) = the probed path (call)
     same = sorted(a) == sorted(b) and all(np.array_equal(a[k], b[k]) for k in a)
     out = {"T6_ratio": [min(r6), max(r6)], "T4_ratio": r4, "T6_ge_1": pos, "paths_equal": bool(same),
@@ -562,14 +592,17 @@ def main(argv=None):
             return 1
         with ProcessPoolExecutor(int(os.environ.get("WORKERS", "4"))) as ex:
             list(ex.map(_do_t6, [(outdir, k) for k in sorted(runs_t6(), key=lambda k: -k[2] ** 2 * k[3])]))
-        r = {}
+        r, bad = {}, set()
         for k in runs_t6():
             p = os.path.join(outdir, name(*k).replace("CCD", "CCDT6")) + ".json"
             if os.path.exists(p):
                 j = json.load(open(p))
-                r[(k[2], k[3])] = j["error"] if j["div_max"] <= LINE_DIV else None
+                if j["div_max"] <= LINE_DIV:
+                    r[(k[2], k[3])] = j["error"]
+                else:
+                    bad.add((k[2], k[3]))
         res = {"tool": {x: tool[x] for x in ("status", "class")}, "tool_t6": {x: g6[x] for x in ("status", "class")},
-               "tool_t6_record": g6["record"], "t6_tools": tt, "T6": t6_words(r), "pred_T6": PRED_T6,
+               "tool_t6_record": g6["record"], "t6_tools": tt, "T6": t6_words(r, bad), "N128": t6_ref_rows(r), "invalid": ["%d_%d" % k for k in sorted(bad)], "pred_T6": PRED_T6,
                "errors": {"%d_%d" % k: v for k, v in r.items()}, "tool_record": tool["record"],
                "main_record_run_commit": main_record.get("run_commit")}
         json.dump(res, open(out, "w"), ensure_ascii=False, default=float, indent=1, sort_keys=True)

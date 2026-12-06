@@ -393,11 +393,11 @@ def test_m2s_mutants_fail(name, old, new, monkeypatch):
     assert failed, name
 
 
-def t6_errors(slope=6.0, scale=1.0, prem=0.05):
+def t6_errors(slope=None, scale=1.0, prem=0.05):
     r = {(n, C.T6_STEPS[n]): scale * C.T6_D_ERR[n] for n in C.T6_NS}
     n0 = C.T6_NS[-1]
-    for i, n in enumerate(C.T6_NS):                      # impose the slope on the last two pairs from N = 64
-        if n > 64:
+    for i, n in enumerate(C.T6_NS):                      # slope given: imposed on the pairs after N = 64
+        if slope is not None and n > 64:
             r[(n, C.T6_STEPS[n])] = r[(64, C.T6_STEPS[64])] * (64 / n) ** slope
     r[C.T6_PREMISE] = r[(n0, C.T6_STEPS[n0])] * (1 + prem)
     return r
@@ -418,11 +418,16 @@ def check_t6():
     r[(32, C.T6_STEPS[32])] = r[(48, C.T6_STEPS[48])] * 100             # the first pair broken: not read
     assert C.t6_words(r)["T6-2"]["word"] == "当たり"
     r = t6_errors()
-    r[(128, C.T6_STEPS[128])], r[C.T6_PREMISE] = 5e-12, 5e-12
+    r[(96, C.T6_STEPS[96])], r[C.T6_PREMISE] = 5e-12, 5e-12
     assert C.t6_words(r)["T6-2"]["word"] == "確かめられない（退化）"
     r = t6_errors()
     del r[(96, C.T6_STEPS[96])]
     assert C.t6_words(r)["T6-2"]["word"].startswith("確かめられない（本が欠けている")
+    assert C.t6_words(r, {(96, C.T6_STEPS[96])})["T6-2"]["word"] == "確かめられない（本が無効）"
+    r = t6_errors()
+    del r[C.T6_PREMISE]
+    assert C.t6_words(r, {C.T6_PREMISE})["T6-1"]["word"] == "確かめられない（本が無効）"
+    assert C.t6_words(r)["T6-1"]["word"] == "確かめられない（本が欠けている）"
     assert C.symbols_ok(8.9e-5, 9.2e-5, -1.2152e-3, True)
     for a in ((8.8e-5, 9.0e-5, -1.2152e-3, True), (9.0e-5, 9.3e-5, -1.2152e-3, True), (9.0e-5, 9.1e-5, -1.2142e-3, True),
               (9.0e-5, 9.1e-5, -1.2152e-3, False)):
@@ -442,11 +447,20 @@ def test_t6():
 
 
 def test_t6_copy():
-    assert C.T6_NS == (32, 48, 64, 96, 128) and C.T6_PREMISE == (128, 32768) and C.T6_FORMULA == 8.09e-3
-    assert C.T6_D_ERR == {32: 4.5572e-7, 48: 4.0389e-8, 64: 7.2118e-9, 96: 6.3477e-10, 128: 1.1260e-10}
+    assert C.T6_NS == (32, 48, 64, 96) and C.T6_PREMISE == (96, 16384) and C.T6_FORMULA == 8.09e-3   # plan 1 (F, #566)
+    assert C.T6_STEPS == {32: 32768, 48: 32768, 64: 32768, 96: 32768} and C.T6_REF == ((128, 32768), (128, 65536))
+    assert C.T6_D_ERR == {32: 4.557271e-7, 48: 4.039819e-8, 64: 7.221436e-9, 96: 6.444176e-10}   # D 7455253454 sec. 1
+    assert C.T6_D_REF == {(128, 32768): 1.222573e-10, (128, 65536): 1.150173e-10, (96, 16384): 6.733538e-10}
+    assert sorted(C.runs_t6()) == sorted([("CCD", "M2", n, 32768) for n in (32, 48, 64, 96, 128)]
+                                         + [("CCD", "M2", 96, 16384), ("CCD", "M2", 128, 65536)])
+    rr = C.t6_ref_rows({(128, 32768): 1.3e-10})
+    assert rr["128_65536"] is None and abs(rr["128_32768"]["minus_D"] - (1.3e-10 - 1.222573e-10)) < 1e-22
+    assert abs(rr["128_32768"]["per_step"] - (1.3e-10 - 1.222573e-10) / 32768) < 1e-26
+    w = C.t6_words({**t6_errors(), (128, 32768): 1.0, (128, 65536): 1.0})       # N = 128 does not touch the words
+    assert {k: v["word"] for k, v in w.items()} == {"T6-1": "当たり", "T6-2": "当たり", "T6-3": "当たり"}
     assert C.T6_BAND == (0.9, 1.1)
-    assert all(C.T6_STEPS[n] >= 0.5 / math.sqrt(9e-3 * (2 * math.pi / n) ** 6 / 0.415) for n in C.T6_NS)  # D's dt bound
-    assert C.runs_t6()[-1] == ("CCD", "M2", 128, 32768) and all(set(v) == {"D", "A"} for v in C.PRED_T6.values())
+    assert all(C.T6_STEPS[n] >= 0.5 / math.sqrt(C.T6_FORMULA * (2 * math.pi / n) ** 6 / 0.415) for n in C.T6_NS)  # D's dt bound (E minor 2)
+    assert all(set(v) == {"D", "A"} for v in C.PRED_T6.values())
 
 
 MUTANTS_T6 = [
@@ -460,6 +474,10 @@ MUTANTS_T6 = [
     ("D band", "if all(T6_BAND[0] <= q <= T6_BAND[1] for q in rt)", "if all(0.8 <= q <= 1.2 for q in rt)"),
     ("D band lower only", "if all(T6_BAND[0] <= q <= T6_BAND[1] for q in rt)", "if all(T6_BAND[0] <= q for q in rt)"),
     ("D values not per N", "    rt = [x / T6_D_ERR[n] for x, n in zip(es, T6_NS)]", "    rt = [x / T6_D_ERR[64] * (64 / n) ** 6 for x, n in zip(es, T6_NS)]"),
+    ("reading grid with 128", "T6_NS = (32, 48, 64, 96)\n", "T6_NS = (32, 48, 64, 96, 128)\n"),
+    ("premise grid 128", "T6_PREMISE = (96, 16384)\n", "T6_PREMISE = (128, 32768)\n"),
+    ("closed-form copy", "T6_D_ERR = {32: 4.557271e-7, 48: 4.039819e-8, 64: 7.221436e-9, 96: 6.444176e-10}",
+     "T6_D_ERR = {32: 4.5572e-7, 48: 4.0389e-8, 64: 7.2118e-9, 96: 6.3477e-10}"),
     ("premise ignored", "    if w[\"T6-1\"][\"word\"] != \"当たり\":\n        w[\"T6-2\"]", "    if False:\n        w[\"T6-2\"]"),
     ("degenerate", "    if min(es) < 1e-11:", "    if False:"),
     ("symbol band low", "    return bool(8.9e-5 <= r6min and", "    return bool(8.0e-5 <= r6min and"),
