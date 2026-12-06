@@ -393,7 +393,7 @@ def test_m2s_mutants_fail(name, old, new, monkeypatch):
     assert failed, name
 
 
-def t6_errors(slope=6.0, coef=9e-3, prem=0.05):
+def t6_errors(slope=6.0, coef=8.09e-3, prem=0.05):
     r = {(n, C.T6_STEPS[n]): coef * (2 * np.pi / n) ** 6 for n in C.T6_NS}
     n0 = C.T6_NS[-1]
     for i, n in enumerate(C.T6_NS):                      # impose the slope on the last two pairs from N = 64
@@ -409,7 +409,8 @@ def check_t6():
     assert W(prem=0.11)["T6-1"] == "外れ" and W(prem=0.11)["T6-2"] == "確かめられない（前提）"
     assert W(prem=-0.099)["T6-1"] == "当たり" and W(prem=-0.101)["T6-1"] == "外れ"
     assert W(slope=6.31)["T6-2"] == "外れ" and W(slope=5.69)["T6-2"] == "外れ" and W(slope=6.29)["T6-2"] == "当たり"
-    assert W(coef=1.01e-2)["T6-3"] == "外れ" and W(coef=0.79e-2)["T6-3"] == "外れ" and W(coef=0.81e-2)["T6-3"] == "当たり"
+    assert W(coef=8.91e-3)["T6-3"] == "外れ" and W(coef=7.27e-3)["T6-3"] == "外れ"
+    assert W(coef=8.89e-3)["T6-3"] == "当たり" and W(coef=7.29e-3)["T6-3"] == "当たり"
     r = t6_errors()
     r[(32, C.T6_STEPS[32])] = r[(48, C.T6_STEPS[48])] * 100             # the first pair broken: not read
     assert C.t6_words(r)["T6-2"]["word"] == "当たり"
@@ -438,7 +439,8 @@ def test_t6():
 
 
 def test_t6_copy():
-    assert C.T6_NS == (32, 48, 64, 96, 128) and C.T6_PREMISE == (128, 32768) and C.T6_COEF == (8e-3, 1.0e-2)
+    assert C.T6_NS == (32, 48, 64, 96, 128) and C.T6_PREMISE == (128, 32768) and C.T6_FORMULA == 8.09e-3
+    assert C.T6_COEF == (0.9 * 8.09e-3, 1.1 * 8.09e-3)
     assert all(C.T6_STEPS[n] >= 0.5 / math.sqrt(9e-3 * (2 * math.pi / n) ** 6 / 0.415) for n in C.T6_NS)  # D's dt bound
     assert C.runs_t6()[-1] == ("CCD", "M2", 128, 32768) and all(set(v) == {"D", "A"} for v in C.PRED_T6.values())
 
@@ -452,6 +454,7 @@ MUTANTS_T6 = [
     ("slope width", "if all(abs(x - 6) <= 0.3 for x in sl)", "if all(abs(x - 6) <= 0.4 for x in sl)"),
     ("pairs", "for i in (len(T6_NS) - 3, len(T6_NS) - 2)]", "for i in (0, 1)]"),
     ("coef band", "if all(T6_COEF[0] <= c <= T6_COEF[1] for c in co)", "if all(0.7e-2 <= c <= 1.1e-2 for c in co)"),
+    ("coef band lower only", "if all(T6_COEF[0] <= c <= T6_COEF[1] for c in co)", "if all(T6_COEF[0] <= c for c in co)"),
     ("premise ignored", "    if w[\"T6-1\"][\"word\"] != \"当たり\":\n        w[\"T6-2\"]", "    if False:\n        w[\"T6-2\"]"),
     ("degenerate", "    if min(es) < 1e-11:", "    if False:"),
     ("symbol band low", "    return bool(8.9e-5 <= r6min and", "    return bool(8.0e-5 <= r6min and"),
