@@ -47,6 +47,13 @@
       `"該当しない：理由"`（その型で最小の組を出さない理由。**「ほかの型で確かめたから」は理由にならない**：書いたら、その型には見積もりを当てない）
     型の欄が無い・空、最小の鍵が型の並びと合わない、型ごとの中身が上のどれでもない時は、流さない。台本の無い見積もり（文書だけ）でも、同じ表を文書に書く。
     entry8(tools, main, {"名前": 測るだけの関数}, PRED, TOOLS, __file__)   # 起動の引数は entry4〜entry7 と同じ
+**最小の組が動かした軸（#422 の D 7455886638・F の許し〔12-06、#557 の件の Q2：位相 1/4 の最小の組だけから、4 つの位相に見積もりを当てて外した〕。次の台本からは `entry9`）**
+    PRED の各行に欄 "軸"：その見込みの線が言及する組の軸と、線が覆う値。`{"比": [10, 1e3], "位相": [0.125, 0.25, 0.375, 0.5], "格子": [528, 656, 784]}`（1 つ以上）。
+    欄 "型の軸"（無くてもよい）：型そのものが分けている軸の名の並び（例：型が「比 10」「比 1e3」なら ["比"]）。この軸は、型ごとの最小の組では動かなくてよい。
+    "最小" の、型ごとの中身（数え上げ・見積もりの形）に欄 "軸の値"：その最小の組が実際に取った値。`{"位相": [0.25], "格子": [272, 400]}`。
+    **線が 2 つ以上の値を覆う軸（型の軸を除く）は、どの型の最小の組でも、2 つ以上の違う値を取っていなければ、流さない**（動かしていない軸に、見積もりを当てない）。
+    理由の文での逃げ道は無い：最小の組を足すか、線の軸の値を、確かめた 1 つに狭める。型ごとの中身が理由つきの「該当しない」（恒等式など）の型は、entry8 のまま。
+    entry9(tools, main, {"名前": 測るだけの関数}, PRED, TOOLS, __file__)   # 起動の引数は entry4〜entry8 と同じ
 **比べの成立：界面の位相（#422 の F の対策〔12-06、位相の不一致の再発：順 94・順 102〕）**
     次数を格子の列から読む台本は、道具の行に `phases_match(格子の並び, 界面の法線〔整数〕, 格子 → 界面の位置の並び)` を入れる（1 次元は法線 `(1,)`）。
     界面の物理の式から、各格子で切られた区間の切片の集合を出して比べる。集合が違う格子の列の傾きは、次数として読まない（値だけ記録）。
@@ -365,6 +372,45 @@ def entry8(tools, reading, measures, predictions, tool_notes, script, pushed_che
     return entry6(tools, reading, measures, predictions, tool_notes, script, pushed_check, argv, stamp_dir)
 
 
+def _axes_bad(k, v):
+    """entry9 の欄の確かめ。悪い所が在れば、その文。無ければ None。"""
+    vals = lambda x: isinstance(x, (list, tuple)) and len(x) >= 1          # noqa: E731
+    distinct = lambda x: len({repr(t) for t in x})                         # noqa: E731
+    axes = v.get("軸", None)
+    if not (isinstance(axes, dict) and len(axes) >= 1 and all(isinstance(a, str) and a.strip() and vals(x) for a, x in axes.items())):
+        return "%s に 軸 が無い（線が言及する軸と、覆う値の並びを、1 つ以上）" % k
+    taxes = v.get("型の軸", [])
+    if not (isinstance(taxes, (list, tuple)) and all(a in axes for a in taxes)):
+        return "%s の 型の軸 が、軸 の名の並びでない" % k
+    need = [a for a, x in axes.items() if distinct(x) >= 2 and a not in taxes]
+    for t, m in v["最小"].items():
+        if isinstance(m, str):
+            continue                                                       # 理由つきの「該当しない」（entry8 が中身を見る）
+        av = m.get("軸の値", None)
+        if not (isinstance(av, dict) and all(a in axes and vals(x) for a, x in av.items())):
+            return "%s の 最小 の、型「%s」に 軸の値 が無い（最小の組が取った値を、軸ごとに。軸 の名だけ）" % (k, t)
+        for a in need:
+            if distinct(av.get(a, [])) < 2:
+                return ("%s：線は軸「%s」の %d つの値を覆うが、型「%s」の最小の組は、その軸を動かしていない（取った値 %s）。"
+                        "最小の組を足すか、線の軸の値を狭める" % (k, a, distinct(axes[a]), t, list(av.get(a, []))))
+    return None
+
+
+def entry9(tools, reading, measures, predictions, tool_notes, script, pushed_check=_pushed, argv=None, stamp_dir=None):
+    """entry8 に、「最小の組が動かした軸」の確かめを足した物：線が 2 つ以上の値を覆う軸を、最小の組が動かしていなければ、流さない。"""
+    bad = None
+    if isinstance(predictions, dict):
+        for k, v in predictions.items():
+            if isinstance(v, dict) and isinstance(v.get("最小", None), dict):
+                bad = _axes_bad(k, v)
+                if bad is not None:
+                    break
+    if bad is not None:
+        print("流さない（%s）。" % bad)
+        sys.exit(1)
+    return entry8(tools, reading, measures, predictions, tool_notes, script, pushed_check, argv, stamp_dir)
+
+
 def cut_phase_sets(N, normal, offsets):
     """界面 `n·x = z_k`（mod 1。n は整数のベクトル、格子は単位の区間を N 等分、節点は格子の点）が、各軸の向きの線の区間を切る時の、
     切片（区間の中の位置 a ∈ [0, 1)）の集合を、軸ごとに返す：{軸: 並べた切片の並び}。1 次元は normal = (1,)。
@@ -618,6 +664,35 @@ def _selftest():
             ok = got == want and (code or 0) == wcode
             good = good and ok
             print("  entry8・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
+        # entry9：最小の組が動かした軸。既知の違反の行＝#557 の件の Q2（`482_107b_ratio1e3_precision.py` の版 7c66cda の PRED の形）
+        def run9(pred, av):
+            log.clear()
+            code = 0
+            try:
+                entry9(all_ok, rd, ms, pred, N5, "w.py", pushed_check=yes, argv=av, stamp_dir=td)
+            except SystemExit as e:
+                code = e.code
+            return list(log), code
+        ax = {"比": [10.0, 1e3], "位相": [0.125, 0.25, 0.375, 0.5], "格子": [528, 656, 784]}
+        q2 = lambda av10, av1e3, **kw: {"Q1": dict(base7, 型=["比 10", "比 1e3"], 軸=ax, 型の軸=["比"], **kw, 最小={    # noqa: E731
+            "比 10": dict({"組": "位相 1/4・n = 400", "値": 6.8234e-9, "式": 6.8234e-9}, **({"軸の値": av10} if av10 is not None else {})),
+            "比 1e3": dict({"組": "位相 1/4・n = 272・400", "値": 0.9897, "式": 1.0}, **({"軸の値": av1e3} if av1e3 is not None else {}))})}
+        one = {"位相": [0.25], "格子": [272, 400]}
+        four = {"位相": [0.125, 0.25, 0.375, 0.5], "格子": [272, 400]}
+        rows9 = (("既知の違反：Q2（位相 1/4 だけの最小の組を、4 つの位相の線に当てる）", q2(one, one), [], 1),
+                 ("片方の型だけ位相を動かした", q2(four, one), [], 1),
+                 ("軸の欄が無い", {"Q1": {k: v for k, v in q2(four, four)["Q1"].items() if k != "軸"}}, [], 1),
+                 ("最小に軸の値が無い", q2(None, four), [], 1),
+                 ("型の軸を書かない（比が型ごとに 1 つの値：比で止まる）", {"Q1": {k: v for k, v in q2(four, four)["Q1"].items() if k != "型の軸"}}, [], 1),
+                 ("同じ値を 2 回書いても、動かした事にならない", q2({"位相": [0.25, 0.25], "格子": [272, 400]}, four), [], 1),
+                 ("両方の型で、位相と格子を動かした", q2(four, four), ["read"], 0),
+                 ("線を位相 1 つに狭めた（位相 1/4 だけの最小の組）", {"Q1": dict(q2(one, one)["Q1"], 軸=dict(ax, 位相=[0.25]))}, ["read"], 0),
+                 ("恒等式（型ごとに理由つきの該当しない）", {"Q1": dict(base7, 型=["比 10"], 軸=ax, 最小={"比 10": "該当しない：恒等式の値"})}, ["read"], 0))
+        for nm, pr, want, wcode in rows9:
+            got, code = run9(pr, ["--read"])
+            ok = got == want and (code or 0) == wcode
+            good = good and ok
+            print("  entry9・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
     finally:
         shutil.rmtree(td, ignore_errors=True)
     print("門の確かめ：%s" % ("当たり" if good else "外れ"))
