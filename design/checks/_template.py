@@ -547,10 +547,20 @@ def _absence_bad(lines):
 DOCPRED = ("式に入れただけ", "式に数を入れただけ")
 
 
+def rlab(Cs, d, fmt="%.2f"):
+    """逐次の差 d（`d[j]` ＝ 刻み `Cs[j]` と `Cs[j+1]` の解の差）の比を、**刻みの 3 つ組の札つき**で印字する文字列。
+    並びから手で数を抜く時に、どの刻みの比かを取り違えない為（#518 の 88.2 節の誤り）。新しい台本は、比の並びをこれで印字する。"""
+    def nm(c):
+        return "1/%d" % int(round(1.0 / c)) if c < 1 and abs(1.0 / c - round(1.0 / c)) < 1e-9 else "%g" % c
+    assert len(d) == len(Cs) - 1, "逐次の差の数は、刻みの数 − 1"
+    return "・".join("(%s→%s→%s) %s" % (nm(Cs[j]), nm(Cs[j + 1]), nm(Cs[j + 2]), fmt % (d[j] / d[j + 1])) for j in range(len(d) - 1))
+
+
 def _docpred_bad(lines):
     """文書だけの見込みの数（台本の出力を名指していない物）を足す行（#422 の D の記録：#518 の 76.4 節の `E_s`・`E_t`〔順 120 で、0.873 倍・0.53 倍の誤りと分かった〕）。
     止める行：(A) 見出し（`##`〜`#####`）に「見込み」が在り（「仮定つきの見込み」は除く）、その行に「台本：」も「数は無い」も無い物。
               (B) 「式に入れただけ」「式に数を入れただけ」が在り、その行に「台本：」も「写す数ではない」も無い物。
+              (C) 「模型の値」が在り、その行に「台本：」も「写す数ではない」も無い物（#518 の 88.2 節：台本の比の並びから手で抜いた 2 つが、刻み 1 つ分ずれていた）。
     取り消し線（~~）の中だけに在る行は数えない。"""
     import re
     out = []
@@ -559,7 +569,8 @@ def _docpred_bad(lines):
         head = re.match(r"^#{2,5}\s", bare) is not None
         a = head and "見込み" in bare.replace("仮定つきの見込み", "") and "台本：" not in bare and "数は無い" not in bare
         b = any(p in bare for p in DOCPRED) and "台本：" not in bare and "写す数ではない" not in bare
-        if a or b:
+        c = "模型の値" in bare and "台本：" not in bare and "写す数ではない" not in bare
+        if a or b or c:
             out.append(ln)
     return out
 
@@ -844,12 +855,18 @@ def _selftest():
                  ("見出しの「仮定つきの見込み」", ["### 83.4 答え（証明・仮定つきの見込み・分からない）"], 0),
                  ("見出しでない行の「見込み」", ["- 見込み 6 本、外れ 0 本。"], 0),
                  ("取り消し線の中だけ", ["- ~~数は式に入れただけ~~ → 台本の値（76.6 節）"], 0),
-                 ("写す数ではない、と書いた行", ["- 目安（写す数ではない）：式に入れただけの値 0.3"], 0))
+                 ("写す数ではない、と書いた行", ["- 目安（写す数ではない）：式に入れただけの値 0.3"], 0),
+                 ("既知の違反：88.2 節の、直す前の行", ["- **刻みの列（次数の行）**：C = 1/4・1/8・1/16・1/32（比 2 つ）。模型の値（提供側・a = 0・拘束つき。後ろの 2 つの比）："], 1),
+                 ("模型の値に台本を名指した", ["- 模型の値（台本：`482_127_closed_form_constrained.py` の道具の行 K6）：2.265・2.411"], 0))
         for nm, lines, want in rowsD:
             got = len(_docpred_bad(lines))
             ok = got == want
             good = good and ok
             print("  文書だけの見込み・%s：止まる行 = %d  %s" % (nm, got, "当たり" if ok else "外れ"))
+        got = rlab((0.5, 0.25, 0.125, 0.0625), [8.0, 2.0, 1.0])
+        ok = got == "(1/2→1/4→1/8) 4.00・(1/4→1/8→1/16) 2.00"
+        good = good and ok
+        print("  比の札つきの印字 rlab：%s  %s" % (got, "当たり" if ok else "外れ"))
     finally:
         shutil.rmtree(td, ignore_errors=True)
     print("門の確かめ：%s" % ("当たり" if good else "外れ"))
