@@ -8,8 +8,13 @@ The scheme (method identity): "the cut cells split by the interface segment into
 scalar per sub-cell, the adjoint pair whose face-flux mass is built exact on constant fields" (D 74 (a)): a 2nd-order
 form, NOT CCD and not derived from CCD. The interior here is the 2-point flux (T = I); the line-wise T (CCD-derived)
 of D's 74.6 needs a 2-D definition of its weights that D's text does not give (H8: not read; asked of D).
-Spec (E): v1.3 (lines 1.8 / 3.8 / 1 + 1e-10) + the 2-D items E fixes before the run (SPEC_2D: the grids, the regions
-of sub-cells, the condition-number line); the run stops while SPEC_2D_FIXED is False.
+Spec (E): v1.3 / v1.4 + v2D-1.0 (#145 7453021193): grids q = 9, 17, 25, 33 (the last two pairs 17 -> 25 -> 33);
+regions nested -- [際セル] every sub-cell of a cut cell, [近傍] centroid distance <= 1/16 or [際セル], [内部] > 1/16,
+[全]; the local L2 AREA-WEIGHTED (rms over the region / the exact value's rms over all, both weighted by |P|); H5's
+flux regions and lines (際 >= 0.8, 内部 >= 1.8); H6 by #145 7452540674 (cond_scan: b = a - a_ref <= 0.5 holds,
+>= 1.0 the stop (c), between not read); E's OK on this script before any run.
+gamma (D #564 7453023733, F 7453028761): the 2 x / 1/2 x of gamma (Z-2, H9, Z-7) acts on the sub-cells of cut cells
+only; uncut squares keep 1/(2 beta) (Z-4); Z-8's gamma = 0 acts on every cell (D 74.8). Recorded as "gamma_scope".
 Environment (B #145 7452585259): numpy 2.5.5 and scipy 1.18.1 in A's own venv; sparse direct solve only (splu).
 Runs: the cases (configuration x phase x ratio, + H9's gamma rows) over a process pool (WORKERS, default 4; BLAS
 threads 1); opt-in resume: --resume <dir> keeps one JSON per finished case, keyed by the SHA-256 of model.py and
@@ -28,14 +33,16 @@ import numpy as np
 from prototypes.cutcell2d import model as Mo
 
 VERSIONS = {"numpy": "2.5.5", "scipy": "1.18.1"}
-SPEC_2D_FIXED = False                         # E: the 2-D grids, regions and the condition-number line
-SPEC_QS = (9, 17, 25, 33)                     # provisional (E): N = 16 q; the intercept sets match (Z-6)
+SPEC_2D_FIXED = True                          # E v2D-1.0 (#145 7453021193); E's OK on the script before any run
+SPEC_QS = (9, 17, 25, 33)                     # E v2D-1.0: N = 16 q; the intercept sets match (Z-6)
 SPEC_PHASES = (1 / 8, 1 / 4, 3 / 8, 1 / 2)
 SPEC_RATIOS = (1.0, 10.0, 1e3, 0.1, 1e-3)
 CONFIGS = ((1, 2), (1, 0))                    # oblique and the control
 DELTA = 1.0 / 16
 LINE_NEAR, LINE_STAB = 1.8, 1e-10
-COND_LINE = None                              # E fixes (H6): the slope of log cond(K)/cond(K_ref) against log r
+COND_LINE = (0.5, 1.0)                        # E #145 7452540674: b = a - a_ref <= 0.5 holds, >= 1.0 the stop (c)
+LINE_FLUX_EDGE, LINE_FLUX_INT = 0.8, 1.8      # E v2D-1.0 4 (H5)
+GAMMA_SCOPE = "γ の 2 倍・1/2 倍は切られたセルの部分セルだけ（切られていない正方形は 1/(2β)）。Z-8 の γ = 0 は全てのセル"
 N_STRUCT = 32                                 # the dense structure rows (H1-H3, Z-3, Z-7, Z-8)
 
 PRED_SOURCE = "D：#518 74 節（head 86e1c14）・F の #145（段 1）。A：その読み（この台本の行）"
@@ -280,20 +287,109 @@ def z_sparse_dense(n=16):
     return {"diff": d, "ok": d <= 1e-12}
 
 
+def thin_geo(kind, eps, n, beta_plus):
+    """The thin-sub-cell layouts (E #145 7452540674, 7453040130): the thinnest sub-cell's area fraction = eps and it is
+    in phase "+" (beta = beta_plus), at both lines. (band) (1, 0): x = (n/4 + 1 - eps) h and (3n/4 + eps) h.
+    (corner) (1, 1): x + y = (k0 - t) h and (k1 + t) h, t = sqrt(2 eps) (the corner triangles t^2/2; the other
+    pieces (1 - t)^2/2 >= eps while eps <= 1/8). None: not constructible (corner eps > 1/8)."""
+    if kind == "band":
+        return Mo.Geo(1, 0, (n // 4 + 1 - eps) / n, (3 * n // 4 + eps) / n, beta_plus)
+    if eps > 0.125 + 1e-15:
+        return None
+    t = math.sqrt(2 * eps)
+    return Mo.Geo(1, 1, (n // 4 - t) / n, (3 * n // 4 + t) / n, beta_plus)
+
+
+def layout_check(m, eps):
+    """(e): the thinnest sub-cell's area fraction = eps (1e-9) and every sub-cell that thin is in phase "+" (eps = 1/2:
+    both halves are equally thin -- a "+" one among them)."""
+    fr = np.array([c["area"] * m.n * m.n for c in m.cells])
+    plus = np.array([m.g.plus(m.g.psi(*c["xc"])) for c in m.cells])
+    thin = fr <= fr.min() * (1 + 1e-9)
+    side = plus[thin].any() if abs(eps - 0.5) <= 1e-12 else plus[thin].all()
+    return bool(abs(fr.min() - eps) <= 1e-9 and side), float(fr.min())
+
+
+def kappa(K):
+    w = np.linalg.eigvalsh(0.5 * (K + K.T))
+    return float(w[-1] / w[1]), w
+
+
+def fit_slope(rs, ks):
+    x, y = np.log10(rs), np.log10(ks)
+    return float(np.polyfit(x, y, 1)[0])
+
+
+COND_RATIOS = (10.0, 100.0, 1e3, 1e4)
+COND_LAYOUTS = (("band", 0.5), ("band", 0.1), ("band", 0.02), ("corner", 0.1), ("corner", 0.02))
+COND_NS = (32, 64)
+
+
+def ref_ok(ar):
+    """Tool row (b): the reference's slope in [0.9, 1.1] (kappa proportional to r: a known property)."""
+    return bool(0.9 <= ar <= 1.1)
+
+
+def cond_scan(ns=COND_NS, layouts=COND_LAYOUTS, ratios=COND_RATIOS, svd_all_n=(32,)):
+    """H6 by E #145 7452540674 (+ 7453040130): per (layout, thin side, eps, N) the least-squares slope a of
+    log10 kappa(K) against log10 r (r = 10 .. 1e4), the reference's a_ref, b = a - a_ref; the tool rows (a)-(e) per
+    row (SVD check (d) on every r for N in ``svd_all_n``, on r = 1e4 otherwise)."""
+    rows = []
+    for (kind, eps) in layouts:
+        for side in ("large", "small"):
+            for n in ns:
+                ks, kr, chk = [], [], {"null": True, "sym": True, "psd": True, "svd": True, "layout": True,
+                                       "roundoff": True}
+                for r in ratios:
+                    g = thin_geo(kind, eps, n, r if side == "large" else 1.0 / r)
+                    m = Mo.Mesh(n, g)
+                    ok, fmin = layout_check(m, eps)
+                    chk["layout"] &= ok
+                    K = Mo.K_matrix(m)
+                    k, w = kappa(K)
+                    chk["null"] &= null_dim(K) == 1
+                    chk["sym"] &= bool(np.abs(K - K.T).max() <= 1e-12 * w[-1])
+                    chk["psd"] &= bool(w[0] >= -1e-12 * w[-1])
+                    chk["roundoff"] &= k * 2.2e-16 <= 1e-6
+                    if n in svd_all_n or r == ratios[-1]:
+                        sv = np.linalg.svd(K, compute_uv=False)
+                        chk["svd"] &= bool(abs(sv[0] / sv[-2] - k) <= 1e-8 * k)
+                    ks.append(k)
+                    kr.append(kappa(Mo.K_reference(n, g))[0])
+                a, ar = fit_slope(ratios, ks), fit_slope(ratios, kr)
+                rows.append({"kind": kind, "eps": eps, "side": side, "n": n, "kappa": ks, "kappa_ref": kr, "a": a,
+                             "a_ref": ar, "b": a - ar, "checks": chk, "a_ref_ok": ref_ok(ar)})
+    return rows
+
+
+def word_h6(rows, line=COND_LINE):
+    """成立: every row b <= 0.5; (c): any row b >= 1.0; between: 確かめられない（線の間）. A row failing a check:
+    読めない (never counted as holding); a reference slope outside [0.9, 1.1] (tool row (b)): 読まない."""
+    if not all(r["a_ref_ok"] for r in rows):
+        return "読まない（道具の行 (b)：基準の傾き）"
+    bad = [r for r in rows if not all(r["checks"].values())]
+    good = [r for r in rows if all(r["checks"].values())]
+    if any(r["b"] >= line[1] for r in good):
+        return "打ち切り (c) の証拠"
+    if bad:
+        return "読めない（%d 行が道具の行で外れ）" % len(bad)
+    return "成立" if all(r["b"] <= line[0] for r in good) else "確かめられない（線の間）"
+
+
 def z7(n=N_STRUCT, eps=(0.5, 1e-1, 1e-2, 1e-3, 1e-4), ratios=(1.0, 10.0, 1e3, 1e6, 0.1, 1e-3, 1e-6),
        gfacs=(1.0, 2.0, 0.5)):
-    """Z-7 (record): thin sub-cells -- (band) (1, 0) with the line eps h from a grid line (the thin part in phase +);
-    (corner) (1, 2) with a grid point at distance eps h from the line. (alpha) cond(K), (beta) cond of the
-    diagonally scaled K, (gamma) lambda_max(V^-1 K), lambda_min(M); and the reference's (beta)."""
+    """Z-7 (record, E #145 7452540674 3): thin sub-cells -- the layouts of thin_geo (corner eps > 1/8: 作れない).
+    (alpha) cond(K), (beta) cond of the diagonally scaled K, (gamma) lambda_max(V^-1 K), lambda_min(M); and the
+    reference's (beta)."""
     rows = []
     for kind in ("band", "corner"):
         for e in eps:
+            if thin_geo(kind, e, n, 10.0) is None:
+                rows.append({"kind": kind, "eps": e, "word": "作れない（幾何）"})
+                continue
             for r in ratios:
                 for gf in gfacs:
-                    if kind == "band":
-                        g = Mo.Geo(1, 0, (n // 4 + 1 - e) / n, (3 * n // 4 + 0.5) / n, r)
-                    else:
-                        g = Mo.Geo(1, 2, (n // 4 + e * math.sqrt(5)) / n, (3 * n // 4 + 0.5) / n, r)
+                    g = thin_geo(kind, e, n, r)
                     m = Mo.Mesh(n, g, gf)
                     K, Dd, Md = Mo.K_dense(m)
                     dK = np.sqrt(np.diag(K))
@@ -335,6 +431,17 @@ def h123(rows):
 
 
 # ---------------------------------------------------------------- errors (H4, H5, H9)
+def regions(m, dist):
+    """E v2D-1.0 2: nested regions of sub-cells (centroid distance to the interface)."""
+    cut = np.array([c["cut"] for c in m.cells])
+    return {"際セル": cut, "近傍": (dist <= DELTA) | cut, "内部": (dist > DELTA) & ~cut, "全": np.ones(m.nP, bool)}
+
+
+def local_l2(e, u, V, msk):
+    """E v2D-1.0 3: rms(e; region) / S_u, both area-weighted (|P|)."""
+    return float(math.sqrt(np.sum(V[msk] * e[msk] ** 2) / np.sum(V[msk])) / math.sqrt(np.sum(V * u ** 2) / np.sum(V)))
+
+
 def _errs(m, g, ex, F, phi, Fh, res):
     xc = m.centroids()
     u = ex.u(xc[:, 0], xc[:, 1])
@@ -342,15 +449,13 @@ def _errs(m, g, ex, F, phi, Fh, res):
     inner = dist > DELTA
     e = phi - u
     e = e - e[inner].mean()                                    # v1.4: the constant by the interior mean
-    cut = np.array([c["cut"] for c in m.cells])
-    regs = {"際セル": cut, "近傍": dist <= DELTA, "内部": inner, "全": np.ones(m.nP, bool)}
-    S = float(np.sqrt(np.mean(u ** 2)))
+    regs = regions(m, dist)
     out = {"res": res}
     for k, msk in regs.items():
         if not msk.any():                                      # an empty region (no cut cell): not read
             out[("Q1", k)] = (None, None)
             continue
-        out[("Q1", k)] = (float(np.abs(e[msk]).max() / np.abs(u).max()), float(np.sqrt(np.mean(e[msk] ** 2)) / S))
+        out[("Q1", k)] = (float(np.abs(e[msk]).max() / np.abs(u).max()), local_l2(e, u, m.volumes(), msk))
     L = np.array([math.hypot(b[0] - a_[0], b[1] - a_[1]) for (a_, b, ov) in m.dof_seg])
     ef = np.abs(Fh - F) / L
     scale = float(np.abs(F / L).max())
@@ -415,6 +520,8 @@ def read_case(cfg, a, r, gfac=1.0):
                 continue
             rows["%s|%s|%s" % (k[0], k[1], nm)] = {"err": vals, "order": slopes(vals, ns),
                                                    "under_floor": under_floor(vals[-1], fl.get(k, 0.0)) if ni == 0 else None}
+    for v in rows.values():
+        v["pair_diff"] = abs(v["order"][1] - v["order"][0])           # E v2D-1.0 1: recorded, not read
     return {"n": ns, "res_max": max(p["res"] for p in per), "rows": rows, "floor": {"%s|%s" % k: v for k, v in fl.items()}}
 
 
@@ -435,7 +542,8 @@ def word_h5(cases):
         return "読めない（欠け）"
     if any(x["under_floor"] for x in e + i):
         return "読めない（床）"
-    return "当たり" if all(v >= 1.0 for x in e for v in x["order"]) and all(v >= 1.8 for x in i for v in x["order"]) else "外れ"
+    return ("当たり" if all(v >= LINE_FLUX_EDGE for x in e for v in x["order"])
+            and all(v >= LINE_FLUX_INT for x in i for v in x["order"]) else "外れ")
 
 
 def word_h9(base, alt, tol=0.1):
@@ -487,8 +595,40 @@ def run_cases(keys, resume=None, workers=4):
     return {k: c for k, c, _ in out}, sum(1 for _, _, rd in out if rd)
 
 
+def z_regions(qs=SPEC_QS[:1]):
+    """E v2D-1.0 2: every [内部] sub-cell has area 1/N^2 (no cut cell inside), the regions are nested."""
+    ok = True
+    for q in qs:
+        n = 16 * q
+        for cfg in CONFIGS:
+            for a in SPEC_PHASES:
+                m = Mo.Mesh(n, geo(cfg, a, 10.0))
+                xc = m.centroids()
+                R = regions(m, m.g.dist(xc[:, 0], xc[:, 1]))
+                V = m.volumes()
+                ok &= bool(np.all(np.abs(V[R["内部"]] * n * n - 1) <= 1e-9) and np.all(R["近傍"] >= R["際セル"])
+                           and not np.any(R["近傍"] & R["内部"]) and np.all(R["近傍"] | R["内部"]))
+    return {"ok": ok}
+
+
+def z_l2_weights():
+    """E v2D-1.0 6: the local L2 weighs a thin sub-cell by its area: e = 1 on one thin sub-cell (fraction 0.02) reads
+    sqrt(0.02) of e = 1 on one full cell (same region = all, u = 1)."""
+    m = Mo.Mesh(32, thin_geo("band", 0.02, 32, 10.0))
+    V = m.volumes()
+    fr = V * 32 * 32
+    i_thin, i_full = int(np.argmin(fr)), int(np.argmax(fr))
+    u = np.ones(m.nP)
+    allm = np.ones(m.nP, bool)
+    e1, e2 = np.zeros(m.nP), np.zeros(m.nP)
+    e1[i_thin], e2[i_full] = 1.0, 1.0
+    rat = local_l2(e1, u, V, allm) / local_l2(e2, u, V, allm)
+    return {"ratio": rat, "ok": bool(abs(rat - math.sqrt(0.02)) <= 1e-9)}
+
+
 def tools():
-    t = {"Z1": z1(), "Z2": z2(), "Z4": z4(), "Z5": z5(), "Z6": z6(), "Z8": z8(), "sparse_dense": z_sparse_dense()}
+    t = {"Z1": z1(), "Z2": z2(), "Z4": z4(), "Z5": z5(), "Z6": z6(), "Z8": z8(), "sparse_dense": z_sparse_dense(),
+         "regions": z_regions(), "l2_weights": z_l2_weights()}
     t["ok"] = all(v["ok"] for v in t.values())
     return t
 
@@ -501,6 +641,7 @@ def versions():
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     rec = {"problem": "スカラーの拡散（div(β∇u) = s）。圧力の射影ではない（D 74.9）", "pred": PRED, "pred_source": PRED_SOURCE,
+           "gamma_scope": GAMMA_SCOPE,
            "method": "切られたセルを界面の線分で相ごとの部分セルに分け、流束とスカラーを部分セルごとに持つ随伴の対の形"
                      "（2 次の形。CCD でも CCD から導いた作用素でもない。内部は 2 点の流束 T = I）",
            "spec": {"v1.3": True, "2d_fixed": SPEC_2D_FIXED, "qs": SPEC_QS, "cond_line": COND_LINE}}
@@ -548,9 +689,10 @@ def main(argv=None):
             h9["%g_%g" % (r, gf)] = word_h9(cases[((1, 2), 0.25, r)], allc[((1, 2), 0.25, r, gf)])
     words["H9"] = "当たり" if all(v[1] == "当たり" for v in h9.values()) else "外れ"
     rec["H9_rows"] = h9
-    sl = rec["Z3"]["slope_1e3_1e6"]
-    words["H6"] = "当たり" if COND_LINE[0] <= sl <= COND_LINE[1] else "外れ"
-    words["打ち切り_c"] = "当たる" if sl >= 1.8 else "当たらない"
+    rec["H6_rows"] = cond_scan()
+    rec["H6_geometry"] = {"corner_0.5": "作れない（幾何）：(1, 1) の最大 ε は 1/8。判定に数えない（E 7453040130）"}
+    words["H6"] = word_h6(rec["H6_rows"])
+    words["H6_D_record"] = "Z-3 の傾き %.2f（D の見込みの記録。合否・打ち切りに使わない：E 7453021193 5）" % rec["Z3"]["slope_1e3_1e6"]
     words["H8"] = "読まない（2 次元の線ごとの T が未定義）"
     words["H10"] = "記録（H5 の際の傾き）"
     rec["words"] = words

@@ -370,6 +370,17 @@ def _solve_reduced(D, M, V, rhss, nF, nP):
     return out
 
 
+def K_matrix(mesh):
+    """K = D M^-1 D^T as a dense array, M^-1 applied by a sparse LU of M (scipy) -- the same K as K_dense, for N = 64."""
+    if sp is None:
+        return K_dense(mesh)[0]
+    from scipy.sparse.linalg import splu
+    D, M = mesh.operators()
+    X = splu(M.tocsc()).solve(D.T.toarray())
+    K = D @ X
+    return np.asarray(K)
+
+
 def K_dense(mesh):
     Dd, Md = mesh.operators(dense=True)
     return Dd @ np.linalg.solve(Md, Dd.T), Dd, Md

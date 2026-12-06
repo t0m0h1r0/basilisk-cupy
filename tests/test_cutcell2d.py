@@ -105,8 +105,8 @@ def check_words():
     c = _case()
     del c["rows"]["flux|際|Linf"]
     assert S.word_h5({0: c}) == "読めない（欠け）"
-    assert S.word_h5({0: _case(flux_e=0.99)}) == "外れ" and S.word_h5({0: _case(flux_i=1.79)}) == "外れ"
-    assert S.word_h5({0: _case(flux_e=1.0, flux_i=1.8)}) == "当たり"
+    assert S.word_h5({0: _case(flux_e=0.79)}) == "外れ" and S.word_h5({0: _case(flux_i=1.79)}) == "外れ"
+    assert S.word_h5({0: _case(flux_e=0.8, flux_i=1.8)}) == "当たり"                 # E v2D-1.0 4
     b, a = _case(), _case()
     a["rows"]["Q1|全|Linf"]["order"] = [2.11, 2.0]
     assert S.word_h9(b, a)[1] == "外れ"
@@ -120,6 +120,61 @@ def check_words():
         assert S.h123([dict(good, **{k: v})])[h] == "外れ", k
     assert S.under_floor(9.9e-14, 1e-14) and not S.under_floor(1.01e-13, 1e-14)
     assert S.floor_of({"res": 0, ("Q1", "全"): (1.0, 0)}, [{("Q1", "全"): (1.0 + 3e-15, 0)}])[("Q1", "全")] == pytest.approx(3e-15)
+
+
+def _h6row(b=0.0, ar=1.0, ok=True):
+    return {"a": ar + b, "a_ref": ar, "b": b, "a_ref_ok": 0.9 <= ar <= 1.1,
+            "checks": {"null": ok, "sym": True, "psd": True, "svd": True, "layout": True, "roundoff": True}}
+
+
+def check_h6():
+    assert S.word_h6([_h6row(0.5), _h6row(-0.2)]) == "成立"
+    assert S.word_h6([_h6row(0.51), _h6row(0.0)]) == "確かめられない（線の間）"
+    assert S.word_h6([_h6row(1.0), _h6row(0.0)]) == "打ち切り (c) の証拠"
+    assert S.word_h6([_h6row(0.99), _h6row(0.0)]) == "確かめられない（線の間）"
+    assert S.word_h6([_h6row(0.0), _h6row(0.0, ok=False)]).startswith("読めない")
+    assert S.word_h6([_h6row(0.0, ar=1.11)]).startswith("読まない")
+    assert S.word_h6([_h6row(0.0, ar=0.89)]).startswith("読まない")
+    assert abs(S.fit_slope([10, 100, 1e3, 1e4], [3e1, 3e2, 3e3, 3e4]) - 1) < 1e-12
+    for kind, eps in (("band", 0.5), ("band", 0.02), ("corner", 0.1), ("corner", 0.02)):
+        for bp in (10.0, 0.1):
+            m = Mo.Mesh(32, S.thin_geo(kind, eps, 32, bp))
+            ok, fmin = S.layout_check(m, eps)
+            assert ok and abs(fmin - eps) < 1e-9, (kind, eps, bp, fmin)
+            thin = [c for c in m.cells if abs(c["area"] * 32 * 32 - eps) < 1e-9]
+            assert thin and (any if eps == 0.5 else all)(c["beta"] == bp for c in thin)
+    assert S.thin_geo("corner", 0.5, 32, 10.0) is None and S.thin_geo("corner", 0.125, 32, 10.0) is not None
+    assert not S.layout_check(Mo.Mesh(32, S.thin_geo("band", 0.1, 32, 10.0)), 0.02)[0]
+    wrong = Mo.Geo(1, 0, (8 + 0.1) / 32, (24 + 0.5) / 32, 10.0)                    # the 0.1 piece is in phase "-"
+    assert not S.layout_check(Mo.Mesh(32, wrong), 0.1)[0]
+    assert S.ref_ok(0.9) and S.ref_ok(1.1) and not S.ref_ok(0.89) and not S.ref_ok(1.11)
+
+
+def test_h6():
+    check_h6()
+
+
+def check_l2_regions():
+    """E v2D-1.0 2-3: area weights, nested regions."""
+    assert S.z_l2_weights()["ok"]
+    V = np.array([1.0, 3.0])
+    assert abs(S.local_l2(np.array([1.0, 0.0]), np.ones(2), V, np.array([True, True])) - 0.5) < 1e-15
+    m = Mo.Mesh(32, S.geo((1, 2), 0.25, 10.0))
+    xc = m.centroids()
+    R = S.regions(m, m.g.dist(xc[:, 0], xc[:, 1]))
+    cut = np.array([c["cut"] for c in m.cells])
+    assert np.all(R["近傍"][cut]) and not np.any(R["内部"][cut]) and np.all(R["近傍"] ^ R["内部"])
+    d = m.g.dist(xc[:, 0], xc[:, 1])
+    assert np.array_equal(R["内部"], (d > 1.0 / 16) & ~cut)                       # E: delta = 1/16
+    m8 = Mo.Mesh(8, S.geo((1, 2), 0.25, 10.0))                                    # h > delta: a cut sub-cell's
+    x8 = m8.centroids()                                                           # centroid can be farther than delta
+    R8 = S.regions(m8, m8.g.dist(x8[:, 0], x8[:, 1]))
+    c8 = np.array([c["cut"] for c in m8.cells])
+    assert np.any(m8.g.dist(x8[:, 0], x8[:, 1])[c8] > 1.0 / 16) and np.all(R8["近傍"][c8])
+
+
+def test_l2_regions():
+    check_l2_regions()
 
 
 def check_empty_region():
@@ -213,8 +268,19 @@ MUTANTS = [
     (S, "H4 floor ignored", "    if any(x[\"under_floor\"] for x in sel):", "    if False:"),
     (S, "H4 L2 skipped", "           for nm in (\"Linf\", \"L2v13\")]\n    if any(x is None for x in sel):",
      "           for nm in (\"Linf\",)]\n    if any(x is None for x in sel):"),
-    (S, "H5 edge line", "all(v >= 1.0 for x in e for v in x[\"order\"])", "all(v >= 0.9 for x in e for v in x[\"order\"])"),
-    (S, "H5 interior line", "all(v >= 1.8 for x in i for v in x[\"order\"])", "all(v >= 1.7 for x in i for v in x[\"order\"])"),
+    (S, "H5 edge line", "LINE_FLUX_EDGE, LINE_FLUX_INT = 0.8, 1.8", "LINE_FLUX_EDGE, LINE_FLUX_INT = 0.7, 1.8"),
+    (S, "H5 interior line", "LINE_FLUX_EDGE, LINE_FLUX_INT = 0.8, 1.8", "LINE_FLUX_EDGE, LINE_FLUX_INT = 0.8, 1.7"),
+    (S, "L2 unweighted", "    return float(math.sqrt(np.sum(V[msk] * e[msk] ** 2) / np.sum(V[msk]))",
+     "    return float(math.sqrt(np.mean(e[msk] ** 2))"),
+    (S, "near not nested", "\"近傍\": (dist <= DELTA) | cut,", "\"近傍\": (dist <= DELTA),"),
+    (S, "delta", "DELTA = 1.0 / 16", "DELTA = 1.0 / 8"),
+    (S, "H6 hold line", "COND_LINE = (0.5, 1.0)", "COND_LINE = (0.6, 1.0)"),
+    (S, "H6 stop line", "COND_LINE = (0.5, 1.0)", "COND_LINE = (0.5, 1.1)"),
+    (S, "H6 ref band", "    return bool(0.9 <= ar <= 1.1)", "    return bool(0.8 <= ar <= 1.2)"),
+    (S, "H6 bad rows counted", "    bad = [r for r in rows if not all(r[\"checks\"].values())]", "    bad = []"),
+    (S, "layout phase", "    side = plus[thin].any() if abs(eps - 0.5) <= 1e-12 else plus[thin].all()",
+     "    side = True"),
+    (S, "corner t", "    t = math.sqrt(2 * eps)", "    t = math.sqrt(eps)"),
     (S, "H9 tol", "def word_h9(base, alt, tol=0.1):", "def word_h9(base, alt, tol=0.2):"),
     (S, "H1 null", "and v[\"null\"] == 1 for v in rows)", "for v in rows)"),
     (S, "H3 line", "    h3 = all(v[\"step_pow\"] <= 1 + LINE_STAB", "    h3 = all(v[\"step_pow\"] <= 1 + 1e-8"),
@@ -236,10 +302,11 @@ def test_mutants_fail(mod, name, old, new, monkeypatch):
             monkeypatch.setattr(Mo, k, getattr(mut, k))
     else:
         for k in ("z1", "z2", "z4", "z5", "z6", "z8", "_pl_residual", "_errs", "read_case", "word_h4", "word_h5",
-                  "word_h9", "h123", "structure", "floor_of", "geo", "under_floor"):
+                  "word_h9", "h123", "structure", "floor_of", "geo", "under_floor", "regions", "local_l2", "z_l2_weights",
+                  "thin_geo", "layout_check", "fit_slope", "word_h6", "ref_ok"):
             monkeypatch.setattr(S, k, getattr(mut, k))
     failed = False
-    for fn in (check_mesh, check_exact, check_flux, check_tools, check_words, check_interior_mean, check_tolerance_large_grid):
+    for fn in (check_mesh, check_exact, check_flux, check_h6, check_l2_regions, check_tools, check_words, check_interior_mean, check_tolerance_large_grid):
         try:
             fn()
         except (Exception, pytest.fail.Exception):          # noqa: BLE001
