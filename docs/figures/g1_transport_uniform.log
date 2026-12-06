@@ -1,0 +1,16 @@
+TOOLS K1=True K2=True K3=True K4=True K5=True G1=True G2=True S1=True
+TOOLS-INFO {"K1": 1.0439936002795541e-14, "K2": 1.0356452323590314e-14, "K3": 2.6645352591003757e-15, "K4": [3.0000614548164606e-05, 3.0000614547720517e-05], "K5": [6.355287432313019e-14, 4.782987168225453e-15], "G1": {"status": "OK", "class": "CCD \u304b\u3089\u5c0e\u3044\u305f\u4f5c\u7528\u7d20"}, "G2": {"status": "OK", "class": "CCD", "same": true}, "S1": [0.024770089998392517, 7.772146224382936e-07]}
+run=M1_T6_n32_s65536 18s
+run=M2_T6_n64_s32768 21s
+run=M2_T6_n48_s65536 29s
+run=M1_T6_n24_s65536 15s
+run=M2_T6_n32_s65536 19s
+run=M1_T6_n64_s512 0s
+run=M1_T6_n64_s256 0s
+run=M1_T6_n64_s128 0s
+run=M1_T6_n64_s64 0s
+run=M1_T6_n32_s32768 9s
+run=M2_T6_n64_s65536 41s
+run=M1_T6_n16_s65536 12s
+WORDS T-1=当たり T-2=当たり T-3=当たり T-4=当たり T-5=当たり T-6=当たり T-7=当たり T-8=当たり T-9=当たり
+stage=done
