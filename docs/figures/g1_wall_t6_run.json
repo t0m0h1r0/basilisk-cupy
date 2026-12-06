@@ -9,5 +9,6 @@
  "approval": "#145 7457592979",
  "exit": 0,
  "stopped_before": "#145 7457530894 (commit d293d35): stopped after the tool rows, nothing run (#573 7457557234)",
- "residual_script": "prototypes/g1/wall_t6_resid.py run on the run commit worktree"
+ "residual_script": "prototypes/g1/wall_t6_resid.py run on the run commit worktree",
+ "walls": "slip: v = 0 and du/dy = 0 on y = 0, 1 (the wall vertices stress tau_0 = tau_N = 0; #469 W group, F on #145)"
 }
