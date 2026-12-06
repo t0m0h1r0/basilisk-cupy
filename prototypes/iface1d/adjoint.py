@@ -621,16 +621,21 @@ def band(rows, phases=SPEC_PHASES):
     return "2 次以上" if w >= 1.8 else ("1 次" if w >= 0.8 else "%.2f" % w)
 
 
-def make_words_spec(rec, tools, l2="L2", q1="Q1", res_exempt=()):
+def res_line(r, scaled=False):
+    """The residual gate: 1e-10 (v1.1); ``scaled`` (E v1.4, #145 7454087004): 1e-10 max(1, r), r the viscosity ratio."""
+    return 1e-10 * max(1.0, r) if scaled else 1e-10
+
+
+def make_words_spec(rec, tools, l2="L2", q1="Q1", res_scaled=False):
     """The words of E's spec (M1-M4, R1-R3) from the per-case records ``rec[(a, r)]``; ``l2``: the local L2 row
     ("L2" v1.2.1, "L2v13" v1.3); ``q1``: the u row ("Q1" u_0 pinned, "Q1c" the constant by the interior mean);
-    ``res_exempt``: ratios read by the measured floor instead of the residual gate."""
+    ``res_scaled``: the residual gate 1e-10 max(1, r) (v1.4) instead of 1e-10."""
     W_ = {}
     if tools["T0"]["status"] != "OK" or tools["T0"]["class"] != "CCD" or not tools["T1"]["ok"] or not tools["phase"]:
         return {"all": "読まない（道具の行）"}
-    if any(c["res_max"] > 1e-10 for c in rec.values()):
+    if any(c["res_max"] > res_line(k[1], res_scaled) for k, c in rec.items()):
         W_["残差"] = "読めない（残差）"
-    rec = {k: c for k, c in rec.items() if c["res_max"] <= 1e-10 or k[1] in res_exempt}   # E v1.1: off the gate: not read
+    rec = {k: c for k, c in rec.items() if c["res_max"] <= res_line(k[1], res_scaled)}   # off the gate: not read
     worst3 = SPEC_PHASES[:3]
     m2 = [word_line(_row(rec, "%s|%s|%s" % (q1, reg, nm)), LINE_NEAR, worst3) for reg in ("際セル", "近傍", "全")
           for nm in ("Linf", l2)]

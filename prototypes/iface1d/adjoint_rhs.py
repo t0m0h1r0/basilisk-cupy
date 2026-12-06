@@ -15,8 +15,8 @@ Scope: 1-D, steady, still interface; per-phase constant coefficients; periodic; 
 "未成立" (B 7451871343).
 Reading: E's spec v1.3 (#145 7451484139) on the grids q = 9 .. 49, phases a = 1/8, 1/4, 3/8, 1/2 (both interfaces),
 ratios 1, 10, 1e3, 0.1, 1e-3; the lines unchanged (1.8, 3.8, 1 + 1e-10). v1.4 (pending E, after C): the solution
-constant for Q1 (CONST_ROW) and the ratio 1e3 read by the measured floor instead of the residual gate (RES_EXEMPT);
-the run stops unless SPEC_V14_FIXED.
+constant for Q1 (CONST_ROW: the interior mean) and the residual gate 1e-10 max(1, r) (E #145 7454087004; a case off
+the gate is not read; the measured floor x 10 too); fixed (SPEC_V14_FIXED).
 Tool rows (all before any word; any fails: 読まない): T0 the gate (the operator called is the library's CCD with
 extrapolate closures), T1 the reference 2nd order, the phase row, v1.3 (i)-(iii), and
   (iv) ratio 1: [1/beta] = 0, the correction is exactly zero: every error equal with and without it;
@@ -36,9 +36,9 @@ import numpy as np
 from prototypes.iface1d import adjoint as A
 
 CORR = 3                                   # the h^2 and h^3 terms
-SPEC_V14_FIXED = False                     # E's v1.4 (the solution constant; ratio 1e3 by the floor): not yet fixed
-CONST_ROW = "Q1c"                          # provisional until v1.4: the constant by the interior nodes' mean (D 70.3)
-RES_EXEMPT = (1e3,)                        # provisional until v1.4: read by the measured floor (C; F)
+SPEC_V14_FIXED = True                      # E v1.4 fixed (#145 7454087004)
+CONST_ROW = "Q1c"                          # v1.4: the constant by the interior nodes' mean (D 70.3)
+RES_SCALED = True                          # v1.4: the residual gate 1e-10 max(1, r)
 D_T1 = {(0.2, 0.6): 1.0002, (0.4, 0.8): 1.0004, (0.8, 0.4): 1.0002}
 
 PRED_SOURCE = "D：#518 70 節（head 9150f17）・#482 7451843191。A：その読み（この台本の行）"
@@ -184,15 +184,21 @@ def read_c_slope(rec):
     return out, ("当たり" if all(v >= 3.6 for v in out.values()) else "外れ")
 
 
-def readable(rec, res_exempt):
-    """The cases the words read: on the residual gate, or a ratio read by the measured floor."""
-    return {k: c for k, c in rec.items() if c["res_max"] <= 1e-10 or k[1] in res_exempt}
+def readable(rec, scaled=True):
+    """The cases the words read: on the residual gate (v1.4: 1e-10 max(1, r))."""
+    return {k: c for k, c in rec.items() if c["res_max"] <= A.res_line(k[1], scaled)}
+
+
+def t_vi():
+    """E v1.4 (vi): the gate's known values: r = 1e3 -> 1e-7, 10 -> 1e-9, 1 / 0.1 / 1e-3 -> 1e-10."""
+    want = {1e3: 1e-7, 10.0: 1e-9, 1.0: 1e-10, 0.1: 1e-10, 1e-3: 1e-10}
+    return {"ok": all(abs(A.res_line(r, True) - v) <= 1e-12 * v for r, v in want.items())}
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     rec = {"pred": PRED, "pred_source": PRED_SOURCE, "spec": {"version": "1.3", "v1.4_fixed": SPEC_V14_FIXED,
-                                                              "const_row": CONST_ROW, "res_exempt": RES_EXEMPT}}
+                                                              "const_row": CONST_ROW, "res_scaled": RES_SCALED}}
     tools = {"T0": A.gate_row(), "T1": A.t1_row()}
     tools["phase"] = all(abs(A.geometry(16 * q, A._phase_pair(a))[2] - a) <= 1e-9
                          and abs(A.geometry(16 * q, A._phase_pair(a))[3] - a) <= 1e-9
@@ -200,11 +206,12 @@ def main(argv=None):
     t13 = A.tools_v13()
     tiv, tv, t4 = t_iv(), t_v(), {"i": t4_i(), "ii": t4_ii()}
     t4["ok"] = t4["i"]["ok"] and t4["ii"]["ok"]
+    tvi = t_vi()
     rec["tools"] = {"T0": {x: tools["T0"][x] for x in ("status", "class")}, "T1": tools["T1"], "phase": tools["phase"],
-                    "v13": t13, "iv": tiv, "v": tv, "T4": t4}
+                    "v13": t13, "iv": tiv, "v": tv, "T4": t4, "vi": tvi}
     rec["tool_record"] = tools["T0"]["record"]
     ok = (tools["T0"]["status"] == "OK" and tools["T0"]["class"] == "CCD" and tools["T1"]["ok"] and tools["phase"]
-          and t13["ok"] and tiv["ok"] and tv["ok"] and t4["ok"])
+          and t13["ok"] and tiv["ok"] and tv["ok"] and t4["ok"] and tvi["ok"])
     print("TOOLS T0=%s/%s T1=%s phase=%s v13=%s iv=%s v=%s T4=%s/%s %s" % (
         tools["T0"]["status"], tools["T0"]["class"], tools["T1"]["ok"], tools["phase"], t13["ok"], tiv["ok"], tv["ok"],
         t4["i"]["ok"], t4["ii"]["ok"], {k: round(v, 6) for k, v in tv["ratio"].items()}), flush=True)
@@ -223,9 +230,9 @@ def main(argv=None):
         return 0 if stop == "stage=tools" else 1
     cases = {(a, r): A.read_case_spec(a, r, corr=CORR) for a in A.SPEC_PHASES for r in A.SPEC_RATIOS}
     st = [A.structure(16 * q, A._phase_pair(a), r) for a in A.SPEC_PHASES for r in A.SPEC_RATIOS for q in A.SPEC_QS[:2]]
-    words = A.make_words_spec(cases, tools, "L2v13", CONST_ROW, RES_EXEMPT)
+    words = A.make_words_spec(cases, tools, "L2v13", CONST_ROW, RES_SCALED)
     words.update(A.m34_v13(st))
-    rd = readable(cases, RES_EXEMPT)
+    rd = readable(cases, RES_SCALED)
     v1 = v1_rows()
     cs, v2 = read_c_slope(rd)
     preds = {"V1": read_v1(v1),

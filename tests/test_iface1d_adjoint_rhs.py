@@ -74,15 +74,20 @@ def check_readings():
     rec = _rec()
     rec[(1 / 8, 1e3)]["res_max"] = 1e-9
     rec[(1 / 8, 10.0)]["res_max"] = 1e-9
-    assert set(R.readable(rec, (1e3,))) == set(rec) - {(1 / 8, 10.0)}
-    assert set(R.readable(rec, ())) == set(rec) - {(1 / 8, 10.0), (1 / 8, 1e3)}
+    assert set(R.readable(rec)) == set(rec)                                  # 1e-9 <= 1e-7 (1e3) and <= 1e-9 (10)
+    rec[(1 / 8, 10.0)]["res_max"] = 1.1e-9
+    rec[(1 / 4, 1e3)]["res_max"] = 1.1e-7
+    rec[(1 / 4, 0.1)]["res_max"] = 1.1e-10
+    assert set(R.readable(rec)) == set(rec) - {(1 / 8, 10.0), (1 / 4, 1e3), (1 / 4, 0.1)}
+    assert set(R.readable(rec, False)) == set(rec) - {(1 / 8, 10.0), (1 / 8, 1e3), (1 / 4, 1e3), (1 / 4, 0.1)}
+    assert R.t_vi()["ok"]
 
 
 def check_stop():
     fd, p = tempfile.mkstemp(suffix=".json")
     os.close(fd)
     try:
-        assert R.main([p]) == (0 if R.SPEC_V14_FIXED else 1)
+        assert R.main([p, "--tools"] if R.SPEC_V14_FIXED else [p]) == 0 if R.SPEC_V14_FIXED else R.main([p]) == 1
         if not R.SPEC_V14_FIXED:
             rec = json.load(open(p, encoding="utf-8"))
             assert rec["words"] == {"all": "読まない（版 1.4 待ち）"} and rec["tools"]["v"]["ok"] and rec["tools"]["iv"]["ok"]
@@ -117,6 +122,12 @@ def test_stop_until_v14():
     check_stop()
 
 
+def test_spec_v14_constants():
+    """E v1.4 (#145 7454087004): fixed, the interior-mean constant, the scaled residual gate."""
+    assert R.SPEC_V14_FIXED is True and R.CONST_ROW == "Q1c" and R.RES_SCALED is True
+    assert A.res_line(1e3, True) == pytest.approx(1e-7) and A.res_line(1e-3, True) == 1e-10 and A.res_line(1e3) == 1e-10
+
+
 def test_pred_fields():
     assert all(set(v) == {"D", "A"} for v in R.PRED.values()) and "9150f17" in R.PRED_SOURCE
 
@@ -141,13 +152,13 @@ MUTANTS = [
     (R, "V1 finest only", "    return \"当たり\" if all(abs(v[-1] - 1) <= tol for v in rows.values()) else \"外れ\"",
      "    return \"当たり\" if any(abs(v[-1] - 1) <= tol for v in rows.values()) else \"外れ\""),
     (R, "V1 tol", "def read_v1(rows, tol=1e-3):", "def read_v1(rows, tol=2e-3):"),
-    (R, "exempt ignored", "c[\"res_max\"] <= 1e-10 or k[1] in res_exempt}", "c[\"res_max\"] <= 1e-10}"),
+    (R, "gate not scaled", "if c[\"res_max\"] <= A.res_line(k[1], scaled)}", "if c[\"res_max\"] <= A.res_line(k[1], False)}"),
+    (A, "gate formula", "    return 1e-10 * max(1.0, r) if scaled else 1e-10", "    return 1e-10 * max(0.1, r) if scaled else 1e-10"),
     (R, "T4 inner mean as every mean", "        vals[\"inner\"].append(np.abs((e - e[inner].mean())[inner]).max())",
      "        vals[\"inner\"].append(np.abs((e - e.mean())[inner]).max())"),
     (R, "T4 (i) bump dropped", "        e = h ** 4 * T4_G(x) + h * h * np.sum(", "        e = h ** 4 * T4_G(x) + 0 * h * h * np.sum("),
     (R, "T4 (ii) range", "(2.9 <= v <= 3.1) if \"|Q1a|\" in k else (3.9 <= v <= 4.1)", "(2.9 <= v <= 4.1)"),
     (A, "Q1c as every mean", "           \"Q1c\": {\"err\": uh - u - (uh - u)[inner].mean(),", "           \"Q1c\": {\"err\": uh - u - (uh - u).mean(),"),
-    (R, "v1.4 stop ignored", "    elif not SPEC_V14_FIXED:", "    elif False:"),
 ]
 
 
@@ -158,8 +169,8 @@ def test_mutants_fail(mod, name, old, new, monkeypatch):
     mut = types.ModuleType("mut")
     mut.__file__ = mod.__file__
     exec(compile(src.replace(old, new), "mut", "exec"), mut.__dict__)
-    names = (("b2", "b3", "jumps", "correction", "c_error", "quantities") if mod is A else
-             ("c_measured", "c_formula", "t_iv", "t_v", "t4_i", "t4_ii", "t4_ii_ok", "read_v1", "read_slopes", "read_c_slope", "readable", "main"))
+    names = (("b2", "b3", "jumps", "correction", "c_error", "quantities", "res_line") if mod is A else
+             ("c_measured", "c_formula", "t_iv", "t_v", "t4_i", "t4_ii", "t4_ii_ok", "t_vi", "read_v1", "read_slopes", "read_c_slope", "readable", "main"))
     for k in names:
         monkeypatch.setattr(mod, k, getattr(mut, k))
     if mod is R:
