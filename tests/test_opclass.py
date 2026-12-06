@@ -138,6 +138,241 @@ def check_t6():
     assert O.classify(*O._g1_adapter(g1_symbols()(N))) == ("CD", "CD:staggered-pade4")     # T4 of G1: unchanged
 
 
+WALL_T6_TABLE = "tests/data/wall_t6_K10R10.json"      # D's main-form coefficients (#518 head 15e4eea, D 7456784210)
+WALL_T6_SHA = "8d972221d19d959c3af37f376accdce95af3b8b4ddd1f3f4884031ff330d85e3"
+
+
+def _wall_coeffs(K, R, n=256, J=70, nv=7):
+    """Type-C coefficients solved here from #518 77.2 (index units, the min-norm solution from 0 / Hv = 1): the
+    K = R = 5 known answer (D's 78.2: Hv 0.3488, 1.2263, 0.9558, 0.9123, 1.0758, 0.9811, 1.0000)."""
+    import json
+    from basilisk_cupy.discretization import ccd
+    lib = ccd.ccd_matrices(n + 1, 1.0, "extrapolate", "extrapolate")
+    D1, D2 = np.asarray(lib[0], float), np.asarray(lib[1], float)
+    base = O._t6_wall_lib(D1, D2, 1.0)
+    hc = np.ones(n)
+    tab = json.load(open(WALL_T6_TABLE, encoding="utf-8"))["hc"]
+    hc[:len(tab)] = tab
+    c, L, I = np.arange(n) + 0.5, R + K, np.eye(n + 1)
+    vecs = [(i, (I[r], D1[r], D2[r])[t]) for i in range(K) for r in range(R + 1) for t in range(3)]
+    nu = len(vecs) + nv
+    A, b = [], []
+    for i in range(K):
+        for k in range(4):
+            w = (np.arange(n + 1) - c[i]) ** k
+            a = np.zeros(nu)
+            for q, (ii, v) in enumerate(vecs):
+                if ii == i:
+                    a[q] = v @ w
+            A.append(a / L ** k)
+            b.append(((hc[i] if k == 1 else 0.0) - base[i] @ w) / L ** k)
+    for jj in range(J + 1):
+        for k in range(4):
+            w = (c - jj) ** k
+            a = np.array([w[ii] * v[jj] for ii, v in vecs] + [0.0] * nv)
+            t = -1.0 if (jj == 0 and k == 0) else 0.0
+            if k == 1:
+                if jj < nv:
+                    a[len(vecs) + jj] = 1.0
+                else:
+                    t = -1.0
+            A.append(a / max(L, jj) ** k)
+            b.append((t - base[:, jj] @ w) / max(L, jj) ** k)
+    A, b = np.array(A), np.array(b)
+    x0 = np.r_[np.zeros(len(vecs)), np.ones(nv)]
+    x = x0 + np.linalg.lstsq(A, b - A @ x0, rcond=1e-13)[0]
+    co = x[:len(vecs)].reshape(K, R + 1, 3)
+    return {"K": K, "R": R, "alpha": co[:, :, 0], "beta": co[:, :, 1], "gamma": co[:, :, 2], "hc": hc[:K],
+            "hv": x[len(vecs):], "residual": float(np.abs(A @ x - b).max())}
+
+
+def _t6_wall(N, co, delta=None, G_from_lib=False, lo="extrapolate", random=False, mirror=(-1.0, 1.0, -1.0), left=1.0):
+    """A type-C wall T6 (#518 78.2) on N cells from coefficients ``co`` (left wall; the right one mirrored: -alpha,
+    +beta, -gamma), weights Hc, Hv from ``co``. delta: added to the dimensionless D (rows x columns)."""
+    from basilisk_cupy.discretization import ccd
+    h, K, R = 1.0 / N, co["K"], co["R"]
+    lib = ccd.ccd_matrices(N + 1, h, "extrapolate", "extrapolate")
+    D1, D2 = np.asarray(lib[0], float), np.asarray(lib[1], float)
+    base = O._t6_wall_lib(D1, D2, h)
+    E, I = np.zeros_like(base), np.eye(N + 1)
+    a, b, g = (np.asarray(co[k], float) for k in ("alpha", "beta", "gamma"))
+    if random:
+        rng = np.random.default_rng(0)
+        a, b, g = (0.05 * rng.standard_normal(a.shape) for _ in range(3))
+    for i in range(K):
+        for r in range(R + 1):
+            E[i] += left * (a[i, r] * I[r] + b[i, r] * h * D1[r] + g[i, r] * h * h * D2[r])
+            E[N - 1 - i] += (mirror[0] * a[i, r] * I[N - r] + mirror[1] * b[i, r] * h * D1[N - r]
+                             + mirror[2] * g[i, r] * h * h * D2[N - r])
+    Dn = base + E + (0.0 if delta is None else delta)
+    Hc, Hv = np.ones(N), np.ones(N + 1)
+    Hc[:K], Hc[N - K:] = co["hc"], np.asarray(co["hc"])[::-1]
+    nv = len(co["hv"])
+    Hv[:nv], Hv[N + 1 - nv:] = co["hv"], np.asarray(co["hv"])[::-1]
+    G = -(base / h).T / Hv[:, None] if G_from_lib else -(Dn / h).T / Hv[:, None]
+    return {"D": Dn / h, "scale": 1.0 / h, "h": h, "Hc": Hc, "Hv": Hv, "G": G, "lib": lib,
+            "lo": lo, "hi": "extrapolate", "K": K, "R": R}
+
+
+def _hidden(N, rows, amp=1e-3):
+    """s (x) v: a 4th difference over 5 rows times a 4th difference over 5 far columns -- every cubic row and column
+    moment of #518 77.2 stays (invisible to the gate's check 5); only checks 2 / 3 can see it."""
+    d = np.zeros((N, N + 1))
+    s4 = np.array([1.0, -4.0, 6.0, -4.0, 1.0])
+    j0 = (3 * N) // 4
+    for q, i in enumerate(rows):
+        d[i, j0:j0 + 5] = amp * s4[q] * s4
+    return d
+
+
+def check_t6_wall():
+    """G #145 7456753279 + D 7456784210 (F): the wall T6 (type C) gate -- known answers, each check's own violation,
+    the table dispatch."""
+    import hashlib
+    import inspect as _i
+    import json
+    W = "CCD から導いた作用素"
+    with open(WALL_T6_TABLE, "rb") as fh:
+        assert hashlib.sha256(fh.read()).hexdigest() == WALL_T6_SHA
+    main_ = {k: v for k, v in json.load(open(WALL_T6_TABLE, encoding="utf-8")).items()
+             if k in ("K", "R", "alpha", "beta", "gamma", "hc", "hv")}
+    narrow = _wall_coeffs(5, 5)
+    assert narrow["residual"] < 1e-12 and np.allclose(narrow["hv"][:6], [0.3488, 1.2263, 0.9558, 0.9123, 1.0758, 0.9811],
+                                                      atol=1e-4)
+    for N, co in ((24, main_), (64, main_), (128, main_), (64, narrow), (128, narrow)):
+        cls, why = O.classify_t6_wall(_t6_wall(N, co))
+        assert cls == W and why.startswith(O.T6_WALL_LABEL), (N, co["K"], why)
+    N = 64
+    no_corr = dict(main_, alpha=np.zeros((10, 11)), beta=np.zeros((10, 11)), gamma=np.zeros((10, 11)))
+    cases = {
+        "5: the library's closure as it is": _t6_wall(N, no_corr),
+        "5: random type-C coefficients": _t6_wall(N, main_, random=True),
+        "3: an end-row correction out of the span": _t6_wall(N, main_, delta=_hidden(N, range(5))),
+        "2: an interior change": _t6_wall(N, main_, delta=_hidden(N, range(30, 35))),
+        "4: G not from D": _t6_wall(N, main_, G_from_lib=True),
+        "1: the material is not the CCD with the declared closure": _t6_wall(N, main_, lo="dirichlet"),
+        "3 loose: far out of the span": _t6_wall(N, main_, delta=_hidden(N, range(5), amp=1e3)),
+        "5 right: the right wall not mirrored": _t6_wall(N, main_, mirror=(1.0, 1.0, 1.0)),
+        "5 left: the left wall's correction reversed": _t6_wall(N, main_, left=-1.0),
+    }
+    r = _t6_wall(N, main_)
+    r["R"] = 9                                                                       # declared R below the points used
+    assert O.classify_t6_wall(r)[0] == "未知"
+    for i in (1, N - 1):                                  # a wall-side Hv: only that wall's column moments see it
+        r = _t6_wall(N, main_)
+        r["Hv"] = r["Hv"].copy()
+        r["Hv"][i] *= 1.01
+        r["G"] = -r["D"].T / r["Hv"][:, None]
+        assert O.classify_t6_wall(r)[0] == "未知", i
+    for i, v in ((N // 2, -1.0), (N // 2, 2.0), (10, 0.5)):                       # D 7456859643: interior Hc
+        r = _t6_wall(N, main_)
+        r["Hc"] = r["Hc"].copy()
+        r["Hc"][i] = v
+        assert O.classify_t6_wall(r)[0] == "未知", (i, v)
+    for name, r in cases.items():
+        assert O.classify_t6_wall(r)[0] == "未知", name
+    r = _t6_wall(N, main_)
+    r["Hv"] = np.diag(r["Hv"])
+    assert O.classify_t6_wall(r)[0] == "未知"                                       # weights not diagonal
+    r = _t6_wall(N, dict(main_, hv=-np.asarray(main_["hv"])))
+    assert O.classify_t6_wall(r)[0] == "未知"                                       # a weight not positive
+
+    def wall_t6_probe(n):
+        return _t6_wall(n, main_)
+    name = O.name_of(wall_t6_probe)
+    with open(_i.getsourcefile(wall_t6_probe), "rb") as fh:
+        sha = hashlib.sha256(fh.read()).hexdigest()
+    saved = dict(O.TABLE)
+    try:
+        O.TABLE[name] = (W, sha, O.T6_WALL)                  # the table dispatch: the adapter T6_WALL
+        with O.trace() as tr:
+            O.call(wall_t6_probe, 64)
+        ops = O.space_record(tr)["space_ops"]
+        assert [(o["symbol"], o["table"]) for o in ops] == [(W, "OK")], ops
+    finally:
+        O.TABLE.clear()
+        O.TABLE.update(saved)
+
+
+def check_t6_wall_parts():
+    """E #572 7456881505 / 7456895573: each part of the wall gate on its own inputs (check 5 would otherwise hide
+    the parts' own errors): the interior rows' range and its scale, the span's three components / mirror / rows /
+    both walls, the weights, the cubic moment and its length L = R + K, the shape guard, the returned name."""
+    from basilisk_cupy.discretization import ccd
+    assert O.T6_WALL_LABEL == "CCD から導いた作用素:wall-T6-C" and O.T6_WALL == "classify_t6_wall"
+    N, K, R = 48, 10, 10
+    h = 1.0 / N
+    lib = ccd.ccd_matrices(N + 1, h, "extrapolate", "extrapolate")
+    D1, D2 = np.asarray(lib[0], float), np.asarray(lib[1], float)
+    I = np.eye(N + 1)
+    # interior rows: exactly K .. N - K - 1, scaled by big (not by E)
+    for i, want in ((K - 1, 0.0), (K, 1e-6), (N - K - 1, 1e-6), (N - K, 0.0)):
+        E = np.zeros((N, N + 1))
+        E[i, N // 2] = 1e-6
+        assert O._t6_wall_inner(E, K, 1.0) == want, (i, want)
+    # span: a random type C with all three components on both walls is inside; each component / mirror / row alone
+    rng = np.random.default_rng(3)
+    E = np.zeros((N, N + 1))
+    for i in range(K):
+        for r in range(R + 1):
+            a, b, g = rng.standard_normal(3)
+            E[i] += a * I[r] + b * h * D1[r] + g * h * h * D2[r]
+            a, b, g = rng.standard_normal(3)
+            E[N - 1 - i] += a * I[N - r] + b * h * D1[N - r] + g * h * h * D2[N - r]
+    assert O._t6_wall_span(E, D1, D2, h, K, R, 1.0) < 1e-12
+    for comp in range(3):                                  # one component alone, at both walls
+        E1 = np.zeros((N, N + 1))
+        E1[0] = (I[R], h * D1[R], h * h * D2[R])[comp]
+        E1[N - 1] = (I[N - R], h * D1[N - R], h * h * D2[N - R])[comp]
+        assert O._t6_wall_span(E1, D1, D2, h, K, R, 1.0) < 1e-12, comp
+    for i in (0, K - 1, N - K, N - 1):                     # a row out of the span, each end row alone
+        E1 = np.zeros((N, N + 1))
+        E1[i, N // 2] = 1.0
+        assert O._t6_wall_span(E1, D1, D2, h, K, R, 1.0) > 0.1, i
+    E1 = np.zeros((N, N + 1))
+    E1[N - 1] = I[N - R - 1]                               # one point beyond the right wall's R + 1 points
+    assert O._t6_wall_span(E1, D1, D2, h, K, R, 1.0) > 1e-3
+    E1 = np.zeros((N, N + 1))
+    E1[0] = I[R + 1]                                       # the same at the left wall
+    assert O._t6_wall_span(E1, D1, D2, h, K, R, 1.0) > 1e-3
+    B = np.array([v for r in range(R + 1) for v in (I[r], h * D1[r], h * h * D2[r])])
+    S = np.linalg.svd(B, compute_uv=False)
+    assert np.linalg.matrix_rank(B, tol=1e-12 * S[0]) == R + 3                         # G: rank R + 3
+    # weights
+    assert O._t6_wall_weights_ok(np.ones(N), np.ones(N + 1))
+    for Hc, Hv in ((-np.ones(N), np.ones(N + 1)), (np.ones(N), -np.ones(N + 1))):
+        assert not O._t6_wall_weights_ok(Hc, Hv)
+    # the cubic moment alone, and its length L = R + K: s (rows, 4th difference) x v (columns, 3rd difference)
+    s4, v3, amp = np.array([1.0, -4.0, 6.0, -4.0, 1.0]), np.array([-1.0, 3.0, -3.0, 1.0]), 1e-6
+    d = np.zeros((N, N + 1))
+    for q in range(5):
+        d[K + q, 20:24] = amp * s4[q] * v3
+    import json
+    main_ = {k: v for k, v in json.load(open(WALL_T6_TABLE, encoding="utf-8")).items()
+             if k in ("K", "R", "alpha", "beta", "gamma", "hc", "hv")}
+    r = _t6_wall(N, main_)
+    Dn = r["D"] / r["scale"]
+    m0 = max(O._t6_wall_order3(Dn, r["Hc"], r["Hv"], K, R),
+             O._t6_wall_order3(-Dn[::-1, ::-1], r["Hc"][::-1], r["Hv"][::-1], K, R))
+    m = O._t6_wall_order3(Dn + d, r["Hc"], r["Hv"], K, R)
+    want = 6.0 * amp * 6.0 / (R + K) ** 3                  # the 3rd difference of j^3 is 6; max |s| = 6
+    assert m0 < 1e-13 and abs(m - want) < 1e-6 * want, (m0, m, want)
+    # the shape guard: N < 2K + 1
+    from basilisk_cupy.discretization import ccd as _c
+    small = {"D": np.zeros((15, 16)), "scale": 1.0, "h": 1 / 15, "K": 10, "R": 10,
+             "lib": _c.ccd_matrices(16, 1 / 15, "extrapolate", "extrapolate"), "lo": "extrapolate", "hi": "extrapolate",
+             "Hc": np.ones(15), "Hv": np.ones(16), "G": np.zeros((16, 15))}
+    assert O.classify_t6_wall(small) == ("未知", "形が違う")
+
+
+def test_t6_wall_parts():
+    check_t6_wall_parts()
+
+
+def test_t6_wall():
+    check_t6_wall()
+
+
 def test_t6():
     check_t6()
 
@@ -401,6 +636,36 @@ def test_table_pinned():
 
 # ---- mutants of the module's own lines ----------------------------------------------------------------------------
 MUTANTS = [
+    ("wall: interior check dropped", "    if inner > TOL:\n        return \"未知\", \"内部の行が", "    if False:\n        return \"未知\", \"内部の行が"),
+    ("wall: span to R + 1", "        pts = [r if side == 0 else N - r for r in range(R + 1)]", "        pts = [r if side == 0 else N - r for r in range(R + 2)]"),
+    ("wall: material check dropped", "    if cls != \"CCD\":\n        return \"未知\", \"材料が", "    if False:\n        return \"未知\", \"材料が"),
+    ("wall: pair check dropped", "    if G.shape != gref.shape or gerr > TOL:", "    if False:"),
+    ("wall: named CCD", "    return \"CCD から導いた作用素\", \"%s（K = %d", "    return \"CCD\", \"%s（K = %d"),
+    ("wall: TOL loose", "    if worst > TOL:\n        return \"未知\", \"端の行が CCD", "    if worst > 1.0:\n        return \"未知\", \"端の行が CCD"),
+    ("wall: order-3 check dropped", "    if o3 > TOL:", "    if False:"),
+    ("wall: interior rows' Hc not checked", "        rows = ((j[None, :] - c[:, None]) ** k * Dn).sum(axis=1)\n        want = Hc if k == 1 else np.zeros(N)",
+     "        rows = ((j[None, :] - c[:K, None]) ** k * Dn[:K]).sum(axis=1)\n        want = Hc[:K] if k == 1 else np.zeros(K)"),
+    ("wall: left wall not checked", "    o3 = max(_t6_wall_order3(Dn, Hc, Hv, K, R),", "    o3 = max(0.0,"),
+    ("wall: right wall not checked", "             _t6_wall_order3(-Dn[::-1, ::-1], Hc[::-1], Hv[::-1], K, R))", "             0.0)"),
+    # E #572 7456881505 (the strings follow the parts' functions). Not here, equivalent on the gate's inputs:
+    # "span drops D1" / "span drops D2" ({e_r, D1[r]} and {e_r, D2[r]} already span the same rank-(R + 3) space) and
+    # "svd cut loose 1e-3" (the kept singular values are >= 2e-3 of the largest, the rest <= 1e-17; N = 48, R = 10)
+    ("E inner skips first row", "    return float(np.abs(E[K:N - K]).max()) / big if", "    return float(np.abs(E[K + 1:N - K]).max()) / big if"),
+    ("E inner skips last row", "    return float(np.abs(E[K:N - K]).max()) / big if", "    return float(np.abs(E[K:N - K - 1]).max()) / big if"),
+    ("E inner norm by E", "    return float(np.abs(E[K:N - K]).max()) / big if", "    return float(np.abs(E[K:N - K]).max()) / max(float(np.abs(E).max()), 1e-300) if"),
+    ("E svd cut none", "        P = U[:, S > 1e-12 * S[0]]", "        P = U[:, S > 0]"),
+    ("E mirror pts N-r-1", "        pts = [r if side == 0 else N - r for r in range(R + 1)]", "        pts = [r if side == 0 else N - r - 1 for r in range(R + 1)]"),
+    ("E span drops e_r", "(I[r], h * D1[r], h * h * D2[r])])\n        U, S", "(h * D1[r], h * h * D2[r])])\n        U, S"),
+    ("E right rows skip one", "        for i in (range(K) if side == 0 else range(N - K, N)):", "        for i in (range(K) if side == 0 else range(N - K + 1, N)):"),
+    ("E left rows skip one", "        for i in (range(K) if side == 0 else range(N - K, N)):", "        for i in (range(1, K) if side == 0 else range(N - K, N)):"),
+    ("E only left side", "    for side in (0, 1):\n        pts", "    for side in (0,):\n        pts"),
+    ("E positivity Hv only", "    return bool(np.all(Hv > 0) and np.all(Hc > 0))", "    return bool(np.all(Hv > 0))"),
+    ("E positivity Hc only", "    return bool(np.all(Hv > 0) and np.all(Hc > 0))", "    return bool(np.all(Hc > 0))"),
+    ("E order3 k range 3", "    for k in range(4):\n        rows =", "    for k in range(3):\n        rows ="),
+    ("E order3 L = R", "    L = R + K\n", "    L = R\n"),
+    ("E shape guard N < K", "if D.shape != (N, N + 1) or N < 2 * K + 1:", "if D.shape != (N, N + 1) or N < K:"),
+    ("E label changed", "T6_WALL_LABEL = \"CCD から導いた作用素:wall-T6-C\"", "T6_WALL_LABEL = \"CCD から導いた作用素:wall-T6-X\""),
+    ("wall: dispatch dropped", "        elif row[2] == T6_WALL:", "        elif False:"),
     ("d2 not required", "        if s2 is not None and _match(s2, R[\"d2\"]) == \"CCD\":", "        if True:"),
     ("uniform ignored", "    if not uniform:\n        return \"未知\"", "    if False:\n        return \"未知\""),
     ("table ignored", "    bad = [o for o in ops if o[\"table\"] != \"OK\"]", "    bad = []"),
@@ -455,7 +720,7 @@ def test_mutants_fail(name, old, new, monkeypatch):
             monkeypatch.setattr(O, k, mod.__dict__[k])
     failed = False
     for fn in (check_known_answers, check_mutants_m, test_table_pinned, check_review_cases, check_review_cases_2,
-               check_d2_and_string_adapters, check_d2_branches, check_t6):
+               check_d2_and_string_adapters, check_d2_branches, check_t6, check_t6_wall, check_t6_wall_parts):
         try:
             fn()
         except (Exception, pytest.fail.Exception):             # noqa: BLE001 -- a wrong result or a crash
