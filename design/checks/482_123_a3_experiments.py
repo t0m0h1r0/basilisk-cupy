@@ -607,5 +607,36 @@ def measure_diffs():
             print("(b) 密度比 %.0f・%d ステップ：一様な流れ (1, 0.5) から始めた 1 ステップ目の、速度の乱れの最大：%s" % (ratio, st, "、".join(row)))
 
 
+def measure_bbook():
+    """測るだけ：(b) の本で A が読める形の数（A の #518 7464193385）。配置は 86.3 節と同じ（N = 12、μ = 0.05、T = 0.25）。
+    B-3・B-4 の「場ごとの値」：始めの場 ＝ 製造解の t = 0 の点の値（`b_exact(n, 0)`）、右辺 0 で T まで。ステップ n → n + 1 ごとに
+      運動量：`r = |Σ m_{n+1} u_{n+1} − Σ m_n u_n| ÷ (√(Σ m_n) × √(Σ m_n (u_n² + v_n²)))`（成分 x・y ごと。Σ は、その成分の点の上。分母の 1 つ目は、その成分の点の質量の和の平方根＝`‖s_n e‖₂`、2 つ目は `‖g_n‖₂`）。
+      エネルギー：`Σ m_{n+1}(u_{n+1}² + v_{n+1}²) ÷ Σ m_n (u_n² + v_n²) − 1`。
+      質量 m は、(A1m)・(A3) では離散の質量（差分で進めた物）、(A2) では解析の密度の点の値。全てのステップの最大を印字する。
+    B-5 の密度比 10 の行（記録の行）。"""
+    n = 12
+    m2 = n * n
+    ex, ey = np.concatenate([np.ones(m2), np.zeros(m2)]), np.concatenate([np.zeros(m2), np.ones(m2)])
+    for ratio in (3.0, 10.0):
+        for st in (8, 16):
+            bb = B(n, ratio, 0.05, st)
+            for arr in ("A1m", "A3", "A2:S-b", "A2:S-a"):
+                s = np.sqrt(bb.m[0]) if not arr.startswith("A2") else np.sqrt(rho_pts(n, 0.0, bb.c))
+                g = s * b_exact(n, 0.0)
+                wr, we = 0.0, -9.0
+                for k in range(st):
+                    g1, s0, s1 = bb.step(arr, k, g)
+                    for e in (ex, ey):
+                        wr = max(wr, abs(float(e @ (s1 * g1) - e @ (s0 * g))) / (float(np.linalg.norm(s0 * e)) * float(np.linalg.norm(g))))
+                    we = max(we, float(g1 @ g1) / float(g @ g) - 1.0)
+                    g = g1
+                p_ = bb.props(arr)
+                print("(b) 密度比 %.0f・%d ステップ・%s：〔場ごと：始めの場 ＝ 製造解の t = 0、右辺 0〕運動量の変化 r の最大 %.3e、エネルギーの比 − 1 の最大 %+.3e｜〔作用素〕運動量の残り %.3e、`‖ΦΠ‖₂ − 1` %+.2e"
+                      % (ratio, st, arr, wr, we, p_[1], p_[0]))
+    for arr in ("A1m", "A3", "A2:S-b"):
+        d, ex_ = b_order(arr, n, 10.0, 0.05, (8, 16, 32, 64))
+        print("(b) 密度比 10・%s：逐次の差（8-16・16-32・32-64）%s、比 %.3f・%.3f。64 ステップの製造解との差 %.3e" % (arr, "・".join("%.4e" % x for x in d), d[0] / d[1], d[1] / d[2], ex_))
+
+
 if __name__ == "__main__":
-    entry10(tools, main, {"spec": measure_spec, "diffs": measure_diffs, "split": measure_split, "v4": measure_v4, "v7": measure_v7, "v1": measure_v1}, PRED, TOOLS, __file__)
+    entry10(tools, main, {"spec": measure_spec, "diffs": measure_diffs, "split": measure_split, "v4": measure_v4, "v7": measure_v7, "v1": measure_v1, "bbook": measure_bbook}, PRED, TOOLS, __file__)
