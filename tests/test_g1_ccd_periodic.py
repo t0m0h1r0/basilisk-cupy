@@ -195,6 +195,9 @@ def check_m1s():
     r[("CCD", 48, C.M1S_STEPS // 2)] = 5.1e-12
     assert C.m1s_words(r)["M1s-2"]["word"] == "確かめられない（退化）"
     r = m1s_errors()
+    r[("CD", 48, C.M1S_STEPS)] = 5e-12                                   # E 7451377462: CD under 1e-11 -> 退化
+    assert C.m1s_words(r)["M1s-4"]["word"] == "確かめられない（退化）"
+    r = m1s_errors()
     del r[("CD", 24, C.M1S_STEPS)]
     assert C.m1s_words(r)["M1s-4"]["word"] == "確かめられない（本が欠けている）"
 
@@ -239,6 +242,7 @@ MUTANTS_M1S = [
      "if all(0.5 <= e / M1S_FORMULA[n] <= 1.8 for e, n in zip(ec, M1S_NS)) else \"外れ\",\n                      \"errors\": ec, \"over"),
     ("M1s-4 width", "if all(abs(x - 4) <= 0.3 for x in sd)", "if all(abs(x - 4) <= 0.5 for x in sd)"),
     ("pairs (E)", "for i in (1, 2)], e", "for i in (0, 1)], e"),
+    ("degenerate CD (E)", "    elif any(x < 1e-11 for x in ed):", "    elif False:"),
     ("degenerate CCD", "    elif any(x < 1e-11 for x in ec):", "    elif False:"),
 ]
 
