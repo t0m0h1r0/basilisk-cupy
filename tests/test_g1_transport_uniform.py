@@ -51,6 +51,15 @@ def test_copy_of_d_numbers():
     assert "1.3e-16" in d["T-6"] and "1e-3" in d["T-6"] and T.ROUND_PER_STEP == 1.3e-16 and T.LINES["roundoff"] == 1e-3
     assert "1e-11" in d["退化"] and T.DEGEN == 1e-11
     assert T.U0 == (1.0, 0.5) and T.NU == 0.05 and T.T_END == 0.5
+    t9 = d["T-9 本"]
+    for n in T.T9_NS:
+        assert "%.6e" % T.D_T9[n] in t9
+    assert "%.6e" % T.D_T9["premise_e"] in t9 and "+%.4f" % T.D_T9["premise"] in t9
+    assert all("%.3f" % x in t9 for x in T.D_T9["slopes"]) and "9.4e-04" in t9 and T.D_T9["roundoff"] == 9.4e-04
+    assert "N = 32・48・64、ステップ数 65536" in t9 and T.T9_NS == (32, 48, 64) and T.T9_STEPS == 65536
+    assert "32768 と 65536" in t9 and T.T9_PREMISE == (64, 32768)
+    assert "≤ 0.10" in t9 and "6 ± 0.3" in t9 and "0.8〜1.25" in t9 and "≤ 1e-3" in t9
+    assert T.LINES["T-9"] == {"premise": 0.10, "slope": (5.7, 6.3), "ratio": (0.8, 1.25)}
 
 
 def test_runs_cover_the_readings():
@@ -58,7 +67,8 @@ def test_runs_cover_the_readings():
     assert {("M1", "T6", 32, 32768), ("M1", "T6", 32, 65536)} <= ks
     assert {("M1", "T6", n, 65536) for n in (16, 24, 32)} <= ks
     assert {("M1", "T6", 64, s) for s in (64, 128, 256, 512)} <= ks
-    assert len(ks) == len(T.runs()) == 8
+    assert {("M2", "T6", n, 65536) for n in (32, 48, 64)} | {("M2", "T6", 64, 32768)} <= ks
+    assert len(ks) == len(T.runs()) == 12
 
 
 # ---------------------------------------------------------------- synthetic records
@@ -71,6 +81,9 @@ def fake(outdir, over=None, drop=(), t7=(4.0, 4.0)):
     acc = [0.0, d[0], d[0] + d[1], d[0] + d[1] + d[2]]
     for i, s in enumerate(T.T7_STEPS):
         base[("M1", "T6", 64, s)] = 1e-6
+    for n in T.T9_NS:
+        base[("M2", "T6", n, 65536)] = T.D_T9[n]
+    base[("M2", "T6", 64, 32768)] = T.D_T9["premise_e"]
     for k, e in base.items():
         if k in drop:
             continue
@@ -78,7 +91,7 @@ def fake(outdir, over=None, drop=(), t7=(4.0, 4.0)):
         j.update(over.get(k, {}))
         p = os.path.join(outdir, T.name(k))
         json.dump(j, open(p + ".json", "w"))
-        if k[2] == 64:
+        if k[2] == 64 and k[0] == "M1":
             i = T.T7_STEPS.index(k[3])
             np.savez(p + ".npz", u=np.full((2, 2), acc[i]), v=np.zeros((2, 2)))
 
@@ -90,8 +103,10 @@ def W(tmp_path, **kw):
 
 def test_words_hit(tmp_path):
     w = W(tmp_path)
-    assert {k: w[k]["word"] for k in ("T-3", "T-4", "T-5", "T-6", "T-7")} == {k: "当たり" for k in
-                                                                            ("T-3", "T-4", "T-5", "T-6", "T-7")}
+    ks = ("T-3", "T-4", "T-5", "T-6", "T-7", "T-9")
+    assert {k: w[k]["word"] for k in ks} == {k: "当たり" for k in ks}
+    assert abs(w["T-9"]["premise_signed"] - 0.0713) < 1e-3 and abs(w["T-9"]["roundoff"] - 9.4e-4) < 1e-5
+    assert w["T-9"]["slopes"] == pytest.approx(T.D_T9["slopes"], abs=1e-3)
     assert abs(w["T-4"]["signed"] - 0.0128) < 1e-3
     assert w["T-6"]["over_D"] == pytest.approx([1.0, 1.0, 1.0])
 
@@ -109,6 +124,15 @@ def test_words_hit(tmp_path):
     (dict(drop=[("M1", "T6", 64, 128)]), "T-7", "確かめられない（本が欠けているか無効）"),
     (dict(drop=[("M1", "T6", 64, 128)]), "T-3", "確かめられない（本が欠けている）"),
     (dict(t7=(4.8, 4.0)), "T-7", "外れ"),
+    (dict(over={("M2", "T6", 64, 32768): {"error": T.D_T9[64] * 1.11}}), "T-9", "確かめられない（前提：時間の誤差）"),
+    (dict(over={("M2", "T6", 64, 32768): {"error": T.D_T9[64] * 1.09}}), "T-9", "当たり"),
+    (dict(over={("M2", "T6", 64, 65536): {"error": 8.4e-9}, ("M2", "T6", 64, 32768): {"error": 8.4e-9}}), "T-9",
+     "読めない（前提：丸めの積もり）"),
+    (dict(over={("M2", "T6", 32, 65536): {"error": T.D_T9[32] * 1.26}}), "T-9", "外れ"),
+    (dict(over={("M2", "T6", 48, 65536): {"error": T.D_T9[48] * 0.79}}), "T-9", "外れ"),
+    (dict(over={("M2", "T6", 32, 65536): {"error": T.D_T9[32] * 1.2}}), "T-9", "外れ"),
+    (dict(drop=[("M2", "T6", 48, 65536)]), "T-9", "確かめられない（本が欠けているか無効）"),
+    (dict(over={("M2", "T6", 48, 65536): {"div_max": 2e-12}}), "T-9", "確かめられない（本が欠けているか無効）"),
     (dict(t7=(4.0, 3.2)), "T-7", "外れ"),
     (dict(over={("M1", "T6", 32, 65536): {"error": 9e-12}, ("M1", "T6", 32, 32768): {"error": 9e-12}}), "T-6",
      "確かめられない（退化）"),
@@ -147,3 +171,11 @@ def test_transport_symbol_is_ccd_d1():
 def test_outdir_not_empty_refused(tmp_path):
     (tmp_path / "x").write_text("x")
     assert T.main([str(tmp_path), str(tmp_path / "o.json")]) == 1
+
+
+@pytest.mark.parametrize("val", [{"premise": 0.07, "slope": (5.7, 6.3), "ratio": (0.8, 1.25)},
+                                 {"premise": 0.10, "slope": (5.7, 6.0), "ratio": (0.8, 1.25)},
+                                 {"premise": 0.10, "slope": (5.7, 6.3), "ratio": (0.8, 0.999)}])
+def test_t9_line_mutants_fail(tmp_path, monkeypatch, val):
+    monkeypatch.setitem(T.LINES, "T-9", val)
+    assert W(tmp_path)["T-9"]["word"] != "当たり"

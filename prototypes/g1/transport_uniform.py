@@ -51,6 +51,7 @@ T7_N, T7_STEPS = 64, (64, 128, 256, 512)                 # T-7
 T1_NS = (16, 32, 64, 128)                                # T-1 (operator reading)
 T8_NS, T8_STEPS, T8_NUS = (16, 32, 64), (8, 64, 4096), (NU, 0.0)   # T-8 (operator reading)
 T2_NS = (8, 16)                                          # T-2 (dense operators: 2 n^2 unknowns)
+T9_NS, T9_STEPS, T9_PREMISE = (32, 48, 64), 65536, (64, 32768)   # T-9 (D #577 7461381701; #518 76.6, head 43f5b5b)
 
 # D's numbers (#518 76.6, head 193f9bc): the script's values to copy (D: "A の本に写すのは 76.6 節の表")
 D_T1 = {16: -1.1165e-4, 32: -1.0726e-4, 64: -1.0618e-4, 128: -1.0589e-4}
@@ -60,8 +61,11 @@ D_T5 = (5.996, 5.988)
 D_T6 = {16: 7.1368e-07, 24: 6.2746e-08, 32: 1.1205e-08}
 D_T7 = (4.006, 4.003)
 D_T8 = 2.3e-14
+D_T9 = {32: 5.806901e-07, 48: 5.054353e-08, 64: 9.025343e-09, "premise_e": 9.669040e-09, "premise": 0.0713,
+        "slopes": (6.021, 5.989), "roundoff": 9.4e-04}
 LINES = {"T-1": {"slope": (5.8, 6.2), "ratio": (0.9, 1.1)}, "T-2": 1e-12, "T-3": 1e-12, "T-4": 0.10,
-         "T-5": (5.7, 6.3), "T-6": (0.8, 1.25), "T-7": (3.3, 4.7), "T-8": 1e-12, "roundoff": 1e-3}
+         "T-5": (5.7, 6.3), "T-6": (0.8, 1.25), "T-7": (3.3, 4.7), "T-8": 1e-12, "roundoff": 1e-3,
+         "T-9": {"premise": 0.10, "slope": (5.7, 6.3), "ratio": (0.8, 1.25)}}
 ROUND_PER_STEP = 1.3e-16                                  # #566: the roundoff estimate per step (D 76.6 "使い方")
 
 PRED = {
@@ -89,7 +93,15 @@ PRED = {
             "A": "組んだ輸送の作用素の記号と、CCD の D₂ の記号から、SDIRK2 の R を全てのモードで計算し、18 組の max|R| − 1 ≤ 1e-12"},
     "T-9": {"D": "76.6 T-9：M2 の空間の次数（時間について厳密、N = 32・48・64・96）。T₄：3.927・3.965・3.982、T₆：6.020・6.016・6.004。"
                  "線 T₄：4 ± 0.2、T₆：6 ± 0.3",
-            "A": "この本には入れない（台本の値は時間について厳密：本のステップ数と前提を D に聞く。PR 本文）"},
+            "A": "（76.4 の時間について厳密な値は読まない。下の T-9 本で読む）"},
+    "T-9 本": {"D": "#577 7461381701（#518 76.6、head 43f5b5b。未監修）：M2・T₆・U = (1, 0.5)、N = 32・48・64、ステップ数 65536 の誤差 "
+                    "5.806901e-07・5.054353e-08・9.025343e-09、線 台本の値の 0.8〜1.25 倍。空間の次数（傾き 2 つ）6.021・5.989、線 6 ± 0.3。"
+                    "前提（時間の誤差）：N = 64 で 32768 と 65536 ステップの誤差の差 ÷ 後者 +0.0713（32768 ステップの誤差 9.669040e-09）、"
+                    "線 ≤ 0.10（外れたら T-9 を読まない）。前提（丸めの積もり）：1.3e-16 × 65536 ÷ e(64) = 9.4e-04、線 ≤ 1e-3"
+                    "（外れた時は「読めない」）。N = 96 は読まない",
+               "A": "M2・T₆・65536 ステップ：e(N) ÷ 台本の値が 3 つとも [0.8, 1.25]、傾き log(e₃₂/e₄₈)/log(48/32) と "
+                    "log(e₄₈/e₆₄)/log(64/48) が共に [5.7, 6.3]。前提 2 つ（|e(64, 32768) − e(64, 65536)| ÷ e(64, 65536) ≤ 0.10、"
+                    "1.3e-16 × 65536 ÷ e(64, 65536) ≤ 1e-3）のどちらかが外れたら、両方の語を読まない"},
     "退化": {"D": "76.4：誤差が 1e-11 より小さい本は読まない。", "A": "読む本の誤差のどれかが 1e-11 未満なら、その行を読まない"},
 }
 
@@ -344,6 +356,7 @@ def runs():
     out = [("M1", "T6", n, s) for n, s in T4_RUNS]
     out += [("M1", "T6", n, T5_STEPS) for n in T5_NS if (n, T5_STEPS) not in T4_RUNS]
     out += [("M1", "T6", T7_N, s) for s in T7_STEPS]
+    out += [("M2", "T6", n, T9_STEPS) for n in T9_NS] + [("M2", "T6") + T9_PREMISE]
     return out
 
 
@@ -418,10 +431,33 @@ def words(outdir):
         rt = [d[0] / d[1], d[1] / d[2]]
         w["T-7"] = {"word": "当たり" if all(LINES["T-7"][0] <= x <= LINES["T-7"][1] for x in rt) else "外れ",
                     "ratios": rt, "differences": d, "D": D_T7}
+    w["T-9"] = t9_word([e(("M2", "T6", n, T9_STEPS)) for n in T9_NS], e(("M2", "T6") + T9_PREMISE))
     w["invalid"] = sorted(name(k) for k in bad)
     w["missing"] = miss
     w["errors"] = {name(k): {x: j[x] for x in ("error", "error_u", "error_v", "div_max", "mom_max")} for k, j in r.items()}
     return w
+
+
+def t9_word(es, ep):
+    """T-9 (M2, the run): es = e(N) at 65536 steps for N = 32, 48, 64; ep = e(64, 32768). None = missing or invalid."""
+    L = LINES["T-9"]
+    if any(x is None for x in es) or ep is None:
+        return {"word": "確かめられない（本が欠けているか無効）"}
+    if min(es) < DEGEN:
+        return {"word": "確かめられない（退化）", "errors": es}
+    pr = (ep - es[-1]) / es[-1]
+    ro = ROUND_PER_STEP * T9_STEPS / es[-1]
+    sl = [math.log(es[i] / es[i + 1]) / math.log(T9_NS[i + 1] / T9_NS[i]) for i in (0, 1)]
+    rt = [x / D_T9[n] for x, n in zip(es, T9_NS)]
+    out = {"errors": es, "premise_signed": pr, "roundoff": ro, "slopes": sl, "over_D": rt, "D": D_T9}
+    if abs(pr) > L["premise"]:
+        out["word"] = "確かめられない（前提：時間の誤差）"
+    elif ro > LINES["roundoff"]:
+        out["word"] = "読めない（前提：丸めの積もり）"
+    else:
+        ok = all(L["slope"][0] <= x <= L["slope"][1] for x in sl) and all(L["ratio"][0] <= x <= L["ratio"][1] for x in rt)
+        out["word"] = "当たり" if ok else "外れ"
+    return out
 
 
 def main(argv=None):
