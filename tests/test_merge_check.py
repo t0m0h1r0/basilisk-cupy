@@ -259,7 +259,8 @@ esac
 import base64      # noqa: E402
 import hashlib     # noqa: E402
 
-GATE_SRC = b"# the gate\nSCOPE = 'x'\n"                           # prototypes/opclass.py on main (fake)
+SCOPE = "周期・一様の記号の照合（壁は見ない）"
+GATE_SRC = ('# the gate\nSCOPE = "%s"\n' % SCOPE).encode()           # prototypes/opclass.py on main (fake)
 GATE_SRC_SHA = hashlib.sha256(GATE_SRC).hexdigest()
 
 
@@ -303,11 +304,48 @@ def ident(kind="同一", need="CCD", label="CCD", out="docs/figures/gate.json", 
           cite="basilisk_cupy/ccd.py::ccd_d1", extra=""):
     regen = regen if regen is not None else "`python prototypes/opclass.py --gate x` head `2a0d7a1` 出力 `%s`" % sha16(out.split("#")[0])
     return ("【C 監修】#9（head `2a0d7a1`）：**判定：OK**\n方式の同一性：%s\n要る類：%s\n門の名札：%s\n門の出力：%s\n"
-            "門の再生成：%s\n引用：%s%s" % (kind, need, label, out, regen, cite, extra))
+            "門の再生成：%s\n門の範囲：%s\n引用：%s%s" % (kind, need, label, out, regen, SCOPE, cite, extra))
 
 
-def reasons(body, changed=(), e_body=""):
-    return MC.identity_reasons(body, FETCH, H, FETCH_MAIN, changed, e_body)
+def reasons(body, changed=(), e_body="", compare=None, fetch=None, fetch_main=None):
+    return MC.identity_reasons(body, fetch or FETCH, H, fetch_main or FETCH_MAIN, changed, e_body, compare)
+
+
+G = "3" * 40                                                        # the commit the gate ran at (the PR head's parent)
+LATER = dict(ID_TREE, **{"docs/figures/gate.json": gate("CCD", head=G)})
+
+
+def regen_g(path="docs/figures/gate.json"):
+    return "`python prototypes/opclass.py x` head `3333333` 出力 `%s`" % hashlib.sha256(LATER[path]).hexdigest()[:16]
+
+
+def test_output_committed_after_the_run():
+    """C 7449814196 重要 1・F 7449821192：門は G で走り、出力は子のコミット（PR の head）に入る。"""
+    ahead = lambda only: (lambda base: {"status": "ahead", "behind_by": 0, "files": only} if base == G else None)  # noqa: E731
+    ok = ident(regen=regen_g())
+    assert reasons(ok, compare=ahead(["docs/figures/gate.json"]), fetch=LATER.get) == []
+    assert reasons(ok, compare=ahead(["docs/figures/gate.json", "docs/notes/x.md"]), fetch=LATER.get) == []
+    cases = [
+        (ahead(["docs/figures/gate.json", "basilisk_cupy/ccd.py"]), ok, "の他が変わった"),
+        (lambda b: {"status": "diverged", "behind_by": 1, "files": []}, ok, "子孫でない"),
+        (lambda b: {"status": "ahead", "behind_by": 1, "files": []}, ok, "子孫でない"),
+        (lambda b: {"status": "behind", "behind_by": 0, "files": []}, ok, "子孫でない"),
+        (lambda b: None, ok, "比べが読めない"),
+        (None, ok, "比べが読めない"),
+        (lambda b: {"status": "ahead", "behind_by": 0, "files": ["docs/x%d" % i for i in range(300)]}, ok, "多すぎて"),
+        (ahead(["docs/figures/gate.json"]), ident(regen=regen_g().replace("3333333", "2a0d7a1")), "門の再生成の head"),
+    ]
+    for cmp_, body, frag in cases:
+        r = reasons(body, compare=cmp_, fetch=LATER.get)
+        assert any(frag in x for x in r), (frag, r)
+    bad = dict(LATER, **{"docs/figures/gate.json": gate("CCD", head="zz")})
+    assert any("40 桁" in x for x in reasons(ok, compare=ahead([]), fetch=bad.get))
+
+
+def test_scope_line():                                    # C 軽微 2・F：門の SCOPE を C の行に写す
+    assert any("門の範囲" in x for x in reasons(ident().replace("\n門の範囲：" + SCOPE, "")))
+    assert any("門の範囲" in x for x in reasons(ident().replace("門の範囲：" + SCOPE, "門の範囲：周期")))
+    assert any("SCOPE が無い" in x for x in reasons(ident(), fetch_main={"prototypes/opclass.py": b"x = 1\n"}.get))
 
 
 def test_identity_line_required_and_not_applicable_passes():
@@ -364,7 +402,7 @@ def test_identity_refusals():
         (ident(out="docs/figures/big.json", regen="`x` head `2a0d7a1` 出力 `%s`" % ("0" * 16)), "1 MB"),
         (ident(out="docs/figures/gate.json#scheme"), "鍵が無い"),
         (ident(out="docs/figures/gate.txt", regen="`x` head `2a0d7a1` 出力 `%s`" % ("0" * 16)), "門の出力の形が違う"),
-        (ident(out="docs/figures/gate_oldhead.json"), "PR の今の head"),                         # F (a)：今の head
+        (ident(out="docs/figures/gate_oldhead.json"), "比べが読めない"),                         # 子孫かを読めない
         (ident(out="docs/figures/gate_badcode.json"), "main と違う"),                            # F (a)：main の門のコード
         (ident(regen="`x` head `2a0d7a1` 出力 `%s`" % ("0" * 16)), "C が再生成した門の出力"),     # F (b)：手書きの出力
         (ident(regen="`x` head `1111111` 出力 `%s`" % sha16("docs/figures/gate.json")), "門の再生成の head"),
@@ -428,50 +466,162 @@ def test_gate_keys_match_the_gate_code():
         assert c in src, c
 
 
-def test_main_identity_reads_files_at_the_checked_head(tmp_path):
-    """統合：main() が、C の最新の OK の同一性の行を、確かめた head の木と main の木（gh api contents?ref=）で照らす。"""
+FAKE_GH_GIT = r"""#!/usr/bin/env python3
+import base64, json, os, subprocess, sys
+d = os.path.dirname(os.path.abspath(__file__)); repo = open(os.path.join(d, "repo")).read().strip()
+git = lambda *a: subprocess.run(["git", "-C", repo] + list(a), capture_output=True, text=False)
+url = next((x for x in sys.argv[1:] if x.startswith("repos/")), "")
+if "pulls/498/files" in url:
+    sys.stdout.write(open(os.path.join(d, "files.json")).read())
+elif url.endswith("pulls/498"):
+    h = git("rev-parse", "pr").stdout.decode().strip()
+    print(json.dumps({"sha": h, "body": json.loads(open(os.path.join(d, "body")).read())}))
+elif "issues/498/comments" in url:
+    sys.stdout.write(open(os.path.join(d, "comments.json")).read())
+elif "/contents/" in url:
+    path, ref = url.split("/contents/", 1)[1].split("?ref=")
+    p = git("show", "%s:%s" % (ref, path))
+    if p.returncode:
+        sys.exit(1)
+    print(json.dumps({"content": base64.b64encode(p.stdout).decode(), "encoding": "base64", "size": len(p.stdout)}))
+elif "/compare/" in url:
+    base, head = url.split("/compare/", 1)[1].split("...")
+    anc = git("merge-base", "--is-ancestor", base, head).returncode == 0
+    behind = int(git("rev-list", "--count", "%s..%s" % (head, base)).stdout or b"0")
+    files = git("diff", "--name-only", base, head).stdout.decode().split()
+    print(json.dumps({"status": ("identical" if base == head else "ahead") if anc else "diverged", "behind_by": behind,
+                      "files": files}))
+else:
+    sys.exit(9)
+"""
+
+
+def test_main_identity_with_a_real_git_tree(tmp_path):
+    """統合（C 7449814196 重要 1）：本物の git の木。main＝G（門のコードと作用素）、門は G で走り、出力は子のコミット
+    pr に入る。偽の gh は、その木から contents・compare を答える。"""
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    g = lambda *a: subprocess.run(["git", "-C", str(repo)] + list(a), check=True, capture_output=True, text=True).stdout.strip()  # noqa: E731
+    g("init", "-q", "-b", "main")
+    g("config", "user.email", "t")
+    g("config", "user.name", "t")
+    (repo / "basilisk_cupy").mkdir()
+    (repo / "basilisk_cupy" / "ccd.py").write_bytes(CCD_SRC)
+    (repo / "prototypes").mkdir()
+    (repo / "prototypes" / "opclass.py").write_bytes(GATE_SRC)
+    g("add", "-A")
+    g("commit", "-q", "-m", "G")
+    G_ = g("rev-parse", "HEAD")
+    out = {"space_operator_class": "CCD", "status": "OK", "reason": "CCD", "need": "CCD", "gate_sha256": GATE_SRC_SHA,
+           "head": G_, "space_ops": FAKE_OPS}
+    raw = json.dumps(out, sort_keys=True, indent=1, ensure_ascii=False).encode() + b"\n"     # 門の固定の書き方
+    g("checkout", "-q", "-b", "pr")
+    (repo / "docs" / "figures").mkdir(parents=True)
+    (repo / "docs" / "figures" / "gate.json").write_bytes(raw)
+    g("add", "-A")
+    g("commit", "-q", "-m", "output")
     b = tmp_path / "bin"
     b.mkdir()
+    (b / "repo").write_text(str(repo))
     (b / "body").write_text(json.dumps("本文\n\n" + MC.section([])))
-    for ref, tree in ((H, ID_TREE), ("main", MAIN_TREE)):
-        for p, v in tree.items():
-            if v is MC.TOO_BIG:
-                continue
-            q = tmp_path / "tree" / ref / p
-            q.parent.mkdir(parents=True, exist_ok=True)
-            q.write_text(json.dumps({"content": base64.b64encode(v).decode(), "encoding": "base64", "size": len(v)}))
-    (b / "gh").write_text("""#!/usr/bin/env bash
-d="$(dirname "$0")"
-case "$*" in
-  *"pulls/498 --jq "*) echo '{"sha": "%s", "body": '"$(cat "$d/body")"'}' ;;
-  *"issues/498/comments"*) cat "$d/comments.json" ;;
-  *"pulls/498/files"*) cat "$d/files.json" ;;
-  *"/contents/"*"?ref="*" --jq "*)
-     p="${2#*/contents/}"; ref="${p##*\\?ref=}"; p="${p%%\\?ref=*}"
-     [ -f "%s/$ref/$p" ] && cat "%s/$ref/$p" || exit 1 ;;
-  *) exit 9 ;;
-esac
-""" % (H, tmp_path / "tree", tmp_path / "tree"))
+    (b / "gh").write_text(FAKE_GH_GIT)
     (b / "gh").chmod(0o755)
     env = dict(os.environ, PATH="%s:%s" % (b, os.environ["PATH"]))
 
-    def run(c_body, files=(), e_body=E_OK):
+    def run(c_body, files=(), e_body=None):
+        e_body = e_body or "【E 品質保証】#498（head `%s`）：**判定：OK**" % g("rev-parse", "pr")[:7]
         (b / "files.json").write_text(json.dumps([{"filename": f, "status": "added", "deletions": 0} for f in files]))
         (b / "comments.json").write_text(json.dumps([com(c_body, "2026-12-02T14:00:00Z"),
                                                      com(e_body, "2026-12-02T14:01:00Z")]), encoding="utf-8")
         return subprocess.run(["python3", os.path.join(OPS, "merge_check.py"), "498"], env=env,
                               capture_output=True, text=True)
-    ok = ident().replace("#9（head `2a0d7a1`）", "#498（head `2a0d7a1`）")
+    sha16_ = hashlib.sha256(raw).hexdigest()[:16]
+    ok = ident(regen="`python prototypes/opclass.py x` head `%s` 出力 `%s`" % (G_[:7], sha16_)).replace(
+        "#9（head `2a0d7a1`）", "#498（head `%s`）" % g("rev-parse", "pr")[:7])
     r = run(ok)
-    assert r.returncode == 0, r.stdout + r.stderr                                   # 実在の引用・門の答え・再生成が合う
-    for repl, frag in ((("gate.json", "gate_cd.json"), "門の名札"), (("::ccd_d1", "::ccd_d2"), "引用"),
-                       (("gate.json", "gate_badcode.json"), "main と違う"), (("gate.json", "gate_oldhead.json"), "今の head")):
-        r = run(ok.replace(*repl))
-        assert r.returncode == 1 and frag in r.stdout, (frag, r.stdout)
-    r = run(C_OK.split("\n")[0])
+    assert r.returncode == 0, r.stdout + r.stderr                                   # 出力は 1 つ後のコミット
+    r = run(ok.replace(G_[:7], g("rev-parse", "pr")[:7]))
+    assert r.returncode == 1 and "門の再生成の head" in r.stdout, r.stdout           # 再生成は G で
+    r = run(ok.replace(sha16_, "0" * 16))
+    assert r.returncode == 1 and "C が再生成した門の出力" in r.stdout, r.stdout
+    (repo / "basilisk_cupy" / "ccd.py").write_bytes(CCD_SRC + b"\n# changed after the gate\n")
+    g("commit", "-q", "-am", "change the operator after the gate")
+    ok2 = ok.replace(ok.split("\n")[0], "【C 監修】#498（head `%s`）：**判定：OK**" % g("rev-parse", "pr")[:7])
+    r = run(ok2)
+    assert r.returncode == 1 and "の他が変わった" in r.stdout, r.stdout               # 門の後に作用素が変わった
+    r = run(C_OK.split("\n")[0].replace("2a0d7a1", g("rev-parse", "pr")[:7]))
     assert r.returncode == 1 and "方式の同一性" in r.stdout                         # 行が無い
-    na = C_OK.replace("該当なし（作用素を作る・選ぶ PR ではない）", "該当なし")
-    r = run(na, ["prototypes/x.py"])
+    na = "【C 監修】#498（head `%s`）の確認：**判定：OK**。\n方式の同一性：該当なし" % g("rev-parse", "pr")[:7]
+    e_ok = "【E 品質保証】#498（head `%s`）：**判定：OK**" % g("rev-parse", "pr")[:7]
+    r = run(na, ["prototypes/x.py"], e_ok)
     assert r.returncode == 1 and "理由" in r.stdout and MC.E_NA in r.stdout       # 作用素のファイルの該当なし
-    r = run(na + "\n理由：引数の名だけ", ["prototypes/x.py"], E_OK + "\n" + MC.E_NA)
+    r = run(na + "\n理由：引数の名だけ", ["prototypes/x.py"], e_ok + "\n" + MC.E_NA)
     assert r.returncode == 0, r.stdout + r.stderr
+    # PR の枝で門のコードを替え、その門で走らせた出力：門のコードは main の物と照らすので止まる（head の物なら通ってしまう）
+    g("checkout", "-q", "main")
+    g("checkout", "-q", "-B", "pr")
+    v2 = GATE_SRC + b"# the gate changed in the PR\n"
+    (repo / "prototypes" / "opclass.py").write_bytes(v2)
+    g("commit", "-q", "-am", "gate v2")
+    G2 = g("rev-parse", "HEAD")
+    out2 = dict(out, gate_sha256=hashlib.sha256(v2).hexdigest(), head=G2)
+    raw2 = json.dumps(out2, sort_keys=True, indent=1, ensure_ascii=False).encode() + b"\n"
+    (repo / "docs" / "figures").mkdir(parents=True, exist_ok=True)
+    (repo / "docs" / "figures" / "gate.json").write_bytes(raw2)
+    g("add", "-A")
+    g("commit", "-q", "-m", "output v2")
+    ok3 = ident(regen="`x` head `%s` 出力 `%s`" % (G2[:7], hashlib.sha256(raw2).hexdigest()[:16])).replace(
+        "#9（head `2a0d7a1`）", "#498（head `%s`）" % g("rev-parse", "pr")[:7])
+    r = run(ok3)
+    assert r.returncode == 1 and "main と違う" in r.stdout, r.stdout
+
+
+def _fake_run(stdout, code=0, seen=None):
+    def run(argv, **kw):
+        if seen is not None:
+            seen.append(argv)
+        return subprocess.CompletedProcess(argv, code, stdout, "")
+    return run
+
+
+def test_fetch_at_reads_contents_and_tells_too_big():
+    """E 7449988556 要修正：contents API の応答の読み分け（中身・1 MB 超・無い・壊れた応答）。"""
+    real = MC.subprocess.run
+    cases = [(json.dumps({"content": base64.b64encode(b"abc").decode(), "encoding": "base64", "size": 3}), 0, b"abc"),
+             (json.dumps({"content": "", "encoding": "none", "size": 2000000}), 0, MC.TOO_BIG),       # 1 MB 超
+             (json.dumps({"content": "", "encoding": "base64", "size": 2000000}), 0, MC.TOO_BIG),
+             (json.dumps({"content": "", "encoding": "base64", "size": 0}), 0, b""),                  # 空のファイル
+             ("", 1, None),                                                                         # 無い
+             ("not json", 0, None)]
+    try:
+        for out, code, want in cases:
+            seen = []
+            MC.subprocess.run = _fake_run(out, code, seen)
+            assert MC._fetch_at(H)("docs/figures/gate.json") == want, (out, want)
+            assert seen and seen[0][2].endswith("contents/docs/figures/gate.json?ref=%s" % H), seen
+    finally:
+        MC.subprocess.run = real
+
+
+def test_compare_to_reads_status_and_files():
+    real = MC.subprocess.run
+    try:
+        seen = []
+        MC.subprocess.run = _fake_run(json.dumps({"status": "ahead", "behind_by": 0, "files": ["docs/a.json"]}), 0, seen)
+        assert MC._compare_to(H)(G) == {"status": "ahead", "behind_by": 0, "files": ["docs/a.json"]}
+        assert seen[0][2].endswith("compare/%s...%s" % (G, H))
+        seen.clear()
+        assert MC._compare_to(H)("main..x") is None and seen == []                      # 40 桁でなければ呼ばない
+        MC.subprocess.run = _fake_run("", 1)
+        assert MC._compare_to(H)(G) is None
+        MC.subprocess.run = _fake_run("not json", 0)
+        assert MC._compare_to(H)(G) is None
+    finally:
+        MC.subprocess.run = real
+
+
+def test_output_pattern_refuses_query_and_fragment_by_itself():     # E 7449988556 軽微：外側の守りだけで止まる
+    for bad in ("docs/a.json?ref=x", "docs/a.json&x", "docs/%2e%2e/a.json", "/docs/a.json", "docs/a.json#a#b", "docs/a.txt",
+                "docs/a?ref=x&y=b.json", "docs/a.json?ref=main.json"):
+        assert MC.OUTPUT.match(bad) is None, bad
+    assert MC.OUTPUT.match("docs/a.json?ref=x") is None and MC.OUTPUT.match("docs/a.json#k.l").groups() == ("docs/a.json", "k.l")
