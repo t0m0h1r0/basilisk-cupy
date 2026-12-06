@@ -330,3 +330,276 @@ def a_words(a1, a2, a3):
     mm = max(a3[f]["mom_max"] for f in FORMS)
     w["A-5"] = {"word": "当たり" if (dv <= LINES["A-5"] and mm <= LINES["A-5"]) else "外れ", "div_max": dv, "mom_max": mm}
     return w
+
+
+# ---------------------------------------------------------------- V rows (D #518 79.5, head fd41560; #518 7462476643)
+V1_N, V1_SEED = 12, 1
+D_V1 = {"s": 4.0e-18, "c": 8.102217e-03, "Fmax": 2.351056, "q2": 249.167360}
+V4_NS, V4_STEPS, V4_PREMISE = (16, 24, 32), 4096, (32, 2048)
+D_V4 = {"s": {16: 1.361849e-06, 24: 1.195691e-07, 32: 2.132152e-08, "slopes": (6.000, 5.993), "premise_e": 2.159619e-08,
+              "premise": 0.0129, "roundoff": 2.5e-05},
+        "c": {16: 2.726174e-06, 24: 2.300193e-07, 32: 4.020853e-08, "slopes": (6.098, 6.063), "premise_e": 4.048329e-08,
+              "premise": 0.0068, "roundoff": 1.3e-05}}
+V7_N, V7_OMEGA, V7_STEPS = 12, 20.0, (16, 32, 64, 128)
+V7_F1 = {"amp": 1.0, "mean": (0.0, 0.0), "ph": (2.1, 1.3)}
+D_V7 = {"stage": (8.3393e-04, 2.0634e-04, 5.1325e-05), "start": (6.0839e-03, 3.0181e-03, 1.5223e-03)}
+ROUND_PER_STEP = 1.3e-16
+LINES.update({"V-1": {"s": ("<=", 1e-12), "c": (">=", 1e-3)},
+              "V-4": {"value": (0.9, 1.1), "slope": (5.7, 6.3), "premise": 0.10, "roundoff": 1e-3},
+              "V-7": {"stage": (3.7, 4.3), "start": (1.7, 2.3), "value": (0.9, 1.1)}})
+DEGEN = 1e-11
+
+
+def v1_rows():
+    n = V1_N
+    O = ops(n)
+    rng = np.random.default_rng(V1_SEED)
+    q = rng.standard_normal(2 * n * n)
+    F = project(O, rng.standard_normal(2 * n * n))
+    sc = float(q @ q) * float(np.abs(F).max()) * n
+    out = {"Fmax": float(np.abs(F).max()), "q2": float(q @ q)}
+    for tr in ("s", "c"):
+        out[tr] = abs(float(q @ (adv(O, F, tr) @ q))) / sc
+    return out
+
+
+def v1_word(r):
+    ok = {tr: (r[tr] <= x if op == "<=" else r[tr] >= x) for tr, (op, x) in LINES["V-1"].items()}
+    return {"word": "当たり" if all(ok.values()) else "外れ", "values": {k: r[k] for k in ("s", "c")}, "per": ok,
+            "Fmax": r["Fmax"], "q2": r["q2"], "D": D_V1}
+
+
+def v4_runs():
+    return [(n, V4_STEPS, tr) for tr in ("s", "c") for n in V4_NS] + [(V4_PREMISE[0], V4_PREMISE[1], tr) for tr in ("s", "c")]
+
+
+def v4_word(r, tr):
+    """r: {(n, steps, tr): run record}. The words of V-4 for one form (main "s", control "c")."""
+    L, D = LINES["V-4"], D_V4[tr]
+    rec = [r.get((n, V4_STEPS, tr)) for n in V4_NS]
+    pre = r.get((V4_PREMISE[0], V4_PREMISE[1], tr))
+    if any(x is None for x in rec) or pre is None:
+        return {"word": "確かめられない（本が欠けている）"}
+    if any(x["div_max"] > LINES["A-5"] or x["mom_max"] > LINES["A-5"] for x in rec + [pre]):
+        return {"word": "確かめられない（本が無効）"}
+    es = [x["error"] for x in rec]
+    if min(es) < DEGEN:
+        return {"word": "確かめられない（退化）", "errors": es}
+    pr = (pre["error"] - es[-1]) / es[-1]
+    ro = ROUND_PER_STEP * V4_STEPS / es[-1]
+    sl = [math.log(es[i] / es[i + 1]) / math.log(V4_NS[i + 1] / V4_NS[i]) for i in (0, 1)]
+    rt = [x / D[n] for x, n in zip(es, V4_NS)]
+    out = {"errors": es, "premise_signed": pr, "roundoff": ro, "slopes": sl, "over_D": rt,
+           "D": {str(k): v for k, v in D.items()}}
+    if abs(pr) > L["premise"]:
+        out["word"] = "確かめられない（前提：時間の誤差）"
+    elif ro > L["roundoff"]:
+        out["word"] = "読めない（前提：丸めの積もり）"
+    else:
+        ok = all(L["slope"][0] <= x <= L["slope"][1] for x in sl) and all(L["value"][0] <= x <= L["value"][1] for x in rt)
+        out["word"] = "当たり" if ok else "外れ"
+    return out
+
+
+def v7_march(steps, when):
+    """S-a, the time-varying field F(t) = F0 + cos(Omega t) F1 (N = 12, nu = 0.05, no force, u0 = u_exact(0)); the
+    field taken at the stage times ("stage") or at the step's start ("start")."""
+    n = V7_N
+    O = ops(n)
+    F0 = field(n)
+    xu, yu, xv, yv = pts(n)
+    a, ph = V7_F1["amp"], V7_F1["ph"]
+    F1 = project(O, np.concatenate([(a * np.sin(KW * xu + ph[0]) * np.cos(KW * yu + ph[1])).ravel(),
+                                    (-a * np.cos(KW * xv + ph[0]) * np.sin(KW * yv + ph[1])).ravel()]))
+    AV = NU * O["L"]
+    tau = T_END / steps
+    u = u_exact(n, 0.0)
+    gt = GAM * tau
+    div = 0.0
+    for k in range(steps):
+        t = k * tau
+        t1, t2 = (t + gt, t + tau) if when == "stage" else (t, t)
+        A1 = AV - adv(O, F0 + math.cos(V7_OMEGA * t1) * F1, "s")
+        A2 = A1 if t2 == t1 else AV - adv(O, F0 + math.cos(V7_OMEGA * t2) * F1, "s")
+        U1 = Saddle(O, A1, gt)(u)
+        K1 = (U1 - u) / gt
+        u = Saddle(O, A2, gt)(u + (1 - GAM) * tau * K1)
+        div = max(div, float(np.abs(O["D"] @ u).max()))
+    return u, div, float(np.abs(F1).max())
+
+
+def v7_rows():
+    out = {}
+    for when in ("stage", "start"):
+        res = [v7_march(s, when) for s in V7_STEPS]
+        d = [float(np.abs(res[i][0] - res[i + 1][0]).max()) for i in range(3)]
+        out[when] = {"diffs": d, "ratios": [d[0] / d[1], d[1] / d[2]], "div_max": max(x[1] for x in res),
+                     "F1max": res[0][2]}
+    return out
+
+
+def v7_word(r):
+    L = LINES["V-7"]
+    per = {}
+    for when in ("stage", "start"):
+        lo, hi = L[when]
+        rv = [x / y for x, y in zip(r[when]["diffs"], D_V7[when])]
+        per[when] = {"ratios": r[when]["ratios"], "over_D": rv,
+                     "ok": all(lo <= x <= hi for x in r[when]["ratios"]) and all(L["value"][0] <= x <= L["value"][1] for x in rv)}
+    return {"word": "当たり" if all(p["ok"] for p in per.values()) else "外れ", "per": per}
+
+
+# ---------------------------------------------------------------- predictions (D's text and A's reading apart)
+D_HEAD = "fd41560"
+PRED = {
+    "V-1": {"D": "79.5 V-1／#518 7462476643 の 4：default_rng(1) から q（2N² 個）、続けて運ぶ場の元（2N² 個、離散の射影に掛ける）。N = 12。"
+                 "|qᵀN q| ÷ (‖q‖² ‖F‖_∞/h)：歪対称は丸め（台本 4.0e-18。線 ≤ 1e-12）、保存は 8.102217e-03（線 ≥ 1e-3）。"
+                 "照らしの値 ‖F‖_∞ = 2.351056、‖q‖² = 249.167360",
+            "A": "同じ取り方で、歪対称 ≤ 1e-12 かつ保存 ≥ 1e-3。照らしの値も記録"},
+    "V-2・V-3・A-5": {"D": "79.5 V-2・V-3、86.2 A-5：運動量の総量の変化（力を除く）、離散の発散：丸め。堅い",
+                      "A": "A-3 の本（4 つの時間の形）の全てのステップで max|D u| ≤ 1e-12、h²Σu・h²Σv の絶対値 ≤ 1e-12（始めは 0、右辺の総和は丸め）"},
+    "V-4": {"D": "#518 7462476643 の 1（79.5 節、head fd41560）：S-a・4096 ステップ、N = 16・24・32。主（歪対称）1.361849e-06・"
+                 "1.195691e-07・2.132152e-08、傾き 6.000・5.993。対照（保存）2.726174e-06・2.300193e-07・4.020853e-08、6.098・6.063。"
+                 "線：台本の 0.9〜1.1 倍、傾き 6 ± 0.3。前提（時間の誤差）N = 32 の 2048 と 4096 ステップの差 ÷ 後者：+0.0129／+0.0068"
+                 "（2048 ステップの誤差 2.159619e-08／4.048329e-08）、線 ≤ 0.10（外れたら読まない）。前提（丸めの積もり）"
+                 "1.3e-16 × 4096 ÷ e(32)：2.5e-05／1.3e-05、線 ≤ 1e-3",
+            "A": "形ごとに：e(N) ÷ 台本の値が 3 つとも [0.9, 1.1]、傾き 2 つが [5.7, 6.3]。前提 2 つ（|e(32, 2048) − e(32, 4096)| ÷ e(32, 4096) "
+                 "≤ 0.10、1.3e-16 × 4096 ÷ e(32, 4096) ≤ 1e-3）のどちらかが外れたら読まない"},
+    "V-5": {"D": "#518 7462476643 の 2：V-5 は A-3 の S-a の行（逐次の差 2.1048e-05・5.2434e-06・1.3089e-06、比 4.014・4.006。線 [3.7, 4.3]）",
+            "A": "A-3 の S-a の行の語をそのまま使う"},
+    "A-1・V-6": {"D": "86.2 A-1：力の無い時の、ステップごとの質量のノルムの比（ν = 0・0.05、CFL = 0.5・5・50。CFL = 運ぶ場の最大 × Δt × N）："
+                      "(A3)・(A1m)・S-b・S-a とも ≤ 1 + 1e-12。79.5 V-6：対照（保存）は ν = 0 で 1 を超える（CFL 0.5 で +1.2e-2 の程度）。"
+                      "ν = 0.05 では超えない",
+                 "A": "N = 12、歪対称：1 ステップの写像（発散 0 の空間の上）の 2 ノルム − 1 が、4 つの形 × ν 2 つ × CFL 3 つの全てで ≤ 1e-12。"
+                      "対照（保存・S-a）：ν = 0・CFL 0.5 で ≥ 1e-3、ν = 0.05 の CFL 3 つで ≤ 1e-12"},
+    "A-2": {"D": "86.2 A-2：硬い粘性のモード（v の点で v = (−1)^i〔i は x の番号〕、u = 0、右辺 0、Δt = 1e3 h²/ν）の 1 ステップ後のノルム ÷ "
+                 "始めのノルム：(A3) 1.27e-06、(A1m) 0.9996、S-b 5.01e-04、S-a 5.01e-04。線 (A3) ≤ 1e-4、S-b・S-a ≤ 1e-2、(A1m) ≥ 0.99",
+            "A": "同じ配置（N = 12）で、4 つの形がそれぞれの線を満たす"},
+    "A-3": {"D": "86.2 A-3：ステップ数 8・16・32・64 の、t = T の解の逐次の差（両成分の最大）。(A3) 6.7849e-04・1.7012e-04・4.2561e-05、"
+                 "(A1m) 8.4088e-05・2.0924e-05・5.2249e-06、S-b 4.1237e-05・1.0215e-05・2.5436e-06、S-a 2.1048e-05・5.2434e-06・1.3089e-06。"
+                 "比は全て [3.7, 4.3]。差の値は、台本の 0.9〜1.1 倍",
+            "A": "N = 12、4 つの形のそれぞれで、比 2 つが [3.7, 4.3]、差 3 つが台本の [0.9, 1.1] 倍"},
+    "V-7": {"D": "#518 7462476643 の 3（対照の行）：N = 12、ν = 0.05、右辺 0、始めの値＝製造解の t = 0、T = 0.25、S-a。F(t) = F₀ + cos(Ωt)F₁、"
+                 "Ω = 20、F₁＝振幅 1・平均 (0, 0)・位相 (2.1, 1.3) の場（離散の射影に 1 回掛ける。最大 0.9999）。逐次の差（16・32・64・128 ステップ）："
+                 "段の時刻 8.3393e-04・2.0634e-04・5.1325e-05（比 4.042・4.020、線 [3.7, 4.3]）、ステップの始め 6.0839e-03・3.0181e-03・"
+                 "1.5223e-03（比 2.016・1.983、線 [1.7, 2.3]）、差は 0.9〜1.1 倍",
+            "A": "2 つの取り方のそれぞれで、比 2 つがその線、差 3 つが台本の [0.9, 1.1] 倍"},
+    "退化": {"D": "誤差が 1e-11 より小さい本は読まない", "A": "V-4 の誤差のどれかが 1e-11 未満なら、その形の語を読まない"},
+}
+
+
+# ---------------------------------------------------------------- tool rows
+def _rk(At, b, M, t):
+    s, m = len(b), M.shape[0]
+    K = np.linalg.solve(np.eye(s * m) - t * np.kron(At, M), np.kron(np.ones((s, 1)), M))
+    return np.eye(m) + t * sum(b[i] * K[i * m:(i + 1) * m] for i in range(s))
+
+
+def tools(verbose=True):
+    ok, info = {}, {}
+    # K1: the saddle steppers' one-step maps = the projected Runge-Kutta maps (Z^T A Z), N = 8, nu = 0.05, CFL 1
+    n = 8
+    O, AV, AT, F = parts(n)
+    Z = sla.null_space(O["D"])
+    av, at = Z.T @ AV @ Z, Z.T @ AT @ Z
+    g = GAM
+    tab = {"S-a": (np.array([[g, 0], [1 - g, g]]), np.array([1 - g, g])),
+           "S-b": (np.array([[g, 0], [1 - 2 * g, g]]), np.array([0.5, 0.5])), "MID": (np.array([[0.5]]), np.array([1.0]))}
+    tau = cfl_tau(n, 1.0, F)
+    ref = {"S-a": _rk(*tab["S-a"], av + at, tau), "S-b": _rk(*tab["S-b"], av + at, tau), "A1m": _rk(*tab["MID"], av + at, tau)}
+    Rv = _rk(*tab["S-a"], av, tau / 2)
+    ref["A3"] = Rv @ _rk(*tab["MID"], at, tau) @ Rv
+    w = 0.0
+    for f in FORMS:
+        Z2, P = one_step_map(n, f, NU, tau)
+        w = max(w, float(np.abs(Z.T @ Z2 @ P @ Z2.T @ Z - ref[f]).max()))
+    ok["K1"], info["K1"] = w <= 1e-12, w
+    # K2: a uniform field: N_s = N_c = N_a (lemma 112-1, point values)
+    m = n * n
+    Fu = np.concatenate([np.full(m, W_MEAN[0]), np.full(m, W_MEAN[1])])
+    Nc, Na, Ns = adv(O, Fu, "c"), adv(O, Fu, "a"), adv(O, Fu, "s")
+    k2 = max(float(np.abs(Nc - Na).max()), float(np.abs(Nc - Ns).max())) / float(np.abs(Nc).max())
+    ok["K2"], info["K2"] = k2 <= 1e-10, k2
+    # K3: the pieces' known answers (D's T1): delta's symbol / (2 i sin(theta/2)/h) vs (theta/2)/sin(theta/2), / theta^6 in
+    # [8.9e-5, 9.2e-5] (N = 64, m = 1..4); iota_v = iota_c^T and delta_cv = -delta_vc^T as used; iota's error slope 6 +- 0.3
+    nn = 64
+    th = 2 * np.pi * np.arange(1, 5) / nn
+    sd = np.fft.fft(CS.delta_vc(nn)[:, 0])[1:5]
+    r6 = (np.abs(sd) / (nn * 2 * np.sin(th / 2)) - (th / 2) / np.sin(th / 2)) / ((th / 2) / np.sin(th / 2)) / th ** 6
+    si = np.abs(np.fft.fft(CS.iota_c(nn)[:, 0]))
+    sl = math.log(abs(si[4] - 1) / abs(si[2] - 1)) / math.log(2.0)
+    k3 = bool(8.9e-5 <= r6.min() and r6.max() <= 9.2e-5 and abs(sl - 6) <= 0.3)
+    ok["K3"], info["K3"] = k3, {"T6_ratio": [float(r6.min()), float(r6.max())], "iota_slope": sl}
+    # G1 / G2: the gate
+    for key, f, need in (("G1", CS.delta_vc, CLASS_STAGGER), ("G2", CS.iota_c, CLASS_STAGGER)):
+        with OC.trace() as tr:
+            OC.call(f, 16)
+        rec = OC.space_record(tr)
+        st = OC.gate_space(rec, need)[0]
+        ok[key], info[key] = st == "OK" and rec["space_operator_class"] == need, rec["space_operator_class"]
+    with OC.trace() as tr:
+        ccd_d2(16)
+    rec = OC.space_record(tr)
+    ok["G3"], info["G3"] = OC.gate_space(rec, "CCD")[0] == "OK" and rec["space_operator_class"] == "CCD", rec["space_operator_class"]
+    # S1 (sensitivity): the energy measure sees the conservative form (V-1's measure on N = 8 with another seed)
+    rng = np.random.default_rng(7)
+    q = rng.standard_normal(2 * m)
+    Fr = project(O, rng.standard_normal(2 * m))
+    s1 = abs(float(q @ (adv(O, Fr, "c") @ q))) / (float(q @ q) * float(np.abs(Fr).max()) * n)
+    ok["S1"], info["S1"] = s1 >= 1e-3, s1
+    if verbose:
+        print("TOOLS " + " ".join("%s=%s" % (k, v) for k, v in ok.items()), flush=True)
+        print("TOOLS-INFO " + json.dumps(info, default=str), flush=True)
+    return ok, info
+
+
+# ---------------------------------------------------------------- main
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["--tools"]:
+        ok, _ = tools()
+        return 0 if all(ok.values()) else 1
+    out = argv[0]
+    if os.path.exists(out):
+        print("stage=stopped (output exists)", flush=True)
+        return 1
+    t0 = time.time()
+    ok, info = tools()
+    if not all(ok.values()):
+        json.dump({"tools": ok, "tools_info": info, "word": "読まない（道具の行）"}, open(out, "w"), ensure_ascii=False,
+                  default=str, indent=1)
+        print("stage=stopped (tools)", flush=True)
+        return 1
+    v1 = v1_rows()
+    print("stage=V-1 %.0fs" % (time.time() - t0), flush=True)
+    a1 = a1_rows()
+    print("stage=A-1 %.0fs" % (time.time() - t0), flush=True)
+    a2 = a2_rows()
+    a3 = a3_rows()
+    print("stage=A-3 %.0fs" % (time.time() - t0), flush=True)
+    r4 = {}
+    for k in v4_runs():
+        r = march(k[0], k[1], "S-a", tr=k[2])
+        r4[k] = r
+        print("run=V4_%s_n%d_s%d %.0fs" % (k[2], k[0], k[1], time.time() - t0), flush=True)
+    v7 = v7_rows()
+    w = a_words(a1, a2, a3)
+    w["V-5"] = {"word": "当たり" if a3["S-a"]["ratios"] and all(LINES["A-3"]["ratio"][0] <= x <= LINES["A-3"]["ratio"][1]
+                                                             for x in a3["S-a"]["ratios"]) else "外れ",
+                "ratios": a3["S-a"]["ratios"], "diffs": a3["S-a"]["diffs"]}
+    w["V-1"] = v1_word(v1)
+    w["V-4 主"] = v4_word(r4, "s")
+    w["V-4 対照"] = v4_word(r4, "c")
+    w["V-7"] = v7_word(v7)
+    res = {"tools": ok, "tools_info": info, "words": w, "A1_rows": a1, "A2_rows": a2,
+           "A3_rows": a3, "V1_rows": v1, "V4_runs": {"%s_n%d_s%d" % (k[2], k[0], k[1]): v for k, v in r4.items()},
+           "V7_rows": v7, "pred": PRED, "lines": LINES, "d_head": D_HEAD, "seconds": time.time() - t0,
+           "note": "2 次元の輸送の組み立て（積・N_s・N_c）は、門が機械で読む物ではない（道具の行 K1・K2・V-1 で確かめる）"}
+    json.dump(res, open(out, "w"), ensure_ascii=False, default=float, indent=1, sort_keys=True)
+    print("WORDS " + " ".join("%s=%s" % (k, v["word"]) for k, v in sorted(w.items())), flush=True)
+    print("stage=done", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
