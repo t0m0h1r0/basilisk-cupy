@@ -103,7 +103,7 @@ def decide(head_sha, comments):
 
 IDENT = re.compile(r"方式の同一性[：:]\s*(同一|等価|比較|基準|該当なし)")
 FIELD = re.compile(r"^\s*[-*]?\s*(要る類|門の名札|門の出力|門の再生成|門の範囲|引用|証明|理由)[：:]\s*(.+?)\s*$", re.M)
-CLASSES = ("CCD", "CCD の消去形", "CD", "基準")     # the classes a plan row can need: the gate's own values (#542)
+CLASSES = ("CCD", "CCD の消去形", "CCD から導いた作用素", "CD", "基準")   # the gate's own values (#542; T6: #145 B 7454244860, #567)
 NAME = r"[A-Za-z_][A-Za-z0-9_]*"
 CITE = re.compile(r"^`?([A-Za-z0-9_./-]+\.py)::(%s(?:\.%s)*)`?$" % (NAME, NAME))
 SAFE_PATH = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]*$")      # no ? # % & or a leading / (E 7449625663 important 1)

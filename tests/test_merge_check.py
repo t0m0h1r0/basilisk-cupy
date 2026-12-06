@@ -422,6 +422,13 @@ def test_identity_refusals():
         assert any(frag in x for x in r), (frag, r)
 
 
+def test_t6_class_can_be_needed():
+    """#145 B 7454244860・#567：門の新しい類「CCD から導いた作用素」を、計画の行が要る類として名指せる（ほかの類と同じ扱い）。"""
+    assert "CCD から導いた作用素" in MC.CLASSES
+    r = reasons(ident(need="CCD から導いた作用素", label="CCD から導いた作用素"))
+    assert not any("要る類が門の類" in x for x in r), r
+
+
 def test_handwritten_gate_output_refused():
     """C の 3 の再現（手書きの {"space_class": "CCD"}）と、F (a)(b)：門の出力を書き換えた PR は、C の再生成と合わない。"""
     forged = dict(ID_TREE, **{"docs/figures/gate.json": gate("CCD").replace(b'"CCD"', b'"CCD" ')})
