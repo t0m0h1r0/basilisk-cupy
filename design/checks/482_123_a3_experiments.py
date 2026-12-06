@@ -462,5 +462,27 @@ def measure_spec():
         print("(b) 密度比 3・%s：逐次の差（8-16・16-32・32-64）%s、比 %.3f・%.3f。64 ステップの製造解との差 %.3e" % (arr, "・".join("%.4e" % x for x in d), d[0] / d[1], d[1] / d[2], ex))
 
 
+def measure_diffs():
+    """測るだけ：A が本で読める形の数（逐次の差、一様な流れから始めた 1 ステップ目の乱れ）。配置は 86 節の仕様と同じ（N = 12）。"""
+    n = 12
+    O, Z, AV, AT, F = a_parts(n, NU)
+    for meth in METH_A:
+        us = [Z @ a_march(meth, n, st) for st in (8, 16, 32, 64)]
+        d = [float(np.abs(us[i] - us[i + 1]).max()) for i in range(3)]
+        print("(a) %s：逐次の差（8-16・16-32・32-64 ステップ。両成分の最大）%s、比 %.3f・%.3f。64 ステップの製造解との差 %.4e"
+              % (meth, "・".join("%.4e" % x for x in d), d[0] / d[1], d[1] / d[2], float(np.abs(us[-1] - P115.u_exact(n, T_END)).max())))
+    m2 = n * n
+    cu = np.concatenate([np.full(m2, W[0]), np.full(m2, W[1])])
+    for ratio in (3.0, 10.0):
+        for st in (8, 16):
+            bb = B(n, ratio, 0.05, st)
+            row = []
+            for arr in ("A1m", "A3", "A2:S-b", "A2:S-a"):
+                s0 = np.sqrt(bb.m[0]) if not arr.startswith("A2") else np.sqrt(rho_pts(n, 0.0, bb.c))
+                g1, _s0, s1 = bb.step(arr, 0, s0 * cu)
+                row.append("%s %.3e" % (arr, float(np.abs(g1 / s1 - cu).max())))
+            print("(b) 密度比 %.0f・%d ステップ：一様な流れ (1, 0.5) から始めた 1 ステップ目の、速度の乱れの最大：%s" % (ratio, st, "、".join(row)))
+
+
 if __name__ == "__main__":
-    entry10(tools, main, {"spec": measure_spec}, PRED, TOOLS, __file__)
+    entry10(tools, main, {"spec": measure_spec, "diffs": measure_diffs}, PRED, TOOLS, __file__)
