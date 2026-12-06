@@ -1,0 +1,21 @@
+{
+ "gate_sha256": "5b2564b582acd07bf747ea29c43b4527060cad44d0708ad4d4b73b0c06bfade4",
+ "head": "8023cceaf8a59da69bbf441fe8b25bc2ac071a0b",
+ "need": "CCD から導いた作用素",
+ "reason": "CCD から導いた作用素（周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない）。ただしライブラリの CCD の閉じ方つきの呼び出しは、内部の結合の式と CCD_WALL の端の行で照らす（界面・変係数は見ない）。壁の T₆（型 C）は作りで照らす（材料の CCD・内部の行・端の行が CCD の組の端の点で書ける事・対。係数の質と次数は見ない））",
+ "space_operator_class": "CCD から導いた作用素",
+ "space_ops": [
+  {
+   "args": [
+    64
+   ],
+   "match": "CCD から導いた作用素:staggered-T6",
+   "module_sha": "793fe871f39509361e582f580e390fca33bf18259ba8166f31be37a27cd6b539",
+   "op": "prototypes.g1.ccd_periodic:symbols_t6",
+   "symbol": "CCD から導いた作用素",
+   "table": "OK"
+  }
+ ],
+ "space_scope": "周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない）。ただしライブラリの CCD の閉じ方つきの呼び出しは、内部の結合の式と CCD_WALL の端の行で照らす（界面・変係数は見ない）。壁の T₆（型 C）は作りで照らす（材料の CCD・内部の行・端の行が CCD の組の端の点で書ける事・対。係数の質と次数は見ない）",
+ "status": "OK"
+}
