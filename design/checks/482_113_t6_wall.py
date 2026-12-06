@@ -1,0 +1,342 @@
+"""#482 順 113（B 7456418706。行：G1。壁）：`T₆` の壁の端の行の設計（道 W-c：内部 6 次 + 端 3 次 → 全体 4 次の見込み）。#518 の 77 節。
+門つき（`_template.entry9`）。
+方式の名：**CCD から導いた `T₆`（閉じ方：作り替えた端の行）**。CCD そのものではない。
+  壁の向き（y）：頂点 x_j = j h（j = 0..N、壁は 0・N）、セルの中心 c_i = (i + ½) h。固定の差分 Δ（N × (N+1)）、和 M（(M v)_i = v_i + v_{i+1}）。
+  **差分の形の `T₆`**：`𝔻 = Δ T₆ = (15/8) Δ − (7h/16) M D₁ + (h²/32) Δ D₂`。D₁・D₂ は、ライブラリの CCD の 1 回の結合の解きの組
+      （`ccd_matrices(N + 1, h, extrapolate, extrapolate)` の 1 階・2 階。頂点 N + 1 個）。ライブラリの FCCD の 6 次の面の勾配
+      `ccd.py` の `grad_f`：`(15/8)(u_r − u_l)/h − (7/16)(p_l + p_r) + (h/32)(q_r − q_l)` を、頂点の点の値に当てた物。周期では、記号が
+      `2i sin(θ/2) × T₆(θ)`、`T₆ = 15/8 − (7/16) κ₁ cot(θ/2) − κ₂/32`（75.2 節。A の周期の本 #566 で M2 の空間 6 次）。
+  対：`D = H_c⁻¹ 𝔻`、`G = −H_v⁻¹ 𝔻ᵀ`（H_c・H_v は正の対角）。随伴・厳密な射影は、𝔻 に依らず作りで成り立つ（壁の文書の定理 1）。
+型（見込みを当てる配置の型）
+  (L6) **ライブラリの閉じ方のまま**：𝔻 = 上の式そのまま。H_c = h（一様）、H_v = 1 次式に厳密になる値（列の 1 次のモーメント）。
+  (R6) **端の行を作り替えた形**：壁の側の K 行（列 0..W）に補正 E を足す。条件（端 3 次。添字の単位 h = 1、モーメントは自分の点のまわり）：
+      発散（行 i < K、k = 0..3）：`Σ_j 𝔻_ij (j − c_i)^k = H_c,i [k = 1]`。
+      勾配（列 j ≤ W、k = 0..3）：`Σ_i 𝔻_ij (c_i − j)^k = −H_v,j [k = 1]`（内部の頂点）。壁の頂点 j = 0 は、粘着壁の応力の条件
+          （壁の文書の 6.3・8.1 節）：k = 0 で −1、k = 1 で −H_v,0、k = 2・3 で 0。
+      H_c：端の 5 点は、4 次式までの求積の条件で一意（壁の文書の 6.2 節：`Σd ξ^m = 0, −1/24, 0, 7/960, 0`、d = H_c − 1、ξ = i + ½）。
+      H_v：端の 7 点（壁の頂点を含む）は未知数。E・H_v について線形。
+      選び方 2 つ（壁の文書の 6.3 節と同じ）：S-min（最小ノルムの E）、S-acc（同じ式の解の中で、端の行・列の 4 次のモーメントの二乗和を最小に）。
+      K・W は決まりで選ぶ：K = 5（H_c が 1 でない行）。W = ライブラリの形の列の条件の外れが、それより先の全ての列で 1e-12 未満になる最小の列。
+      E は、添字の単位で、n = 256 の行列から 1 回だけ解く（h に依らない数の表）。右の壁は鏡像（符号を返す）。
+模型：射影（壁の文書の 5 節。`482_111_ccd_wall.project`）。Stokes の段（壁の文書の 6.3 節の模型：`268_g1_compact_selection.march`。x は 1 モード、
+      y に粘着壁、ν = 0.05、非定常の製造解、拘束つきの SDIRK2、T = 0.5。**壁の向きの粘性は、対から作る形** `L_u = D G`（壁の頂点を含む G）、
+      `L_v = G D`：その台本の `build` を、この台本の対に差し替えて呼ぶ）。
+
+道具の行（`--tools`）
+  (T1) 射影の模型の既知の答え：陽的な 4 次の SBP の対（`sbp42`）の最大の誤差が、壁の文書の値（N = 128・256：8.9824e-06・1.1435e-06）に相対 1e-4。
+  (T2) 差分の形の `T₆` の既知の答え：(L6) の中央の行の記号 ÷ (2i sin(θ/2)) が、周期の `T₆`（`482_111_ccd_wall.T_symbols`）に 1e-9 以内
+       （θ = 2πm/128、m = 1〜60）。中央の行は 6 次式まで正確（1e-9）。
+  (T3) H_c の既知の答え：求積の条件から解いた端の 5 点が、壁の文書の 6.2 節の値（1.1578・0.6158・1.3724・0.8182・1.0358）に 6e-5 以内。
+  (T4) Stokes の段の模型の既知の答え：壁の文書の 6.3 節の S-acc（CD のコンパクトな対）を、その台本のまま流して、誤差（N = 64・128、
+       Δt = T/4096）2.64e-6・1.61e-7 を相対 1 % で再現。
+  (S1 感度) 射影の模型が端の次数を見分ける：2 次の対（`sbp21`）の傾きが 2.0 ± 0.1 で、4 次の対（2.97）と 0.5 以上違う。
+  (M0) 型ごとの最小の組（印字。見込みの「最小」に写す）：(L6)・(R6) の、行・列の条件の外れ、K・W、式の残差、H_c・H_v、端の k 次式の誤差、
+       射影の模型の N = 128・256 の誤差。
+
+見込み：下の PRED。**段 1（このコミット）は、作りの見込み P0（随伴・厳密な射影は 𝔻 に依らない）だけ。M0 を出した後、段 2 で次数の見込みを足して固定する。**
+
+実行の記録
+  （段 1 の後に書く）
+"""
+from __future__ import annotations
+
+import importlib.util
+import math
+import os
+import sys
+
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
+
+import numpy as np  # noqa: E402
+from scipy.linalg import null_space  # noqa: E402
+
+_here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _here)
+sys.path.insert(0, os.path.dirname(os.path.dirname(_here)))
+from _template import entry9  # noqa: E402
+
+
+def _load(name, file):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(_here, file))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+P111 = _load("p111", "482_111_ccd_wall.py")
+SEL = _load("sel", "268_g1_compact_selection.py")
+
+TYPES = ["ライブラリの閉じ方のまま", "端の行を作り替えた形"]
+KROWS, NREF, WMAX, NHV = 5, 256, 90, 7
+HC_DOC = (1.1578, 0.6158, 1.3724, 0.8182, 1.0358)            # 壁の文書の 6.2 節
+MOM = (0.0, -1.0 / 24.0, 0.0, 7.0 / 960.0, 0.0)
+
+TOOLS = {
+    "T1": {"長さ": "N = 128・256（壁の文書の 5 節と同じ格子）"},
+    "T2": {"長さ": "N = 128（中央の行。格子の波数 2πm/128）"},
+    "T3": {"長さ": "該当しない：5 × 5 の連立の式"},
+    "T4": {"長さ": "N = 64・128、4096 ステップ（壁の文書の 6.3 節と同じ）"},
+    "S1 感度": {"長さ": "N = 128・256"},
+    "M0": {"長さ": "N = 128・256（印字だけ）。E は n = 256 の行列から"},
+}
+
+PRED = {
+    "P0 随伴と厳密な射影は、𝔻 に依らず作りで成り立つ（(L6)・(R6) の 2 つの選び方とも）": {
+        "線": "(L6)・(R6：S-min・S-acc)、N = 128・256：射影の後の発散 ≤ 1e-9、冪等 ≤ 1e-9、`H` のノルムの比 ≤ 1 + 1e-10",
+        "見積もり": "壁の文書の定理 1（`D = H_c⁻¹ 𝔻`、`G = −H_v⁻¹ 𝔻ᵀ` は、どの 𝔻・どの正の対角の重みでも随伴）。重みが正である事が前提："
+                  "重みが正でなければ、この行は「外れ」（存在しない）",
+        "感度": "S1 感度",
+        "時刻": "該当しない：定常の射影 1 回",
+        "退化": "重みに正でない成分が在れば「外れ」",
+        "床": "該当しない：丸めの量を読む行（線 1e-9 は、N = 256 の解きの丸め 1e-12 の 1000 倍）",
+        "型": ["ライブラリの閉じ方のまま", "端の行を作り替えた形"],
+        "軸": {"格子": [128, 256]},
+        "最小": {"ライブラリの閉じ方のまま": "該当しない：見積もりではなく、証明済みの定理（壁の文書の定理 1）の値。この読む行そのものが最小の組",
+                 "端の行を作り替えた形": "該当しない：同じ（定理 1 は T の中身に依らない）。重みの正は、M0 で先に値を出す"},
+    },
+}
+
+
+# ----------------------------------------------------------- 差分の形の T₆ と、端の行 -----------------------------------------------------------
+def bbd_lib(n):
+    """添字の単位（h = 1）の 𝔻 = (15/8) Δ − (7/16) M D₁ + (1/32) Δ D₂。N × (N + 1)。"""
+    from basilisk_cupy.discretization.ccd import ccd_matrices
+    D1, D2 = ccd_matrices(n + 1, 1.0, "extrapolate", "extrapolate")[:2]
+    D1 = np.asarray(D1.todense() if hasattr(D1, "todense") else D1)
+    D2 = np.asarray(D2.todense() if hasattr(D2, "todense") else D2)
+    Dl = P111.delta(n)
+    return (15.0 / 8.0) * Dl - (7.0 / 16.0) * (np.abs(Dl) @ D1) + (1.0 / 32.0) * (Dl @ D2)
+
+
+def row_mom(B, i, k):
+    j = np.arange(B.shape[1])
+    return float(B[i, :] @ (j - (i + 0.5)) ** k)
+
+
+def col_mom(B, j, k):
+    c = np.arange(B.shape[0]) + 0.5
+    return float(B[:, j] @ (c - j) ** k)
+
+
+def hc_ends():
+    xi = np.arange(5) + 0.5
+    V = np.array([xi ** m for m in range(5)])
+    return 1.0 + np.linalg.solve(V, np.array(MOM))
+
+
+def lib_defects(B, upto):
+    """ライブラリの形の、条件の外れ（H_c = H_v = 1 として）。行 i・列 j ごとの、k = 0..3 の最大。"""
+    rd = np.array([max(abs(row_mom(B, i, k) - (1.0 if k == 1 else 0.0)) for k in range(4)) for i in range(upto)])
+    cd = np.array([max(abs(col_mom(B, j, k) + (1.0 if k == 1 else 0.0) + (1.0 if (k == 0 and j == 0) else 0.0)) for k in range(4))
+                   for j in range(upto)])
+    return rd, cd
+
+
+def choose_w(cd):
+    for w in range(8, WMAX):
+        if cd[w + 1:].max() < 1e-12:
+            return w
+    return None
+
+
+_CACHE = {}
+
+
+def design(kind):
+    """(R6) の E（K × (W+1)）と H_c（5 点）・H_v（7 点。壁の頂点が先頭）。kind："min"・"acc"。添字の単位、n = NREF の行列から。"""
+    if kind in _CACHE:
+        return _CACHE[kind]
+    B = bbd_lib(NREF)
+    rd, cd = lib_defects(B, NREF // 2)
+    W = choose_w(cd)
+    K = KROWS
+    hc = hc_ends()
+    nE = K * (W + 1)
+    nun = nE + NHV
+    col = lambda i, j: i * (W + 1) + j                                     # noqa: E731
+    A, b, Ao, bo = [], [], [], []
+    for i in range(K):
+        for k in range(5):
+            r = np.zeros(nun)
+            for j in range(W + 1):
+                r[col(i, j)] = (j - (i + 0.5)) ** k
+            tgt = (hc[i] if k == 1 else 0.0) - row_mom(B, i, k)
+            (A if k < 4 else Ao).append(r)
+            (b if k < 4 else bo).append(tgt)
+    for j in range(W + 1):
+        for k in range(5):
+            r = np.zeros(nun)
+            for i in range(K):
+                r[col(i, j)] = ((i + 0.5) - j) ** k
+            tgt = -col_mom(B, j, k) - (1.0 if (k == 0 and j == 0) else 0.0)
+            if k == 1:
+                if j < NHV:
+                    r[nE + j] = 1.0
+                else:
+                    tgt -= 1.0
+            (A if k < 4 else Ao).append(r)
+            (b if k < 4 else bo).append(tgt)
+    A, b, Ao, bo = np.array(A), np.array(b), np.array(Ao), np.array(bo)
+    x0 = np.zeros(nun)
+    x0[nE:] = 1.0                                                          # E = 0、H_v = 1 からの最小ノルム
+    dx, *_ = np.linalg.lstsq(A, b - A @ x0, rcond=None)
+    xp = x0 + dx
+    if kind == "acc":
+        Z = null_space(A)
+        Aq = np.vstack([Ao @ Z, 1e-3 * Z])
+        bq = np.concatenate([bo - Ao @ xp, 1e-3 * (x0 - xp)])
+        z, *_ = np.linalg.lstsq(Aq, bq, rcond=None)
+        xp = xp + Z @ z
+    out = {"E": xp[:nE].reshape(K, W + 1), "hc": hc, "hv": xp[nE:], "W": W, "K": K,
+           "residual": float(np.abs(A @ xp - b).max()), "obj": float(np.linalg.norm(Ao @ xp - bo)),
+           "rank": int(np.linalg.matrix_rank(A)), "shape": A.shape, "rd": rd, "cd": cd}
+    _CACHE[kind] = out
+    return out
+
+
+def pair(n, kind):
+    """kind："lib"（L6）・"min"・"acc"（R6）。返す：Dfull（N × (N+1)、1/h つき）、Gfull（(N+1) × N、壁の頂点の行を含む）、H_c、H_v（N + 1 個）。"""
+    h = 1.0 / n
+    B = bbd_lib(n)
+    hc, hv = np.ones(n), np.ones(n + 1)
+    if kind == "lib":
+        for j in range(n + 1):
+            hv[j] = -col_mom(B, j, 1) if j <= n // 2 else hv[n - j]
+    else:
+        S = design(kind)
+        K, W = S["K"], S["W"]
+        for i in range(K):
+            B[i, :W + 1] += S["E"][i]
+            B[n - 1 - i, n - W:][::-1] -= S["E"][i]
+            hc[i] = hc[n - 1 - i] = S["hc"][i]
+        for j in range(NHV):
+            hv[j] = hv[n - j] = S["hv"][j]
+    Dfull = B / (hc[:, None] * h)
+    Hc, Hv = hc * h, hv * h
+    Gfull = -(Dfull.T * Hc) / Hv[:, None]
+    return {"D": Dfull, "G": Gfull, "Hc": Hc, "Hv": Hv, "Dy": Dfull[:, 1:n], "Gy": Gfull[1:n, :],
+            "Lu": Dfull @ Gfull, "Lv": (Gfull @ Dfull)[1:n, 1:n], "pos": bool(hc.min() > 0 and hv.min() > 0)}
+
+
+def poly_err(n, O, kmax=4, rows=9):
+    """両端の rows 行の、k 次式への誤差（D：頂点 → 中心、G：中心 → 内部の頂点）÷ h^{k−1}。左右の大きい方。"""
+    h = 1.0 / n
+    xv, xc = np.arange(n + 1) * h, (np.arange(n) + 0.5) * h
+    out = {}
+    for k in range(kmax + 1):
+        ed = np.abs(O["D"] @ xv ** k - (k * xc ** (k - 1) if k else 0 * xc))
+        eg = np.abs(O["Gy"] @ xc ** k - (k * xv[1:n] ** (k - 1) if k else 0 * xv[1:n]))
+        sc = h ** max(k - 1, 0)
+        out[k] = (float(max(ed[:rows].max(), ed[-rows:].max()) / sc), float(max(eg[:rows].max(), eg[-rows:].max()) / sc))
+    return out
+
+
+def proj(n, kind):
+    O = pair(n, kind)
+    r = P111.project(n, O["Dy"], O["Gy"], O["Hc"], O["Hv"][1:n])
+    r["pos"] = O["pos"]
+    return r
+
+
+def stokes(n, kind, steps):
+    """壁の文書の 6.3 節の模型を、この台本の対で。返す：最大の誤差、ステップごとの質量のノルムの比の最大、発散。"""
+    saved = SEL.build
+    try:
+        SEL.build = lambda nn, sol: pair(nn, sol)
+        u, ue, emax, dmax = SEL.march(n, kind, steps)
+    finally:
+        SEL.build = saved
+    return float(np.abs(u - ue).max()), emax, dmax
+
+
+def slope(e1, e2):
+    return math.log(e1 / e2) / math.log(2.0)
+
+
+# ----------------------------------------------------------- 道具の行 -----------------------------------------------------------
+def tools():
+    ok = {}
+    e = {n: P111.project(n, *P111.sbp_ops(n, "sbp42"))["max"] for n in (128, 256)}
+    ok["T1"] = abs(e[128] / 8.9824e-06 - 1) <= 1e-4 and abs(e[256] / 1.1435e-06 - 1) <= 1e-4
+    print("(T1) 陽的な 4 次の対：%.4e・%.4e（壁の文書 8.9824e-06・1.1435e-06）、傾き %.2f  %s" % (e[128], e[256], slope(e[128], e[256]), "当たり" if ok["T1"] else "外れ"))
+    n = 128
+    B = bbd_lib(n)
+    i = n // 2
+    ms = np.arange(1, 61)
+    th, ex, t4, t6 = P111.T_symbols(ms)
+    j = np.arange(n + 1)
+    sym = np.array([(B[i, :] @ np.exp(1j * t * (j - (i + 0.5)))) / (2j * math.sin(t / 2)) for t in th])
+    d_sym = float(np.abs(sym - t6).max())
+    d_pol = max(abs(row_mom(B, i, k) - (1.0 if k == 1 else 0.0)) / max(1.0, 3.0 ** k) for k in range(7))
+    ok["T2"] = d_sym <= 1e-9 and d_pol <= 1e-9
+    print("(T2) 中央の行：記号 ÷ (2i sin(θ/2)) と周期の T₆ の差の最大 %.1e、6 次式までのモーメントの外れ %.1e（7 次：%.3e）  %s"
+          % (d_sym, d_pol, row_mom(B, i, 7), "当たり" if ok["T2"] else "外れ"))
+    hc = hc_ends()
+    ok["T3"] = float(np.abs(hc - np.array(HC_DOC)).max()) <= 6e-5
+    print("(T3) H_c の端の 5 点：%s（壁の文書 %s）  %s" % ("・".join("%.4f" % v for v in hc), "・".join("%.4f" % v for v in HC_DOC), "当たり" if ok["T3"] else "外れ"))
+    es = _stokes_cd()
+    ok["T4"] = es is not None and abs(es[0] / 2.64e-6 - 1) <= 0.01 and abs(es[1] / 1.61e-7 - 1) <= 0.01
+    print("(T4) Stokes の段の模型・壁の文書の S-acc（CD）：誤差 %s（壁の文書 2.64e-6・1.61e-7）  %s"
+          % ("・".join("%.3e" % v for v in es) if es else "流せない", "当たり" if ok["T4"] else "外れ"))
+    e2 = {n: P111.project(n, *P111.sbp_ops(n, "sbp21"))["max"] for n in (128, 256)}
+    s21, s42 = slope(e2[128], e2[256]), slope(e[128], e[256])
+    ok["S1 感度"] = abs(s21 - 2.0) <= 0.1 and s42 - s21 >= 0.5
+    print("(S1 感度) 2 次の対 %.2f、4 次の対 %.2f  %s" % (s21, s42, "当たり" if ok["S1 感度"] else "外れ"))
+    m0()
+    ok["M0"] = True
+    return ok
+
+
+def _stokes_cd():
+    """壁の文書の 6.3 節の S-acc を、その台本の関数のまま（`main` 216〜228 行と同じ呼び方：`C6.hc_block(5)`、`select(hc, "acc")`、`march(n, sol, 4096)`）。"""
+    try:
+        sol = SEL.select(SEL.C6.hc_block(5), "acc")
+        out = []
+        for n in (64, 128):
+            u, ue, emax, dmax = SEL.march(n, sol, 4096)
+            out.append(float(np.abs(u - ue).max()))
+        return out
+    except Exception as ex:                                               # 道具の行は「流せない」を外れとして出す
+        print("    (T4) 例外：%r" % (ex,))
+        return None
+
+
+def m0():
+    S = {k: design(k) for k in ("min", "acc")}
+    d = S["min"]
+    print("(M0) ライブラリの形の条件の外れ（k = 0..3 の最大。H_c = H_v = 1 として）：行 i = 0..9：%s" % "・".join("%.1e" % v for v in d["rd"][:10]))
+    print("     列 j = 0..11：%s、j = 20・30・40・50・60：%s" % ("・".join("%.1e" % v for v in d["cd"][:12]), "・".join("%.1e" % d["cd"][j] for j in (20, 30, 40, 50, 60))))
+    print("     K = %d、W = %d（決まりで）。式 %d × 未知数 %d、階数 %d" % (d["K"], d["W"], d["shape"][0], d["shape"][1], d["rank"]))
+    for k in ("min", "acc"):
+        s = S[k]
+        print("(M0) (R6・S-%s) 式の残差 %.1e、4 次のモーメントの残差のノルム %.3e、|E| の最大 %.3f、H_c %s、H_v（壁・1..6）%s"
+              % (k, s["residual"], s["obj"], float(np.abs(s["E"]).max()), "・".join("%.4f" % v for v in s["hc"]), "・".join("%.4f" % v for v in s["hv"])))
+    for kind, name in (("lib", "L6"), ("min", "R6・S-min"), ("acc", "R6・S-acc")):
+        O = pair(64, kind)
+        pe = poly_err(64, O)
+        r = {n: proj(n, kind) for n in (128, 256)}
+        print("(M0) (%s) N = 64 の端の k 次式の誤差 ÷ h^{k−1}（D／G）：%s。重み：H_c/h %.4f〜%.4f、H_v/h %.4f〜%.4f（正：%s）"
+              % (name, "、".join("k = %d：%.1e／%.1e" % (k, pe[k][0], pe[k][1]) for k in (1, 2, 3, 4)),
+                 O["Hc"].min() * 64, O["Hc"].max() * 64, O["Hv"].min() * 64, O["Hv"].max() * 64, O["pos"]))
+        print("     射影の模型：最大の誤差 N = 128・256：%.4e・%.4e（傾き %.2f）、発散 %.1e、冪等 %.1e、ノルムの比 %.4f"
+              % (r[128]["max"], r[256]["max"], slope(r[128]["max"], r[256]["max"]), r[256]["div"], r[256]["idem"], r[256]["norm_ratio"]))
+
+
+# ----------------------------------------------------------- 読む行 -----------------------------------------------------------
+def main():
+    res = {}
+    hit = True
+    for kind in ("lib", "min", "acc"):
+        for n in (128, 256):
+            r = proj(n, kind)
+            good = r["pos"] and r["div"] <= 1e-9 and r["idem"] <= 1e-9 and r["norm_ratio"] <= 1 + 1e-10
+            hit = hit and good
+            print("P0：%s・N = %d：重みは正 %s、発散 %.1e、冪等 %.1e、ノルムの比 %.6f" % (kind, n, r["pos"], r["div"], r["idem"], r["norm_ratio"]))
+    print("P0  %s" % ("当たり" if hit else "外れ"))
+    res[[k for k in PRED if k.startswith("P0")][0]] = hit
+    return res
+
+
+if __name__ == "__main__":
+    entry9(tools, main, {}, PRED, TOOLS, __file__)
