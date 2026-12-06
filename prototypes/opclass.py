@@ -35,11 +35,16 @@ move them, M9):
 Second check -- the table (E): module:qualname -> (class, SHA-256 of the source file, adapter). Not in the table:
 確かめられない (M4, M2). Another hash or a class other than the symbol's: 確かめられない (M6, M8). Rows change only
 with C / E approval (the test pins them). The symbol decides; the table only refuses.
-Limits (M11; C 7449437331): periodic, uniform, one direction. Walls, end rows, interfaces and variable coefficients are
-NOT seen: a CCD interior with CD / explicit end rows passes this gate. That is C's verdict line (the cited functions),
-not this gate. An operator called outside call() is not seen either. The arguments are recorded (N, lo, hi) and the
-gate calls again with them. A call with wall arguments returns a matrix that is not translation-invariant, so its
-class is 未知（一様でない）: this gate passes periodic calls only.
+Limits (M11; C 7449437331): periodic, uniform, one direction -- for every operator EXCEPT the library's CCD called
+with closures (below). Walls, end rows, interfaces and variable coefficients are NOT seen otherwise:
+a CCD interior with CD / explicit end rows passes this gate. That is C's verdict line (the cited functions), not this
+gate. An operator
+called outside call() is not seen either. The arguments are recorded (N, lo, hi) and the gate calls again with them.
+A non-periodic call of any other operator returns a matrix that is not translation-invariant: 未知（一様でない）.
+The library's CCD with closures (ccd_matrices with lo / hi not periodic; F's decision on #145 for model (d)): read by
+classify_ccd_closed -- the interior rows against Chu-Fan's coupled rows and the end rows against the closure rows
+rebuilt from the library's CCD_WALL: "CCD（片側の閉じ方つき）". Interfaces, variable coefficients and other closures
+are still not seen.
 """
 
 from __future__ import annotations
@@ -53,7 +58,8 @@ import numpy as np
 
 N_PROBE = 64
 TOL = 1e-9
-SCOPE = "周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない）"
+SCOPE = ("周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない）。ただしライブラリの CCD の閉じ方つきの呼び出し"
+         "は、内部の結合の式と CCD_WALL の端の行で照らす（界面・変係数は見ない）")
 
 
 def _ccd_adapter(result):
@@ -174,6 +180,82 @@ def _source_sha(func):
         return hashlib.sha256(fh.read()).hexdigest()
 
 
+CCD_LIB = "basilisk_cupy.discretization.ccd:ccd_matrices"
+# Chu-Fan's CCD interior rows, written here (not read from the library at run time)
+_CF = {"a1": 7.0 / 16.0, "A1": 15.0 / 16.0, "b1": 1.0 / 16.0, "be2": -1.0 / 8.0, "A2": 3.0, "b2": -9.0 / 8.0}
+# The end-row constants, written here from basilisk_cupy/discretization/ccd_coefficients.py (C on #551: not read from the
+# library at run time, so a run-time change of CCD_WALL cannot move the reference along with the operator). A test pins
+# this copy against the library's file.
+_WALL = {
+    "dirichlet": {"I": {"terms": ((2, 0), (1, 1), (2, 1)), "implicit": (1 / 2, 11 / 9, -1 / 6), "explicit": (32 / 27, -4.0, 76 / 27)},
+                  "II": {"terms": ((1, 0), (2, 1)), "implicit": (-3 / 4, 1 / 8), "explicit": (4.0, -21 / 4, 5 / 4)}},
+    "neumann": {"I": {"terms": ((2, 0), (1, 1), (2, 1)), "implicit": (3 / 10, 119 / 135, -11 / 90), "explicit": (-16 / 135, -2.0, 2.0)},
+                "II": {"terms": ((1, 1), (2, 1)), "implicit": (-8 / 9, 1 / 3), "explicit": (-8 / 9, 0.0, 0.0)}},
+    "extrapolate": {"I": {"terms": ((2, 0), (1, 1), (2, 1)), "implicit": (1 / 6, 1.0, -1 / 6), "explicit": (-2.0, 2.0)},
+                    "II": {"terms": ((1, 0), (2, 1)), "implicit": (3.0, 1 / 2), "explicit": (-3.0, 3.0)}},
+}
+
+
+def classify_ccd_closed(result, n, h, lo, hi):
+    """A non-periodic CCD (the library's ccd_matrices with wall / extrapolate closures; F's decision on #145 for model
+    (d)): (1) the interior rows -- the returned (D1, D2) and their datum columns satisfy Chu-Fan's two coupled rows at
+    every interior node (constants written above), and (2) the end rows -- the closure rows rebuilt here from the
+    library's CCD_WALL constants (basilisk_cupy.discretization.ccd_coefficients) hold at both ends, with the datum
+    columns as the library's _closure_rows puts them. The end-row constants are the gate's own copy (_WALL), pinned by a
+test against the library's file. "CCD（片側の閉じ方つき）" means the library's CCD_WALL closures as they are; the
+closures' order / quality is not checked (E 7451149863). A change of the library's closure constants needs _WALL and
+its test changed in the same PR. Both: ("CCD", "CCD（片側の閉じ方つき）"). The interior is checked
+    through the coupled rows rather than the symbol: an eliminated non-periodic CCD is dense and its interior rows are
+    not exactly translation-invariant, while the coupled rows hold exactly."""
+    CCD_WALL = _WALL
+    D1, D2, b1lo, b1hi, b2lo, b2hi = (np.asarray(x, float) for x in result)
+    n = int(n)
+    if D1.shape != (n, n) or D2.shape != (n, n):
+        return "未知", "形が違う"
+    c = _CF
+    E = np.eye(n)
+    B1 = np.stack([b1lo, b1hi], axis=1)
+    B2 = np.stack([b2lo, b2hi], axis=1)
+    scale = max(np.abs(D2).max() * h * h, np.abs(D1).max() * h, 1.0)
+    worst = 0.0
+    for k in range(1, n - 1):
+        r1 = (D1[k] + c["a1"] * (D1[k - 1] + D1[k + 1]) + c["b1"] * h * (D2[k - 1] - D2[k + 1])
+              - c["A1"] / h * (E[k + 1] - E[k - 1]))
+        r2 = (D2[k] + c["be2"] * (D2[k - 1] + D2[k + 1]) + c["b2"] / h * (D1[k - 1] - D1[k + 1])
+              - c["A2"] / h ** 2 * (E[k - 1] - 2 * E[k] + E[k + 1]))
+        q1 = B1[k] + c["a1"] * (B1[k - 1] + B1[k + 1]) + c["b1"] * h * (B2[k - 1] - B2[k + 1])
+        q2 = B2[k] + c["be2"] * (B2[k - 1] + B2[k + 1]) + c["b2"] / h * (B1[k - 1] - B1[k + 1])
+        worst = max(worst, np.abs(r1).max() * h / scale, np.abs(r2).max() * h * h / scale,
+                    np.abs(q1).max() * h / scale, np.abs(q2).max() * h * h / scale)
+    if worst > TOL:
+        return "未知", "内部の行が CCD の結合の式を満たさない（%.1e）" % worst
+    Dd = {1: (D1, B1), 2: (D2, B2)}
+    for side, kind in ((1, lo), (-1, hi)):
+        if kind not in CCD_WALL:
+            return "未知", "端の閉じ方 %s が CCD_WALL に無い" % kind
+        k0 = 0 if side == 1 else n - 1
+        for main, label in ((1, "I"), (2, "II")):
+            rw = CCD_WALL[kind][label]
+            sm = side ** main
+            lhs_op = Dd[main][0][k0].copy()
+            lhs_dat = Dd[main][1][k0].copy()
+            for (d, kk), v in zip(rw["terms"], rw["implicit"]):
+                lhs_op += float(v) * side ** d * sm * h ** (d - main) * Dd[d][0][k0 + side * kk]
+                lhs_dat += float(v) * side ** d * sm * h ** (d - main) * Dd[d][1][k0 + side * kk]
+            explicit = [float(v) for v in rw["explicit"]]
+            dat = np.zeros(2)
+            if kind != "extrapolate":
+                bcoef, explicit = explicit[0], explicit[1:]
+                dat[0 if side == 1 else 1] = bcoef * sm / h ** main * (1.0 if kind == "dirichlet" else side * h)
+            rhs = np.zeros(n)
+            for kk, v in enumerate(explicit):
+                rhs[k0 + side * kk] += v * sm / h ** main
+            err = max(np.abs(lhs_op - rhs).max(), np.abs(lhs_dat - dat).max()) * h ** main / scale
+            if err > TOL:
+                return "未知", "端の行（%s・%s・%s）が CCD_WALL の閉じ方と違う（%.1e）" % ("下" if side == 1 else "上", kind, label, err)
+    return "CCD", "CCD（片側の閉じ方つき）"
+
+
 def op_record(func, args, result):
     """One call: the class of what the call RETURNED (the object the run uses), probed through the table's adapter
     on the call's own size; the call's arguments; the table's verdict. Not in the table: not probed (確かめられない)."""
@@ -182,12 +264,15 @@ def op_record(func, args, result):
     if row is None:
         return {"op": name, "args": list(args), "symbol": None, "match": None, "module_sha": None, "table": "表に無い"}
     try:
-        adapter = row[2]
-        if isinstance(adapter, str):                    # "module:function" (resolved here: no import cycle)
-            mod, _, fn = adapter.partition(":")
-            adapter = getattr(importlib.import_module(mod), fn)
-        apply, n = adapter(result)
-        sym, match = classify(apply, n)
+        if name == CCD_LIB and len(args) >= 4 and (args[2], args[3]) != ("periodic", "periodic"):
+            sym, match = classify_ccd_closed(result, *args[:4])   # not periodic: interior + end rows (F, #145)
+        else:
+            adapter = row[2]
+            if isinstance(adapter, str):                # "module:function" (resolved here: no import cycle)
+                mod, _, fn = adapter.partition(":")
+                adapter = getattr(importlib.import_module(mod), fn)
+            apply, n = adapter(result)
+            sym, match = classify(apply, n)
     except Exception as exc:                                  # noqa: BLE001 -- recorded: the probe failed
         sym, match = "未知", "呼べない：%s" % type(exc).__name__
     sha = _source_sha(func)
