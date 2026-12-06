@@ -18,7 +18,12 @@ s3 <= 4.3 ("確かめられない（漸近の前）"), then s3 >= 3.8 -> "空間
 M1s (D's auxiliary row, #518 60.3, head d4239b9): CCD and CD, M1, N = 16, 24, 32, 48 at T/16384, and CCD N = 48 at
 T/8192 (the premise); words m1s_words (PRED_M1S: D's text and A's reading apart). The main reading's words do not
 change with M1s (F).
+M2s (D's auxiliary row, #518 60.4, head 4404aaf; #145 D 7452204736): only the new runs -- CCD M2 N = 256 at T/16384
+(the premise) and the control CD M2 N = 32, 128, 256 at T/32768 -- with ``--m2s <main record>``; the runs already
+recorded (CCD M2 N = 32 .. 256 and CD M2 N = 64 at T/32768) are read from the main record (docs/figures/
+g1_ccd_periodic.json, its run_commit), not run again (D: "流し直さなくてよい"; F). Words m2s_words (PRED_M2S).
 Usage: python -m prototypes.g1.ccd_periodic <outdir> <out.json>
+       python -m prototypes.g1.ccd_periodic <outdir> <out.json> --m2s <main record.json>
 """
 
 from __future__ import annotations
@@ -73,6 +78,109 @@ PRED_M1S = {
               "A": "CD の M1、16384 ステップの 2 つの傾き（24 → 32、32 → 48）が共に [3.7, 4.3]"},
     "退化": {"D": "60.3：誤差が 1e-11 より小さい本は読まない", "A": "M1s の本の誤差のどれかが 1e-11 未満なら、その形の傾きを読まない"},
 }
+
+
+# M2s (D's auxiliary row, #518 60.4, head 4404aaf; #145 D 7452204736), copied: D's text and A's reading apart
+M2S_NS = (32, 64, 128, 256)
+M2S_FORMULA = {"CCD": {32: 6.47e-6, 64: 4.09e-7, 128: 2.57e-8, 256: 1.60e-9},
+               "CD": {32: 5.0e-5, 64: 3.1e-6, 128: 1.9e-7, 256: 1.2e-8}}
+PRED_M2S = {
+    "M2s-1": {"D": "60.4 M2s-1：前提：N = 256 で、ステップ数 16384 と 32768 の誤差の差 ÷ 32768 の誤差。見込み 0.002、"
+                   "線 ≤ 0.03（外れたら次数を読まない）",
+              "A": "|e(256, 16384) − e(256, 32768)| / e(256, 32768) ≤ 0.03（CCD・M2）"},
+    "M2s-2": {"D": "60.4 M2s-2：空間の次数：傾き 64 → 128、128 → 256。見込み 4.00・4.00、線 両方 4 ± 0.2（記録：3.986・3.996）",
+              "A": "CCD の M2、32768 ステップの 2 つの傾き（log₂ の比）が共に [3.8, 4.2]"},
+    "M2s-3": {"D": "60.4 M2s-3：誤差の大きさ（N = 32・64・128・256）6.47e-6・4.09e-7・2.57e-8・1.60e-9、線 式の 0.9〜1.1 倍",
+              "A": "e(N) / 式の値が 4 つとも [0.9, 1.1]"},
+    "M2s-4": {"D": "60.4 M2s-4：対照：CD の G1 の傾きと大きさ 4.0・4.0。5.0e-5・3.1e-6・1.9e-7・1.2e-8、線 4 ± 0.2、式の 0.9〜1.1 倍",
+              "A": "CD の M2、32768 ステップの 2 つの傾き（64 → 128、128 → 256）が共に [3.8, 4.2]、e(N) / 式が 4 つとも [0.9, 1.1]"},
+    "M2s-5": {"D": "60.4 M2s-5：CCD ÷ CD（同じ N・Δt）0.13、線 0.10〜0.16",
+              "A": "N = 32・64・128・256 の 4 つとも、e_CCD / e_CD が [0.10, 0.16]"},
+    "退化": {"D": "60.4：誤差が 1e-11 より小さい本は読まない", "A": "その形の本の誤差のどれかが 1e-11 未満なら、その形の語を読まない"},
+    "注意": {"D": "60.4：M2s-2・3 と M2s-5 の N = 64 は、値が記録に既に在る（後付けの照合）。先に固定した見込みとして新しく読むのは、"
+                  "M2s-1 と、M2s-4 の N = 32・128・256",
+             "A": "語には、後付けの照合か新しく読む物かを並べて書く（m2s_words の new）"},
+}
+
+
+def m2s_words(r):
+    """r: {(form, n, steps): error} (M2). The words of M2s-1..5 (A's reading of D's 60.4)."""
+    w = {}
+    e, eh = r.get(("CCD", 256, T32)), r.get(("CCD", 256, T16))
+    prem = abs(eh - e) / e if (e and eh) else None
+    w["M2s-1"] = {"value": prem, "new": True,
+                  "word": "確かめられない（本が欠けている）" if prem is None else ("当たり" if prem <= 0.03 else "外れ")}
+
+    def get(form):
+        xs = [r.get((form, n, T32)) for n in M2S_NS]
+        if any(x is None for x in xs):
+            return None, xs
+        return [math.log2(xs[i] / xs[i + 1]) for i in (1, 2)], xs     # the pairs 64 -> 128, 128 -> 256
+
+    def size(form, es):
+        q = [x / M2S_FORMULA[form][n] for x, n in zip(es, M2S_NS)]
+        return q, all(0.9 <= x <= 1.1 for x in q)
+    sc, ec = get("CCD")
+    sd, ed = get("CD")
+    if sc is None:
+        w["M2s-2"] = w["M2s-3"] = {"word": "確かめられない（本が欠けている）"}
+    elif min(ec) < 1e-11:
+        w["M2s-2"] = w["M2s-3"] = {"word": "確かめられない（退化）", "errors": ec}
+    else:
+        q, ok = size("CCD", ec)
+        w["M2s-3"] = {"word": "当たり" if ok else "外れ", "errors": ec, "over_formula": q, "new": False}
+        if w["M2s-1"]["word"] != "当たり":
+            w["M2s-2"] = {"word": "確かめられない（前提）", "slopes": sc, "new": False}
+        else:
+            w["M2s-2"] = {"word": "当たり" if all(abs(x - 4) <= 0.2 for x in sc) else "外れ", "slopes": sc, "new": False}
+    if sd is None:
+        w["M2s-4"] = {"word": "確かめられない（本が欠けている）"}
+    elif min(ed) < 1e-11:
+        w["M2s-4"] = {"word": "確かめられない（退化）", "errors": ed}
+    else:
+        q, ok = size("CD", ed)
+        w["M2s-4"] = {"word": "当たり" if (ok and all(abs(x - 4) <= 0.2 for x in sd)) else "外れ", "slopes": sd,
+                      "errors": ed, "over_formula": q, "new": "N = 32・128・256"}
+    if sc is None or sd is None or min(ec + ed) < 1e-11:
+        w["M2s-5"] = {"word": "確かめられない（本が欠けている・退化）"}
+    else:
+        rt = [a / b for a, b in zip(ec, ed)]
+        w["M2s-5"] = {"word": "当たり" if all(0.10 <= x <= 0.16 for x in rt) else "外れ", "ratios": rt,
+                      "new": "N = 32・128・256"}
+    return w
+
+
+def runs_m2s():
+    return [("CCD", "M2", 256, T16)] + [("CD", "M2", n, T32) for n in (32, 128, 256)]
+
+
+def read_m2s(outdir, main_record, tool):
+    """The M2s words: the new runs from ``outdir``, the recorded ones from the main record (its run_commit)."""
+    res = {"tool": {x: tool[x] for x in ("status", "class")}, "main_record_run_commit": main_record.get("run_commit")}
+    if tool["status"] != "OK" or tool["class"] != "CCD":
+        res["word"] = "読まない（門が CCD と判定しない）"
+        return res
+    r = {("CCD", n, T32): e for n, e in zip(NS, main_record["space_M2"]["errors"])}
+    r[("CD", 64, T32)] = main_record["compare"]["M2_n64"]["cd"]
+    rec_invalid = [k for k, v in main_record["div_max"].items() if "_M2_" in k and v > LINE_DIV]
+    new, invalid, missing = {}, {}, []
+    for k in runs_m2s():
+        p = os.path.join(outdir, name(*k)) + ".json"
+        if not os.path.exists(p):
+            missing.append(name(*k))
+            continue
+        j = json.load(open(p))
+        new[name(*k)] = {"error": j["error"], "div_max": j["div_max"]}
+        if j["div_max"] > LINE_DIV:
+            invalid[name(*k)] = j["div_max"]
+            continue
+        r[(k[0], k[2], k[3])] = j["error"]
+    res.update({"new_runs": new, "invalid": invalid, "missing": missing, "record_invalid": rec_invalid})
+    if rec_invalid:
+        res["word"] = "読まない（記録の本が無効）"
+        return res
+    res["M2s"] = m2s_words(r)
+    return res
 
 
 def m1s_words(r):
@@ -277,14 +385,25 @@ def main(argv=None):
     from concurrent.futures import ProcessPoolExecutor
     argv = sys.argv[1:] if argv is None else argv
     outdir, out = argv[0], argv[1]
+    m2s = argv[2:3] == ["--m2s"]
+    main_record = json.load(open(argv[3])) if m2s else None
     os.makedirs(outdir, exist_ok=True)
     tool = tool_row()
     if tool["status"] != "OK" or tool["class"] != "CCD":
         json.dump({"tool": tool, "word": "流さない（門が CCD と判定しない）"}, open(out, "w"), ensure_ascii=False, default=str)
         print("stage=stopped", flush=True)
         return 1
+    todo = runs_m2s() if m2s else runs()
     with ProcessPoolExecutor(int(os.environ.get("WORKERS", "4"))) as ex:
-        list(ex.map(_do, [(outdir, k) for k in sorted(runs(), key=lambda k: -k[2] ** 2 * k[3])]))
+        list(ex.map(_do, [(outdir, k) for k in sorted(todo, key=lambda k: -k[2] ** 2 * k[3])]))
+    if m2s:
+        res = read_m2s(outdir, main_record, tool)
+        res["pred_M2s"] = PRED_M2S
+        res["tool_record"] = tool["record"]
+        json.dump(res, open(out, "w"), ensure_ascii=False, default=float, indent=1, sort_keys=True)
+        print("M2S " + " ".join("%s=%s" % (k, v["word"]) for k, v in res.get("M2s", {}).items()), flush=True)
+        print("stage=done", flush=True)
+        return 0
     res = read(outdir, tool)
     res["pred"] = PRED
     res["pred_M1s"] = PRED_M1S
