@@ -16,11 +16,32 @@ deleted   (#422 F 7348101871, the counter-measure of #501's overwrite) every fil
             the PR (GitHub's pulls/N/files: status != "added" and deletions > 0) must be listed by path below a heading
             "## 既にある行の削除" in the PR body; otherwise the merge is refused. `python tools/ops/merge_check.py --list N`
             prints that section to paste.
+identity  (#422 記録 12 の対策 (3)、ユーザーの指示その 57。C 7449578649、E 7449625663、F の決定 7449585946)
+            C's latest OK verdict must carry `方式の同一性：<同一|等価|比較|基準|該当なし>`.
+            該当なし: if the PR changes basilisk_cupy/・prototypes/・cases/ *.py, C's line needs `理由：…` and E's latest
+            OK needs the words 該当なしの理由を確かめた. Otherwise nothing is checked (C's word).
+            Otherwise C's verdict needs `要る類：` (one of CLASSES, the gate's values), `門の名札：`, `門の出力：<path>.json
+            [#<key>.<key>]` (opclass.gate_output's record at the head), `門の再生成：`<命令>` head `<7>` 出力 `<16>``
+            (C ran the gate again: the head and the first 16 hex of the output file's SHA-256) and `引用：<path>::<名>`
+            (the functions C read; 名 may be Class.method); 等価 also needs `証明：`. The tool checks at the PR's head:
+            each cited file exists and defines the name; the output has GATE_KEYS, status OK, class == need == 門の名札,
+            head (the commit the gate ran at) is the PR's head or an ancestor after which only the output file and docs/
+            changed (compare), gate_sha256 == SHA-256 of GATE_CODE on main, 門の範囲 == the gate's SCOPE on main; C's
+            門の再生成 names that same commit; every citation is an operator the gate
+            judged (space_ops op == <module>:<名>, module_sha == SHA-256 of the cited file); the output file's bytes' SHA-256
+            starts with C's 16 hex; 同一 needs 要る類 == 門の名札. Conflicting lines or fields are refused. Paths with
+            ? # % & .. or a leading / are refused before gh is called. A file the contents API does not return (> 1 MB)
+            is reported as unreadable. Limits: the tool ties C's citation to the gate's operators; whether a function is
+            CCD is the gate's symbol check (periodic, uniform) and C's reading (walls, interfaces: E's M11). 要る類 is
+            C's word, not yet read from the plan row (next step). The command in 門の再生成 is C's word: only the 16 hex
+            of the output bind it (C 7449814196 minor 3). The gate writes its output in a fixed form (sort_keys, indent).
 Usage: python tools/ops/merge_check.py <pr-number>  -> prints JSON with the FULL head sha it checked; exit 0 iff ok.
 """
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import re
 import subprocess
@@ -80,6 +101,178 @@ def decide(head_sha, comments):
     return not reasons, reasons
 
 
+IDENT = re.compile(r"方式の同一性[：:]\s*(同一|等価|比較|基準|該当なし)")
+FIELD = re.compile(r"^\s*[-*]?\s*(要る類|門の名札|門の出力|門の再生成|門の範囲|引用|証明|理由)[：:]\s*(.+?)\s*$", re.M)
+CLASSES = ("CCD", "CCD の消去形", "CD", "基準")     # the classes a plan row can need: the gate's own values (#542)
+NAME = r"[A-Za-z_][A-Za-z0-9_]*"
+CITE = re.compile(r"^`?([A-Za-z0-9_./-]+\.py)::(%s(?:\.%s)*)`?$" % (NAME, NAME))
+SAFE_PATH = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]*$")      # no ? # % & or a leading / (E 7449625663 important 1)
+OUTPUT = re.compile(r"^`?([A-Za-z0-9_][A-Za-z0-9_./-]*\.json)(?:#([A-Za-z0-9_.]+))?`?$")      # <path>[#<key>.<key>]
+REGEN = re.compile(r"`([^`]+)`.*?head\s*`?([0-9a-f]{7,40})`?.*?出力\s*`?([0-9a-f]{16})\b")
+GATE_CODE = "prototypes/opclass.py"                # the gate's code; its SHA-256 on main must be in the output
+GATE_KEYS = ("space_operator_class", "status", "need", "gate_sha256", "head", "space_ops")   # opclass.gate_output (#542)
+SCOPE_RE = re.compile(r'^SCOPE = "([^"\n]+)"', re.M)   # the gate's range of the check (opclass.SCOPE, C 7449814196 minor 2)
+COMPARE_MAX = 300                                  # GitHub's compare lists at most 300 files: more is unreadable
+OPERATOR_FILE = re.compile(r"^(basilisk_cupy|prototypes|cases)/.*\.py$")
+E_NA = "該当なしの理由を確かめた"
+TOO_BIG = "TOO_BIG"                               # fetch() result for a file the contents API does not return (> 1 MB)
+
+
+def _sha(b):
+    return hashlib.sha256(b).hexdigest()
+
+
+def _read(fetch, path, what):
+    """(bytes, reason): reason is None when the file was read."""
+    if not SAFE_PATH.match(path) or ".." in path.split("/"):
+        return None, "%sのパスが不正：%s" % (what, path)
+    b = fetch(path)
+    if b is TOO_BIG:
+        return None, "%sが読めない（1 MB を超え、contents API が中身を返さない）：%s" % (what, path)
+    if b is None:
+        return None, "%sが無い：%s" % (what, path)
+    return b, None
+
+
+def _gate_reasons(f, fetch, fetch_main, head, cited, compare):
+    m = OUTPUT.match(f["門の出力"])
+    if not m:
+        return ["C：門の出力の形が違う（<path>.json[#<鍵>.<鍵>]）：%s" % f["門の出力"]]
+    raw, why = _read(fetch, m.group(1), "門の出力（head）")
+    if why:
+        return ["C：" + why]
+    try:
+        obj = json.loads(raw.decode("utf-8"))
+        for k in (m.group(2) or "").split(".") if m.group(2) else []:
+            obj = obj[k]
+    except (ValueError, UnicodeDecodeError, KeyError, TypeError):
+        return ["C：門の出力が JSON として読めないか、%s の鍵が無い" % (m.group(2) or "最上位")]
+    if not isinstance(obj, dict) or not all(k in obj for k in GATE_KEYS):
+        return ["C：門の出力に %s の欄が無い（門の道具 opclass.gate_output の答えでない）" % "・".join(GATE_KEYS)]
+    r = []
+    if obj["status"] != "OK":
+        r.append("C：門の答えが OK でない（%s）" % obj["status"])
+    if obj["space_operator_class"] != f["門の名札"]:
+        r.append("C：門の名札（%s）が、門の出力の答え（%s）と違う" % (f["門の名札"], obj["space_operator_class"]))
+    if obj["need"] != f["門の名札"]:
+        r.append("C：門を走らせた要る類（need：%s）が、門の名札（%s）と違う" % (obj["need"], f["門の名札"]))
+    ran = str(obj["head"])
+    if not re.fullmatch(r"[0-9a-f]{40}", ran):
+        r.append("C：門の出力の head が 40 桁の hash でない")
+    elif ran != head:                         # F 7449821192 / C 7449814196 important 1: the output is committed after the run
+        c = compare(ran) if compare else None
+        if c is None:
+            r.append("C：門を走らせたコミット %s と PR の head の比べが読めない" % ran[:7])
+        elif c.get("status") != "ahead" or c.get("behind_by") != 0:
+            r.append("C：PR の head が、門を走らせたコミット %s の子孫でない（%s）" % (ran[:7], c.get("status")))
+        elif len(c.get("files") or []) >= COMPARE_MAX:
+            r.append("C：門を走らせたコミットの後の変更が多すぎて読めない（%d 件以上）" % COMPARE_MAX)
+        else:
+            other = sorted(x for x in c.get("files") or [] if x != m.group(1) and not x.startswith("docs/"))
+            if other:
+                r.append("C：門を走らせたコミット %s の後に、門の出力と docs/ の他が変わった：%s" % (ran[:7], ", ".join(other[:5])))
+    b, why = _read(fetch_main, GATE_CODE, "門のコード（main）")
+    if why:
+        r.append("C：" + why)
+    else:
+        if _sha(b) != obj["gate_sha256"]:
+            r.append("C：門のコード %s の SHA-256 が main と違う（出力 %s、main %s）"
+                     % (GATE_CODE, str(obj["gate_sha256"])[:16], _sha(b)[:16]))
+        sm = SCOPE_RE.search(b.decode("utf-8", "replace"))
+        if not sm:
+            r.append("C：main の門のコードに SCOPE が無い")
+        elif f.get("門の範囲") != sm.group(1):
+            r.append("C：「門の範囲：」が、門の SCOPE（%s）と違うか無い" % sm.group(1))
+    ops = {o.get("op"): o for o in obj["space_ops"] if isinstance(o, dict)} if isinstance(obj["space_ops"], list) else {}
+    for c, sha in cited:                      # E 7449625663 important 2: the cited function is an operator the gate judged
+        path, name = CITE.match(c).groups()
+        op = "%s:%s" % (path[:-3].replace("/", "."), name)
+        if op not in ops:
+            r.append("C：引用 %s が、門の判定した作用素（space_ops）に無い（%s）" % (c, op))
+        elif ops[op].get("module_sha") != sha:
+            r.append("C：引用 %s のファイルの SHA-256 が、門の判定した作用素の物と違う" % c)
+    g = REGEN.search(f["門の再生成"])
+    if not g:
+        r.append("C：門の再生成の形が違う（`<命令>` head `<7 字>` 出力 `<SHA-256 の先頭 16 字>`）")
+    else:
+        if not ran.startswith(g.group(2)):
+            r.append("C：門の再生成の head（%s）が、門の出力の head（門を走らせたコミット）と違う" % g.group(2))
+        if g.group(3) != _sha(raw)[:16]:
+            r.append("C：C が再生成した門の出力（%s）が、PR の門の出力（%s）と違う" % (g.group(3), _sha(raw)[:16]))
+    return r
+
+
+def identity_reasons(body, fetch, head="", fetch_main=None, changed=(), e_body="", compare=None):
+    """Reasons (empty = ok) for C's latest OK verdict. fetch(path) / fetch_main(path) -> bytes at the PR head / on
+    main, None if absent, TOO_BIG if unreadable. changed: the PR's file paths. e_body: E's latest OK verdict.
+    compare(base) -> {status, behind_by, files} of base...head (GitHub's compare), or None if unreadable."""
+    kinds = set(IDENT.findall(body or ""))
+    if not kinds:
+        return ["C：最新の OK に「方式の同一性：（同一|等価|比較|基準|該当なし）」の行が無い"]
+    if len(kinds) > 1:
+        return ["C：方式の同一性の行が食い違う（%s）" % "・".join(sorted(kinds))]
+    kind = kinds.pop()
+    f, r = {}, []
+    for k, v in FIELD.findall(body):
+        v = v.strip().strip("`") if k != "門の再生成" else v.strip()
+        if f.setdefault(k, v) != v:
+            r.append("C：「%s：」の行が食い違う" % k)
+    if kind == "該当なし":
+        ops = sorted(p for p in changed if OPERATOR_FILE.match(p))
+        if ops:                                   # F 7449585946 (C's item 4): an operator file changes
+            if "理由" not in f:
+                r.append("C：作用素のファイル（%s）を変える PR で、該当なしに「理由：」の行が無い" % ops[0])
+            if E_NA not in (e_body or ""):
+                r.append("E：作用素のファイルを変える PR で、最新の OK に「%s」の行が無い" % E_NA)
+        return r
+    for k in ("要る類", "門の名札", "門の出力", "門の再生成", "引用"):
+        if k not in f:
+            r.append("C：方式の同一性が%sなのに「%s：」の行が無い" % (kind, k))
+    if r:
+        return r
+    if f["要る類"] not in CLASSES:
+        r.append("C：要る類が門の類（%s）に無い：%s" % ("・".join(CLASSES), f["要る類"]))
+    cites = [c.strip() for c in re.split(r"[,、]", f["引用"]) if c.strip()]
+    if not cites:
+        r.append("C：引用が空")
+    cited = []
+    for c in cites:
+        cm = CITE.match(c)
+        if not cm:
+            r.append("C：引用の形が違う（<path>::<名>）：%s" % c)
+            continue
+        b, why = _read(fetch, cm.group(1), "引用のファイル（head）")
+        if why:
+            r.append("C：" + why)
+        else:
+            last = cm.group(2).split(".")[-1]
+            if not re.search(r"^\s*(def|class)\s+%s\b|^%s\s*=" % (re.escape(last), re.escape(last)),
+                             b.decode("utf-8", "replace"), re.M):
+                r.append("C：引用の名が、そのファイルに定義されていない：%s" % c)
+            else:
+                cited.append((c, _sha(b)))
+    r += _gate_reasons(f, fetch, fetch_main or (lambda p: None), head, cited, compare)
+    if kind == "同一" and f["要る類"] != f["門の名札"]:
+        r.append("C：方式の同一性が同一なのに、要る類（%s）と門の名札（%s）が違う" % (f["要る類"], f["門の名札"]))
+    if kind == "等価" and "証明" not in f:
+        r.append("C：方式の同一性が等価なのに「証明：」の行が無い")
+    return r
+
+
+def latest_ok(comments, who):
+    """The latest verdict comment of reviewer who ('C' / 'E') if it is OK, else None."""
+    mine = [c for c in comments if c.get("body", "").lstrip().startswith(REVIEWERS[who]) and counted(c)
+            and verdict(c["body"]) is not None]
+    if not mine:
+        return None
+    last = max(mine, key=lambda c: c["created_at"])
+    return last if verdict(last["body"]) == "OK" else None
+
+
+def latest_c_ok(comments):
+    return latest_ok(comments, "C")
+
+
 DEL_HEAD = "## 既にある行の削除"
 
 
@@ -105,6 +298,39 @@ def _files(n):
     return json.loads(subprocess.check_output(["gh", "api", "--paginate", "%s/pulls/%s/files" % (REPO, n)]))
 
 
+def _fetch_at(ref):
+    """fetch(path) -> the file's bytes at ref, None if absent, TOO_BIG if the contents API gives no content."""
+    def fetch(path):
+        if not SAFE_PATH.match(path) or ".." in path.split("/"):
+            return None
+        p = subprocess.run(["gh", "api", "%s/contents/%s?ref=%s" % (REPO, path, ref), "--jq",
+                            "{content: .content, encoding: .encoding, size: .size}"], capture_output=True, text=True)
+        if p.returncode != 0:
+            return None
+        try:
+            d = json.loads(p.stdout)
+            if d.get("encoding") != "base64" or (not d.get("content") and d.get("size")):
+                return TOO_BIG
+            return base64.b64decode(d.get("content") or "")
+        except (ValueError, AttributeError):
+            return None
+    return fetch
+
+
+def _compare_to(head):
+    def compare(base):
+        if not re.fullmatch(r"[0-9a-f]{40}", base):
+            return None
+        p = subprocess.run(["gh", "api", "%s/compare/%s...%s" % (REPO, base, head), "--jq",
+                            "{status: .status, behind_by: .behind_by, files: [.files[]? | .filename, (.previous_filename // empty)]}"],
+                           capture_output=True, text=True)
+        try:
+            return json.loads(p.stdout) if p.returncode == 0 else None
+        except ValueError:
+            return None
+    return compare
+
+
 def main(argv):
     if argv[0] == "--list":
         print(section(_files(argv[1])))
@@ -114,7 +340,12 @@ def main(argv):
     head = pr["sha"]
     comments = json.loads(subprocess.check_output(["gh", "api", "--paginate", "%s/issues/%s/comments" % (REPO, n)]))
     ok, reasons = decide(head, comments)
-    reasons += deletions_listed(_files(n), pr["body"])
+    files = _files(n)
+    c_ok, e_ok = latest_ok(comments, "C"), latest_ok(comments, "E")
+    if c_ok is not None:                      # C's OK exists: its identity line is checked against the head
+        reasons += identity_reasons(c_ok["body"], _fetch_at(head), head, _fetch_at("main"),
+                                    [x["filename"] for x in files], (e_ok or {}).get("body", ""), _compare_to(head))
+    reasons += deletions_listed(files, pr["body"])
     ok = not reasons
     print(json.dumps({"pr": n, "head": head, "ok": ok, "reasons": reasons}, ensure_ascii=False))
     return 0 if ok else 1

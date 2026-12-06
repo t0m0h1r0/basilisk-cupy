@@ -75,18 +75,6 @@ PRED_M1S = {
 }
 
 
-def space_word(e, slopes, premise_ok, bad):
-    """#469's word for one space group (the premise FIRST: a slope is never read past a failed premise -- D's note in
-    #518 60.3: a 64 -> 128 slope read without the premise looks like 4.1)."""
-    if bad:
-        return "確かめられない（本が無効：%s）" % ", ".join(bad)
-    if not premise_ok:
-        return "確かめられない（時間の誤差）"
-    if not (abs(slopes[2] - slopes[1]) <= 0.2 and slopes[2] <= 4.3):
-        return "確かめられない（漸近の前）" + ("：打ち消しの可能性" if slopes[2] > 4.3 else "")
-    return "空間 4 次以上（周期）" if slopes[2] >= 3.8 else "空間 4 次ではない"
-
-
 def m1s_words(r):
     """r: {(form, n, steps): error}. The words of M1s-1..4 (A's reading of D's 60.3)."""
     w = {}
@@ -222,7 +210,7 @@ def read(outdir, tool):
         s = [math.log2(e[i] / e[i + 1]) for i in range(3)]
         pb = abs(s[2] - s[1]) <= 0.2 and s[2] <= 4.3
         bad = [name(*k) for k in ks if name(*k) in invalid]
-        w = space_word(e, s, prem["ok"], bad)
+        w = space_word(s, prem["ok"], bad)
         res["space_" + sol] = {"errors": e, "slopes": s, "premise_b": bool(pb), "word": w}
     for sol in ("M1", "M2"):
         tk = [("CCD", sol, 64, x) for x in (16, 32, 64, 128)]
@@ -230,8 +218,7 @@ def read(outdir, tool):
             d = [dif(R[tk[i]]["field"], R[tk[i + 1]]["field"]) for i in range(3)]
             rt = [d[0] / d[1], d[1] / d[2]]
             bad = any(name(*k) in invalid for k in tk)
-            res["time_" + sol] = {"differences": d, "ratios": rt, "word": "確かめられない（本が無効）" if bad else
-                                  ("時間 2 次" if all(3.3 <= x <= 4.7 for x in rt) else "時間 2 次ではない")}
+            res["time_" + sol] = {"differences": d, "ratios": rt, "word": time_word(rt, bad)}
     cmp_ = {}
     for sol, n in (("M2", 64), ("M1", 16)):
         a, b = R.get(("CCD", sol, n, T32)), R.get(("CD", sol, n, T32))
@@ -246,6 +233,25 @@ def read(outdir, tool):
     res["M1s"] = m1s_words(m1s)
     res["M1s_invalid"] = [name(f, "M1", n, s) for (f, n, s) in m1s if name(f, "M1", n, s) in invalid]
     return res
+
+
+def space_word(s, premise_ok, bad):
+    """#469's space word (the premise first, then (b) |s3 - s2| <= 0.2 and s3 <= 4.3, then s3 >= 3.8). The same lines as
+    before this function (E 7451219517: a function so its edges are tested; the run's words are unchanged)."""
+    if bad:
+        return "確かめられない（本が無効：%s）" % ", ".join(bad)
+    if not premise_ok:
+        return "確かめられない（時間の誤差）"
+    if not (abs(s[2] - s[1]) <= 0.2 and s[2] <= 4.3):
+        return "確かめられない（漸近の前）" + ("：打ち消しの可能性" if s[2] > 4.3 else "")
+    return "空間 4 次以上（周期）" if s[2] >= 3.8 else "空間 4 次ではない"
+
+
+def time_word(rt, bad):
+    """#469's time word: both ratios in [3.3, 4.7]."""
+    if bad:
+        return "確かめられない（本が無効）"
+    return "時間 2 次" if all(3.3 <= x <= 4.7 for x in rt) else "時間 2 次ではない"
 
 
 def hits(res):

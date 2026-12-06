@@ -111,15 +111,59 @@ def test_mutants_fail(name, old, new, monkeypatch):
     assert failed, name
 
 
+def check_edges():
+    """E 7451219517: the edges of the space word's (b) 0.2 and 4.3 and its 3.8, and the time ratios' [3.3, 4.7]."""
+    sw = C.space_word
+    assert sw([4.0, 4.0, 4.1999], True, []) == "空間 4 次以上（周期）"              # |s3 - s2| just under 0.2
+    assert sw([4.0, 4.0, 4.2001], True, []).startswith("確かめられない（漸近の前）")    # just over
+    assert sw([4.0, 4.15, 4.3], True, []) == "空間 4 次以上（周期）"                 # s3 = 4.3: inside
+    assert sw([4.0, 4.25, 4.31], True, []).startswith("確かめられない（漸近の前）：打ち消し")
+    assert sw([4.0, 3.8, 3.8], True, []) == "空間 4 次以上（周期）"                  # s3 = 3.8: 4 次以上
+    assert sw([4.0, 3.8, 3.79], True, []) == "空間 4 次ではない"
+    assert sw([4.0, 4.0, 4.0], False, []) == "確かめられない（時間の誤差）"
+    assert sw([4.0, 4.0, 4.0], True, ["x"]).startswith("確かめられない（本が無効")
+    tw = C.time_word
+    assert tw([3.3, 4.7], False) == "時間 2 次" and tw([3.29, 4.0], False) == "時間 2 次ではない"
+    assert tw([4.0, 4.71], False) == "時間 2 次ではない" and tw([4.0, 4.0], True) == "確かめられない（本が無効）"
+
+
+def test_edges():
+    check_edges()
+
+
+EDGE_MUTANTS = [
+    ("b width", "    if not (abs(s[2] - s[1]) <= 0.2 and s[2] <= 4.3):", "    if not (abs(s[2] - s[1]) <= 0.3 and s[2] <= 4.3):"),
+    ("b upper", "    if not (abs(s[2] - s[1]) <= 0.2 and s[2] <= 4.3):", "    if not (abs(s[2] - s[1]) <= 0.2 and s[2] <= 4.4):"),
+    ("3.8 line", "    return \"空間 4 次以上（周期）\" if s[2] >= 3.8 else", "    return \"空間 4 次以上（周期）\" if s[2] >= 3.7 else"),
+    ("time low", "all(3.3 <= x <= 4.7 for x in rt)", "all(3.2 <= x <= 4.7 for x in rt)"),
+    ("time high", "all(3.3 <= x <= 4.7 for x in rt)", "all(3.3 <= x <= 4.8 for x in rt)"),
+    ("premise ignored", "    if not premise_ok:\n        return", "    if False:\n        return"),
+]
+
+
+@pytest.mark.parametrize("name,old,new", EDGE_MUTANTS)
+def test_edge_mutants_fail(name, old, new, monkeypatch):
+    src = open(C.__file__, encoding="utf-8").read()
+    assert src.count(old) == 1, name
+    mod = types.ModuleType("g1c_mut3")
+    mod.__file__ = C.__file__
+    exec(compile(src.replace(old, new), "g1c_mut3", "exec"), mod.__dict__)
+    monkeypatch.setattr(C, "space_word", mod.space_word)
+    monkeypatch.setattr(C, "time_word", mod.time_word)
+    failed = False
+    try:
+        check_edges()
+    except (Exception, pytest.fail.Exception):              # noqa: BLE001
+        failed = True
 # ---- M1s (#518 60.3) and the premise-first word -------------------------------------------------------------------
 def check_premise_first():
     """D's note: with a failed premise, slopes that look like 4 (or anything) are not read."""
-    assert C.space_word([1, 1, 1, 1], [4.0, 4.1, 4.1], False, []) == "確かめられない（時間の誤差）"
-    assert C.space_word([1, 1, 1, 1], [4.0, 4.0, 4.0], True, []) == "空間 4 次以上（周期）"
-    assert C.space_word([1, 1, 1, 1], [4.0, 3.75, 3.79], True, []) == "空間 4 次ではない"
-    assert C.space_word([1, 1, 1, 1], [4.0, 4.0, 4.4], True, []).startswith("確かめられない（漸近の前）：打ち消し")
-    assert C.space_word([1, 1, 1, 1], [4.0, 3.7, 4.0], True, []).startswith("確かめられない（漸近の前）")
-    assert C.space_word([1, 1, 1, 1], [4.0, 4.0, 4.0], True, ["x"]).startswith("確かめられない（本が無効")
+    assert C.space_word([4.0, 4.1, 4.1], False, []) == "確かめられない（時間の誤差）"
+    assert C.space_word([4.0, 4.0, 4.0], True, []) == "空間 4 次以上（周期）"
+    assert C.space_word([4.0, 3.75, 3.79], True, []) == "空間 4 次ではない"
+    assert C.space_word([4.0, 4.0, 4.4], True, []).startswith("確かめられない（漸近の前）：打ち消し")
+    assert C.space_word([4.0, 3.7, 4.0], True, []).startswith("確かめられない（漸近の前）")
+    assert C.space_word([4.0, 4.0, 4.0], True, ["x"]).startswith("確かめられない（本が無効")
 
 
 def test_premise_first():
