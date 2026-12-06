@@ -59,6 +59,16 @@ def check_readings():
     rec = _rec()
     rec[(1 / 8, 1e3)]["rows"]["c|Linf"]["err"] = [1e-4, 1e-4 * (144 / 784) ** 3.59]
     assert R.read_c_slope(rec)[1] == "外れ"
+    rec = _rec()                                     # C: a series that lands on the floor gives a false slope
+    rec[(3 / 8, 0.1)]["rows"]["c|Linf"].update(err=[1e-4, 1e-10], under_floor=True)
+    assert R.read_c_slope(rec)[1] == "読めない"
+    rec[(3 / 8, 0.1)]["rows"]["c|Linf"].update(err=[1e-4, 3e-9], under_floor=True)   # slope 6.1 on the floor
+    assert R.read_c_slope(rec)[1] == "読めない"
+    rec[(3 / 8, 0.1)]["rows"]["c|Linf"]["under_floor"] = False
+    assert R.read_c_slope(rec)[1] == "当たり"
+    rec = _rec()
+    rec[(1 / 8, 1.0)]["rows"]["c|Linf"]["under_floor"] = True                       # ratio 1 (c = 0) is not read
+    assert R.read_c_slope(rec)[1] == "当たり"
     assert R.read_v1({"x": [1.1, 1.0009]}) == "当たり" and R.read_v1({"x": [1.0, 1.0011]}) == "外れ"
     assert R.read_v1({"x": [1.0, 1.0], "y": [1.0, 0.9989]}) == "外れ"
     rec = _rec()
@@ -126,7 +136,8 @@ MUTANTS = [
      "    rows = [c[\"rows\"].get(key) for (a, r), c in rec.items() if r not in (10.0,)]"),
     (R, "V2 line", "    return out, (\"当たり\" if all(v >= 3.6 for v in out.values()) else \"外れ\")",
      "    return out, (\"当たり\" if all(v >= 3.5 for v in out.values()) else \"外れ\")"),
-    (R, "V2 ratio 1 kept", "        if r == 1.0:\n            continue\n        e = c", "        e = c"),
+    (R, "V2 floor ignored", "    if under:\n        return out, \"読めない\"", "    if False:\n        return out, \"読めない\""),
+    (R, "V2 ratio 1 kept", "        if r == 1.0:\n            continue\n        row = c", "        row = c"),
     (R, "V1 finest only", "    return \"当たり\" if all(abs(v[-1] - 1) <= tol for v in rows.values()) else \"外れ\"",
      "    return \"当たり\" if any(abs(v[-1] - 1) <= tol for v in rows.values()) else \"外れ\""),
     (R, "V1 tol", "def read_v1(rows, tol=1e-3):", "def read_v1(rows, tol=2e-3):"),

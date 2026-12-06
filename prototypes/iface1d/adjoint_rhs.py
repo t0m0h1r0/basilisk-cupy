@@ -169,13 +169,18 @@ def read_slopes(rec, key, test, ratios_skip=()):
 
 
 def read_c_slope(rec):
-    """V2: |c| slope from the first to the last grid >= 3.6 (ratios != 1)."""
-    out = {}
+    """V2: |c| slope from the first to the last grid >= 3.6 (ratios != 1); the last grid's |c| under 10 x the measured
+    floor (``under_floor``): 読めない (C #557 7452137201)."""
+    out, under = {}, False
     for (a, r), c in rec.items():
         if r == 1.0:
             continue
-        e = c["rows"]["c|Linf"]["err"]
+        row = c["rows"]["c|Linf"]
+        e = row["err"]
         out["%g_%g" % (a, r)] = math.log(e[0] / e[-1]) / math.log(c["n"][-1] / c["n"][0])
+        under = under or bool(row["under_floor"])
+    if under:
+        return out, "読めない"
     return out, ("当たり" if all(v >= 3.6 for v in out.values()) else "外れ")
 
 
