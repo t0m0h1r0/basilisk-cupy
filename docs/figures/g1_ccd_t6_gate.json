@@ -1,0 +1,24 @@
+{
+ "gate_sha256": "8b345fec7108b823bf67a8292bfa1c37f0a49cd7845f7322909bffc195c0e16f",
+ "head": "815cabf7593ead3f872e676a68426da186ecda4d",
+ "need": "CCD",
+ "reason": "CCD（周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない））",
+ "space_operator_class": "CCD",
+ "space_ops": [
+  {
+   "args": [
+    64,
+    0.015625,
+    "periodic",
+    "periodic"
+   ],
+   "match": "CCD",
+   "module_sha": "6151833206026ac4a9e8cdb902e052d51bd8a9d7e027566e116919741be9ecfb",
+   "op": "basilisk_cupy.discretization.ccd:ccd_matrices",
+   "symbol": "CCD",
+   "table": "OK"
+  }
+ ],
+ "space_scope": "周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない）。ただしライブラリの CCD の閉じ方つきの呼び出しは、内部の結合の式と CCD_WALL の端の行で照らす（界面・変係数は見ない）",
+ "status": "OK"
+}
