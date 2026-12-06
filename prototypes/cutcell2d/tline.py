@@ -120,7 +120,11 @@ def _face_mid(orient, k, line, h):
     return (k * h, (line + 0.5) * h) if orient == "x" else ((line + 0.5) * h, k * h)
 
 
-def solve_T(mesh, f, ex=None, perturbs=()):
+GMRES_RTOL = 1e-11                             # F (#145, plan (A)): the iterative solve's stopping residual (relative)
+GMRES_RESTART = 100
+
+
+def solve_T(mesh, f, ex=None, perturbs=(), border="lam", order="COLAMD", method="direct"):
     """The cut-cell form with the line-wise T on the blocks (sparse; one LU). Returns (phi, F, residual) and, with
     ``perturbs`` (right-side additions on the sub-cell rows), their list. F is the face flux (T F~ on the blocks)."""
     import scipy.sparse as sp
@@ -160,9 +164,11 @@ def solve_T(mesh, f, ex=None, perturbs=()):
     Ntot = o_lam + 1
     parts = []                                             # (row offset, col offset, matrix)
 
-    def put(r0, c0, X):
+    parts_c = []                                           # the c-terms (T's h^2/24 parts): out of the preconditioner
+
+    def put(r0, c0, X, cterm=False):
         X = sp.coo_matrix(X)
-        parts.append((X.row + r0, X.col + c0, X.data))
+        (parts_c if cterm else parts).append((X.row + r0, X.col + c0, X.data))
     Mb = M[b_idx][:, b_idx].tocoo()
     put(0, 0, Mb)
     put(0, o_phi, Db.T)
@@ -177,18 +183,34 @@ def solve_T(mesh, f, ex=None, perturbs=()):
         S = sp.csr_matrix((np.ones(m), (np.arange(m), 2 * np.arange(m) + 1)), shape=(m, 2 * m))
         put(iF, iF, sp.diags(1.0 / bb))                     # F~ rows: diag(1/b) F~ + D_k^T phi - c R_c^T z = 0
         put(iF, o_phi, Dk.T)
-        put(iF, iz, -c * Rc.T)
+        put(iF, iz, -c * Rc.T, True)
         put(iz, iz, Mc.T)                                   # z rows: M_c^T z - S^T D_k^T phi = 0
         put(iz, o_phi, -(S.T @ Dk.T))
         put(iy, iy, Mc)                                     # y rows: M_c y - R_c F~ = 0
         put(iy, iF, -Rc)
         put(o_phi, iF, Dk)                                  # divergence: + D_k (F~ - c S y)
-        put(o_phi, iy, -c * (Dk @ S))
-    r_ = np.concatenate([p_[0] for p_ in parts])
-    c_ = np.concatenate([p_[1] for p_ in parts])
-    v_ = np.concatenate([p_[2] for p_ in parts])
-    A = sp.csc_matrix((v_, (r_, c_)), shape=(Ntot, Ntot))
-    lu = splu(A, permc_spec="COLAMD")
+        put(o_phi, iy, -c * (Dk @ S), True)
+    def assemble(ps):
+        r_ = np.concatenate([p_[0] for p_ in ps])
+        c_ = np.concatenate([p_[1] for p_ in ps])
+        v_ = np.concatenate([p_[2] for p_ in ps])
+        return sp.csc_matrix((v_, (r_, c_)), shape=(Ntot, Ntot))
+    A0 = assemble(parts)                                   # T's c-terms off: the stage-1-like core + one-way aux
+    A = assemble(parts + parts_c) if parts_c else A0
+    A_full = A
+    if method == "reduced":
+        return _solve_reduced(M, D, b_idx, s_idx, binfo, Ds, diag, nP, nF, h, f, perturbs, mesh, ex, V, blks)
+    if method == "gmres":
+        return _solve_gmres(A, A0, binfo, o_aux, o_phi, o_lam, nb, nP, nF, Ntot, f, perturbs, mesh, ex, V, D, diag,
+                            s_idx, b_idx, Ds, h, blks)
+    if border == "pin":                    # no dense border: phi_0's row replaced by phi_0 = 0, the mean added after
+        keep = np.ones(Ntot, bool)
+        keep[o_lam] = False
+        A = A[keep][:, keep].tolil()
+        A[o_phi, :] = 0.0
+        A[o_phi, o_phi] = 1.0
+        A = A.tocsc()
+    lu = splu(A, permc_spec=order)
     xc = mesh.centroids()
     mean = float(V @ ex.u(xc[:, 0], xc[:, 1])) if ex is not None else 0.0
     out = []
@@ -196,7 +218,17 @@ def solve_T(mesh, f, ex=None, perturbs=()):
         rhs = np.zeros(Ntot)
         rhs[o_phi:o_phi + nP] = f + (0.0 if q is None else q)
         rhs[o_lam] = mean
-        x = lu.solve(rhs)
+        if border == "pin":
+            lam = rhs[o_phi:o_phi + nP].sum() / nP            # what the border would absorb (the rows' sum / nP)
+            r2 = rhs[:o_lam].copy()
+            r2[o_phi:o_phi + nP] -= lam
+            r2[o_phi] = 0.0
+            y = lu.solve(r2)
+            y[o_phi:o_phi + nP] += (mean - V @ y[o_phi:o_phi + nP]) / V.sum()
+            x = np.r_[y, lam]
+            A = A_full
+        else:
+            x = lu.solve(rhs)
         res = float(np.abs(A @ x - rhs).max() / max(np.abs(rhs).max(), 1e-300))
         phi = x[o_phi:o_phi + nP]
         F = np.zeros(nF)
@@ -209,4 +241,130 @@ def solve_T(mesh, f, ex=None, perturbs=()):
         out.append((phi, F, res))
     info = {"blocks": len(blks), "short": len(blocks(mesh)[1]), "b_min": float(min(bb.min() for *_, bb in binfo))
             if binfo else None}
+    return (out[0], info) if not perturbs else (out[0], out[1:], info)
+
+
+def _solve_gmres(A, A0, binfo, o_aux, o_phi, o_lam, nb, nP, nF, Ntot, f, perturbs, mesh, ex, V, D, diag, s_idx, b_idx,
+                 Ds, h, blks):
+    """F's plan (A) on #145: GMRES on the full system, preconditioned by the exact inverse of the system with T's
+    c-terms removed (A0): its core (the faces F_b, the blocks' F~, phi, lambda) by one sparse LU (the stage-1 size),
+    then per block z = M_c^-T (r_z + S^T D_k^T phi), y = M_c^-1 (r_y + R_c F~) (A0's one-way aux rows)."""
+    import scipy.linalg as la
+    import scipy.sparse.linalg as sla
+    core = np.zeros(Ntot, bool)
+    core[:nb] = True
+    core[o_phi:] = True
+    for (o, m, dofs, Mc, Rc, T, bb) in binfo:
+        core[o_aux + o:o_aux + o + m] = True
+    ci = np.flatnonzero(core)
+    lu0 = sla.splu(A0[ci][:, ci].tocsc(), permc_spec="COLAMD")
+    facs = {}
+    for (o, m, dofs, Mc, Rc, T, bb) in binfo:
+        key = (m, id(Mc))
+        facs[o] = (la.lu_factor(Mc.T), la.lu_factor(Mc), D[:, dofs].tocsr())
+
+    def prec(r):
+        x = np.zeros(Ntot)
+        x[ci] = lu0.solve(r[ci])
+        phi = x[o_phi:o_phi + nP]
+        for (o, m, dofs, Mc, Rc, T, bb) in binfo:
+            fz, fy, Dk = facs[o]
+            iF, iz, iy = o_aux + o, o_aux + o + m, o_aux + o + 3 * m
+            g = Dk.T @ phi
+            sg = np.zeros(2 * m)
+            sg[1::2] = g
+            x[iz:iz + 2 * m] = la.lu_solve(fz, r[iz:iz + 2 * m] + sg)
+            x[iy:iy + 2 * m] = la.lu_solve(fy, r[iy:iy + 2 * m] + Rc @ x[iF:iF + m])
+        return x
+    Mop = sla.LinearOperator((Ntot, Ntot), matvec=prec)
+    xc = mesh.centroids()
+    mean = float(V @ ex.u(xc[:, 0], xc[:, 1])) if ex is not None else 0.0
+    c = h * h / 24.0
+    out = []
+    for q in [None] + list(perturbs):
+        rhs = np.zeros(Ntot)
+        rhs[o_phi:o_phi + nP] = f + (0.0 if q is None else q)
+        rhs[o_lam] = mean
+        its = [0]
+        x, flag = sla.gmres(A, rhs, M=Mop, rtol=GMRES_RTOL, atol=0.0, restart=GMRES_RESTART, maxiter=50,
+                            callback=lambda _: its.__setitem__(0, its[0] + 1), callback_type="pr_norm")
+        res = float(np.abs(A @ x - rhs).max() / max(np.abs(rhs).max(), 1e-300))
+        phi = x[o_phi:o_phi + nP]
+        F = np.zeros(nF)
+        F[b_idx] = x[:nb]
+        F[s_idx] = -(Ds.T @ phi) / diag[s_idx]
+        for (o, m, dofs, Mc, Rc, T, bb) in binfo:
+            F[dofs] = x[o_aux + o:o_aux + o + m] - c * x[o_aux + o + 3 * m:o_aux + o + 5 * m][1::2]
+        out.append((phi, F, res))
+        if q is None:
+            ginfo = {"flag": int(flag), "iterations": its[0], "lam": float(x[o_lam])}
+    info = {"blocks": len(blks), "gmres": ginfo}
+    return (out[0], info) if not perturbs else (out[0], out[1:], info)
+
+
+def _solve_reduced(M, D, b_idx, s_idx, binfo, Ds, diag, nP, nF, h, f, perturbs, mesh, ex, V, blks):
+    """A' (#145 7458887770): the blocks' aux unknowns eliminated exactly (T applied by per-block banded solves, no
+    dense T), the remaining symmetric system on [F_b | phi | lambda]: [[M_b, D_b^T, 0], [D_b, -K_T, 1], [0, V^T, 0]],
+    K_T = K_s + sum_k D_k T diag(b) T^T D_k^T; GMRES preconditioned by the same system with T = I on the blocks
+    (K_0: b0 = 1 / R_f; one sparse LU of the stage-1 size)."""
+    import scipy.linalg as la
+    import scipy.sparse as sp
+    import scipy.sparse.linalg as sla
+    c = h * h / 24.0
+    Db = D[:, b_idx]
+    Mb = M[b_idx][:, b_idx]
+    Ks = Ds @ sp.diags(1.0 / diag[s_idx]) @ Ds.T
+    K0 = Ks.copy()
+    blk = []
+    for (o, m, dofs, Mc, Rc, T, bb) in binfo:
+        Dk = D[:, dofs].tocsr()
+        K0 = K0 + Dk @ sp.diags(1.0 / diag[dofs]) @ Dk.T
+        Mcs = sp.csc_matrix(Mc)
+        blk.append((Dk, sla.splu(Mcs.T.tocsc()), sla.splu(Mcs), sp.csr_matrix(Rc), bb, m))   # banded: sparse LU
+    nb = b_idx.size
+    Nr = nb + nP + 1
+    A0 = sp.bmat([[Mb, Db.T, None], [Db, -K0, sp.csr_matrix(np.ones((nP, 1)))],
+                  [None, sp.csr_matrix(V.reshape(1, -1)), None]], format="csc")
+    lu0 = sla.splu(A0, permc_spec="COLAMD")
+
+    def KT(phi):
+        y = Ks @ phi
+        for (Dk, fzT, fz, Rc, bb, m) in blk:
+            g = Dk.T @ phi
+            sg = np.zeros(2 * m)
+            sg[1::2] = g
+            tg = g - c * (Rc.T @ fzT.solve(sg))              # T^T g
+            w = bb * tg
+            tw = w - c * fz.solve(Rc @ w)[1::2]               # T w
+            y += Dk @ tw
+        return y
+
+    def mv(x):
+        Fb, phi, lam = x[:nb], x[nb:nb + nP], x[-1]
+        return np.r_[Mb @ Fb + Db.T @ phi, Db @ Fb - KT(phi) + lam, V @ phi]
+    Aop = sla.LinearOperator((Nr, Nr), matvec=mv)
+    Mop = sla.LinearOperator((Nr, Nr), matvec=lu0.solve)
+    xc = mesh.centroids()
+    mean = float(V @ ex.u(xc[:, 0], xc[:, 1])) if ex is not None else 0.0
+    out = []
+    for q in [None] + list(perturbs):
+        rhs = np.r_[np.zeros(nb), f + (0.0 if q is None else q), mean]
+        its = [0]
+        x, flag = sla.gmres(Aop, rhs, M=Mop, rtol=GMRES_RTOL, atol=0.0, restart=GMRES_RESTART, maxiter=20,
+                            callback=lambda _: its.__setitem__(0, its[0] + 1), callback_type="pr_norm")
+        res = float(np.abs(mv(x) - rhs).max() / max(np.abs(rhs).max(), 1e-300))
+        phi = x[nb:nb + nP]
+        F = np.zeros(nF)
+        F[b_idx] = x[:nb]
+        F[s_idx] = -(Ds.T @ phi) / diag[s_idx]
+        for (o, m, dofs, Mc, Rc, T, bb), (Dk, fzT, fz, _, _, _) in zip(binfo, blk):
+            g = Dk.T @ phi
+            sg = np.zeros(2 * m)
+            sg[1::2] = g
+            w = -bb * (g - c * (Rc.T @ fzT.solve(sg)))
+            F[dofs] = w - c * fz.solve(Rc @ w)[1::2]
+        out.append((phi, F, res))
+        if q is None:
+            ginfo = {"flag": int(flag), "iterations": its[0], "lam": float(x[-1])}
+    info = {"blocks": len(blks), "gmres": ginfo}
     return (out[0], info) if not perturbs else (out[0], out[1:], info)
