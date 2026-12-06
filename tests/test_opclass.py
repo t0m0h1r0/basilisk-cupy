@@ -377,6 +377,54 @@ def test_t6():
     check_t6()
 
 
+def _interp_op(A_of_theta, n=N):
+    """A staggered interpolation given by its amplitude on |theta|: symbol e^{i theta/2} A(|theta|), as a matrix."""
+    th = 2 * np.pi * np.fft.fftfreq(n)
+    sym = np.exp(1j * th / 2) * A_of_theta(np.abs(th))
+    sym[n // 2] = sym[n // 2].real                    # the Nyquist mode of a real operator
+    c = np.fft.ifft(sym).real
+    a = np.arange(n)
+    return c[(a[:, None] - a[None, :]) % n]
+
+
+def check_iota6():
+    """#145 F (before the steady advecting-field run; D's #518 79.1 / 79.5): iota6's known answer, its class through
+    _interp_adapter, the real functions of prototypes/g1/ccd_stagger, and the counterexamples."""
+    from prototypes.g1 import ccd_stagger as S
+    for t in (0.05, 0.1, 0.2):
+        r = (O._iota6_ref(np.array([t]))[0] - 1.0) / t ** 6
+        assert -2.27e-5 <= r <= -2.17e-5, (t, r)
+    k1 = lambda t: O._ccd_ref(t)[0]                                                    # noqa: E731
+    k2 = lambda t: O._ccd_ref(t)[1]                                                    # noqa: E731
+    six = lambda t: np.cos(t / 2) * (1 - k2(t) / 32) + (5 / 16) * k1(t) * np.sin(t / 2)  # noqa: E731
+    assert O.classify(*O._interp_adapter(_interp_op(six))) == ("CCD から導いた作用素", "CCD から導いた作用素:staggered-iota6")
+    assert O.classify(*O._interp_adapter(_interp_op(lambda t: np.cos(t / 2))))[0] == "未知"           # the plain average
+    assert O.classify(*O._interp_adapter(_interp_op(lambda t: (9 * np.cos(t / 2) - np.cos(1.5 * t)) / 8)))[0] == "未知"  # 4th order
+    assert O.classify(*O._interp_adapter(_interp_op(
+        lambda t: np.cos(t / 2) * (1 - t ** 2 / 32) + (5 / 16) * t * np.sin(t / 2))))[0] == "未知"    # exact kappas
+    assert O.classify(*O._interp_adapter(_interp_op(
+        lambda t: np.cos(t / 2) * (1 - k2(t) / 32))))[0] == "未知"                                     # no f' term
+    assert O.classify(*O._matrix_adapter(_interp_op(six)))[0] == "未知"          # an interpolation read as a derivative
+    for f, m in ((S.delta_vc, "CCD から導いた作用素:staggered-T6"), (S.iota_c, "CCD から導いた作用素:staggered-iota6")):
+        with O.trace() as tr:
+            O.call(f, N)
+        rec = O.space_record(tr)
+        assert rec["space_operator_class"] == "CCD から導いた作用素", (f, rec)
+        assert [(o["match"], o["table"]) for o in rec["space_ops"]] == [(m, "OK")]
+    for n in (16, 32):                                 # the matrices are the ones of D's #518 79.1 (transpose pairs)
+        th = 2 * np.pi * np.fft.fftfreq(n)
+        _, c1, c2 = S.ccd_kappas(n)
+        amp = np.cos(th / 2) * (1 - c2 / 32) + (5 / 16) * c1 * np.sin(th / 2)
+        assert np.abs(np.fft.fft(S.iota_c(n)[:, 0]) - np.exp(1j * th / 2) * amp).max() <= 1e-12
+        assert np.abs(np.abs(amp[1:n // 2]) - O._iota6_ref(th[1:n // 2])).max() <= 1e-12      # the gate's own reference
+        sym = np.fft.fft(S.delta_vc(n)[:, 0])
+        assert np.abs(sym - (np.exp(1j * th) - 1) * n * S.t6_symbol(n)).max() <= 1e-10 * n
+
+
+def test_iota6():
+    check_iota6()
+
+
 def check_d2_and_string_adapters():
     """#145 F 7450042672: 2nd-derivative-only operators (no f' output) and the table's string adapters
     (prototypes.iface1d.forms): the Pade rows are CD, the flux rows 基準, the CCD rows CCD -- through call()."""
@@ -628,7 +676,11 @@ def test_table_pinned():
         "prototypes.iface1d.forms:pade2_rows": ("CD", "e0521b8f240c71d0a244dca2c501bbeaa5e7c19fab667dd787c0b9df9f89a5ab"),
         "prototypes.g1.ccd_periodic:symbols_t6": ("CCD から導いた作用素", "793fe871f39509361e582f580e390fca33bf18259ba8166f31be37a27cd6b539"),
         "prototypes.g1.wall_t6:wall_pair_c10": ("CCD から導いた作用素", "4fb0a83fae6231b8a57bf7910143ec53d673c623ddc920046e0faddc6d579c37"),
+        "prototypes.g1.ccd_stagger:delta_vc": ("CCD から導いた作用素", "fce7f6859d660fb259b70571794306639f7ee3f82c792ae5f919edb07b13879e"),
+        "prototypes.g1.ccd_stagger:iota_c": ("CCD から導いた作用素", "fce7f6859d660fb259b70571794306639f7ee3f82c792ae5f919edb07b13879e"),
     }
+    assert O.TABLE["prototypes.g1.ccd_stagger:delta_vc"][2] is O._matrix_adapter
+    assert O.TABLE["prototypes.g1.ccd_stagger:iota_c"][2] is O._interp_adapter
     assert O.TABLE["prototypes.g1.ccd_periodic:symbols_t6"][2] is O._g1_adapter
     assert O.TABLE["prototypes.g1.wall_t6:wall_pair_c10"][2] == O.T6_WALL
     assert O.TABLE["basilisk_cupy.discretization.ccd:ccd_matrices"][2] is O._ccd_adapter
@@ -707,6 +759,12 @@ MUTANTS = [
     ("T6 kappa2 as theta^2", "np.sin(t / 2) - k2 / 32.0", "np.sin(t / 2) - t ** 2 / 32.0"),
     ("T6 named CCD", "\"CCD から導いた作用素:staggered-T6\": 2 * np.sin", "\"CCD:staggered-T6\": 2 * np.sin"),
     ("T6 row removed", "                   \"CCD から導いた作用素:staggered-T6\": 2 * np.sin(t / 2) * _t6_ref(t),\n", ""),
+    ("iota 5/16", "+ (5.0 / 16.0) * k1 * np.sin(t / 2))", "+ (5.0 / 17.0) * k1 * np.sin(t / 2))"),
+    ("iota k2 as t^2", "np.cos(t / 2) * (1.0 - k2 / 32.0)", "np.cos(t / 2) * (1.0 - t ** 2 / 32.0)"),
+    ("iota k1 as t", "+ (5.0 / 16.0) * k1 * np.sin(t / 2))", "+ (5.0 / 16.0) * t * np.sin(t / 2))"),
+    ("iota named CCD", "\"CCD から導いた作用素:staggered-iota6\": _iota6_ref(t)", "\"CCD:staggered-iota6\": _iota6_ref(t)"),
+    ("iota row removed", "                   \"CCD から導いた作用素:staggered-iota6\": _iota6_ref(t),\n", ""),
+    ("interp adapter without n", "        return n * (M @ f), None", "        return M @ f, None"),
 ]
 
 
@@ -722,7 +780,8 @@ def test_mutants_fail(name, old, new, monkeypatch):
             monkeypatch.setattr(O, k, mod.__dict__[k])
     failed = False
     for fn in (check_known_answers, check_mutants_m, test_table_pinned, check_review_cases, check_review_cases_2,
-               check_d2_and_string_adapters, check_d2_branches, check_t6, check_t6_wall, check_t6_wall_parts):
+               check_d2_and_string_adapters, check_d2_branches, check_t6, check_t6_wall, check_t6_wall_parts,
+               check_iota6):
         try:
             fn()
         except (Exception, pytest.fail.Exception):             # noqa: BLE001 -- a wrong result or a crash

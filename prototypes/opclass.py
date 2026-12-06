@@ -35,6 +35,13 @@ move them, M9):
             above -- the library's FCCD 6th-order face gradient applied to the primitive of the cell averages, i.e.
             BOTH outputs of one coupled solve (not D2 applied twice). Known answers: (T6 - (theta/2)/sin(theta/2)) /
             ((theta/2)/sin(theta/2)) / theta^6 = +8.9e-5 .. +9.2e-5 (theta = 0.05 .. 0.39); T6 >= 1 on the modes.
+            Also (#145 F, before the steady advecting-field run; D's #518 79.1 / 79.5) the staggered interpolation iota6:
+            the library's FCCD 6th-order face interpolation (u_l + u_r)/2 + (5h/32)(p_l - p_r) + (h^2/64)(q_l + q_r),
+            p = f', q = f'' of one coupled solve: |iota| = |cos(theta/2)(1 - k2/32) + (5/16) k1 sin(theta/2)| (BOTH
+            outputs of the CCD above). An interpolation has no 1/h: it is probed through _interp_adapter (the operator
+            times n), so the gate's |symbol| h reads |iota|. Known answer (the exact interpolation is the half-cell shift
+            e^{i theta/2}, |.| = 1): (|iota| - 1) / theta^6 = -2.17e-5 .. -2.27e-5 (theta = 0.05 .. 0.2); the plain
+            average cos(theta/2), 4th-order coefficients or k2 = theta^2: 未知.
   基準      the explicit 2nd order: central and MAC's staggered.
   未知      none (e.g. the CCD with its coupling set to 0: M8, M9).
 Second check -- the table (E): module:qualname -> (class, SHA-256 of the source file, adapter). Not in the table:
@@ -82,6 +89,25 @@ def _ccd_adapter(result):
     return apply, D1.shape[0]
 
 
+def _matrix_adapter(result):
+    """An operator returned as an n x n matrix (a derivative: its symbol carries 1/h)."""
+    M = np.asarray(result)
+
+    def apply(f):
+        return M @ f, None
+    return apply, M.shape[0]
+
+
+def _interp_adapter(result):
+    """An interpolation returned as an n x n matrix: probed as n M (no 1/h of its own), so |symbol| h = |iota|."""
+    M = np.asarray(result)
+    n = M.shape[0]
+
+    def apply(f):
+        return n * (M @ f), None
+    return apply, n
+
+
 def _g1_adapter(result):
     """G1's x operator D0 T from the symbols the call returned (no f'' output)."""
     sym = (result["Dx"] * result["Tx"])[:, 0]
@@ -105,6 +131,9 @@ TABLE = {
     "prototypes.g1.ccd_periodic:symbols_t6": ("CCD から導いた作用素", "793fe871f39509361e582f580e390fca33bf18259ba8166f31be37a27cd6b539", _g1_adapter),
     # #145 G1 wall experiment (F 7456711072 (3); G 7456753279 / #572): the y pair of the main form, read by classify_t6_wall
     "prototypes.g1.wall_t6:wall_pair_c10": ("CCD から導いた作用素", "4fb0a83fae6231b8a57bf7910143ec53d673c623ddc920046e0faddc6d579c37", "classify_t6_wall"),
+    # #145 F (the steady advecting-field run, D's #518 79.5: "ι の行は門に無い：足す事になる"): D0 T6 and iota6 as matrices
+    "prototypes.g1.ccd_stagger:delta_vc": ("CCD から導いた作用素", "fce7f6859d660fb259b70571794306639f7ee3f82c792ae5f919edb07b13879e", _matrix_adapter),
+    "prototypes.g1.ccd_stagger:iota_c": ("CCD から導いた作用素", "fce7f6859d660fb259b70571794306639f7ee3f82c792ae5f919edb07b13879e", _interp_adapter),
 }
 
 
@@ -127,10 +156,18 @@ def _t6_ref(t):
     return 15.0 / 8.0 - (7.0 / 16.0) * k1 * np.cos(t / 2) / np.sin(t / 2) - k2 / 32.0
 
 
+def _iota6_ref(t):
+    """|iota6| (D's #518 79.1; the library's FCCD interp_f) from the CCD reference above: |cos(t/2)(1 - k2/32) +
+    (5/16) k1 sin(t/2)| (h = 1); small t: 1 + O(t^6) (the exact half-cell shift has |.| = 1)."""
+    k1, k2 = _ccd_ref(t)
+    return np.abs(np.cos(t / 2) * (1.0 - k2 / 32.0) + (5.0 / 16.0) * k1 * np.sin(t / 2))
+
+
 def references(t):
     c1, c2 = _ccd_ref(t)
     return {"d1": {"CCD": c1,
                    "CCD から導いた作用素:staggered-T6": 2 * np.sin(t / 2) * _t6_ref(t),
+                   "CCD から導いた作用素:staggered-iota6": _iota6_ref(t),
                    "CD:staggered-pade4": 2 * np.sin(t / 2) / (1 - np.sin(t / 2) ** 2 / 6),
                    "CD:collocated-pade4": 1.5 * np.sin(t) / (1 + 0.5 * np.cos(t)),
                    "基準:central2": np.abs(np.sin(t)),
