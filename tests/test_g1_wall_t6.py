@@ -117,6 +117,10 @@ def check_words():
     near = [ctrl[i] * (0.009 if i == 2 else 0.0021 if i == 3 else 0.001) for i in range(4)]
     assert W_(_fake(near, ctrl))["K5_M1"] == "外れ"
     R = _fake(main, ctrl)
+    del R[("C10", "M1", 256, 8192)]
+    w = W_(R)
+    assert w["K3_C10_M1"] == "確かめられない（本が欠けている）" and w["K3_L_M2"] == "確かめられない（本が欠けている）"
+    R = _fake(main, ctrl)
     del R[("C10", "M1", 128, WR.T16)]
     w = W_(R)
     assert w["K1"] == "確かめられない（欠け）" and w["K3_C10_M1"] == "確かめられない（本が欠けている）"
@@ -125,6 +129,48 @@ def check_words():
 
 def test_words():
     check_words()
+
+
+def check_tool_rules():
+    """E #573 7457410997: the tool rows' lines and that a failed tool row stops the run."""
+    assert WR.COEF_TOL == 1e-3 and WR.KNOWN_TOL == 0.02 and WR.L_TOL == 1e-9 and WR.M4_TOL == 1e-4
+    assert WR.coef_ok(0.99e-3, WR.M4_D, 1e-15) and not WR.coef_ok(1.01e-3, WR.M4_D, 1e-15)
+    assert not WR.coef_ok(1e-4, WR.M4_D + 1.1e-4, 1e-15) and not WR.coef_ok(1e-4, WR.M4_D, 1e-9)
+    k = dict(WR.KNOWN_N32)
+    assert WR.known_ok({f: v * 1.019 for f, v in k.items()}) and not WR.known_ok({f: v * 1.021 for f, v in k.items()})
+    assert not WR.known_ok({"C10": k["C10"]})                                    # a row missing
+    hv = np.array(WR.HV_L_D)
+    assert WR.l_weights_ok(hv + 0.9e-9) and not WR.l_weights_ok(hv + 1.1e-9)
+    assert WR.TOOL_ROWS == ("coef", "gate", "L_weights", "known", "gpu_cpu", "border")
+    good = {r: {"ok": True} for r in WR.TOOL_ROWS}
+    assert WR.tools_ok(good)
+    for r in WR.TOOL_ROWS:
+        assert not WR.tools_ok(dict(good, **{r: {"ok": False}})), r
+        assert not WR.tools_ok({k2: v for k2, v in good.items() if k2 != r}), r
+
+
+def test_tool_rules():
+    check_tool_rules()
+
+
+def test_main_stops_on_tools_and_on_old_outputs(monkeypatch, tmp_path):
+    ran = []
+    monkeypatch.setattr(WR, "_do", lambda a: ran.append(a))
+    for bad in WR.TOOL_ROWS:
+        monkeypatch.setattr(WR, "tools", lambda b=bad: dict({r: {"ok": r != b} for r in WR.TOOL_ROWS},
+                                                            coef={"ok": bad != "coef", "dev": 0.0},
+                                                            ok=False))
+        d = tmp_path / ("o_" + bad)
+        out = tmp_path / ("r_" + bad + ".json")
+        assert WR.main([str(d), str(out)]) == 1 and not ran, bad
+        import json
+        assert json.load(open(out, encoding="utf-8"))["words"] == {"all": "読まない（道具の行）"}
+    d = tmp_path / "old"
+    d.mkdir()
+    (d / "C10_M1_n32_T16384.json").write_text("{}")
+    monkeypatch.setattr(WR, "tools", lambda: dict({r: {"ok": True} for r in WR.TOOL_ROWS}, coef={"ok": True, "dev": 0.0},
+                                                   ok=True))
+    assert WR.main([str(d), str(tmp_path / "x.json")]) == 2 and not ran        # never reads an old run back
 
 
 def test_gate_under_main():
@@ -138,6 +184,11 @@ def test_gate_under_main():
 
 
 MUTANTS = [
+    (WR, "COEF_TOL loosened", "COEF_TOL = 1e-3 ", "COEF_TOL = 2e-3 "),
+    (WR, "KNOWN_TOL loosened", "KNOWN_TOL = 0.02 ", "KNOWN_TOL = 0.05 "),
+    (WR, "L weights tol loosened", "L_TOL = 1e-9 ", "L_TOL = 1e-6 "),
+    (WR, "tools ok drops known", "TOOL_ROWS = (\"coef\", \"gate\", \"L_weights\", \"known\", \"gpu_cpu\", \"border\")",
+     "TOOL_ROWS = (\"coef\", \"gate\", \"L_weights\", \"gpu_cpu\", \"border\")"),
     (WR, "K3 band upper", "K3_BAND = (3.6, 5.3)", "K3_BAND = (3.6, 5.5)"),
     (WR, "K3 first pair read", "for x in s[1:]) else \"外れ\"", "for x in s) else \"外れ\""),
     (WR, "premise ignored", "            elif not prem[\"ok\"]:\n", "            elif False:\n"),
@@ -162,7 +213,7 @@ def test_mutants_fail(mod, name, old, new, monkeypatch):
         if not k.startswith("__") and k in mut.__dict__:
             monkeypatch.setattr(mod, k, mut.__dict__[k])
     failed = False
-    for fn in (check_pairs, check_words, test_pred_lines_match_constants):
+    for fn in (check_pairs, check_words, test_pred_lines_match_constants, check_tool_rules):
         try:
             fn()
         except (Exception, pytest.fail.Exception):          # noqa: BLE001

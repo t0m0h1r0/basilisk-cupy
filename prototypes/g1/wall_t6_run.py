@@ -34,6 +34,7 @@ HV_L_D = (0.4636788231, 1.0228870682, 1.0255327716, 0.9820464766, 1.0085407751, 
           0.9991887100)                                        # D (3): (L)'s Hv / h, the wall vertex and 1..7
 KNOWN_N32 = {"C10": 6.6222e-5, "L": 9.8181e-4}                 # D (new): the slip model, M1, N = 32 (1 x-mode)
 KNOWN_TOL = 0.02                                               # A's line for that known answer (relative)
+L_TOL = 1e-9                                                   # (L)'s Hv / h against D's numbers
 
 PRED_SOURCE = "D：#518 78.5 節（head 42615b6）・77.5〜77.6 節、#145 7457199828（滑る壁の模型と線の直し）。A：その読み（この台本の行）"
 PRED = {
@@ -89,6 +90,26 @@ def amplification(n, steps, form):
     return worst
 
 
+def coef_ok(dev, m4, residual):
+    return bool(dev <= COEF_TOL and abs(m4 - M4_D) <= M4_TOL and residual <= 1e-10)
+
+
+def known_ok(errors):
+    return bool(set(errors) == set(KNOWN_N32) and all(abs(errors[f] / v - 1) <= KNOWN_TOL for f, v in KNOWN_N32.items()))
+
+
+def l_weights_ok(hv):
+    return bool(np.abs(np.asarray(hv)[:len(HV_L_D)] - np.array(HV_L_D)).max() <= L_TOL)
+
+
+TOOL_ROWS = ("coef", "gate", "L_weights", "known", "gpu_cpu", "border")
+
+
+def tools_ok(out):
+    """Every tool row (E #573 7457410997: none may be left out)."""
+    return bool(all(k in out and out[k]["ok"] for k in TOOL_ROWS))
+
+
 def tools():
     """The tool rows (run alone with --tools first)."""
     from prototypes.g1 import wall_t6 as W
@@ -99,17 +120,16 @@ def tools():
     d = W.design(10, 10)
     dev = max(float(np.abs(d[k] - T[k]).max()) for k in ("alpha", "beta", "gamma"))
     out["coef"] = {"dev": dev, "hv_dev": float(np.abs(d["hv"] - T["hv"]).max()), "m4": d["m4"],
-                   "residual": d["residual"], "ok": bool(dev <= COEF_TOL and abs(d["m4"] - M4_D) <= M4_TOL
-                                                         and d["residual"] <= 1e-10)}
+                   "residual": d["residual"], "ok": coef_ok(dev, d["m4"], d["residual"])}
     g = {f: OC.classify_t6_wall(W.PAIRS[f](64)) for f in ("C10", "C5")}
     gr = W.gate_rows()
     out["gate"] = {"classify": {f: v[0] for f, v in g.items()}, "status": gr["status"], "class": gr["class"],
                    "record": gr["record"], "ok": bool(gr["status"] == "OK" and all(v[0] == "CCD から導いた作用素"
                                                                                 for v in g.values()))}
     hv = W.pair_l(64)["Hv"][:8]
-    out["L_weights"] = {"hv": hv.tolist(), "ok": bool(np.abs(hv - np.array(HV_L_D)).max() <= 1e-9)}
+    out["L_weights"] = {"hv": hv.tolist(), "ok": l_weights_ok(hv)}
     kn = {f: W.run(32, 4096, "M1", f)["error"] for f in KNOWN_N32}
-    out["known"] = {"errors": kn, "ok": bool(all(abs(kn[f] / v - 1) <= KNOWN_TOL for f, v in KNOWN_N32.items()))}
+    out["known"] = {"errors": kn, "ok": known_ok(kn)}
     rel = []
     saved = WS.build
     try:
@@ -132,7 +152,7 @@ def tools():
             lam, res = max(lam, abs(x[-1])), max(res, float(np.abs(C[kx] @ x[:m]).max()))
         bd[n] = {"lambda": lam, "Cx": res}
     out["border"] = {"rows": bd, "ok": bool(all(v["lambda"] <= 1e-12 and v["Cx"] <= LINE_W[n] for n, v in bd.items()))}
-    out["ok"] = all(out[k]["ok"] for k in ("coef", "gate", "L_weights", "known", "gpu_cpu", "border"))
+    out["ok"] = tools_ok(out)
     return out
 
 
@@ -200,9 +220,7 @@ def _do(a):
     from prototypes.g1 import wall_t6 as W
     outdir, (form, sol, n, s) = a
     p = os.path.join(outdir, name(form, sol, n, s))
-    if os.path.exists(p + ".json"):
-        return p
-    r = W.run(n, s, sol, form)
+    r = W.run(n, s, sol, form)                             # never read back (E #573: the output place starts empty)
     np.savez(p + ".tmp.npz", u=r["field"][0], v=r["field"][1])
     os.replace(p + ".tmp.npz", p + ".npz")
     with open(p + ".json.tmp", "w") as fh:
@@ -217,18 +235,22 @@ def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     outdir, out = argv[0], argv[1]
     os.makedirs(outdir, exist_ok=True)
+    if argv[2:3] != ["--tools"] and os.listdir(outdir):
+        print("stage=stopped (the output place is not empty: no run is read back)", flush=True)
+        return 2
     t0 = time.time()
     tl = tools()
     print("TOOLS coef=%s(%.1e) gate=%s L_weights=%s known=%s gpu_cpu=%s border=%s" % (
         tl["coef"]["ok"], tl["coef"]["dev"], tl["gate"]["ok"], tl["L_weights"]["ok"], tl["known"]["ok"],
         tl["gpu_cpu"]["ok"], tl["border"]["ok"]), flush=True)
-    rec = {"pred": PRED, "pred_source": PRED_SOURCE, "tools": tl, "tool_seconds": time.time() - t0}
-    if argv[2:3] == ["--tools"] or not tl["ok"]:
-        if not tl["ok"]:
+    rec = {"pred": PRED, "pred_source": PRED_SOURCE, "tools": tl, "tool_seconds": time.time() - t0, "read_back": 0}
+    if argv[2:3] == ["--tools"] or not tools_ok(tl):
+        ok = tools_ok(tl)
+        if not ok:
             rec["words"] = {"all": "読まない（道具の行）"}
         json.dump(rec, open(out, "w"), ensure_ascii=False, default=float, indent=1, sort_keys=True)
-        print("stage=tools" if tl["ok"] else "stage=stopped (tools)", flush=True)
-        return 0 if tl["ok"] else 1
+        print("stage=tools" if ok else "stage=stopped (tools)", flush=True)
+        return 0 if ok else 1
     todo = sorted(runs(), key=lambda k: -k[2] ** 2 * k[3])
     with ProcessPoolExecutor(int(os.environ.get("WORKERS", "2"))) as ex:
         list(ex.map(_do, [(outdir, k) for k in todo]))
