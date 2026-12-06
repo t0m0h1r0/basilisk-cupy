@@ -22,8 +22,14 @@ M2s (D's auxiliary row, #518 60.4, head 4404aaf; #145 D 7452204736): only the ne
 (the premise) and the control CD M2 N = 32, 128, 256 at T/32768 -- with ``--m2s <main record>``; the runs already
 recorded (CCD M2 N = 32 .. 256 and CD M2 N = 64 at T/32768) are read from the main record (docs/figures/
 g1_ccd_periodic.json, its run_commit), not run again (D: "流し直さなくてよい"; F). Words m2s_words (PRED_M2S).
+T6 (#145 F: PR-1; B 7454244860 3; D's #518 75.2, head 891d57a): the projection pair's T as an argument (T4 = the
+CCD-derived I - (h^2/24) D2 of #552, T6 = D's symbol from one coupled solve's (f', f'')); the T6 rows (``--t6``): CCD
+M2, N = 32, 48, 64, 96, 128 (32768 steps; 65536 at 128) and the premise N = 128 at 32768. Words t6_words (PRED_T6).
+Tool rows (t6_tools): the T4 / T6 symbols against D's numbers, T6 >= 1, and the T4 path on this base reproducing
+the main record's CCD M2 N = 64 error.
 Usage: python -m prototypes.g1.ccd_periodic <outdir> <out.json>
        python -m prototypes.g1.ccd_periodic <outdir> <out.json> --m2s <main record.json>
+       python -m prototypes.g1.ccd_periodic <outdir> <out.json> --t6 <main record.json>
 """
 
 from __future__ import annotations
@@ -101,6 +107,79 @@ PRED_M2S = {
                   "M2s-1 と、M2s-4 の N = 32・128・256",
              "A": "語には、後付けの照合か新しく読む物かを並べて書く（m2s_words の new）"},
 }
+
+
+# T6 (D's #518 75.2, head 891d57a; #145 B 7454244860 3), copied: D's text and A's reading apart
+T6_NS = (32, 48, 64, 96, 128)
+T6_STEPS = {32: 32768, 48: 32768, 64: 32768, 96: 32768, 128: 65536}
+T6_PREMISE = (128, 32768)
+T6_COEF = (8e-3, 1.0e-2)                      # D: E_s = 9e-3 theta^6 (0.8 - 1.0e-2 by the signs)
+PRED_T6 = {
+    "T6-0": {"D": "75.2：T₆ の相対の誤差 ÷ θ⁶ = +8.9e-5〜+9.2e-5（θ = 0.05〜0.39 で一定）：6 次。T₆ の記号は全ての波数で 1 以上（正）。"
+                  "T₄ の相対の誤差 ÷ θ⁴ = −1.2152e-3",
+             "A": "道具の行：同じ θ で T₆ の比が [8.9e-5, 9.2e-5]、全ての格子で T₆ ≥ 1、T₄ の比が −1.2152e-3 ± 1e-6"},
+    "T6-1": {"D": "75.2：時間の誤差の上限は Δt ≤ √(E_s/0.415)（N = 64 で 1.4e-4：ステップ数 3600 以上）",
+             "A": "全ての本がこの上限を満たすステップ数（N = 128 は 65536）。前提：|e(128, 32768) − e(128, 65536)| ÷ e(128, 65536) ≤ 0.1"
+                  "（A の線。外れたら次数を読まない）"},
+    "T6-2": {"D": "75.2：T₆ + CCD の D₂ で、M2 の空間の誤差は 6 次。傾き 6（線 6 ± 0.3）",
+             "A": "M2、N = 64 → 96 → 128 の 2 つの傾き（log の比）が共に [5.7, 6.3]"},
+    "T6-3": {"D": "75.2：合わせて E_s ≈ 9e-3 θ⁶（符号の組み合わせで 0.8〜1.0e-2）：N = 32 で 5e-7、N = 64 で 8e-9",
+             "A": "全ての N で e(N) ÷ θ⁶ が [8e-3, 1.0e-2]（θ = 2π/N）"},
+    "退化": {"D": "（M2s と同じ型）誤差が 1e-11 より小さい本は読まない", "A": "どれかの本の誤差が 1e-11 未満なら、T6-2・T6-3 を読まない"},
+}
+
+
+def runs_t6():
+    return [("CCD", "M2", n, T6_STEPS[n]) for n in T6_NS] + [("CCD", "M2", T6_PREMISE[0], T6_PREMISE[1])]
+
+
+def t6_words(r):
+    """r: {(n, steps): error} of the T6 M2 runs."""
+    w = {}
+    n0, s0 = T6_PREMISE
+    e, eh = r.get((n0, T6_STEPS[n0])), r.get((n0, s0))
+    pr = abs(eh - e) / e if (e and eh) else None
+    w["T6-1"] = {"value": pr, "word": "確かめられない（本が欠けている）" if pr is None else ("当たり" if pr <= 0.1 else "外れ")}
+    es = [r.get((n, T6_STEPS[n])) for n in T6_NS]
+    if any(x is None for x in es):
+        w["T6-2"] = w["T6-3"] = {"word": "確かめられない（本が欠けている）"}
+        return w
+    if min(es) < 1e-11:
+        w["T6-2"] = w["T6-3"] = {"word": "確かめられない（退化）", "errors": es}
+        return w
+    sl = [math.log(es[i] / es[i + 1]) / math.log(T6_NS[i + 1] / T6_NS[i]) for i in (len(T6_NS) - 3, len(T6_NS) - 2)]
+    co = [x / (2 * math.pi / n) ** 6 for x, n in zip(es, T6_NS)]
+    w["T6-3"] = {"word": "当たり" if all(T6_COEF[0] <= c <= T6_COEF[1] for c in co) else "外れ", "errors": es, "coef": co}
+    if w["T6-1"]["word"] != "当たり":
+        w["T6-2"] = {"word": "確かめられない（前提）", "slopes": sl}
+    else:
+        w["T6-2"] = {"word": "当たり" if all(abs(x - 6) <= 0.3 for x in sl) else "外れ", "slopes": sl}
+    return w
+
+
+def symbols_ok(r6min, r6max, r4, pos):
+    """T6-0: D's numbers -- T6's relative error / theta^6 in [8.9e-5, 9.2e-5], T4's / theta^4 = -1.2152e-3 +- 1e-6,
+    T6 >= 1."""
+    return bool(8.9e-5 <= r6min and r6max <= 9.2e-5 and abs(r4 + 1.2152e-3) <= 1e-6 and pos)
+
+
+def t6_tools(main_record=None, n_sym=128):
+    """T6-0 (D's symbol numbers), T6 >= 1 on every grid run, and the T4 path reproducing the main record (N = 64)."""
+    th = 2 * np.pi * np.fft.fftfreq(n_sym)
+    ex = np.where(th != 0, (th / 2) / np.sin(np.where(th != 0, th, 1.0) / 2), 1.0)
+    T4, T6 = t_symbol(n_sym, "T4"), t_symbol(n_sym, "T6")
+    ks = [k for k in range(1, n_sym // 2) if 0.05 - 1e-9 <= th[k] <= 0.39 + 1e-9]
+    r6 = [float((T6[k] - ex[k]) / ex[k] / th[k] ** 6) for k in ks]
+    r4 = float((T4[ks[0]] - ex[ks[0]]) / ex[ks[0]] / th[ks[0]] ** 4)
+    pos = all(float(t_symbol(n, "T6").min()) >= 1.0 - 1e-14 for n in T6_NS)
+    out = {"T6_ratio": [min(r6), max(r6)], "T4_ratio": r4, "T6_ge_1": pos,
+           "ok_symbols": symbols_ok(min(r6), max(r6), r4, pos)}
+    if main_record is not None:
+        e = run_P(64, T32, "M2", "CCD", "T4")["error"]
+        want = main_record["space_M2"]["errors"][1]
+        out["base_T4_n64"] = {"error": e, "record": want, "rel": abs(e - want) / want}
+        out["ok_base"] = bool(abs(e - want) <= 1e-12 * want)
+    return out
 
 
 def m2s_words(r):
@@ -221,17 +300,40 @@ def m1s_words(r):
 
 def ccd_d2_symbol(n):
     """The symbol (eigenvalues in numpy's FFT order) of D2_CCD from the library's returned matrix, via opclass.call."""
+    return ccd_symbols(n)[1]
+
+
+def ccd_symbols(n):
+    """(d1, d2): the symbols of the library's periodic CCD D1, D2 (one coupled solve; via opclass.call)."""
     from basilisk_cupy.discretization import ccd
     D1, D2 = OC.call(ccd.ccd_matrices, n, 1.0 / n, "periodic", "periodic")[:2]
-    return np.fft.fft(D2[:, 0])                    # circulant: the FFT of the first column
+    return np.fft.fft(D1[:, 0]), np.fft.fft(D2[:, 0])     # circulant: the FFT of the first column
 
 
-def symbols_ccd(n):
-    """G1's symbols (prototypes/g1/periodic.symbols) with T and the viscosity from D2_CCD."""
-    S = _G1_SYMBOLS(n)
+def t_symbol(n, tmode="T4"):
+    """The projection pair's T (volume average -> point value), from the CCD symbols of n points (h = 1/n):
+      T4 = 1 - (h^2/24) d2                                (CCD-derived, 4th order; #552)
+      T6 = 15/8 - (7/16) kappa1 cot(theta/2) - kappa2/32  (D's #518 75.2: the library's FCCD 6th-order face gradient
+           applied to the primitive; kappa1 = h Im d1 (~ theta), kappa2 = -h^2 d2 (~ theta^2); one coupled solve's
+           (f', f'') pair; theta = 0: 1)."""
     h = 1.0 / n
+    d1, d2 = ccd_symbols(n)
+    if tmode == "T4":
+        return 1.0 - (h * h / 24.0) * d2.real
+    th = 2 * np.pi * np.fft.fftfreq(n)
+    k1 = h * d1.imag
+    k2 = -(h * h) * d2.real
+    with np.errstate(divide="ignore", invalid="ignore"):
+        cot = np.where(th != 0, np.cos(th / 2) / np.sin(th / 2), 0.0)
+    T = 15.0 / 8.0 - (7.0 / 16.0) * k1 * cot - k2 / 32.0
+    return np.where(th != 0, T, 1.0)
+
+
+def symbols_ccd(n, tmode="T4"):
+    """G1's symbols (prototypes/g1/periodic.symbols) with T (``tmode``: T4 or T6) and the viscosity from D2_CCD."""
+    S = _G1_SYMBOLS(n)
     d2 = ccd_d2_symbol(n).real                     # real for the symmetric periodic CCD
-    T1 = 1.0 - (h * h / 24.0) * d2
+    T1 = t_symbol(n, tmode)
     th = 2 * np.pi * np.fft.fftfreq(n)
     X = lambda a: a[:, None] + 0 * th[None, :]     # noqa: E731
     Y = lambda a: a[None, :] + 0 * th[:, None]     # noqa: E731
@@ -239,12 +341,12 @@ def symbols_ccd(n):
     return S
 
 
-def run_P(n, steps, sol, form):
-    """prototypes/g1/formal.run_P with the symbols of ``form`` ("CCD" or "CD")."""
+def run_P(n, steps, sol, form, tmode="T4"):
+    """prototypes/g1/formal.run_P with the symbols of ``form`` ("CCD" or "CD"); ``tmode``: the CCD form's T."""
     from prototypes.g1 import formal as F
     saved = P.symbols
     try:
-        P.symbols = symbols_ccd if form == "CCD" else _G1_SYMBOLS   # formal.run_P calls P.symbols(n)
+        P.symbols = (lambda m: symbols_ccd(m, tmode)) if form == "CCD" else _G1_SYMBOLS   # formal.run_P: P.symbols(n)
         r = F.run_P(n, steps, sol)
     finally:
         P.symbols = saved
@@ -285,6 +387,18 @@ def _do(a):
         json.dump({k: v for k, v in r.items() if k != "field"}, fh)
     os.replace(p + ".json.tmp", p + ".json")
     print("run=%s %.0fs" % (name(form, sol, n, s), time.time() - t0), flush=True)
+    return p
+
+
+def _do_t6(a):
+    outdir, (form, sol, n, s) = a
+    p = os.path.join(outdir, name(form, sol, n, s).replace("CCD", "CCDT6"))
+    t0 = time.time()
+    r = run_P(n, s, sol, form, "T6")
+    with open(p + ".json.tmp", "w") as fh:
+        json.dump({k: v for k, v in r.items() if k != "field"}, fh)
+    os.replace(p + ".json.tmp", p + ".json")
+    print("run=%s %.0fs" % (os.path.basename(p), time.time() - t0), flush=True)
     return p
 
 
@@ -393,6 +507,31 @@ def main(argv=None):
         json.dump({"tool": tool, "word": "流さない（門が CCD と判定しない）"}, open(out, "w"), ensure_ascii=False, default=str)
         print("stage=stopped", flush=True)
         return 1
+    t6 = argv[2:3] == ["--t6"]
+    if t6:
+        main_record = json.load(open(argv[3]))
+        tt = t6_tools(main_record)
+        print("TOOLS T6 symbols=%s base_T4=%s %s" % (tt["ok_symbols"], tt["ok_base"], tt["T6_ratio"]), flush=True)
+        if not (tt["ok_symbols"] and tt["ok_base"]):
+            json.dump({"tool": tool, "t6_tools": tt, "word": "読まない（道具の行）"}, open(out, "w"), ensure_ascii=False,
+                      default=float, indent=1)
+            print("stage=stopped (tools)", flush=True)
+            return 1
+        with ProcessPoolExecutor(int(os.environ.get("WORKERS", "4"))) as ex:
+            list(ex.map(_do_t6, [(outdir, k) for k in sorted(runs_t6(), key=lambda k: -k[2] ** 2 * k[3])]))
+        r = {}
+        for k in runs_t6():
+            p = os.path.join(outdir, name(*k).replace("CCD", "CCDT6")) + ".json"
+            if os.path.exists(p):
+                j = json.load(open(p))
+                r[(k[2], k[3])] = j["error"] if j["div_max"] <= LINE_DIV else None
+        res = {"tool": {x: tool[x] for x in ("status", "class")}, "t6_tools": tt, "T6": t6_words(r), "pred_T6": PRED_T6,
+               "errors": {"%d_%d" % k: v for k, v in r.items()}, "tool_record": tool["record"],
+               "main_record_run_commit": main_record.get("run_commit")}
+        json.dump(res, open(out, "w"), ensure_ascii=False, default=float, indent=1, sort_keys=True)
+        print("T6 " + " ".join("%s=%s" % (k, v["word"]) for k, v in res["T6"].items()), flush=True)
+        print("stage=done", flush=True)
+        return 0
     todo = runs_m2s() if m2s else runs()
     with ProcessPoolExecutor(int(os.environ.get("WORKERS", "4"))) as ex:
         list(ex.map(_do, [(outdir, k) for k in sorted(todo, key=lambda k: -k[2] ** 2 * k[3])]))

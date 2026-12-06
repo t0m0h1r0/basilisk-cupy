@@ -2,6 +2,7 @@
 closed forms; G1's own symbols are restored), and D's E1-E6 words on synthetic results at their edges, with mutants."""
 
 import copy
+import math
 import types
 
 import numpy as np
@@ -389,4 +390,89 @@ def test_m2s_mutants_fail(name, old, new, monkeypatch):
             fn()
         except (Exception, pytest.fail.Exception):          # noqa: BLE001
             failed = True
+    assert failed, name
+
+
+def t6_errors(slope=6.0, coef=9e-3, prem=0.05):
+    r = {(n, C.T6_STEPS[n]): coef * (2 * np.pi / n) ** 6 for n in C.T6_NS}
+    n0 = C.T6_NS[-1]
+    for i, n in enumerate(C.T6_NS):                      # impose the slope on the last two pairs from N = 64
+        if n > 64:
+            r[(n, C.T6_STEPS[n])] = r[(64, C.T6_STEPS[64])] * (64 / n) ** slope
+    r[C.T6_PREMISE] = r[(n0, C.T6_STEPS[n0])] * (1 + prem)
+    return r
+
+
+def check_t6():
+    W = lambda **kw: {k: v["word"] for k, v in C.t6_words(t6_errors(**kw)).items()}    # noqa: E731
+    assert W() == {"T6-1": "当たり", "T6-2": "当たり", "T6-3": "当たり"}
+    assert W(prem=0.11)["T6-1"] == "外れ" and W(prem=0.11)["T6-2"] == "確かめられない（前提）"
+    assert W(prem=-0.099)["T6-1"] == "当たり" and W(prem=-0.101)["T6-1"] == "外れ"
+    assert W(slope=6.31)["T6-2"] == "外れ" and W(slope=5.69)["T6-2"] == "外れ" and W(slope=6.29)["T6-2"] == "当たり"
+    assert W(coef=1.01e-2)["T6-3"] == "外れ" and W(coef=0.79e-2)["T6-3"] == "外れ" and W(coef=0.81e-2)["T6-3"] == "当たり"
+    r = t6_errors()
+    r[(32, C.T6_STEPS[32])] = r[(48, C.T6_STEPS[48])] * 100             # the first pair broken: not read
+    assert C.t6_words(r)["T6-2"]["word"] == "当たり"
+    r = t6_errors()
+    r[(128, C.T6_STEPS[128])], r[C.T6_PREMISE] = 5e-12, 5e-12
+    assert C.t6_words(r)["T6-2"]["word"] == "確かめられない（退化）"
+    r = t6_errors()
+    del r[(96, C.T6_STEPS[96])]
+    assert C.t6_words(r)["T6-2"]["word"].startswith("確かめられない（本が欠けている")
+    assert C.symbols_ok(8.9e-5, 9.2e-5, -1.2152e-3, True)
+    for a in ((8.8e-5, 9.0e-5, -1.2152e-3, True), (9.0e-5, 9.3e-5, -1.2152e-3, True), (9.0e-5, 9.1e-5, -1.2142e-3, True),
+              (9.0e-5, 9.1e-5, -1.2152e-3, False)):
+        assert not C.symbols_ok(*a), a
+    t = C.t6_tools()
+    assert t["ok_symbols"] and 8.9e-5 <= t["T6_ratio"][0] and t["T6_ratio"][1] <= 9.2e-5
+    th = 2 * np.pi * np.fft.fftfreq(64)
+    T4, T6 = C.t_symbol(64, "T4"), C.t_symbol(64, "T6")
+    assert abs(T4[0] - 1) < 1e-14 and abs(T6[0] - 1) < 1e-14 and np.allclose(T6, T6[(-np.arange(64)) % 64])
+    k = 3
+    exact = (th[k] / 2) / np.sin(th[k] / 2)
+    assert abs(T6[k] - exact) < abs(T4[k] - exact) / 100                  # 6th vs 4th order at theta = 0.29
+
+
+def test_t6():
+    check_t6()
+
+
+def test_t6_copy():
+    assert C.T6_NS == (32, 48, 64, 96, 128) and C.T6_PREMISE == (128, 32768) and C.T6_COEF == (8e-3, 1.0e-2)
+    assert all(C.T6_STEPS[n] >= 0.5 / math.sqrt(9e-3 * (2 * math.pi / n) ** 6 / 0.415) for n in C.T6_NS)  # D's dt bound
+    assert C.runs_t6()[-1] == ("CCD", "M2", 128, 32768) and all(set(v) == {"D", "A"} for v in C.PRED_T6.values())
+
+
+MUTANTS_T6 = [
+    ("T6 coefficient 7/16", "    T = 15.0 / 8.0 - (7.0 / 16.0) * k1 * cot - k2 / 32.0", "    T = 15.0 / 8.0 - (7.0 / 16.0) * k1 * cot + k2 / 32.0"),
+    ("T6 kappa1 sign", "    k1 = h * d1.imag", "    k1 = -h * d1.imag"),
+    ("T4 in place of T6", "    if tmode == \"T4\":", "    if True:"),
+    ("premise line", "(\"当たり\" if pr <= 0.1 else \"外れ\")}", "(\"当たり\" if pr <= 0.2 else \"外れ\")}"),
+    ("premise signed", "    pr = abs(eh - e) / e if (e and eh) else None", "    pr = (eh - e) / e if (e and eh) else None"),
+    ("slope width", "if all(abs(x - 6) <= 0.3 for x in sl)", "if all(abs(x - 6) <= 0.4 for x in sl)"),
+    ("pairs", "for i in (len(T6_NS) - 3, len(T6_NS) - 2)]", "for i in (0, 1)]"),
+    ("coef band", "if all(T6_COEF[0] <= c <= T6_COEF[1] for c in co)", "if all(0.7e-2 <= c <= 1.1e-2 for c in co)"),
+    ("premise ignored", "    if w[\"T6-1\"][\"word\"] != \"当たり\":\n        w[\"T6-2\"]", "    if False:\n        w[\"T6-2\"]"),
+    ("degenerate", "    if min(es) < 1e-11:", "    if False:"),
+    ("symbol band low", "    return bool(8.9e-5 <= r6min and", "    return bool(8.0e-5 <= r6min and"),
+    ("symbol band high", "r6max <= 9.2e-5 and abs(r4", "r6max <= 9.9e-5 and abs(r4"),
+    ("symbol T4", "abs(r4 + 1.2152e-3) <= 1e-6 and pos)", "abs(r4 + 1.2152e-3) <= 1e-4 and pos)"),
+    ("symbol positivity", "abs(r4 + 1.2152e-3) <= 1e-6 and pos)", "abs(r4 + 1.2152e-3) <= 1e-6)"),
+]
+
+
+@pytest.mark.parametrize("name,old,new", MUTANTS_T6)
+def test_t6_mutants_fail(name, old, new, monkeypatch):
+    src = open(C.__file__, encoding="utf-8").read()
+    assert src.count(old) == 1, name
+    mod = types.ModuleType("g1c_mut4")
+    mod.__file__ = C.__file__
+    exec(compile(src.replace(old, new), "g1c_mut4", "exec"), mod.__dict__)
+    for k in ("t_symbol", "t6_words", "t6_tools", "symbols_ok"):
+        monkeypatch.setattr(C, k, getattr(mod, k))
+    failed = False
+    try:
+        check_t6()
+    except (Exception, pytest.fail.Exception):          # noqa: BLE001
+        failed = True
     assert failed, name
