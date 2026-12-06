@@ -13,6 +13,10 @@
   (K1) この台本の「幾何」の式が、`482_125_source.py` の `BandF.step(…, constrained=False)`（(A1m)・拘束なし）と同じ写像（密度比 100・1e3、C = 1/4・1/16、全てのステップ：差 ≤ 1e-9）。
   (K2) 「対数」の重みの式が、`(q₀ + θΔq)/(m₀ + θΔm)` の θ ∈ [0, 1] の数値の積分（Gauss 64 点）と合う（x = 1.001・2・30・1001：差 ≤ 1e-10。式の誤りなら 1e-2 の程度）。x → 1 で 1/2。
   (K3) 補題 126-1 の代数：乱数の `(m₀, m₁, u₀, u₁)` 1000 組で、恒等式 `½m₁u₁² − ½m₀u₀² = v(m₁u₁ − m₀u₀) − ½v²(m₁ − m₀)` の残りが、幾何の重みで ≤ 1e-12（相対）、対数・算術の重みで ≥ 1e-4 の組が在る。
+  (K4)〔測るだけの行 `exact` の後で足した：3a02a24 の `--measure exact` を読んだ後〕局所の閉じた解の式（`exact_ring`）の、既知の答え：制御体積 6 個の輪 20 組（質量 1e-2〜1・流束 ≤ 0.9 m₀）で、
+      式の「渡す値 v」「終わりの値 u₁」が、制御体積ごとの式 `m(θ)u′ = F_in(c − u)`（c ＝ 式の v の上流の値）を RK4 で積分した時間平均・終わりの値と合う（相対 ≤ 1e-7）。感度：対数の重みの v との差が 1e-3 以上。
+  (K5)〔同じく後で足した。**`exact` の行のノルム − 1 ≤ 4.4e-16 を見た後**なので、見込みではなく、代数の確かめの行〕補題 126-2 の収支：`E₁ − E₀ = −Σ ½F_in⟨(c − u)²⟩ − Σ ½F_out(⟨u²⟩ − ⟨u⟩²)`
+      （⟨·⟩：ステップの中の時間平均。RK4 の軌道の Simpson）の残りが相対 ≤ 1e-7。感度：2 つ目の項を落とすと 1e-4 以上。2 つの項は制御体積ごとに ≥ 0。反例の探し：乱数の輪 2000 組（半分は、軽い制御体積に重い流束）で `E₁ ≤ E₀`。
   (S1 感度) 次数の物差しが 1 次を見る：重みを λ = 0（`v = u₁`：陰的 Euler の型）にすると、逐次の差の比（密度比 10、C = 1/8 → 1/16 → 1/32）が 3 以下。
   (M0) 最小の組（印字）：密度比 100。φ の測った値、3 つの重みの比の並び・1 ステップのノルム。
 見込み：下の PRED。**段 1（4b59171）は、代数の見込み Y0 だけ。段 2（このコミット）で、M0（密度比 100）の後に、密度比 1e3 の見込み Y1〜Y3 を足して固定した。**
@@ -53,6 +57,8 @@ TOOLS = {
     "K2": {"長さ": "該当しない：式と数値の積分"},
     "K3": {"長さ": "該当しない：乱数 1000 組の代数"},
     "S1 感度": {"長さ": "N = 32、C = 1/8・1/16・1/32、1 セル"},
+    "K4": {"長さ": "該当しない：制御体積 6 個の輪 20 組、1 ステップ（RK4 20000 分割）"},
+    "K5": {"長さ": "該当しない：同じ輪 20 組の収支と、乱数の輪 2000 組の 1 ステップ"},
     "M0": {"長さ": "N = 32、密度比 100、C = 1/2〜1/512（印字だけ）"},
 }
 
@@ -136,6 +142,49 @@ def phi(a, p=1.0):
     return ut - ub
 
 
+def exact_ring(m0, m1, F):
+    """1 本の輪（制御体積 n 個、面の流束 F_i ≥ 0：i → i+1）の、局所の閉じた解の 1 ステップ。返す：(写像 T〔u₁ = T u₀〕, Vm〔v = Vm u₀〕)。"""
+    n = len(m0)
+    I = np.eye(n)
+    Rm = np.roll(I, 1, axis=0)
+    G = np.diag(F) - Rm @ np.diag(F)
+    d = m1 / m0 - 1.0
+    Lg = np.where(np.abs(d) < 1e-8, 1.0 - 0.5 * d, np.log1p(d) / np.where(np.abs(d) < 1e-8, 1.0, d))
+    beta = F / m0
+    Wt = np.where(beta > 1e-12, -np.expm1(-beta * Lg) / np.where(beta > 1e-12, beta, 1.0), Lg)
+    Vm = np.linalg.solve(I - np.diag(1.0 - Wt) @ Rm, np.diag(Wt))         # v_i = (1 − W_i) v_{i−1} + W_i u₀_i
+    return (np.diag(m0) - G @ Vm) / m1[:, None], Vm                       # m₁u₁ = m₀u₀ − (G v)：保存の形のまま
+
+
+def _ring_traj(m0, F, u0, c, steps=20000):
+    """独立の方法（道具の行 K4・K5）：制御体積ごとの式 `m(θ) u′ = F_in (c − u)`（θ ∈ [0, 1]、`m(θ) = m₀ + (F_in − F_out) θ`、c は与えた一定の値）を、
+    古典の RK4 で積分する。返す：(u の終わりの値, u の時間平均, u² の時間平均, (c − u)² の時間平均)（平均は Simpson）。"""
+    Fin = np.roll(F, 1)
+    dm = Fin - F
+    f = lambda th, u: Fin * (c - u) / (m0 + dm * th)                      # noqa: E731
+    h = 1.0 / steps
+    U = np.empty((steps + 1, len(m0)))
+    U[0] = u = u0.copy()
+    for j in range(steps):
+        th = j * h
+        k1 = f(th, u)
+        k2 = f(th + 0.5 * h, u + 0.5 * h * k1)
+        k3 = f(th + 0.5 * h, u + 0.5 * h * k2)
+        k4 = f(th + h, u + h * k3)
+        u = u + (h / 6.0) * (k1 + 2 * k2 + 2 * k3 + k4)
+        U[j + 1] = u
+    w = np.ones(steps + 1)
+    w[1:-1:2], w[2:-1:2] = 4.0, 2.0
+    w *= h / 3.0
+    return u, w @ U, w @ (U * U), w @ ((c - U) ** 2)
+
+
+def _rand_ring(rng, n=6):
+    m0 = 10 ** rng.uniform(-2.0, 0.0, n)
+    F = rng.uniform(0.0, 0.9, n) * m0                                     # F_i ≤ 0.9 m₀_i ⇒ m₁ > 0
+    return m0, m0 + np.roll(F, 1) - F, F, rng.standard_normal(n)
+
+
 def step_u(B, k, kind):
     """運ぶ項だけ・提供側・保存の形の 1 ステップ（速度 u の上、4n × 4n）。返す：(写像, m₀, m₁)。"""
     n = B.n
@@ -150,12 +199,7 @@ def step_u(B, k, kind):
             # 局所の閉じた解（測るだけの行 `exact`）：制御体積の中の式 `m(t) u′ = F_in (c − u)`（入る値 c は、ステップの間 一定と置く）の厳密な解
             #   `u(t) − c = (u₀ − c)(m₀/m(t))^p`、`p = F_in/(F_in − F_out)`。下流へ渡す値 v ＝ その時間平均 `c + (u₀ − c) W`。
             #   `W = −expm1(−β L)/β`、`β = F_out/m₀`、`L = ln(m₁/m₀)/(m₁/m₀ − 1)`（質量が変わらない時 L = 1）。c ＝ 上流の制御体積の v。
-            d = m1[sl] / m0[sl] - 1.0
-            Lg = np.where(np.abs(d) < 1e-8, 1.0 - 0.5 * d, np.log1p(d) / np.where(np.abs(d) < 1e-8, 1.0, d))
-            beta = F[sl] / m0[sl]
-            Wt = np.where(beta > 1e-12, -np.expm1(-beta * Lg) / np.where(beta > 1e-12, beta, 1.0), Lg)
-            Vm = np.linalg.solve(I - np.diag(1.0 - Wt) @ Rm, np.diag(Wt))  # v = Vm u₀
-            T[sl, sl] = (np.diag(m0[sl]) - G @ Vm) / m1[sl][:, None]      # m₁u₁ = m₀u₀ − (G v)：保存の形のまま
+            T[sl, sl] = exact_ring(m0[sl], m1[sl], F[sl])[0]
             continue
         la = lam(kind, m0[sl], m1[sl])
         T[sl, sl] = np.linalg.solve(np.diag(m1[sl]) + G @ np.diag(1.0 - la), np.diag(m0[sl]) - G @ np.diag(la))
@@ -263,6 +307,39 @@ def tools():
     d = seq(10.0, "S", "ie", (0.125, 0.0625, 0.03125))
     ok["S1 感度"] = d[1] > 0 and d[0] / d[1] <= 3.0
     print("(S1 感度) 重み λ = 0（陰的 Euler の型）・密度比 10・擾乱 S：比 %.2f  %s" % (d[0] / d[1], "当たり" if ok["S1 感度"] else "外れ"))
+    rng = np.random.default_rng(1264)
+    e4, e4v, e5, e5s, dis_min = 0.0, 0.0, 0.0, 0.0, np.inf
+    for _ in range(20):
+        m0_, m1_, F_, u0_ = _rand_ring(rng)
+        T_, Vm_ = exact_ring(m0_, m1_, F_)
+        v_, u1_ = Vm_ @ u0_, T_ @ u0_
+        c_ = np.roll(v_, 1)
+        ue, mu, mu2, mcu2 = _ring_traj(m0_, F_, u0_, c_)
+        sc = float(np.abs(u0_).max())
+        e4 = max(e4, float(np.abs(mu - v_).max()) / sc, float(np.abs(ue - u1_).max()) / sc)
+        la = lam("log", m0_, m1_)
+        e4v = max(e4v, float(np.abs(la * u0_ + (1 - la) * u1_ - v_).max()) / sc)
+        E0, E1 = 0.5 * float(m0_ @ (u0_ * u0_)), 0.5 * float(m1_ @ (u1_ * u1_))
+        d_sp = 0.5 * np.roll(F_, 1) * mcu2                                 # 空間（提供側）の散逸：½ F_in ⟨(c − u)²⟩
+        d_j = 0.5 * F_ * (mu2 - v_ * v_)                                   # Jensen の差：½ F_out (⟨u²⟩ − ⟨u⟩²)
+        e5 = max(e5, abs(E1 - E0 + float(d_sp.sum() + d_j.sum())) / E0)
+        e5s = max(e5s, abs(E1 - E0 + float(d_sp.sum())) / E0)
+        dis_min = min(dis_min, float(d_sp.min()), float(d_j.min()))
+    ok["K4"] = e4 <= 1e-7 and e4v >= 1e-3
+    print("(K4) 局所の閉じた解の式 − RK4 の積分（輪 20 組：渡す値・終わりの値。相対）：差の最大 %.1e。感度：対数の重みの渡す値との差の最大 %.2e  %s" % (e4, e4v, "当たり" if ok["K4"] else "外れ"))
+    up = -np.inf
+    for _ in range(2000):
+        m0_, m1_, F_, u0_ = _rand_ring(rng)
+        if rng.uniform() < 0.5:                                           # 半分は、軽い制御体積に重い流束が入る組（質量が 1 ステップで大きく増える）
+            j = int(rng.integers(len(m0_)))
+            m0_[j] *= 10 ** rng.uniform(-3.0, -1.0)
+            F_[j] = min(F_[j], 0.9 * m0_[j])
+            m1_ = m0_ + np.roll(F_, 1) - F_
+        u1_ = exact_ring(m0_, m1_, F_)[0] @ u0_
+        up = max(up, (0.5 * float(m1_ @ (u1_ * u1_)) - 0.5 * float(m0_ @ (u0_ * u0_))) / (0.5 * float(m0_ @ (u0_ * u0_))))
+    ok["K5"] = e5 <= 1e-7 and e5s >= 1e-4 and dis_min >= -1e-12 and up <= 1e-12
+    print("(K5) 補題 126-2 のエネルギーの収支 `E₁ − E₀ + Σ ½F_in⟨(c − u)²⟩ + Σ ½F_out(⟨u²⟩ − ⟨u⟩²)` の残り（相対、輪 20 組）%.1e。感度：Jensen の差の項を落とした時の残り %.2e。"
+          "散逸の項の最小 %.1e。反例の探し（乱数の輪 2000 組）：`(E₁ − E₀)/E₀` の最大 %+.2e  %s" % (e5, e5s, dis_min, up, "当たり" if ok["K5"] else "外れ"))
     for C in (0.25, 0.0625, 0.015625):
         pm, a, pf = phi_meas(100.0, C)
         print("(M0) 密度比 100・C = 1/%d：a = %.3f、測った φ %.5f、式の φ %.5f（比 %.3f）" % (int(round(1 / C)), a, pm, pf, pm / pf))
