@@ -12,7 +12,8 @@
 道具の行（`--tools`）
   (K1) この台本の `gstep`（段の質量・流束を引数で渡す）が、119 の台本の `step_map`（g の形・「厳密」）と同じ行列：S-b・L3C・MID、滑らか、差 ≤ 1e-9
        （この台本は、ステップの端の段の流束を 1e-9 Δt だけ中へずらして取る：L3C で 1e-11 の程度の差が出る。式の誤りなら 1e-2 の程度）。
-  (K2) `(s)` の段のニュートン法が、119 の台本の不動点の反復と同じ値（滑らか：差 ≤ 1e-12）。帯（密度比 1e3）の解で、質量の恒等式（補題 119-2 (a)）の残り ÷ 質量 ≤ 1e-12。
+  (K2) `(s)` の段のニュートン法が、119 の台本の不動点の反復と同じ値（滑らか：S-b・G2 で差 ≤ 1e-12。L3C は、段がステップの端に在り、この台本は流束を 1e-9 Δt ずらして取るので ≤ 1e-9
+       〔線の直し（読む行の前）：はじめは 3 つとも 1e-12 と置いて、L3C の 2.9e-12 で外れた。K1 と同じ、ずらしの分〕）。帯（密度比 1e3）の解で、質量の恒等式（補題 119-2 (a)）の残り ÷ 質量 ≤ 1e-12。
   (K3) 既知の答え：(A1m)（#507 の形）は、帯（密度比 1e3・1e6）で、運動量の残り・一様な流れの残りが、どちらも 1e-9 以下。
   (S1 感度) 運動量・一様な流れの物差しが違反を見る：(A2)・S-b・滑らか・8 ステップで、どちらも 1e-8 以上。
   (S2 感度) 質量の物差しが違反を見る：(A1)・S-b・滑らか・8 ステップで、総質量の変化 ≤ −1e-10（補題 119-2 (a) の符号：減る）。
@@ -259,11 +260,15 @@ def tools():
     ok["K1"] = d <= 1e-9
     print("(K1) `gstep` − 119 の台本の `step_map`（S-b・L3C・MID）%.1e  %s" % (d, "当たり" if ok["K1"] else "外れ"))
     s = np.sqrt(P["m0"])
-    d2 = 0.0
+    d2 = d2e = 0.0
     for name in ("S-b", "L3C", "G2"):
         Ss, dS, s1, okn = newton_s(P, name, 0.0, 0.125, s)
         Sf, dSf, s1f = Q.s_stages(P, name, 0.0, 0.125, s)
-        d2 = max(d2, float(np.abs(s1 - s1f).max()), max(float(np.abs(Ss[i] - Sf[i]).max()) for i in range(len(Ss))), 0.0 if okn else 1.0)
+        dd = max(float(np.abs(s1 - s1f).max()), max(float(np.abs(Ss[i] - Sf[i]).max()) for i in range(len(Ss))), 0.0 if okn else 1.0)
+        if name == "L3C":
+            d2e = dd
+        else:
+            d2 = max(d2, dd)
     Pb = Q.model("band", 1e3)
     sb = np.sqrt(Pb["m0"])
     d3 = 0.0
@@ -275,8 +280,8 @@ def tools():
         cons = sb ** 2 - 0.25 * sum(b[i] * Q.dflux(Fs[i]) for i in range(b.size))
         res = s1 ** 2 - cons + 0.25 ** 2 * sum(M[i, j] * dS[i] * dS[j] for i in range(b.size) for j in range(b.size))
         d3 = max(d3, float(np.abs(res).max() / (sb ** 2).max()), 0.0 if okn else 1.0)
-    ok["K2"] = d2 <= 1e-12 and d3 <= 1e-12
-    print("(K2) ニュートン法 − 不動点の反復（滑らか）%.1e。帯（r = 1e3）の解の、質量の恒等式の残り ÷ 質量 %.1e  %s" % (d2, d3, "当たり" if ok["K2"] else "外れ"))
+    ok["K2"] = d2 <= 1e-12 and d2e <= 1e-9 and d3 <= 1e-12
+    print("(K2) ニュートン法 − 不動点の反復（滑らか）：S-b・G2 %.1e、L3C %.1e。帯（r = 1e3）の解の、質量の恒等式の残り ÷ 質量 %.1e  %s" % (d2, d2e, d3, "当たり" if ok["K2"] else "外れ"))
     d4 = 0.0
     for rr in (1e3, 1e6):
         for th in (0.0, 1.0):
