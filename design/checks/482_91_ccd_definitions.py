@@ -248,5 +248,19 @@ def main():
     return out
 
 
+def main_wavenumber():
+    """測るだけ：消去した後の記号の値（閉じた式。厳密な値との比）。θ = π/4・π/2・3π/4・π。"""
+    print("    θ：CCD 1 階（同じ点）｜ G1 の発散 D₀T（スタガード）｜ FCCD の面の勾配（スタガード）｜ 厳密 θ ‖ CCD 2 階 ｜ G1 の粘性（Padé）｜ 厳密 θ² ‖ PCCD の面の値 ｜ G1 の T ｜ 厳密 (θ/2)/sin(θ/2)")
+    for th in (math.pi / 4, math.pi / 2, 3 * math.pi / 4, math.pi):
+        ex = (th / 2) / math.sin(th / 2)
+        print("    %.4f：%.4f（%.4f）｜ %.4f（%.4f）｜ %.4f（%.4f）｜ %.4f ‖ %.4f（%.4f）｜ %.4f（%.4f）｜ %.4f ‖ %.4f（%.4f）｜ %.4f（%.4f）｜ %.4f"
+              % (th, ccd1(th), ccd1(th) / th, g1_div(th), g1_div(th) / th, fccd_grad(th), fccd_grad(th) / th, th,
+                 -ccd2(th), -ccd2(th) / th ** 2, -g1_visc(th), -g1_visc(th) / th ** 2, th * th,
+                 pccd_face(th), pccd_face(th) / ex, g1_T(th), g1_T(th) / ex, ex))
+    r = np.roots([2.0, 20.0, 23.0])
+    print("    CCD の分母 23 + 20c + 2c² の根：%.4f・%.4f。c = −11・−5・−4 での値：%.1f・%.1f・%.1f（0 でない：`11 + c`・`5 + c`・`4 + c` は因子でない）"
+          % (r[0], r[1], 23 - 220 + 242, 23 - 100 + 50, 23 - 80 + 32))
+
+
 if __name__ == "__main__":
-    entry5(tools, main, {}, PRED, TOOLS, __file__)
+    entry5(tools, main, {"wavenumber": main_wavenumber}, PRED, TOOLS, __file__)
