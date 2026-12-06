@@ -23,6 +23,16 @@
   (T3) 構造：拘束 `D₀ T q(T) = 0`（1e-12）。t = 0 で、解は `Π q(0)`。
   (M0) 型 (P6) の最小の組の値（印字。見込みの「最小」の欄に写す）：N = 32・48 の誤差、÷ θ⁶、成分ごとの最大。
 
+足し（#566 の E 7455176955 の軽微 1 を受けて。**時間の刻みつきの値**）：SDIRK2 の 1 ステップは、モードごとに `q_{n+1} = R q_n + S Π f̂ e^{−t_n}`
+      （`A = 1/(1 − γΔt λ)`、`R = A(1 + (1 − γ)Δt λ A)`、`S = A((1 − γ)Δt A e^{−γΔt} + γΔt e^{−Δt})`：`periodic.run` の 111〜119 行の代数）
+      ⇒ `q_n = Rⁿ Π q(0) + S Π f̂ (e^{−T} − Rⁿ)/(e^{−Δt} − R)`（閉じた式。**ステップを回さない：丸めの積もりは入らない**。
+      `R − 1` を式で作り、`Rⁿ = exp(n log1p(R − 1))`）。型 (P6t) 周期・一様・M2・`T₆`・時間の刻みつき。
+  (K3) 既知の答え：`T₄`・N = 64・ステップ数 16・32・64・128 の場の差の最大が、main の記録 `g1_ccd_periodic.json` の
+       `time_M1.differences`・`time_M2.differences` に、相対 0.1 % 以内。
+  (K4) 既知の答え：`T₄`・M1・N = 48 の「8192 と 16384 の誤差の差 ÷ 16384 の誤差」が、記録 `g1_ccd_m1s.json` の `M1s.M1s-1.value`（0.07014）に
+       相対 3 % 以内（記録は丸めの積もりを含む：読む差 5.7e-11 に対して 1e-12 の桁）。
+  (M0t) 型 (P6t) の最小の組：N = 32・32768 ステップの誤差と、半離散の値との差。
+
 見込み：下の PRED。**段 1（このコミット）は、恒等式の見込み P0 だけ。M0 を出した後、段 2 のコミットで、P1・P2 を足して固定する。**
 注意（後付けの範囲）：式の値 `8.09e-3 θ⁶` は、C の独立の半離散の値（#566 の 7454424777：8.0e-3）を見た後に、符号を取り直した物。P1 は、
       「D の式（1 次の摂動）と、この台本（モードごとの厳密な解）が合うか」の読みで、C の値に対しては後付け。A の本（#566）は流れていない。
@@ -44,6 +54,8 @@
     P2 当たり：傾き 5.994・6.011（64 → 96、96 → 128）
     読み：C の独立の値（#566 の 7454424777：7.95e-3・8.03e-3・8.05e-3・8.07e-3・8.05e-3、誤差 4.56e-7 … 1.13e-10）と 3 桁まで同じ。
           N = 128 の ÷ θ⁶（8.049e-3）は、式の倍率つきの値（8.083e-3）より 0.4 % 小さい（原因は確かめていない）。
+  段 3（時間の刻みつきの値の足し。道具の行 K3・K4・M0t を足したコミット。見込みは足していない：M0t の後に足す）
+    （この後に書く）
 """
 from __future__ import annotations
 
@@ -71,6 +83,10 @@ TYPES = ["周期・一様・M2・T₆"]
 REC_M2_T4 = {32: 6.232024670482783e-06, 64: 4.055118486556708e-07, 128: 2.5598284714156705e-08, 256: 1.6040450079302104e-09}
 REC_M1_T4 = {16: 5.652482565343675e-07, 24: 5.022565285894842e-08, 32: 8.992474431757103e-09}
 REC_M2_CD_64 = 3.0844499399051983e-06
+REC_TIME = {"M1": [1.5060821869972152e-05, 3.764104233305865e-06, 9.409856916997583e-07],
+            "M2": [3.0026723699227986e-05, 7.535140063241741e-06, 1.8876418019786456e-06]}
+REC_M1S_1 = 0.07014467218682727
+GAM = P.GAM
 COEF = 8.09e-3                                   # 75.2 節の式（符号つき。θ → 0）
 
 TOOLS = {
@@ -79,6 +95,9 @@ TOOLS = {
     "S1 感度": {"長さ": "N = 64"},
     "T3": {"長さ": "N = 32・64"},
     "M0": {"長さ": "N = 32・48（印字だけ）"},
+    "K3": {"長さ": "N = 64、ステップ数 16・32・64・128（記録と同じ）"},
+    "K4": {"長さ": "N = 48、ステップ数 8192・16384（記録と同じ）"},
+    "M0t": {"長さ": "N = 32、32768 ステップ（印字だけ）"},
 }
 
 PRED = {
@@ -150,8 +169,9 @@ def symbols(n, tmode):
     return S
 
 
-def modal(n, sol, tmode, t=T_END):
-    """時間について厳密な半離散の解の、t での誤差（両成分の最大。`formal.run_P` と同じノルム）。"""
+def modal(n, sol, tmode, t=T_END, steps=None):
+    """t での誤差（両成分の最大。`formal.run_P` と同じノルム）。steps = None：時間について厳密な半離散の解。
+    steps = 整数：SDIRK2（`periodic.run` の段）の、t = T_END での閉じた式の解（ステップを回さない）。"""
     terms = F.SOLUTIONS[sol]
     S = symbols(n, tmode)
     q0 = [np.fft.fft2(a) for a in F._fields(n, 0.0, terms, False, "q")]
@@ -167,14 +187,30 @@ def modal(n, sol, tmode, t=T_END):
         return rx - gx * phi, ry - gy * phi
 
     a, b = proj(*q0), proj(*f0)
-    el = np.exp(lam * t)
-    w = (el - math.exp(-t)) / (lam + 1.0)       # q_p = −b e^{−t}/(1 + λ)：`q′ = λ q + b e^{−t}` の特解
+    if steps is None:
+        el = np.exp(lam * t)
+        w = (el - math.exp(-t)) / (lam + 1.0)   # q_p = −b e^{−t}/(1 + λ)：`q′ = λ q + b e^{−t}` の特解
+    else:
+        assert t == T_END
+        dt = T_END / steps
+        gd = GAM * dt
+        A = 1.0 / (1.0 - gd * lam)
+        Rm1 = gd * lam * A + (1 - GAM) * dt * lam * A * A            # R − 1（式で。1 + … の丸めを避ける）
+        Sc = A * ((1 - GAM) * dt * A * math.exp(-gd) + gd * math.exp(-dt))
+        pos = Rm1 > -1.0
+        el = np.where(pos, np.exp(steps * np.log1p(np.where(pos, Rm1, 0.0))), np.power(1.0 + Rm1, steps))   # Rⁿ
+        w = Sc * (math.exp(-T_END) - el) / (math.expm1(-dt) - Rm1)
     q = [el * a[c] + w * b[c] for c in (0, 1)]
     ex = F._fields(n, t, terms, False, "q")
     u = [np.fft.ifft2(q[c]).real for c in (0, 1)]
     eu, ev = float(np.abs(u[0] - ex[0]).max()), float(np.abs(u[1] - ex[1]).max())
     div = float(np.abs(np.fft.ifft2(cx * q[0] + cy * q[1])).max())
-    return {"error": max(eu, ev), "u": eu, "v": ev, "div": div}
+    return {"error": max(eu, ev), "u": eu, "v": ev, "div": div, "field": u}
+
+
+def dif(a, b):
+    """`ccd_periodic.read` の 305 行と同じ：2 つの場の差の最大（両成分）。"""
+    return float(max(np.abs(a[c] - b[c]).max() for c in (0, 1)))
 
 
 def theta6(n):
@@ -208,6 +244,23 @@ def tools():
              slope(m[32]["error"], m[48]["error"], 32, 48), m[32]["u"] / theta6(32), m[32]["v"] / theta6(32),
              m[48]["u"] / theta6(48), m[48]["v"] / theta6(48)))
     ok["M0"] = True
+    worst = 0.0
+    for sol in ("M1", "M2"):
+        fl = [modal(64, sol, "T4", steps=x)["field"] for x in (16, 32, 64, 128)]
+        d = [dif(fl[i], fl[i + 1]) for i in range(3)]
+        worst = max(worst, max(abs(x / y - 1) for x, y in zip(d, REC_TIME[sol])))
+        print("(K3) T₄・%s・N = 64 の場の差 %s（記録 %s）" % (sol, "・".join("%.6e" % x for x in d), "・".join("%.6e" % x for x in REC_TIME[sol])))
+    ok["K3"] = worst <= 1e-3
+    print("(K3) 相対の差の最大 %.1e  %s" % (worst, "当たり" if ok["K3"] else "外れ"))
+    e1, e2 = modal(48, "M1", "T4", steps=8192)["error"], modal(48, "M1", "T4", steps=16384)["error"]
+    v = abs(e1 - e2) / e2
+    ok["K4"] = abs(v / REC_M1S_1 - 1) <= 0.03
+    print("(K4) T₄・M1・N = 48 の前提の値 %.5f（記録 %.5f、比 %.4f）  %s" % (v, REC_M1S_1, v / REC_M1S_1, "当たり" if ok["K4"] else "外れ"))
+    mt, ms = modal(32, "M2", "T6", steps=32768), modal(32, "M2", "T6")
+    dtq = (T_END / 32768) ** 2
+    print("(M0t) (P6t) T₆・M2・N = 32・32768 ステップ：誤差 %.6e、半離散との差 %.3e（÷ Δt² = %.5f）。成分（u／v）の差 ÷ Δt²：%.5f／%.5f"
+          % (mt["error"], mt["error"] - ms["error"], (mt["error"] - ms["error"]) / dtq, (mt["u"] - ms["u"]) / dtq, (mt["v"] - ms["v"]) / dtq))
+    ok["M0t"] = True
     return ok
 
 
