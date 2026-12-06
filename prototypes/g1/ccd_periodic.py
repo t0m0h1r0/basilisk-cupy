@@ -14,7 +14,10 @@ Runs (the main reading = #469's P, the same dt and lines; F's decision 1):
 Tool row (F's decision 2): the gate reads the run's call of ccd_matrices as CCD; otherwise nothing is run / read.
 Words (#469's): space -- the premise (a) d/3 <= 0.01 e(256) first ("確かめられない（時間の誤差）"), (b) |s3 - s2| <= 0.2 and
 s3 <= 4.3 ("確かめられない（漸近の前）"), then s3 >= 3.8 -> "空間 4 次以上（周期）"; time -- both ratios in [3.3, 4.7] ->
-"時間 2 次"; divergence -- every run <= 1e-12. M1s (D's auxiliary row) is NOT here (D adds it first; F).
+"時間 2 次"; divergence -- every run <= 1e-12. The premise is read BEFORE any slope (D's note, #518 60.3).
+M1s (D's auxiliary row, #518 60.3, head d4239b9): CCD and CD, M1, N = 16, 24, 32, 48 at T/16384, and CCD N = 48 at
+T/8192 (the premise); words m1s_words (PRED_M1S: D's text and A's reading apart). The main reading's words do not
+change with M1s (F).
 Usage: python -m prototypes.g1.ccd_periodic <outdir> <out.json>
 """
 
@@ -52,6 +55,60 @@ PRED = {
 
 
 _G1_SYMBOLS = P.symbols                           # the CD G1's own symbols (kept: run_P patches P.symbols)
+
+
+# M1s (D's auxiliary row, #518 60.3, head d4239b9; #145 D 7450702616), copied: D's text and A's reading apart
+M1S_NS = (16, 24, 32, 48)
+M1S_STEPS = 16384
+M1S_FORMULA = {16: 5.77e-7, 24: 5.07e-8, 32: 9.02e-9, 48: 7.92e-10}      # D's E_s (+ E_t), 60.3's table
+PRED_M1S = {
+    "M1s-1": {"D": "60.3 M1s-1：前提：N = 48 で、ステップ数 8192 と 16384 の誤差の差 ÷ 16384 の誤差。見込み 0.071、線 ≤ 0.10"
+                   "（外れたら次数を読まない）",
+              "A": "|e(48, 8192) − e(48, 16384)| / e(48, 16384) ≤ 0.10"},
+    "M1s-2": {"D": "60.3 M1s-2：空間の次数：傾き 24 → 32、32 → 48（log(e_粗/e_細)/log(N_細/N_粗)）6.0・6.0、線 両方 6 ± 0.3",
+              "A": "CCD の M1、16384 ステップの 2 つの傾きが共に [5.7, 6.3]"},
+    "M1s-3": {"D": "60.3 M1s-3：誤差の大きさ（N = 16・24・32・48）5.8e-7・5.1e-8・9.0e-9・8.1e-10、線 式の 0.6〜1.6 倍",
+              "A": "e(N) / 式の値（5.77e-7・5.07e-8・9.02e-9・7.92e-10）が 4 つとも [0.6, 1.6]"},
+    "M1s-4": {"D": "60.3 M1s-4：同じ本での CD の G1 の傾き 4.0・4.0（N = 16 の誤差 6.2e-5）、線 4 ± 0.3。対照",
+              "A": "CD の M1、16384 ステップの 2 つの傾き（24 → 32、32 → 48）が共に [3.7, 4.3]"},
+    "退化": {"D": "60.3：誤差が 1e-11 より小さい本は読まない", "A": "M1s の本の誤差のどれかが 1e-11 未満なら、その形の傾きを読まない"},
+}
+
+
+def m1s_words(r):
+    """r: {(form, n, steps): error}. The words of M1s-1..4 (A's reading of D's 60.3)."""
+    w = {}
+    e48, e48h = r.get(("CCD", 48, M1S_STEPS)), r.get(("CCD", 48, M1S_STEPS // 2))
+    prem = abs(e48h - e48) / e48 if (e48 and e48h) else None
+    w["M1s-1"] = {"value": prem, "word": "確かめられない（本が欠けている）" if prem is None else
+                  ("当たり" if prem <= 0.10 else "外れ")}
+
+    def slopes(form):
+        e = [r.get((form, n, M1S_STEPS)) for n in M1S_NS]
+        if any(x is None for x in e):
+            return None, e
+        return [math.log(e[i] / e[i + 1]) / math.log(M1S_NS[i + 1] / M1S_NS[i]) for i in (1, 2)], e
+    sc, ec = slopes("CCD")
+    sd, ed = slopes("CD")
+    if sc is None:
+        w["M1s-2"] = w["M1s-3"] = {"word": "確かめられない（本が欠けている）"}
+    elif any(x < 1e-11 for x in ec):
+        w["M1s-2"] = w["M1s-3"] = {"word": "確かめられない（退化）", "errors": ec}
+    elif w["M1s-1"]["word"] != "当たり":
+        w["M1s-2"] = {"word": "確かめられない（前提）", "slopes": sc}
+        w["M1s-3"] = {"word": "当たり" if all(0.6 <= e / M1S_FORMULA[n] <= 1.6 for e, n in zip(ec, M1S_NS)) else "外れ",
+                      "errors": ec}
+    else:
+        w["M1s-2"] = {"word": "当たり" if all(abs(x - 6) <= 0.3 for x in sc) else "外れ", "slopes": sc}
+        w["M1s-3"] = {"word": "当たり" if all(0.6 <= e / M1S_FORMULA[n] <= 1.6 for e, n in zip(ec, M1S_NS)) else "外れ",
+                      "errors": ec, "over_formula": [e / M1S_FORMULA[n] for e, n in zip(ec, M1S_NS)]}
+    if sd is None:
+        w["M1s-4"] = {"word": "確かめられない（本が欠けている）"}
+    elif any(x < 1e-11 for x in ed):
+        w["M1s-4"] = {"word": "確かめられない（退化）", "errors": ed}
+    else:
+        w["M1s-4"] = {"word": "当たり" if all(abs(x - 4) <= 0.3 for x in sd) else "外れ", "slopes": sd, "errors": ed}
+    return w
 
 
 def ccd_d2_symbol(n):
@@ -92,6 +149,8 @@ def runs():
         out += [("CCD", sol, n, T32) for n in NS]
         out += [("CCD", sol, 64, s) for s in (16, 32, 64, 128)]
     out += [("CCD", "M1", 256, T16), ("CCD", "M1", 16, T32), ("CD", "M2", 64, T32), ("CD", "M1", 16, T32)]
+    out += [(f, "M1", n, M1S_STEPS) for f in ("CCD", "CD") for n in M1S_NS]          # M1s (D 60.3)
+    out += [("CCD", "M1", 48, M1S_STEPS // 2)]                                          # M1s-1's premise
     return out
 
 
@@ -169,6 +228,10 @@ def read(outdir, tool):
     res["div_max"] = {name(*k): r["div_max"] for k, r in R.items()}
     res["div_word"] = "離散の発散は丸めの程度" if not invalid and not res["missing"] else "無効の本がある・欠け"
     res["hits"] = hits(res)
+    m1s = {(k[0], k[2], k[3]): r["error"] for k, r in R.items() if k[1] == "M1" and k[3] in (M1S_STEPS, M1S_STEPS // 2)
+           and k[2] in M1S_NS}
+    res["M1s"] = m1s_words(m1s)
+    res["M1s_invalid"] = [name(f, "M1", n, s) for (f, n, s) in m1s if name(f, "M1", n, s) in invalid]
     return res
 
 
@@ -224,6 +287,7 @@ def main(argv=None):
         list(ex.map(_do, [(outdir, k) for k in sorted(runs(), key=lambda k: -k[2] ** 2 * k[3])]))
     res = read(outdir, tool)
     res["pred"] = PRED
+    res["pred_M1s"] = PRED_M1S
     res["tool_record"] = tool["record"]
     json.dump(res, open(out, "w"), ensure_ascii=False, default=float, indent=1, sort_keys=True)
     print("stage=done", flush=True)

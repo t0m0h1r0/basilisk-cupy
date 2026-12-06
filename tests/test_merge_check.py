@@ -631,3 +631,26 @@ def test_output_pattern_refuses_query_and_fragment_by_itself():     # E 74499885
                 "docs/a?ref=x&y=b.json", "docs/a.json?ref=main.json"):
         assert MC.OUTPUT.match(bad) is None, bad
     assert MC.OUTPUT.match("docs/a.json?ref=x") is None and MC.OUTPUT.match("docs/a.json#k.l").groups() == ("docs/a.json", "k.l")
+
+
+def test_gate_scope_by_syntax_tree():
+    """C の #554 の知らせ：#551 で SCOPE が括弧つきの 2 行になり、1 行の正規表現では読めなかった。"""
+    assert MC.gate_scope('SCOPE = "abc"\n') == "abc"
+    assert MC.gate_scope('SCOPE = ("ab"\n         "cd")\n') == "abcd"                 # 括弧の中の隣り合う文字列
+    assert MC.gate_scope('SCOPE = "ab" + \\\n    "cd"\n') == "abcd"                   # + の連結
+    assert MC.gate_scope('SCOPE: str = ("a" "b")\n') == "ab"
+    assert MC.gate_scope('SCOPE = "old"\nSCOPE = "new"\n') == "new"                    # 最後の代入
+    for bad in ('SCOPE = f"x{1}"\n', 'SCOPE = NAME\n', 'X = "a"\n', 'def f(:\n', 'def f():\n    SCOPE = "in"\n'):
+        assert MC.gate_scope(bad) is None, bad
+
+
+def test_gate_scope_reads_the_real_gate_on_main():
+    """既知の答え：main の門のコード（prototypes/opclass.py）から SCOPE を読めて、門の SCOPE の値と同じ。"""
+    path = os.path.join(ROOT, "prototypes", "opclass.py")
+    src = open(path, encoding="utf-8").read()
+    scope = MC.gate_scope(src)
+    assert scope and "周期" in scope
+    import ast
+    tree = ast.parse(src)
+    node = [s for s in tree.body if isinstance(s, ast.Assign) and getattr(s.targets[0], "id", "") == "SCOPE"][-1]
+    assert scope == ast.literal_eval(node.value)

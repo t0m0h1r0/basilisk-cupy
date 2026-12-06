@@ -111,7 +111,31 @@ OUTPUT = re.compile(r"^`?([A-Za-z0-9_][A-Za-z0-9_./-]*\.json)(?:#([A-Za-z0-9_.]+
 REGEN = re.compile(r"`([^`]+)`.*?head\s*`?([0-9a-f]{7,40})`?.*?出力\s*`?([0-9a-f]{16})\b")
 GATE_CODE = "prototypes/opclass.py"                # the gate's code; its SHA-256 on main must be in the output
 GATE_KEYS = ("space_operator_class", "status", "need", "gate_sha256", "head", "space_ops")   # opclass.gate_output (#542)
-SCOPE_RE = re.compile(r'^SCOPE = "([^"\n]+)"', re.M)   # the gate's range of the check (opclass.SCOPE, C 7449814196 minor 2)
+def gate_scope(source):
+    """The gate's SCOPE (C 7449814196 minor 2), read from the gate's code by its syntax tree, not by a pattern (C: #551
+    wrote it over 2 lines in parentheses). The last top-level ``SCOPE = <str>`` whose value is string literals, possibly
+    adjacent or joined by +, else None."""
+    import ast
+
+    def value(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            a, b = value(node.left), value(node.right)
+            return None if a is None or b is None else a + b
+        return None
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return None
+    found = None
+    for st in tree.body:
+        if isinstance(st, ast.Assign) and len(st.targets) == 1 and isinstance(st.targets[0], ast.Name) \
+                and st.targets[0].id == "SCOPE":
+            found = value(st.value)
+        elif isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name) and st.target.id == "SCOPE" and st.value:
+            found = value(st.value)
+    return found
 COMPARE_MAX = 300                                  # GitHub's compare lists at most 300 files: more is unreadable
 OPERATOR_FILE = re.compile(r"^(basilisk_cupy|prototypes|cases)/.*\.py$")
 E_NA = "該当なしの理由を確かめた"
@@ -178,11 +202,11 @@ def _gate_reasons(f, fetch, fetch_main, head, cited, compare):
         if _sha(b) != obj["gate_sha256"]:
             r.append("C：門のコード %s の SHA-256 が main と違う（出力 %s、main %s）"
                      % (GATE_CODE, str(obj["gate_sha256"])[:16], _sha(b)[:16]))
-        sm = SCOPE_RE.search(b.decode("utf-8", "replace"))
-        if not sm:
-            r.append("C：main の門のコードに SCOPE が無い")
-        elif f.get("門の範囲") != sm.group(1):
-            r.append("C：「門の範囲：」が、門の SCOPE（%s）と違うか無い" % sm.group(1))
+        scope = gate_scope(b.decode("utf-8", "replace"))
+        if scope is None:
+            r.append("C：main の門のコードに SCOPE が無い（文字列の定数の代入）")
+        elif f.get("門の範囲") != scope:
+            r.append("C：「門の範囲：」が、門の SCOPE（%s）と違うか無い" % scope)
     ops = {o.get("op"): o for o in obj["space_ops"] if isinstance(o, dict)} if isinstance(obj["space_ops"], list) else {}
     for c, sha in cited:                      # E 7449625663 important 2: the cited function is an operator the gate judged
         path, name = CITE.match(c).groups()
