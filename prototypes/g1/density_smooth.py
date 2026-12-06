@@ -233,6 +233,12 @@ LINES = {"B-0": 0.9, "B-1": 1e-12, "B-2": 1e-10, "B-2c": (0.5, 2.0), "B-3": 1e-1
 K1_N, K1_STEPS = 8, 4
 K1_D = {3.0: {"A1m": 1.563982821e-03, "A3": 8.397639470e-03, "A2:S-b": 1.561029484e-03},
         10.0: {"A1m": 3.774651290e-03, "A3": 2.346420631e-02, "A2:S-b": 4.350724861e-03}}
+# K2 (E #584 7464404033): the reading quantities' known answers -- the control (A2:S-b) of the run (density ratio 3,
+# 8 steps) and (10, 8) against D's table (#518 86.3, head 95f06b3); B-0 of the same runs. Relative tolerance by the
+# digits D gave: 4 digits -> 1e-3, 3 digits -> 5e-3.
+K2_ROWS = {(3.0, 8): {"B-0": 0.991, "B-2": 7.506e-05, "B-3": 5.891e-05, "B-4": -2.70e-07},
+           (10.0, 8): {"B-0": 0.984, "B-2": 2.694e-04, "B-3": 1.204e-04, "B-4": -1.24e-06}}
+K2_TOL = {"B-0": 5e-3, "B-2": 1e-3, "B-3": 1e-3, "B-4": 5e-3}
 TOOL_LINES = {"K1": 1e-9, "S1": 1e-6}
 
 PRED = {
@@ -249,7 +255,8 @@ PRED = {
                  "対照は記録だけ（5.891e-05・7.597e-06・1.204e-04・1.555e-05）",
             "A": "本ごとに (A1m)・(A3) の r ≤ 1e-10。対照は記録"},
     "B-4": {"D": "86.3／#518 7464296278 の 4：1 ステップの写像（g = √m u の上）の、発散 0 の空間の上の 2 ノルム − 1（質量の内積）。"
-                 "4 本・全てのステップ、線 ≤ 1e-10。(A1m)・(A3) は丸め、対照は −2.70e-07〜−7.79e-08",
+                 "4 本・全てのステップ、線 ≤ 1e-10。(A1m)・(A3) は丸め、対照は −2.70e-07〜−7.79e-08（86.3 節の表：本ごとに −2.70e-07・"
+                 "−1.70e-08・−1.24e-06・−7.79e-08）",
             "A": "本ごとに、3 つの形の全てのステップで ‖diag(s_{n+1}) Φ_u Z_n‖₂ − 1 ≤ 1e-10（Z_n は m_n の内積で正規直交な ker D の基底）"},
     "B-5": {"D": "86.3 B-5（密度比 3）：(A1m) 2.9995e-04・7.4629e-05・1.8645e-05、(A3) 1.7083e-03・4.2912e-04・1.0735e-04、A2:S-b "
                  "3.1699e-04・7.7871e-05・1.9328e-05。#518 7464296278 の 5（密度比 10）：(A1m) 5.7952e-04・1.4370e-04・3.5882e-05、"
@@ -356,6 +363,14 @@ def tools(verbose=True):
             e = float(np.abs(r.march(arr) - AS.u_exact(K1_N, T_END)).max())
             k1["%g_%s" % (ratio, arr)] = abs(e / K1_D[ratio][arr] - 1.0)
     ok["K1"], info["K1"] = max(k1.values()) <= TOOL_LINES["K1"], k1
+    k2 = {}
+    for (ratio, st), want in K2_ROWS.items():
+        r = Run(N_B, ratio, MU, st)
+        got = dict(zip(("B-2", "B-3", "B-4"), b2_b3_b4(r, "A2:S-b")))
+        got["B-0"] = r.mmin
+        for q, v in want.items():
+            k2["%g_%d_%s" % (ratio, st, q)] = {"got": got[q], "D": v, "ok": abs(got[q] / v - 1.0) <= K2_TOL[q]}
+    ok["K2"], info["K2"] = all(x["ok"] for x in k2.values()), k2
     r = Run(K1_N, 3.0, MU, K1_STEPS)
     s1 = b2_b3_b4(r, "A2:S-b")[1]
     ok["S1"], info["S1"] = s1 >= TOOL_LINES["S1"], s1

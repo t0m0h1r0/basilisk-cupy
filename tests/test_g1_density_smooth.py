@@ -33,7 +33,7 @@ def test_tools_in_launch_form():
     r = subprocess.run([sys.executable, "-m", "prototypes.g1.density_smooth", "--tools"], capture_output=True, text=True,
                        cwd=ROOT, env=env)
     assert r.returncode == 0, r.stdout + r.stderr
-    assert "K1=True S1=True G1=True G2=True G3=True" in r.stdout
+    assert "K1=True K2=True S1=True G1=True G2=True G3=True" in r.stdout
 
 
 def test_copy_of_d_numbers():
@@ -54,6 +54,11 @@ def test_copy_of_d_numbers():
     assert S.RUNS == ((3.0, 8), (3.0, 16), (10.0, 8), (10.0, 16)) and S.B5_STEPS == (8, 16, 32, 64)
     assert S.N_B == 12 and S.MU == 0.05 and S.W == (1.0, 0.5) and S.ARRS == ("A1m", "A3", "A2:S-b") and S.D_HEAD == "95f06b3"
     assert S.TOOL_LINES == {"K1": 1e-9, "S1": 1e-6} and (S.K1_N, S.K1_STEPS) == (8, 4)
+    for (ratio, st), want in S.K2_ROWS.items():            # K2's values are D's table's
+        assert S.D_B0[(ratio, st)] == want["B-0"] and S.D_B2C[(ratio, st)] == want["B-2"] and S.D_B3C[(ratio, st)] == want["B-3"]
+    assert S.K2_ROWS[(3.0, 8)]["B-4"] == -2.70e-07 and S.K2_ROWS[(10.0, 8)]["B-4"] == -1.24e-06
+    assert "−2.70e-07・−1.70e-08・−1.24e-06・−7.79e-08" in d["B-4"]
+    assert S.K2_TOL == {"B-0": 5e-3, "B-2": 1e-3, "B-3": 1e-3, "B-4": 5e-3}
 
 
 # ---------------------------------------------------------------- what K1 sees (through the real tools())
@@ -202,6 +207,7 @@ def test_main_to_the_end_small(tmp_path, monkeypatch):
     monkeypatch.setattr(S, "B5_STEPS", (2, 4, 8, 16))
     monkeypatch.setattr(S, "D_B2C", {(3.0, 2): 1.0, (10.0, 2): 1.0})
     monkeypatch.setattr(S, "D_B3C", {(3.0, 2): 1.0, (10.0, 2): 1.0})
+    monkeypatch.setattr(S, "K2_ROWS", {})                  # K2's D values are for N = 12 (read in test_tools_all_true)
     out = tmp_path / "o.json"
     assert S.main([str(out)]) == 0
     res = json.load(open(out))
@@ -227,3 +233,68 @@ def test_main_keeps_an_existing_output(tmp_path, monkeypatch):
     out = tmp_path / "o.json"
     out.write_text("keep")
     assert S.main([str(out)]) == 1 and out.read_text() == "keep"
+
+
+# ---------------------------------------------------------------- E #584 7464404033
+@pytest.mark.parametrize("q,mut", [("B-4", lambda g: abs(g)), ("B-3", lambda g: g * 12.0), ("B-2", lambda g: g * 1.01),
+                                   ("B-0", lambda g: 1.0)])
+def test_k2_sees_quantity_errors(monkeypatch, q, mut):
+    """A wrong reading quantity (sign dropped, no normalisation, scaled, the max for the min) turns K2 False."""
+    real = S.b2_b3_b4
+    if q == "B-0":
+        real_init = S.Run.__init__
+
+        def init(self, *a):
+            real_init(self, *a)
+            self.mmin = mut(self.mmin)
+        monkeypatch.setattr(S.Run, "__init__", init)
+    else:
+        i = ("B-2", "B-3", "B-4").index(q)
+
+        def f(r, arr):
+            v = list(real(r, arr))
+            v[i] = mut(v[i])
+            return tuple(v)
+        monkeypatch.setattr(S, "b2_b3_b4", f)
+    assert not S.tools(verbose=False)[0]["K2"]
+
+
+class _FakeRun:
+    """A run whose step changes only the y-momentum (mass 1): B-3 must see it (both components are read)."""
+
+    def __init__(self, n=4):
+        self.n, self.steps, self.O = n, 1, AS.ops(n)
+
+    def mass_at(self, arr, k):
+        return np.ones(2 * self.n * self.n)
+
+    def step(self, arr, k, u, force=False):
+        m2 = self.n * self.n
+        out = np.array(u, dtype=float, copy=True)
+        if out.ndim == 1:
+            out[m2:] += 0.1
+        return out
+
+
+def test_b3_reads_both_components_and_normalises():
+    r = _FakeRun()
+    m2 = r.n * r.n
+    u = AS.u_exact(r.n, 0.0)
+    b3 = S.b2_b3_b4(r, "x")[1]
+    want = abs(0.1 * m2) / (np.sqrt(m2) * np.sqrt(float((u * u).sum())))
+    assert abs(b3 / want - 1) <= 1e-12
+
+
+def test_b3_word_sees_a3_only():
+    rr = rr_fake()
+    rr[(3.0, 16)]["A3"]["B-3"] = 2e-10
+    assert S.words(rr, b5_fake())["B-3"]["word"] == "外れ"
+
+
+def test_b5_reads_the_control_when_b0_fails():
+    b5 = b5_fake()
+    b5[3.0]["mmin"][0] = 0.5
+    b5[3.0]["A2:S-b"]["ratios"] = [5.0, 5.0]
+    w = S.words(rr_fake(), b5)
+    assert w["B-5"]["per"]["3_A2:S-b"]["ok"] is False and w["B-5"]["word"] == "外れ"
+    assert w["B-5"]["per"]["3_A1m"]["ok"] is None and w["B-5"]["per"]["3_A3"]["ok"] is None
