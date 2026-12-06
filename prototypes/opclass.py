@@ -80,6 +80,10 @@ TABLE = {
         ("CCD", "6151833206026ac4a9e8cdb902e052d51bd8a9d7e027566e116919741be9ecfb", _ccd_adapter),
     "prototypes.g1.periodic:symbols":
         ("CD", "0a462dea456bcac53890ea491b38cc97463a3ba66536312d33fe44a4c48a1578", _g1_adapter),
+    # #145 F 7450042672 (1-D still interface, D 7450139148): the interior rows of the three forms
+    "prototypes.iface1d.forms:ccd_rows": ("CCD", "e0521b8f240c71d0a244dca2c501bbeaa5e7c19fab667dd787c0b9df9f89a5ab", "prototypes.iface1d.forms:adapter_ccd_rows"),
+    "prototypes.iface1d.forms:flux2_rows": ("基準", "e0521b8f240c71d0a244dca2c501bbeaa5e7c19fab667dd787c0b9df9f89a5ab", "prototypes.iface1d.forms:adapter_d2_rows"),
+    "prototypes.iface1d.forms:pade2_rows": ("CD", "e0521b8f240c71d0a244dca2c501bbeaa5e7c19fab667dd787c0b9df9f89a5ab", "prototypes.iface1d.forms:adapter_d2_rows"),
 }
 
 
@@ -102,7 +106,9 @@ def references(t):
                    "CD:collocated-pade4": 1.5 * np.sin(t) / (1 + 0.5 * np.cos(t)),
                    "基準:central2": np.abs(np.sin(t)),
                    "基準:mac2": 2 * np.sin(t / 2)},
-            "d2": {"CCD": c2}}
+            "d2": {"CCD": c2,
+                   "CD:pade2-4": 12 * (1 - np.cos(t)) / (5 + np.cos(t)),
+                   "基準:central2-d2": 2 * (1 - np.cos(t))}}
 
 
 def _symbol(apply, n=N_PROBE):
@@ -112,10 +118,13 @@ def _symbol(apply, n=N_PROBE):
     for ti in t:
         f = np.exp(1j * ti * j)
         d1, d2 = apply(f)
-        d1 = np.asarray(d1, complex)
-        k1 = d1[0] / f[0]
-        uniform &= bool(np.abs(d1 - k1 * f).max() <= TOL * max(np.abs(d1).max(), 1e-300))
-        s1.append(abs(k1) * h)
+        if d1 is None:                                 # a 2nd-derivative operator only (no f' output)
+            s1 = None
+        elif s1 is not None:
+            d1 = np.asarray(d1, complex)
+            k1 = d1[0] / f[0]
+            uniform &= bool(np.abs(d1 - k1 * f).max() <= TOL * max(np.abs(d1).max(), 1e-300))
+            s1.append(abs(k1) * h)
         if d2 is None:
             s2 = None
         elif s2 is not None:
@@ -123,7 +132,7 @@ def _symbol(apply, n=N_PROBE):
             k2 = d2[0] / f[0]
             uniform &= bool(np.abs(d2 - k2 * f).max() <= TOL * max(np.abs(d2).max(), 1e-300))
             s2.append(abs(k2) * h * h)
-    return t, np.array(s1), (None if s2 is None else np.array(s2)), uniform
+    return t, (None if s1 is None else np.array(s1)), (None if s2 is None else np.array(s2)), uniform
 
 
 def _match(s, refs):
@@ -139,6 +148,13 @@ def classify(apply, n=N_PROBE):
     if not uniform:
         return "未知", "一様でない"
     R = references(t)
+    if s1 is None:                                     # f'' only: its own references (CD / 基準 / the CCD's f'')
+        if s2 is None:
+            return "未知", None
+        m2 = _match(s2, R["d2"])
+        if m2 == "CCD":
+            return "CCD の消去形", "CCD（f′ の出力が無い）"
+        return ("未知", None) if m2 is None else (m2.split(":")[0], m2)
     m1 = _match(s1, R["d1"])
     if m1 == "CCD":
         if s2 is not None and _match(s2, R["d2"]) == "CCD":
@@ -166,7 +182,11 @@ def op_record(func, args, result):
     if row is None:
         return {"op": name, "args": list(args), "symbol": None, "match": None, "module_sha": None, "table": "表に無い"}
     try:
-        apply, n = row[2](result)
+        adapter = row[2]
+        if isinstance(adapter, str):                    # "module:function" (resolved here: no import cycle)
+            mod, _, fn = adapter.partition(":")
+            adapter = getattr(importlib.import_module(mod), fn)
+        apply, n = adapter(result)
         sym, match = classify(apply, n)
     except Exception as exc:                                  # noqa: BLE001 -- recorded: the probe failed
         sym, match = "未知", "呼べない：%s" % type(exc).__name__
