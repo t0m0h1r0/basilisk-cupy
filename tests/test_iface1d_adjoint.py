@@ -114,6 +114,17 @@ def check_words():
     rec[(1 / 8, 1.0)]["rows"]["Q1|全|Linf"]["order"] = [1.0, 1.0]                 # off the residual gate: not read
     w = A.make_words_spec(rec, TOOLS)
     assert w["M2"] == "界面の近く 2 次以上" and w["残差"] == "読めない（残差）"
+    assert A.make_words_spec(rec, TOOLS, res_scaled=True)["M2"] == "界面の近く 2 次以上"          # r = 1: 2e-10 > 1e-10: off the gate
+    rec[(1 / 8, 10.0)]["res_max"] = 5e-10                                                      # on the scaled gate (1e-9)
+    rec[(1 / 8, 10.0)]["rows"]["Q1|全|Linf"]["order"] = [1.0, 1.0]
+    assert A.make_words_spec(rec, TOOLS, res_scaled=True)["M2"] == "界面の近く 2 次以上ではない"
+    assert A.make_words_spec(rec, TOOLS)["M2"] == "界面の近く 2 次以上"
+    rec = _rec()
+    for c in rec.values():
+        c["rows"].update({"Q1c" + k[2:]: dict(v) for k, v in list(c["rows"].items()) if k.startswith("Q1|")})
+        c["rows"]["Q1c|内部|L2"]["order"] = [3.0, 3.0]
+    assert A.make_words_spec(rec, TOOLS)["M1"] == "内部 3.8 以上"
+    assert A.make_words_spec(rec, TOOLS, q1="Q1c")["M1"] == "内部 3.8 に届かない"
     rec = _rec()
     rec[(3 / 8, 1e-3)]["rows"]["Q1|内部|Linf"]["order"] = [3.79, 4.0]              # M1 reads L-inf as well as L2
     assert A.make_words_spec(rec, TOOLS)["M1"] == "内部 3.8 に届かない"
@@ -223,15 +234,16 @@ MUTANTS = [
      "            ws = [word_line(_row(rec, \"%s_%s|%s|%s|%s\" % (name, kind, sd, reg, nm)), LINE_NEAR, SPEC_PHASES[:3])"),
     ("band 1.8", "return \"2 次以上\" if w >= 1.8 else", "return \"2 次以上\" if w >= 1.0 else"),
     ("band 0.8", "(\"1 次\" if w >= 0.8 else", "(\"1 次\" if w >= 0.4 else"),
-    ("residual ignored", "    if any(c[\"res_max\"] > 1e-10 for c in rec.values()):", "    if False:"),
+    ("residual ignored", "    if any(c[\"res_max\"] > res_line(k[1], res_scaled) for k, c in rec.items()):", "    if False:"),
     ("M3 line", "cons = all(v[\"D3\"] <= 1e-10 for v in S)", "cons = all(v[\"D3\"] <= 1e-9 for v in S)"),
     ("floor factor 10 -> 0", "    return err < 10 * fl", "    return err < 0 * fl"),
     ("floor factor 10 -> 1", "    return err < 10 * fl", "    return err < 1 * fl"),
-    ("M1 interior from L2 only", "    m1 = [word_line(_row(rec, \"Q1|内部|%s\" % nm), LINE_INT) for nm in (\"Linf\", l2)]",
-     "    m1 = [word_line(_row(rec, \"Q1|内部|%s\" % nm), LINE_INT) for nm in (l2,)]"),
+    ("M1 interior from L2 only", "    m1 = [word_line(_row(rec, \"%s|内部|%s\" % (q1, nm)), LINE_INT) for nm in (\"Linf\", l2)]",
+     "    m1 = [word_line(_row(rec, \"%s|内部|%s\" % (q1, nm)), LINE_INT) for nm in (l2,)]"),
     ("R3 true-value bands use plus only", "for k in (\"sigma_err_plus\", \"sigma_err_minus\")}",
      "for k in (\"sigma_err_plus\", \"sigma_err_plus\")}"),
-    ("residual cases kept", "    rec = {k: c for k, c in rec.items() if c[\"res_max\"] <= 1e-10}", "    pass"),
+    ("residual cases kept", "    rec = {k: c for k, c in rec.items() if c[\"res_max\"] <= res_line(k[1], res_scaled)}", "    pass"),
+    ("residual gate not scaled", "if c[\"res_max\"] <= res_line(k[1], res_scaled)}", "if c[\"res_max\"] <= 1e-10}"),
     ("v13 L2 over the region", "max(np.sqrt(np.mean(ref[dom] ** 2)), 1e-300)", "max(np.sqrt(np.mean(ref[m] ** 2)), 1e-300)"),
     ("v13 L2 as a sum", "float(np.sqrt(np.mean(err[m] ** 2)) /", "float(np.sqrt(np.sum(err[m] ** 2)) /"),
     ("v13 eigen floor 10 -> 0", "        fl = 10 * EPS * nL", "        fl = 0 * EPS * nL"),
@@ -256,7 +268,7 @@ def test_mutants_fail(name, old, new, monkeypatch):
     mod = types.ModuleType("adj_mut")
     mod.__file__ = A.__file__
     exec(compile(src.replace(old, new), "adj_mut", "exec"), mod.__dict__)
-    for k in ("make_words_spec", "word_line", "band", "m34", "_row", "under_floor", "_norms", "m4_v13", "m4_word_v13",
+    for k in ("make_words_spec", "word_line", "band", "m34", "_row", "under_floor", "res_line", "_norms", "m4_v13", "m4_word_v13",
               "m34_v13", "t13_iii", "_sym_op", "_pow_max"):
         monkeypatch.setattr(A, k, getattr(mod, k))
     failed = False

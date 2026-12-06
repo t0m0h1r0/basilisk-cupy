@@ -404,34 +404,147 @@ def u_regions(n, x, X):
             "全": np.ones(n, bool)}
 
 
-def quantities(n, a, r, perturb=None, mode="adjoint"):
+def b2(a):
+    return a * a - a + 1.0 / 6.0
+
+
+def b3(a):
+    return a * (a - 0.5) * (a - 1.0)
+
+
+def jumps(n, ph, r, order):
+    """D's #518 70.1 (head 9150f17): J_Gamma = (h^2/2) B2(a) [1/beta] f(x_Gamma) - (h^3/3) B3(a) [1/beta] f'(x_Gamma),
+    [1/beta] = 1/beta_right - 1/beta_left (Gamma_1: 1 -> r, Gamma_2: r -> 1), f = W cos(W x). order 2: the h^2 term only."""
+    g1, g2, a1, a2, x1, x2 = geometry(n, ph)
+    h = 1.0 / n
+    out = []
+    for a, x, jb in ((a1, x1, 1.0 / r - 1.0), (a2, x2, 1.0 - 1.0 / r)):
+        J = 0.5 * h * h * b2(a) * jb * W * math.cos(W * x)
+        if order >= 3:
+            J -= (h ** 3 / 3.0) * b3(a) * jb * (-W * W * math.sin(W * x))
+        out.append(J)
+    return out
+
+
+def correction(n, ph, r, order):
+    """D's #518 70.2: gamma_Gamma = -J_Gamma added to the cut interval's gradient (the matrix unchanged): the flux
+    b T^T (Gd u - gamma), the right side f + (1/h) Dm T diag(b) T^T gamma. order 0: none."""
+    gam = np.zeros(n)
+    if order:
+        g1, g2 = geometry(n, ph)[:2]
+        J1, J2 = jumps(n, ph, r, order)
+        gam[g1], gam[g2] = -J1, -J2
+    return gam
+
+
+def c_error(d, n, g):
+    """The flux constant's error as D's 482_107 run(): the mean flux error over the intervals more than 10 intervals
+    (index distance) from both cut intervals."""
+    idx = np.arange(n)
+    df = np.min([np.minimum(np.abs(idx - gi), n - np.abs(idx - gi)) for gi in g], axis=0)
+    return float(np.mean(d[df > 10]))
+
+
+REFINE_STEPS = 8                                  # E #557 7455886896 2
+REFINE_CONV = 1e-16                               # E's spec 3: the last update <= 1e-16 x max|x|
+LD_EPS_MAX = 2e-19                                # E's spec 2 3: np.longdouble must be the x86 80-bit type
+
+
+def refine_flux(M, T, b, gam, f, u0, h, steps=REFINE_STEPS):
+    """E #557 7455886896 (written from D's #518 70.5, not imported): the bordered system's residual taken in the flux
+    form v -> Dm (T (b o (T^T (Gd v)))) / h (+ the constant column, the v[0] row) and the right side f +
+    Dm T diag(b) T^T gamma / h, all in np.longdouble with the double T, b of build; the double bordered matrix M
+    preconditions ``steps`` updates. Returns (x0 (double, plain), x (double, refined), info): info has
+    "converged" (the last update <= REFINE_CONV max|x|), "last_update", "res_plain", "res_refined" (the flux-form
+    residuals / max|right side|). np.longdouble not extended: (x0, None, {"skipped": ...})."""
+    eps = float(np.finfo(np.longdouble).eps)
+    n = T.shape[0]
+    x0 = None
+    LD = np.longdouble
+    Tl, bl, hl = T.astype(LD), b.astype(LD), LD(1) / LD(round(1.0 / h))
+
+    def flux(g):
+        return Tl @ (bl * (Tl.T @ g))
+
+    def dm(v):
+        return v - np.roll(v, 1)
+    rhs = np.empty(n + 1, dtype=LD)
+    rhs[:n] = f.astype(LD) + dm(flux(gam.astype(LD))) / hl
+    rhs[n] = LD(u0)
+
+    def app(v):
+        uu = v[:n]
+        o = np.empty(n + 1, dtype=LD)
+        o[:n] = dm(flux(np.roll(uu, -1) - uu)) / hl + v[n]
+        o[n] = v[0]
+        return o
+    x0 = np.linalg.solve(M, rhs.astype(np.float64))
+    scale = float(np.abs(rhs).max())
+    if eps > LD_EPS_MAX:
+        return x0, None, {"skipped": "拡張精度が無い（eps %.3g）" % eps}
+    xl = x0.astype(LD)
+    res0 = float(np.abs(rhs - app(xl)).max()) / scale
+    last = None
+    for _ in range(steps):
+        d = np.linalg.solve(M, (rhs - app(xl)).astype(np.float64))
+        xl = xl + d.astype(LD)
+        last = float(np.abs(d).max())
+    xm = float(np.abs(xl).max())
+    info = {"converged": bool(last <= REFINE_CONV * xm), "last_update": last / xm, "res_plain": res0,
+            "res_refined": float(np.abs(rhs - app(xl)).max()) / scale, "ld_eps": eps}
+    return x0, xl.astype(np.float64), info
+
+
+def mat_add_row(L, rng, eps):
+    """E #557 7455772253 1 (A2): to each non-zero element, eps x (the largest |element| of its row) x a standard normal
+    (absolute, not relative: L is dense with elements from 2e9 down to 1e-160)."""
+    return eps * np.abs(L).max(axis=1, keepdims=True) * rng.standard_normal(L.shape) * (L != 0)
+
+
+def quantities(n, a, r, perturb=None, mode="adjoint", corr=0, mat_rng=None, refine=0, mat_eps=None):
     """The quantities of E's spec for one grid (form (d)): Q1 u, the flux-type and post-derivative u' and sigma per side,
     R3 (the discrete jumps and the errors against the true stress at the interfaces). ``perturb``: the right side's
-    random perturbation (the measured floor)."""
+    random perturbation (the measured floor). ``mat_rng``: L gets mat_add_row(L, mat_rng, mat_eps) (the matrix's own
+    rounding, E #557 7455772253 (A2)). ``refine``: steps of iterative refinement (F #557 7455733487 (b))."""
     from basilisk_cupy.discretization import ccd
     ph = _phase_pair(a)
     L, b, T, info = build(n, ph, r, mode)
+    if mat_rng is not None:
+        L = L + mat_add_row(L, mat_rng, MAT_EPS if mat_eps is None else mat_eps)
     x, u, f = exact(n, ph, r)
     h = 1.0 / n
     A = np.zeros((n + 1, n + 1))
     A[:n, :n] = L
     A[:n, n] = 1.0
     A[n, 0] = 1.0
-    rhs = np.r_[f, u[0]]
+    gam = correction(n, ph, r, corr)
+    Dm_ = np.eye(n) - np.roll(np.eye(n), 1, axis=0)
+    rhs = np.r_[f + (Dm_ @ T @ (b * (T.T @ gam))) / h, u[0]]
     if perturb is not None:
         rhs = rhs + perturb
     sol = np.linalg.solve(A, rhs)
     res = float(np.abs(A @ sol - rhs).max() / np.abs(rhs).max())
+    rinfo = None
+    if refine:                                          # E #557 7455886896: the flux form, extended precision
+        _, xr, rinfo = refine_flux(A, T, b, gam, f, u[0], h)
+        if xr is not None and rinfo["converged"]:
+            sol = xr
+        else:
+            return {"refine": rinfo, "refine_failed": True}
     uh = sol[:n]
     X = info["X"]
     beta = info["beta"]
     xm = x + h / 2                                                # interval midpoints
     W_ = lambda y: np.sin(W * y) + (exact_c0(ph, r))             # noqa: E731  the exact flux beta u'
     Gd = np.roll(uh, -1) - uh
-    F = b * (T.T @ Gd)                                            # the flux of (d) on the intervals
+    F = b * (T.T @ (Gd - gam))                                    # the flux of (d) on the intervals (gamma: 70.2)
     sides = _side_masks(n, info)
     beta_iv = {"+": r, "-": 1.0}
-    out = {"res": res, "Q1": {"err": uh - u, "ref": u, "x": x}}
+    inner = _dist(x, X) > DELTA
+    out = {"res": res, "refine": rinfo, "Q1": {"err": uh - u, "ref": u, "x": x},
+           "Q1c": {"err": uh - u - (uh - u)[inner].mean(), "ref": u, "x": x},   # the constant: the interior mean (v1.4)
+           "Q1a": {"err": uh - u - (uh - u).mean(), "ref": u, "x": x},          # the constant: every node's mean
+           "c": c_error(F - W_(xm), n, info["g"])}                             # the flux constant's error
     for sd, (iv, nd) in sides.items():
         mu = beta_iv[sd]
         # flux type on the side's whole intervals
@@ -478,12 +591,23 @@ def exact_c0(ph, r):
     return -(ip / r - ip) / (Lp / r + Lm)
 
 
-def errors_one_grid(n, a, r, perturb=None, mode="adjoint"):
-    """Every (quantity, side, kind, region, norm) error of one grid as a flat dict."""
-    Q = quantities(n, a, r, perturb, mode)
+def errors_one_grid(n, a, r, perturb=None, mode="adjoint", corr=0, consts=None, mat_rng=None, refine=0, mat_eps=None):
+    """Every (quantity, side, kind, region, norm) error of one grid as a flat dict. ``consts`` (default: when
+    corrected): also the rows Q1c (the interior mean, E v1.4) and Q1a (every node's mean)."""
+    consts = bool(corr) if consts is None else consts
+    Q = quantities(n, a, r, perturb, mode, corr, mat_rng, refine, mat_eps)
+    if Q.get("refine_failed"):
+        return {"refine": Q["refine"], "refine_failed": True}
     e = {"res": Q["res"]}
+    if refine:
+        e["refine"] = Q["refine"]
     for reg, m in Q["regions_u"].items():
         e[("Q1", reg)] = _norms(Q["Q1"]["err"], Q["Q1"]["ref"], m)
+        if consts:
+            for q in ("Q1c", "Q1a"):
+                e[(q, reg)] = _norms(Q[q]["err"], Q[q]["ref"], m)
+    if corr:
+        e[("c",)] = (abs(Q["c"]), None, None)
     for kind in ("flux", "post"):
         for sd in ("+", "-"):
             q = Q["%s_%s" % (kind, sd)]
@@ -500,17 +624,23 @@ def Q_X(n, a):
     return ((5 + a) / 16.0, (11 + a) / 16.0)
 
 
-def floor(n, a, r, seed=0):
+MAT_EPS = 1e-16                                   # E #557 7455772253 1: x the row's largest |element|
+ROUND_DRAWS = 3                                   # E 2: three draws + the plain value
+ROUND_SEED = 557                                  # fixed before the run
+ROUND_LINE = 0.2                                  # E 2: the slopes' spread over the 4 (3.8 vs 4.0)
+
+
+def floor(n, a, r, seed=0, corr=0):
     """The measured floor (#547's T5): the largest change of every quantity when the right side is perturbed by
     1e-15 x max|b| at random (3 draws)."""
-    base = errors_one_grid(n, a, r)
+    base = errors_one_grid(n, a, r, corr=corr)
     rng = np.random.default_rng(seed)
     fl = {}
     ph = _phase_pair(a)
     x, u, f = exact(n, ph, r)
     scale = max(np.abs(f).max(), abs(u[0]))
     for _ in range(3):
-        e = errors_one_grid(n, a, r, 1e-15 * scale * rng.standard_normal(n + 1))
+        e = errors_one_grid(n, a, r, 1e-15 * scale * rng.standard_normal(n + 1), corr=corr)
         for k, v in base.items():
             if k == "res" or v[0] is None:
                 continue
@@ -519,15 +649,49 @@ def floor(n, a, r, seed=0):
     return fl
 
 
+def round_rep(a, r, corr=0, ns=None, plain=None, eps=None, seed=ROUND_SEED, draws=ROUND_DRAWS):
+    """E #557 7455772253 2 (A1): the last two slopes (ns[-3] -> ns[-2] -> ns[-1]) of every quantity and norm, for the
+    plain solve and ``draws`` solves with L + mat_add_row (each grid its own draw, from one seed's sequence). Returns
+    {key|norm: {"slopes": [[s1, s2] x (1 + draws)], "spread": [d1, d2], "unread": spread > ROUND_LINE}}.
+    plain: the plain errors of the three grids (errors_one_grid dicts), if already computed."""
+    ns = ns or [16 * q for q in SPEC_QS][-3:]
+    plain = plain or [errors_one_grid(n, a, r, corr=corr) for n in ns]
+    rng = np.random.default_rng(seed)
+    runs = [plain] + [[errors_one_grid(n, a, r, corr=corr, mat_rng=rng, mat_eps=eps) for n in ns] for _ in range(draws)]
+    out = {}
+    for k in plain[0]:
+        if k == "refine":
+            continue
+        if k in ("res", "refine"):
+            continue
+        for ni, norm in ((0, "Linf"), (1, "L2"), (2, "L2v13")):
+            vs = [[g[k][ni] for g in run] for run in runs]
+            if any(v is None or v <= 0 for row in vs for v in row):
+                continue
+            sl = [[math.log(v[i] / v[i + 1]) / math.log(ns[i + 1] / ns[i]) for i in range(len(ns) - 1)] for v in vs]
+            sp = [max(s[i] for s in sl) - min(s[i] for s in sl) for i in range(len(ns) - 1)]
+            out["|".join(map(str, k)) + "|" + norm] = {"slopes": sl, "spread": sp, "unread": bool(max(sp) > ROUND_LINE)}
+    return out
+
+
 def under_floor(err, fl):
     """E v1: an error under 10 x the measured floor is not read."""
     return err < 10 * fl
 
 
-def read_case_spec(a, r):
+def read_case_spec(a, r, corr=0, rounding=False, refine_ratios=()):
+    """rounding (E #557 7455772253): every row also gets ``round`` (round_rep) and its ``unread``; refine_ratios: for
+    these ratios, the errors of the flux-form refinement (refine_flux) are recorded beside: per row ``refined`` (err,
+    order, dev = |plain - refined|), and ``refine_info`` per grid; a grid not converged: no refined values for the case
+    (E #557 7455886896 2, 4: not read, not compared)."""
     ns = [16 * q for q in SPEC_QS]
-    per = [errors_one_grid(n, a, r) for n in ns]
-    fl = floor(ns[-1], a, r)
+    per = [errors_one_grid(n, a, r, corr=corr) for n in ns]
+    fl = floor(ns[-1], a, r, corr=corr)
+    rr = round_rep(a, r, corr, ns[-3:], per[-3:]) if rounding else {}
+    ref = [errors_one_grid(n, a, r, corr=corr, refine=1) for n in ns] if r in refine_ratios else None
+    ref_info = [p.get("refine") for p in ref] if ref is not None else None
+    if ref is not None and any(p.get("refine_failed") for p in ref):
+        ref = None
     keys = [k for k in per[0] if k != "res"]
     out = {"n": ns, "res_max": max(p["res"] for p in per), "rows": {}}
     for k in keys:
@@ -540,6 +704,16 @@ def read_case_spec(a, r):
             out["rows"]["|".join(map(str, k)) + "|" + norm] = {"err": vals, "slopes_all": [
                 math.log(vals[i] / vals[i + 1]) / math.log(ns[i + 1] / ns[i]) if vals[i] > 0 and vals[i + 1] > 0 else None
                 for i in range(len(ns) - 1)], "order": o, "under_floor": under}
+            key = "|".join(map(str, k)) + "|" + norm
+            if rounding:
+                out["rows"][key]["round"] = rr.get(key)
+                out["rows"][key]["round_unread"] = bool(rr.get(key) is None or rr[key]["unread"])
+            if ref is not None:
+                rv = [p[k][ni] for p in ref]
+                out["rows"][key]["refined"] = {"err": rv, "order": orders(rv, ns),
+                                               "dev": [abs(x - y) for x, y in zip(vals, rv)]}
+    if ref_info is not None:
+        out["refine_info"] = {"grids": ref_info, "used": ref is not None}
     return out
 
 
@@ -555,6 +729,8 @@ def word_line(rows, line, phases=SPEC_PHASES):
         return "unread"
     if any(x[2]["under_floor"] for x in sel):
         return "unread"
+    if any(x[2].get("round_unread") for x in sel):                # E #557 7455772253 2 (A1)
+        return "unread_round"
     return "ok" if all(v is not None and v >= line for x in sel for v in x[2]["order"]) else "no"
 
 
@@ -567,33 +743,43 @@ def band(rows, phases=SPEC_PHASES):
     return "2 次以上" if w >= 1.8 else ("1 次" if w >= 0.8 else "%.2f" % w)
 
 
-def make_words_spec(rec, tools, l2="L2"):
+def res_line(r, scaled=False):
+    """The residual gate: 1e-10 (v1.1); ``scaled`` (E v1.4, #145 7454087004): 1e-10 max(1, r), r the viscosity ratio."""
+    return 1e-10 * max(1.0, r) if scaled else 1e-10
+
+
+def make_words_spec(rec, tools, l2="L2", q1="Q1", res_scaled=False):
     """The words of E's spec (M1-M4, R1-R3) from the per-case records ``rec[(a, r)]``; ``l2``: the local L2 row
-    ("L2" v1.2.1, "L2v13" v1.3)."""
+    ("L2" v1.2.1, "L2v13" v1.3); ``q1``: the u row ("Q1" u_0 pinned, "Q1c" the constant by the interior mean);
+    ``res_scaled``: the residual gate 1e-10 max(1, r) (v1.4) instead of 1e-10."""
     W_ = {}
     if tools["T0"]["status"] != "OK" or tools["T0"]["class"] != "CCD" or not tools["T1"]["ok"] or not tools["phase"]:
         return {"all": "読まない（道具の行）"}
-    if any(c["res_max"] > 1e-10 for c in rec.values()):
+    if any(c["res_max"] > res_line(k[1], res_scaled) for k, c in rec.items()):
         W_["残差"] = "読めない（残差）"
-    rec = {k: c for k, c in rec.items() if c["res_max"] <= 1e-10}        # E v1.1: a case off the residual gate is not read
+    rec = {k: c for k, c in rec.items() if c["res_max"] <= res_line(k[1], res_scaled)}   # off the gate: not read
     worst3 = SPEC_PHASES[:3]
-    m2 = [word_line(_row(rec, "Q1|%s|%s" % (reg, nm)), LINE_NEAR, worst3) for reg in ("際セル", "近傍", "全")
+    m2 = [word_line(_row(rec, "%s|%s|%s" % (q1, reg, nm)), LINE_NEAR, worst3) for reg in ("際セル", "近傍", "全")
           for nm in ("Linf", l2)]
-    m2_half = [word_line(_row(rec, "Q1|%s|%s" % (reg, nm)), LINE_NEAR, (1 / 2,)) for reg in ("際セル", "近傍", "全")
+    m2_half = [word_line(_row(rec, "%s|%s|%s" % (q1, reg, nm)), LINE_NEAR, (1 / 2,)) for reg in ("際セル", "近傍", "全")
                for nm in ("Linf", l2)]
     if "unread" in m2:
         W_["M2"] = "読めない（床・欠け）"
+    elif "unread_round" in m2 + m2_half:
+        W_["M2"] = "確かめられない（丸め）"
     elif all(x == "ok" for x in m2) and THEORY_ORDER >= 2:
         W_["M2"] = "界面の近く 2 次以上" if all(x == "ok" for x in m2_half) else "1/2 の位相で届かない（成立としない）"
     else:
         W_["M2"] = "界面の近く 2 次以上ではない"
-    m1 = [word_line(_row(rec, "Q1|内部|%s" % nm), LINE_INT) for nm in ("Linf", l2)]
-    W_["M1"] = "読めない（床・欠け）" if "unread" in m1 else ("内部 3.8 以上" if all(x == "ok" for x in m1) else "内部 3.8 に届かない")
+    m1 = [word_line(_row(rec, "%s|内部|%s" % (q1, nm)), LINE_INT) for nm in ("Linf", l2)]
+    W_["M1"] = ("読めない（床・欠け）" if "unread" in m1 else "確かめられない（丸め）" if "unread_round" in m1 else
+                ("内部 3.8 以上" if all(x == "ok" for x in m1) else "内部 3.8 に届かない"))
     for kind in ("flux", "post"):
         for name, tag in (("du", "R1"), ("sigma", "R2")):
             ws = [word_line(_row(rec, "%s_%s|%s|%s|%s" % (name, kind, sd, reg, nm)), LINE_NEAR)
                   for sd in ("+", "-") for reg in ("際セル", "近傍") for nm in ("Linf", l2)]
-            W_["%s_%s" % (tag, kind)] = ("読めない（床・欠け）" if "unread" in ws else
+            W_["%s_%s" % (tag, kind)] = ("読めない（床・欠け）" if "unread" in ws else "確かめられない（丸め）"
+                                         if "unread_round" in ws else
                                          ("研究の目標：届いた" if all(x == "ok" for x in ws) else "研究の目標：届かない"))
     W_["R3_離散"] = {k: band(_row(rec, "R3|%s|Linf" % k)) for k in ("jump_u", "jump_sigma")}
     W_["R3_真値"] = {k: band(_row(rec, "R3|%s|Linf" % k)) for k in ("sigma_err_plus", "sigma_err_minus")}
