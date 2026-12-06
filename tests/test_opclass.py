@@ -627,8 +627,10 @@ def test_table_pinned():
         "prototypes.iface1d.forms:flux2_rows": ("基準", "e0521b8f240c71d0a244dca2c501bbeaa5e7c19fab667dd787c0b9df9f89a5ab"),
         "prototypes.iface1d.forms:pade2_rows": ("CD", "e0521b8f240c71d0a244dca2c501bbeaa5e7c19fab667dd787c0b9df9f89a5ab"),
         "prototypes.g1.ccd_periodic:symbols_t6": ("CCD から導いた作用素", "793fe871f39509361e582f580e390fca33bf18259ba8166f31be37a27cd6b539"),
+        "prototypes.g1.wall_t6:wall_pair_c10": ("CCD から導いた作用素", "4fb0a83fae6231b8a57bf7910143ec53d673c623ddc920046e0faddc6d579c37"),
     }
     assert O.TABLE["prototypes.g1.ccd_periodic:symbols_t6"][2] is O._g1_adapter
+    assert O.TABLE["prototypes.g1.wall_t6:wall_pair_c10"][2] == O.T6_WALL
     assert O.TABLE["basilisk_cupy.discretization.ccd:ccd_matrices"][2] is O._ccd_adapter
     assert O.TABLE["prototypes.g1.periodic:symbols"][2] is O._g1_adapter
     assert O.TOL == 1e-9 and O.N_PROBE == 64

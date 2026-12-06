@@ -103,6 +103,8 @@ TABLE = {
     "prototypes.iface1d.forms:pade2_rows": ("CD", "e0521b8f240c71d0a244dca2c501bbeaa5e7c19fab667dd787c0b9df9f89a5ab", "prototypes.iface1d.forms:adapter_d2_rows"),
     # #566 (G 7454529904: the row once A's function exists): the T6 runs' symbols, D0 T6 read by the G1 adapter
     "prototypes.g1.ccd_periodic:symbols_t6": ("CCD から導いた作用素", "793fe871f39509361e582f580e390fca33bf18259ba8166f31be37a27cd6b539", _g1_adapter),
+    # #145 G1 wall experiment (F 7456711072 (3); G 7456753279 / #572): the y pair of the main form, read by classify_t6_wall
+    "prototypes.g1.wall_t6:wall_pair_c10": ("CCD から導いた作用素", "4fb0a83fae6231b8a57bf7910143ec53d673c623ddc920046e0faddc6d579c37", "classify_t6_wall"),
 }
 
 
