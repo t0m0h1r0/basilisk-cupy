@@ -157,6 +157,11 @@ def floor(s, seed=0):
     return d / s["scale"]
 
 
+def t3_ok(res):
+    """T3: every solve's relative residual <= 1e-10."""
+    return max(res) <= 1e-10
+
+
 def t5_ok(errs, fl):
     """T5: every read error on the finest grid >= 10 x the measured floor."""
     return all(errs[k][-1] >= 10 * fl for k in errs)
@@ -220,7 +225,7 @@ def read_orders(form, r, a, record, plain=False):
             floor_ok = t5_ok(errs, fl)
             cond = s["cond"]
     out = {"n": ns, "err": errs, "order": {k: orders(v, ns) for k, v in errs.items()}, "res_max": max(res),
-           "T3": max(res) <= 1e-10, "T5": floor_ok, "floor_finest": fl, "cond_finest": cond,
+           "T3": t3_ok(res), "T5": floor_ok, "floor_finest": fl, "cond_finest": cond,
            "degenerate": is_degenerate(errs)}
     if form == "a" and not plain:
         out["du_order"] = {k: orders(v, ns) for k, v in derrs.items()}

@@ -145,6 +145,7 @@ def check_tool_lines():
     """E 7450327353 minor 1: T5 (10 x the floor), the degenerate line (1e-11), T4's word."""
     errs = {"際": [1e-3, 1e-9], "内部": [1e-3, 1e-9], "全": [1e-3, 1e-9]}
     assert R.t5_ok(errs, 0.99e-10) is True and R.t5_ok(errs, 1.01e-10) is False
+    assert R.t3_ok([1e-12, 1e-10]) is True and R.t3_ok([1e-12, 1.01e-10]) is False      # E: T3's line 1e-10
     assert R.is_degenerate(errs) is False
     assert R.is_degenerate({"全": [1e-3, 0.9e-11]}) is True and R.is_degenerate({"全": [1e-3, 1.1e-11]}) is False
     ok = {"a": {"order": {"全": [6.0, 6.2]}}, "c": {"order": {"全": [4.0, 3.9]}}}
@@ -194,6 +195,7 @@ MUTANTS = [
     ("tools ignored", "    tools_ok = {f: record[\"tools\"][\"T1_\" + f][\"status\"] == \"OK\" and record[\"tools\"][\"T2\"] for f in FORMS}",
      "    tools_ok = {f: True for f in FORMS}"),
     ("phase ignored", "== \"OK\" and record[\"tools\"][\"T2\"] for f in FORMS}", "== \"OK\" for f in FORMS}"),
+    ("T3 line (E)", "    return max(res) <= 1e-10", "    return max(res) <= 1e-6"),
     ("T5 line (E)", "    return all(errs[k][-1] >= 10 * fl for k in errs)", "    return all(errs[k][-1] >= 0 * fl for k in errs)"),
     ("degenerate line (E)", "    return any(v[-1] < 1e-11 for v in errs.values())", "    return False"),
     ("T4 word always (E)", "    return {f: all(v is not None and abs(v - w) <= TOL_ORDER for v in T4[f][\"order\"][\"全\"]) for f, w in",
@@ -213,6 +215,7 @@ def test_mutants_fail(name, old, new, monkeypatch):
     monkeypatch.setattr(R, "hit_orders", mod.hit_orders)
     failed = False
     monkeypatch.setattr(R, "t5_ok", mod.t5_ok)
+    monkeypatch.setattr(R, "t3_ok", mod.t3_ok)
     monkeypatch.setattr(R, "is_degenerate", mod.is_degenerate)
     monkeypatch.setattr(R, "t4_word", mod.t4_word)
     for fn in (check_words, check_tool_lines):
