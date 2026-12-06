@@ -280,12 +280,13 @@ def check_review_cases():
         O.call(lib_ccd(), 32, 1 / 32, "periodic", "periodic")
         O.call(lib_ccd(), 64, 1 / 64, "periodic", "periodic")
     assert [o["args"][0] for o in O.space_record(tr)["space_ops"]] == [32, 64]
-    # E (3): the arguments are recorded; a wall call is 未知（一様でない）, not CCD
+    # E (3): the arguments are recorded; a wall call of the library CCD is read as the closed CCD (F, #145)
     with O.trace() as tr:
         O.call(lib_ccd(), N, 1 / N, "dirichlet", "dirichlet")
     rec = O.space_record(tr)
     assert rec["space_ops"][0]["args"][2:] == ["dirichlet", "dirichlet"]
-    assert rec["space_ops"][0]["match"] == "一様でない" and O.gate_space(rec, "CCD")[0] != "OK"
+    assert rec["space_ops"][0]["match"] == "CCD（片側の閉じ方つき）"           # F's decision (#145): closed CCD read
+    assert O.gate_space(rec, "CCD")[0] == "OK"
     # E (5): 確かめられない is not OK
     assert O.gate_space({}, "CCD") == ("確かめられない", "空間の作用素の欄が無い")
     # F 7449585946 3 (a): the gate's output carries the gate's code SHA-256 and the head (40 hex)
@@ -389,7 +390,7 @@ MUTANTS = [
     ("head not checked", "    if not re.fullmatch(r\"[0-9a-f]{40}\", str(head)):", "    if False:"),
     ("gate sha of another file", "    with open(__file__, \"rb\") as fh:\n        code", "    with open(inspect.__file__, \"rb\") as fh:\n        code"),
     ("keywords dropped (E 1)", "    if kw:\n        raise TypeError", "    if False:\n        raise TypeError"),
-    ("size fixed at 64 (E 2)", "        apply, n = adapter(result)\n", "        apply, n = adapter(result)\n        n = 64\n"),
+    ("size fixed at 64 (E 2)", "            apply, n = adapter(result)\n", "            apply, n = adapter(result)\n            n = 64\n"),
     ("d2-only CCD read as CCD (E 1)", "            return \"CCD の消去形\", \"CCD（f′ の出力が無い）\"", "            return \"CCD\", \"CCD\""),
     ("no output read as CD (E 2)", "        if s2 is None:\n            return \"未知\", None\n        m2", "        if s2 is None:\n            return \"CD\", None\n        m2"),
     ("d2 uniformity off (E 3)", "            uniform &= bool(np.abs(d2 - k2 * f).max() <= TOL * max(np.abs(d2).max(), 1e-300))",
@@ -576,3 +577,79 @@ def _untracked_gate_refused(mod, tmp_path):
     spec.loader.exec_module(m2)
     with pytest.raises(RuntimeError):
         m2.run_head(str(u))
+
+
+# ---- the library's CCD with closures (F's decision on #145, model (d)) --------------------------------------------
+def check_closed():
+    from basilisk_cupy.discretization import ccd
+    n, h = 40, 1.0 / 40
+    for lo, hi in (("extrapolate", "extrapolate"), ("dirichlet", "neumann"), ("neumann", "dirichlet"),
+                   ("dirichlet", "dirichlet")):
+        assert O.classify_ccd_closed(ccd.ccd_matrices(n, h, lo, hi), n, h, lo, hi) == ("CCD", "CCD（片側の閉じ方つき）")
+    good = [np.array(x, float) for x in ccd.ccd_matrices(n, h, "extrapolate", "extrapolate")]
+
+    def tampered(i, fn):
+        r = [x.copy() for x in good]
+        fn(r[i])
+        return O.classify_ccd_closed(r, n, h, "extrapolate", "extrapolate")
+    assert tampered(1, lambda D2: D2.__setitem__((20, 21), D2[20, 21] * (1 + 1e-6)))[1].startswith("内部の行")
+    assert tampered(0, lambda D1: D1.__setitem__((0, 1), D1[0, 1] * (1 + 1e-6)))[1].startswith("内部の行") or \
+        tampered(0, lambda D1: D1.__setitem__((0, 1), D1[0, 1] * (1 + 1e-6)))[0] == "未知"
+    # the end row: the closure of another kind under the claimed kind
+    dn = ccd.ccd_matrices(n, h, "dirichlet", "dirichlet")
+    assert O.classify_ccd_closed(dn, n, h, "extrapolate", "extrapolate")[1].startswith("端の行")
+    assert O.classify_ccd_closed(dn, n, h, "neumann", "neumann")[1].startswith("端の行")
+    # a datum column changed in the middle (the interior's datum rows must be 0 there)
+    r = [np.array(x, float).copy() for x in dn]
+    r[2][20] += 1e-3 * np.abs(r[2]).max()
+    assert O.classify_ccd_closed(r, n, h, "dirichlet", "dirichlet")[1].startswith("内部の行")
+    # the coupling set to 0 at run time (B1 = B2 = 0): the interior fails
+    saved = ccd.B1, ccd.B2
+    clear = getattr(ccd.ccd_matrices, "cache_clear", lambda: None)
+    try:
+        ccd.B1 = ccd.B2 = 0.0
+        clear()
+        r0 = ccd.ccd_matrices(n, h, "extrapolate", "extrapolate")
+    finally:
+        ccd.B1, ccd.B2 = saved
+        clear()
+    assert O.classify_ccd_closed(r0, n, h, "extrapolate", "extrapolate")[1].startswith("内部の行")
+    # through call(): the record and the gate
+    with O.trace() as tr:
+        O.call(ccd.ccd_matrices, 30, 1 / 30, "extrapolate", "extrapolate")
+    rec = O.space_record(tr)
+    assert rec["space_operator_class"] == "CCD" and O.gate_space(rec, "CCD")[0] == "OK"
+    assert rec["space_ops"][0]["match"] == "CCD（片側の閉じ方つき）"
+
+
+def test_closed():
+    check_closed()
+
+
+CLOSED_MUTANTS = [
+    ("interior check off", "    if worst > TOL:\n        return \"未知\", \"内部の行", "    if False:\n        return \"未知\", \"内部の行"),
+    ("end check off", "            if err > TOL:\n                return \"未知\", \"端の行", "            if False:\n                return \"未知\", \"端の行"),
+    ("coupling constant 0", "\"b1\": 1.0 / 16.0,", "\"b1\": 0.0,"),
+    ("interior datum not checked", "                    np.abs(q1).max() * h / scale, np.abs(q2).max() * h * h / scale)",
+     "                    0.0)"),
+    ("closed path off", "        if name == CCD_LIB and len(args) >= 4 and (args[2], args[3]) != (\"periodic\", \"periodic\"):",
+     "        if False:"),
+]
+
+
+@pytest.mark.parametrize("name,old,new", CLOSED_MUTANTS)
+def test_closed_mutants_fail(name, old, new, monkeypatch):
+    src = open(O.__file__, encoding="utf-8").read()
+    assert src.count(old) == 1, name
+    mod = types.ModuleType("opclass_cl_mut")
+    mod.__file__ = O.__file__
+    exec(compile(src.replace(old, new), "opclass_cl_mut", "exec"), mod.__dict__)
+    for k in list(vars(O)):
+        if not k.startswith("__") and k in mod.__dict__:
+            monkeypatch.setattr(O, k, mod.__dict__[k])
+    failed = False
+    try:
+        check_closed()
+    except (Exception, pytest.fail.Exception):              # noqa: BLE001
+        failed = True
+    assert failed, name
