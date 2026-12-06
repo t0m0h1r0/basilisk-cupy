@@ -19,7 +19,8 @@ A の模型の代わりではない（格子 2 つ・位相 1 つ・比 1 つだ
   `--read`：見込みは PRED（構造だけ）。
 
 実行の記録
-  （まだ流していない）
+  `--tools` 1 回目（コミット 47df8cc）：**(T1) 外れ**（基準の傾き 0.99、誤差 8.6e-2）。D の組み方の誤り：差の行列 `Dm` の向きが逆（`roll(−1)`）で、区間の番号と抵抗 `R_g` が 1 つずれていた。
+    (M0) の値（0.99）も、同じ誤りの下の物で、使わない。`roll(1)` に直した。
 """
 
 from __future__ import annotations
@@ -82,7 +83,7 @@ def build(n, ph, r, mode="adjoint"):
             m = len(idx)
             D2 = ccd_matrices(m, h, "extrapolate", "extrapolate")[1]
             T[np.ix_(idx, idx)] = np.eye(m) - (h * h / 24.0) * D2
-    Dm = np.eye(n) - np.roll(np.eye(n), -1, axis=0)        # (Dm F)_i = F_i − F_{i−1}
+    Dm = np.eye(n) - np.roll(np.eye(n), 1, axis=0)         # (Dm F)_i = F_i − F_{i−1}。〔直し〕はじめ roll(−1)：F_i − F_{i+1} になり、区間の番号が 1 つずれていた（道具の行 T1 が止めた）
     Gd = -Dm.T
     Tg = T if mode == "nonadjoint" else T.T
     b = 1.0 / (Tg @ R)
