@@ -30,6 +30,11 @@ move them, M9):
             outputs must match. d1 alone matching is "CCD の消去形" (the eliminated CCD is a wider CD; the coupled
             solve is seen only through the f'' output: C's limit (ii)).
   CD        the staggered 4th-order Pade (G1's D0 T) and the collocated 4th-order Pade.
+  CCD から導いた作用素  (#145 B 7454244860, G's spec 7454529904; the formula: D's #518 sec. 75.2) the staggered
+            D0 T6: T6(theta) = 15/8 - (7/16) k1 cot(theta/2) - k2/32 with k1 = |f'| h, k2 = |f''| h^2 of the CCD
+            above -- the library's FCCD 6th-order face gradient applied to the primitive of the cell averages, i.e.
+            BOTH outputs of one coupled solve (not D2 applied twice). Known answers: (T6 - (theta/2)/sin(theta/2)) /
+            ((theta/2)/sin(theta/2)) / theta^6 = +8.9e-5 .. +9.2e-5 (theta = 0.05 .. 0.39); T6 >= 1 on the modes.
   基準      the explicit 2nd order: central and MAC's staggered.
   未知      none (e.g. the CCD with its coupling set to 0: M8, M9).
 Second check -- the table (E): module:qualname -> (class, SHA-256 of the source file, adapter). Not in the table:
@@ -105,9 +110,17 @@ def _ccd_ref(t):
     return np.array(out1), np.array(out2)
 
 
+def _t6_ref(t):
+    """D's T6 (#518 sec. 75.2) from the CCD reference above: 15/8 - (7/16) k1 cot(t/2) - k2/32, k1 = |f'| h,
+    k2 = |f''| h^2 (h = 1); small t: 1 + t^2/24 + 7 t^4/5760 + O(t^6)."""
+    k1, k2 = _ccd_ref(t)
+    return 15.0 / 8.0 - (7.0 / 16.0) * k1 * np.cos(t / 2) / np.sin(t / 2) - k2 / 32.0
+
+
 def references(t):
     c1, c2 = _ccd_ref(t)
     return {"d1": {"CCD": c1,
+                   "CCD から導いた作用素:staggered-T6": 2 * np.sin(t / 2) * _t6_ref(t),
                    "CD:staggered-pade4": 2 * np.sin(t / 2) / (1 - np.sin(t / 2) ** 2 / 6),
                    "CD:collocated-pade4": 1.5 * np.sin(t) / (1 + 0.5 * np.cos(t)),
                    "基準:central2": np.abs(np.sin(t)),
