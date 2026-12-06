@@ -110,6 +110,67 @@ def test_t4():
     check_t4()
 
 
+def _fake_case(r, res):
+    rows = {}
+    for reg in ("際セル", "近傍", "全", "内部"):
+        for nm in ("Linf", "L2v13"):
+            rows["Q1c|%s|%s" % (reg, nm)] = {"order": [4.0, 4.0] if reg == "内部" else [2.0, 2.0], "under_floor": False}
+    for name in ("du", "sigma"):
+        for kind in ("flux", "post"):
+            for sd in ("+", "-"):
+                for reg in ("際セル", "近傍"):
+                    for nm in ("Linf", "L2v13"):
+                        rows["%s_%s|%s|%s|%s" % (name, kind, sd, reg, nm)] = {"order": [2.0, 2.0], "under_floor": False}
+    for k in ("jump_u", "jump_sigma", "sigma_err_plus", "sigma_err_minus"):
+        rows["R3|%s|Linf" % k] = {"order": [2.0, 2.0], "under_floor": False}
+    rows["c|Linf"] = {"err": [1e-4, 1e-4 * (144 / 784) ** 4], "order": [4.0, 4.0], "under_floor": False}
+    return {"n": [144, 784], "res_max": res, "rows": rows}
+
+
+def run_main_fake(res_of_r, tvi_ok=True):
+    """E #557 7454495920: main with fake cases / structure / tools; returns (rc, record)."""
+    G = R.main.__globals__                                # the module whose main runs (also a mutant's)
+    saved_G = {k: G[k] for k in ("t_iv", "t_v", "t4_i", "t4_ii", "t_vi", "v1_rows")}
+    saved_A = {k: getattr(A, k) for k in ("gate_row", "t1_row", "tools_v13", "read_case_spec", "structure")}
+    st = {"D1": 1e-16, "D2_re": 0.0, "D3": 0.0, "D5_BE": 1.0, "D5_TR": 1.0, "D5_BE_pow": 1.0, "D5_TR_pow": 1.0,
+          "v13": {"D1": 1e-16, "path": "eig", "pow": 1.0}}
+    G.update({"t_iv": lambda: {"ok": True}, "t_v": lambda: {"ok": True, "ratio": {"x": 1.0}},
+              "t4_i": lambda: {"ok": True}, "t4_ii": lambda: {"ok": True},
+              "t_vi": (G["t_vi"] if tvi_ok else (lambda: {"ok": False})), "v1_rows": lambda: {"x": [1.0005, 1.0001]}})
+    A.gate_row = lambda: {"status": "OK", "class": "CCD", "record": {}}
+    A.t1_row = lambda: {"ok": True, "slope": 2.0}
+    A.tools_v13 = lambda: {"ok": True}
+    A.read_case_spec = lambda a, r, corr=0: _fake_case(r, res_of_r(r))
+    A.structure = lambda n, ph, r: dict(st)
+    fd, p = tempfile.mkstemp(suffix=".json")
+    os.close(fd)
+    try:
+        rc = R.main([p])
+        rec = json.load(open(p, encoding="utf-8"))
+    finally:
+        os.remove(p)
+        G.update(saved_G)
+        for k, v in saved_A.items():
+            setattr(A, k, v)
+    return rc, rec
+
+
+def check_main_wiring():
+    gate = {1e3: 5e-8, 10.0: 5e-10}                          # on the scaled gate (1e-7, 1e-9), off the 1e-10 one
+    rc, rec = run_main_fake(lambda r: gate.get(r, 1e-12))
+    w = rec["words"]["v1.3"]
+    assert rc == 0 and "残差" not in w and w["M2"] == "界面の近く 2 次以上", w
+    assert len(rec["c_slopes"]) == 16                          # the ratios 1e3 and 10 are read (V2 over 4 x 4)
+    rc, rec = run_main_fake(lambda r: {1e3: 2e-7}.get(r, 1e-12))   # off the scaled gate: not read
+    assert rc == 0 and rec["words"]["v1.3"].get("残差") == "読めない（残差）" and len(rec["c_slopes"]) == 12
+    rc, rec = run_main_fake(lambda r: 1e-12, tvi_ok=False)          # (vi) failing stops the run
+    assert rc == 1 and rec["words"] == {"all": "読まない（道具の行）"}
+
+
+def test_main_wiring():
+    check_main_wiring()
+
+
 def test_formula():
     check_formula()
 
@@ -152,6 +213,12 @@ MUTANTS = [
     (R, "V1 finest only", "    return \"当たり\" if all(abs(v[-1] - 1) <= tol for v in rows.values()) else \"外れ\"",
      "    return \"当たり\" if any(abs(v[-1] - 1) <= tol for v in rows.values()) else \"外れ\""),
     (R, "V1 tol", "def read_v1(rows, tol=1e-3):", "def read_v1(rows, tol=2e-3):"),
+    (A, "make_words gate unscaled", "    if any(c[\"res_max\"] > res_line(k[1], res_scaled) for k, c in rec.items()):",
+     "    if any(c[\"res_max\"] > res_line(k[1], False) for k, c in rec.items()):"),
+    (R, "t_vi ignored in ok", "t4[\"ok\"] and tvi[\"ok\"])", "t4[\"ok\"])"),
+    (R, "words use RES_SCALED false", "A.make_words_spec(cases, tools, \"L2v13\", CONST_ROW, RES_SCALED)",
+     "A.make_words_spec(cases, tools, \"L2v13\", CONST_ROW, False)"),
+    (R, "rd readable false", "    rd = readable(cases, RES_SCALED)", "    rd = readable(cases, False)"),
     (R, "gate not scaled", "if c[\"res_max\"] <= A.res_line(k[1], scaled)}", "if c[\"res_max\"] <= A.res_line(k[1], False)}"),
     (A, "gate formula", "    return 1e-10 * max(1.0, r) if scaled else 1e-10", "    return 1e-10 * max(0.1, r) if scaled else 1e-10"),
     (R, "T4 inner mean as every mean", "        vals[\"inner\"].append(np.abs((e - e[inner].mean())[inner]).max())",
@@ -169,7 +236,7 @@ def test_mutants_fail(mod, name, old, new, monkeypatch):
     mut = types.ModuleType("mut")
     mut.__file__ = mod.__file__
     exec(compile(src.replace(old, new), "mut", "exec"), mut.__dict__)
-    names = (("b2", "b3", "jumps", "correction", "c_error", "quantities", "res_line") if mod is A else
+    names = (("b2", "b3", "jumps", "correction", "c_error", "quantities", "res_line", "make_words_spec") if mod is A else
              ("c_measured", "c_formula", "t_iv", "t_v", "t4_i", "t4_ii", "t4_ii_ok", "t_vi", "read_v1", "read_slopes", "read_c_slope", "readable", "main"))
     for k in names:
         monkeypatch.setattr(mod, k, getattr(mut, k))
@@ -179,7 +246,7 @@ def test_mutants_fail(mod, name, old, new, monkeypatch):
         for k in names:
             monkeypatch.setattr(R.A, k, getattr(mut, k))
     failed = False
-    for fn in (check_formula, check_readings, check_stop, check_t4):
+    for fn in (check_formula, check_readings, check_stop, check_t4, check_main_wiring):
         try:
             fn()
         except (Exception, pytest.fail.Exception):          # noqa: BLE001
