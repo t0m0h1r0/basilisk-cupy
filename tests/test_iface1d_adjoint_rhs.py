@@ -80,6 +80,21 @@ def check_stop():
         os.remove(p)
 
 
+def check_t4():
+    t = R.t4_i()
+    assert t["ok"] and all(abs(v - 3) < 0.05 for v in t["slopes"]["all"]) and all(abs(v - 4) < 0.05 for v in t["slopes"]["inner"])
+    t = R.t4_ii()
+    assert t["ok"] and len(t["slopes"]) == 16
+    ok = {"a|Q1a|Linf": [3.0, 3.0], "a|Q1c|Linf": [4.0, 4.0]}
+    assert R.t4_ii_ok(ok)
+    for k, v in (("a|Q1a|Linf", [3.0, 3.2]), ("a|Q1a|Linf", [4.0, 4.0]), ("a|Q1c|Linf", [3.0, 3.0]), ("a|Q1c|Linf", [4.0, 3.85])):
+        assert not R.t4_ii_ok(dict(ok, **{k: v})), (k, v)
+
+
+def test_t4():
+    check_t4()
+
+
 def test_formula():
     check_formula()
 
@@ -116,6 +131,11 @@ MUTANTS = [
      "    return \"当たり\" if any(abs(v[-1] - 1) <= tol for v in rows.values()) else \"外れ\""),
     (R, "V1 tol", "def read_v1(rows, tol=1e-3):", "def read_v1(rows, tol=2e-3):"),
     (R, "exempt ignored", "c[\"res_max\"] <= 1e-10 or k[1] in res_exempt}", "c[\"res_max\"] <= 1e-10}"),
+    (R, "T4 inner mean as every mean", "        vals[\"inner\"].append(np.abs((e - e[inner].mean())[inner]).max())",
+     "        vals[\"inner\"].append(np.abs((e - e.mean())[inner]).max())"),
+    (R, "T4 (i) bump dropped", "        e = h ** 4 * T4_G(x) + h * h * np.sum(", "        e = h ** 4 * T4_G(x) + 0 * h * h * np.sum("),
+    (R, "T4 (ii) range", "(2.9 <= v <= 3.1) if \"|Q1a|\" in k else (3.9 <= v <= 4.1)", "(2.9 <= v <= 4.1)"),
+    (A, "Q1c as every mean", "           \"Q1c\": {\"err\": uh - u - (uh - u)[inner].mean(),", "           \"Q1c\": {\"err\": uh - u - (uh - u).mean(),"),
     (R, "v1.4 stop ignored", "    elif not SPEC_V14_FIXED:", "    elif False:"),
 ]
 
@@ -127,8 +147,8 @@ def test_mutants_fail(mod, name, old, new, monkeypatch):
     mut = types.ModuleType("mut")
     mut.__file__ = mod.__file__
     exec(compile(src.replace(old, new), "mut", "exec"), mut.__dict__)
-    names = (("b2", "b3", "jumps", "correction", "c_error") if mod is A else
-             ("c_measured", "c_formula", "t_iv", "t_v", "read_v1", "read_slopes", "read_c_slope", "readable", "main"))
+    names = (("b2", "b3", "jumps", "correction", "c_error", "quantities") if mod is A else
+             ("c_measured", "c_formula", "t_iv", "t_v", "t4_i", "t4_ii", "t4_ii_ok", "read_v1", "read_slopes", "read_c_slope", "readable", "main"))
     for k in names:
         monkeypatch.setattr(mod, k, getattr(mut, k))
     if mod is R:
@@ -137,7 +157,7 @@ def test_mutants_fail(mod, name, old, new, monkeypatch):
         for k in names:
             monkeypatch.setattr(R.A, k, getattr(mut, k))
     failed = False
-    for fn in (check_formula, check_readings, check_stop):
+    for fn in (check_formula, check_readings, check_stop, check_t4):
         try:
             fn()
         except (Exception, pytest.fail.Exception):          # noqa: BLE001

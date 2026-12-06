@@ -87,9 +87,53 @@ def c_formula(n, ph, r, order=3):
 def t_iv():
     """(iv) ratio 1: the correction is zero, every error the same (two grids, every phase)."""
     same = all(A.errors_one_grid(n, a, 1.0) == {k: v for k, v in A.errors_one_grid(n, a, 1.0, corr=CORR).items()
-                                                if k[0] not in ("Q1c", "c")}
+                                                if k[0] not in ("Q1c", "Q1a", "c")}
                for n in (144, 272) for a in A.SPEC_PHASES)
     return {"ok": bool(same)}
+
+
+T4_G = lambda x: np.sin(2 * np.pi * x) + 0.5 * np.cos(4 * np.pi * x)        # noqa: E731  (i)'s smooth g
+T4_B = lambda s: np.exp(-(s / 1.5) ** 2)                                      # noqa: E731  (i)'s bump (~5 nodes)
+
+
+def _inner_slopes(errs, ns):
+    return A.orders(errs, ns)
+
+
+def t4_i():
+    """E v1.4 T4 (i): e = h^4 g(x) + h^2 b((x - X)/h) at both interfaces (phase 1/4), q = 9 .. 49; [内部] L-inf
+    (over max|u|, u from exact at ratio 10) last two slopes: every node's mean 3.0 (in [2.9, 3.1]), the interior mean
+    4.0 (in [3.9, 4.1])."""
+    ns = [16 * q for q in A.SPEC_QS]
+    vals = {"all": [], "inner": []}
+    for n in ns:
+        x, u, f = A.exact(n, A._phase_pair(0.25), 10.0)
+        X = A.Q_X(n, 0.25)
+        h = 1.0 / n
+        e = h ** 4 * T4_G(x) + h * h * np.sum([T4_B(np.where(np.abs(x - Xi) <= 0.5, x - Xi, x - Xi - np.sign(x - Xi))
+                                                         / h) for Xi in X], axis=0)
+        inner = A._dist(x, X) > A.DELTA
+        vals["all"].append(np.abs((e - e.mean())[inner]).max())
+        vals["inner"].append(np.abs((e - e[inner].mean())[inner]).max())
+    sl = {k: _inner_slopes(v, ns) for k, v in vals.items()}
+    return {"slopes": sl, "ok": all(2.9 <= v <= 3.1 for v in sl["all"]) and all(3.9 <= v <= 4.1 for v in sl["inner"])}
+
+
+def t4_ii():
+    """E v1.4 T4 (ii): form (d) uncorrected, ratio 1, the four phases: [内部] L-inf and L2v13 last two slopes, every
+    node's mean (Q1a) in [2.9, 3.1] and the interior mean (Q1c) in [3.9, 4.1]."""
+    ns = [16 * q for q in A.SPEC_QS]
+    sl = {}
+    for a in A.SPEC_PHASES:
+        per = [A.errors_one_grid(n, a, 1.0, consts=True) for n in ns]
+        for q in ("Q1a", "Q1c"):
+            for ni, nm in ((0, "Linf"), (2, "L2v13")):
+                sl["%g|%s|%s" % (a, q, nm)] = A.orders([p[(q, "内部")][ni] for p in per], ns)
+    return {"slopes": sl, "ok": t4_ii_ok(sl)}
+
+
+def t4_ii_ok(sl):
+    return all((2.9 <= v <= 3.1) if "|Q1a|" in k else (3.9 <= v <= 4.1) for k, o in sl.items() for v in o)
 
 
 def t_v(ref=None):
@@ -149,15 +193,16 @@ def main(argv=None):
                          and abs(A.geometry(16 * q, A._phase_pair(a))[3] - a) <= 1e-9
                          for q in A.SPEC_QS for a in A.SPEC_PHASES)
     t13 = A.tools_v13()
-    tiv, tv = t_iv(), t_v()
+    tiv, tv, t4 = t_iv(), t_v(), {"i": t4_i(), "ii": t4_ii()}
+    t4["ok"] = t4["i"]["ok"] and t4["ii"]["ok"]
     rec["tools"] = {"T0": {x: tools["T0"][x] for x in ("status", "class")}, "T1": tools["T1"], "phase": tools["phase"],
-                    "v13": t13, "iv": tiv, "v": tv}
+                    "v13": t13, "iv": tiv, "v": tv, "T4": t4}
     rec["tool_record"] = tools["T0"]["record"]
     ok = (tools["T0"]["status"] == "OK" and tools["T0"]["class"] == "CCD" and tools["T1"]["ok"] and tools["phase"]
-          and t13["ok"] and tiv["ok"] and tv["ok"])
-    print("TOOLS T0=%s/%s T1=%s phase=%s v13=%s iv=%s v=%s %s" % (
+          and t13["ok"] and tiv["ok"] and tv["ok"] and t4["ok"])
+    print("TOOLS T0=%s/%s T1=%s phase=%s v13=%s iv=%s v=%s T4=%s/%s %s" % (
         tools["T0"]["status"], tools["T0"]["class"], tools["T1"]["ok"], tools["phase"], t13["ok"], tiv["ok"], tv["ok"],
-        {k: round(v, 6) for k, v in tv["ratio"].items()}), flush=True)
+        t4["i"]["ok"], t4["ii"]["ok"], {k: round(v, 6) for k, v in tv["ratio"].items()}), flush=True)
     stop = None
     if argv[1:] == ["--tools"]:
         stop = "stage=tools"

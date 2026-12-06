@@ -476,7 +476,8 @@ def quantities(n, a, r, perturb=None, mode="adjoint", corr=0):
     beta_iv = {"+": r, "-": 1.0}
     inner = _dist(x, X) > DELTA
     out = {"res": res, "Q1": {"err": uh - u, "ref": u, "x": x},
-           "Q1c": {"err": uh - u - (uh - u)[inner].mean(), "ref": u, "x": x},   # the constant: the interior mean
+           "Q1c": {"err": uh - u - (uh - u)[inner].mean(), "ref": u, "x": x},   # the constant: the interior mean (v1.4)
+           "Q1a": {"err": uh - u - (uh - u).mean(), "ref": u, "x": x},          # the constant: every node's mean
            "c": c_error(F - W_(xm), n, info["g"])}                             # the flux constant's error
     for sd, (iv, nd) in sides.items():
         mu = beta_iv[sd]
@@ -524,14 +525,17 @@ def exact_c0(ph, r):
     return -(ip / r - ip) / (Lp / r + Lm)
 
 
-def errors_one_grid(n, a, r, perturb=None, mode="adjoint", corr=0):
-    """Every (quantity, side, kind, region, norm) error of one grid as a flat dict."""
+def errors_one_grid(n, a, r, perturb=None, mode="adjoint", corr=0, consts=None):
+    """Every (quantity, side, kind, region, norm) error of one grid as a flat dict. ``consts`` (default: when
+    corrected): also the rows Q1c (the interior mean, E v1.4) and Q1a (every node's mean)."""
+    consts = bool(corr) if consts is None else consts
     Q = quantities(n, a, r, perturb, mode, corr)
     e = {"res": Q["res"]}
     for reg, m in Q["regions_u"].items():
         e[("Q1", reg)] = _norms(Q["Q1"]["err"], Q["Q1"]["ref"], m)
-        if corr:
-            e[("Q1c", reg)] = _norms(Q["Q1c"]["err"], Q["Q1c"]["ref"], m)
+        if consts:
+            for q in ("Q1c", "Q1a"):
+                e[(q, reg)] = _norms(Q[q]["err"], Q[q]["ref"], m)
     if corr:
         e[("c",)] = (abs(Q["c"]), None, None)
     for kind in ("flux", "post"):
