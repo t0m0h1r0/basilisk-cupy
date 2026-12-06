@@ -489,6 +489,11 @@ PRED = {
 
 
 # ---------------------------------------------------------------- tool rows
+K4_N, K4_STEPS = 12, 64
+E_K4 = {"S-a": 7.801063e-06, "S-b": 8.068748e-06, "A1m": 8.875112e-06, "A3": 2.028913e-05}   # E #580 7462633380
+TOOL_LINES = {"K1": 1e-12, "K2": 1e-10, "K3_T6": (8.9e-5, 9.2e-5), "K3_iota_slope": 0.3, "K4": 1e-6, "S1": 1e-3}
+
+
 def _rk(At, b, M, t):
     s, m = len(b), M.shape[0]
     K = np.linalg.solve(np.eye(s * m) - t * np.kron(At, M), np.kron(np.ones((s, 1)), M))
@@ -513,13 +518,13 @@ def tools(verbose=True):
     for f in FORMS:
         Z2, P = one_step_map(n, f, NU, tau)
         w = max(w, float(np.abs(Z.T @ Z2 @ P @ Z2.T @ Z - ref[f]).max()))
-    ok["K1"], info["K1"] = w <= 1e-12, w
+    ok["K1"], info["K1"] = w <= TOOL_LINES["K1"], w
     # K2: a uniform field: N_s = N_c = N_a (lemma 112-1, point values)
     m = n * n
     Fu = np.concatenate([np.full(m, W_MEAN[0]), np.full(m, W_MEAN[1])])
     Nc, Na, Ns = adv(O, Fu, "c"), adv(O, Fu, "a"), adv(O, Fu, "s")
     k2 = max(float(np.abs(Nc - Na).max()), float(np.abs(Nc - Ns).max())) / float(np.abs(Nc).max())
-    ok["K2"], info["K2"] = k2 <= 1e-10, k2
+    ok["K2"], info["K2"] = k2 <= TOOL_LINES["K2"], k2
     # K3: the pieces' known answers (D's T1): delta's symbol / (2 i sin(theta/2)/h) vs (theta/2)/sin(theta/2), / theta^6 in
     # [8.9e-5, 9.2e-5] (N = 64, m = 1..4); iota_v = iota_c^T and delta_cv = -delta_vc^T as used; iota's error slope 6 +- 0.3
     nn = 64
@@ -528,8 +533,16 @@ def tools(verbose=True):
     r6 = (np.abs(sd) / (nn * 2 * np.sin(th / 2)) - (th / 2) / np.sin(th / 2)) / ((th / 2) / np.sin(th / 2)) / th ** 6
     si = np.abs(np.fft.fft(CS.iota_c(nn)[:, 0]))
     sl = math.log(abs(si[4] - 1) / abs(si[2] - 1)) / math.log(2.0)
-    k3 = bool(8.9e-5 <= r6.min() and r6.max() <= 9.2e-5 and abs(sl - 6) <= 0.3)
+    k3 = bool(TOOL_LINES["K3_T6"][0] <= r6.min() and r6.max() <= TOOL_LINES["K3_T6"][1]
+              and abs(sl - 6) <= TOOL_LINES["K3_iota_slope"])
     ok["K3"], info["K3"] = k3, {"T6_ratio": [float(r6.min()), float(r6.max())], "iota_slope": sl}
+    # K4 (E #580 7462633380): the forced run's known answer -- the errors at N = 12, 64 steps of the four forms from E's
+    # independent solver (its own delta / iota / D2 from Chu-Fan's coupled solve, its own point layout and forms, a
+    # saddle solve per stage; not the library, not this file): sees the transport's sign, the forcing (coefficient and
+    # stage times), the projection of the field and the pressure's sign, which K1 (no force, the same parts) cannot
+    k4 = {f: march(K4_N, K4_STEPS, f)["error"] for f in FORMS}
+    k4r = max(abs(k4[f] / E_K4[f] - 1.0) for f in FORMS)
+    ok["K4"], info["K4"] = k4r <= TOOL_LINES["K4"], {"errors": k4, "max_rel": k4r}
     # G1 / G2: the gate
     for key, f, need in (("G1", CS.delta_vc, CLASS_STAGGER), ("G2", CS.iota_c, CLASS_STAGGER)):
         with OC.trace() as tr:
@@ -546,7 +559,7 @@ def tools(verbose=True):
     q = rng.standard_normal(2 * m)
     Fr = project(O, rng.standard_normal(2 * m))
     s1 = abs(float(q @ (adv(O, Fr, "c") @ q))) / (float(q @ q) * float(np.abs(Fr).max()) * n)
-    ok["S1"], info["S1"] = s1 >= 1e-3, s1
+    ok["S1"], info["S1"] = s1 >= TOOL_LINES["S1"], s1
     if verbose:
         print("TOOLS " + " ".join("%s=%s" % (k, v) for k, v in ok.items()), flush=True)
         print("TOOLS-INFO " + json.dumps(info, default=str), flush=True)

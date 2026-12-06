@@ -185,3 +185,126 @@ def test_saddle_constraint():
     S = A.Saddle(O, AV + AT, 0.01)
     U = S(rng.standard_normal(AV.shape[0]))
     assert np.abs(O["D"] @ U).max() <= 1e-12
+
+
+# ---------------------------------------------------------------- E #580 7462633380: what K1 cannot see, and the stops
+def test_march_measures_div_and_momentum():
+    r = A.march(8, 4, "S-a")
+    assert 0.0 < r["div_max"] <= 1e-12 and 0.0 < r["mom_max"] <= 1e-12       # measured (not a constant 0), at roundoff
+
+
+def test_k4_copy():
+    assert A.E_K4 == {"S-a": 7.801063e-06, "S-b": 8.068748e-06, "A1m": 8.875112e-06, "A3": 2.028913e-05}
+    assert (A.K4_N, A.K4_STEPS) == (12, 64) and A.TOOL_LINES["K4"] == 1e-6
+
+
+def _k4_only(monkeypatch):
+    """K4 alone (the other rows are cheap but not needed): the run's errors against E's values."""
+    errs = {f: A.march(A.K4_N, A.K4_STEPS, f)["error"] for f in A.FORMS}
+    return max(abs(errs[f] / A.E_K4[f] - 1.0) for f in A.FORMS) <= A.TOOL_LINES["K4"]
+
+
+@pytest.mark.parametrize("name", ["transport sign", "forcing coefficient", "A1m forcing time", "S-b stage time"])
+def test_k4_sees_the_mutants(monkeypatch, name):
+    A._OPS.clear()
+    if name == "transport sign":
+        real = A.adv
+        monkeypatch.setattr(A, "adv", lambda O, F, form: -real(O, F, form))
+    elif name == "forcing coefficient":
+        real_f = A.forcing0
+        monkeypatch.setattr(A, "forcing0", lambda n, nu=A.NU: real_f(n, 2 * nu))
+    elif name == "project skipped":
+        monkeypatch.setattr(A, "project", lambda O, q: q)
+    elif name == "pressure sign":
+        real_ops = A.ops
+
+        def ops_flip(n):
+            O = dict(real_ops(n))
+            O["G"] = -O["G"]
+            return O
+        monkeypatch.setattr(A, "ops", ops_flip)
+    elif name == "A1m forcing time":
+        real_step = A.Stepper.step
+
+        def step(self, u, t, g=None):
+            if self.form == "A1m" and g is not None:
+                return real_step(self, u, t, lambda s: g(s - 0.5 * self.tau))
+            return real_step(self, u, t, g)
+        monkeypatch.setattr(A.Stepper, "step", step)
+    elif name == "S-b stage time":
+        real_step = A.Stepper.step
+
+        def step(self, u, t, g=None):
+            if self.form == "S-b" and g is not None:
+                return real_step(self, u, t, lambda s: g(t + self.tau) if s > t + 0.5 * self.tau else g(s))
+            return real_step(self, u, t, g)
+        monkeypatch.setattr(A.Stepper, "step", step)
+    try:
+        assert not _k4_only(monkeypatch), name
+    finally:
+        A._OPS.clear()
+
+
+def test_equivalent_mutants():
+    """Two of E's survivors do not change the velocity (so no reading can see them): the analytic field of 79.5 is
+    already discretely divergence-free at the points (the projection moves it by roundoff), and the pressure's sign
+    (G -> -G) only flips p, which is not read; u is the same."""
+    O = A.ops(12)
+    w = A.w_points(12)
+    assert np.abs(O["D"] @ w).max() <= 1e-13 and np.abs(A.field(12) - w).max() <= 1e-14
+    O2 = dict(O)
+    O2["G"] = -O["G"]
+    _, AV, AT, _ = A.parts(12)
+    r = np.random.default_rng(5).standard_normal(AV.shape[0])
+    U1, U2 = A.Saddle(O, AV + AT, 0.01)(r), A.Saddle(O2, AV + AT, 0.01)(r)
+    assert np.abs(U1 - U2).max() <= 1e-12 * np.abs(U1).max()
+
+
+def test_k4_hits_unmutated(monkeypatch):
+    assert _k4_only(monkeypatch)
+
+
+@pytest.mark.parametrize("key,bad", [("K1", -1.0), ("K2", -1.0), ("K4", -1.0), ("S1", 1e9)])
+def test_tool_lines_fail_when_violated(monkeypatch, key, bad):
+    """A line set so that the true value violates it turns the row False (each line is read)."""
+    monkeypatch.setitem(A.TOOL_LINES, key, bad)
+    ok, _ = A.tools(verbose=False)
+    assert ok[key] is False or ok[key] == False   # noqa: E712
+
+
+def test_tool_k3_lines(monkeypatch):
+    monkeypatch.setitem(A.TOOL_LINES, "K3_T6", (9.2e-5, 9.3e-5))
+    assert A.tools(verbose=False)[0]["K3"] is False
+
+
+def test_main_stops_on_a_tool_row(tmp_path, monkeypatch):
+    """A failed tool row: exit 1, the record says 読まない, no run is made."""
+    ok0, info0 = A.tools(verbose=False)
+
+    def tools_bad(verbose=True):
+        ok = dict(ok0)
+        ok["K2"] = False
+        return ok, info0
+    monkeypatch.setattr(A, "tools", tools_bad)
+
+    def no_run(*a, **k):
+        raise AssertionError("a run was made after a failed tool row")
+    for f in ("march", "v1_rows", "a1_rows", "a2_rows", "a3_rows", "v7_rows"):
+        monkeypatch.setattr(A, f, no_run)
+    out = tmp_path / "o.json"
+    assert A.main([str(out)]) == 1
+    res = json.load(open(out))
+    assert res["word"] == "読まない（道具の行）" and res["tools"]["K2"] is False
+
+
+@pytest.mark.parametrize("form", list(A.FORMS))
+def test_k4_sees_forcing_time_per_form(monkeypatch, form):
+    """E's force-time survivors (S-a stage 2, S-b stage time, A1m, A3): a quarter-step shift of the force in one form."""
+    real_step = A.Stepper.step
+
+    def step(self, u, t, g=None):
+        if self.form == form and g is not None:
+            return real_step(self, u, t, lambda s: g(s + 0.25 * self.tau))
+        return real_step(self, u, t, g)
+    monkeypatch.setattr(A.Stepper, "step", step)
+    assert not _k4_only(monkeypatch)
