@@ -404,7 +404,48 @@ def u_regions(n, x, X):
             "全": np.ones(n, bool)}
 
 
-def quantities(n, a, r, perturb=None, mode="adjoint"):
+def b2(a):
+    return a * a - a + 1.0 / 6.0
+
+
+def b3(a):
+    return a * (a - 0.5) * (a - 1.0)
+
+
+def jumps(n, ph, r, order):
+    """D's #518 70.1 (head 9150f17): J_Gamma = (h^2/2) B2(a) [1/beta] f(x_Gamma) - (h^3/3) B3(a) [1/beta] f'(x_Gamma),
+    [1/beta] = 1/beta_right - 1/beta_left (Gamma_1: 1 -> r, Gamma_2: r -> 1), f = W cos(W x). order 2: the h^2 term only."""
+    g1, g2, a1, a2, x1, x2 = geometry(n, ph)
+    h = 1.0 / n
+    out = []
+    for a, x, jb in ((a1, x1, 1.0 / r - 1.0), (a2, x2, 1.0 - 1.0 / r)):
+        J = 0.5 * h * h * b2(a) * jb * W * math.cos(W * x)
+        if order >= 3:
+            J -= (h ** 3 / 3.0) * b3(a) * jb * (-W * W * math.sin(W * x))
+        out.append(J)
+    return out
+
+
+def correction(n, ph, r, order):
+    """D's #518 70.2: gamma_Gamma = -J_Gamma added to the cut interval's gradient (the matrix unchanged): the flux
+    b T^T (Gd u - gamma), the right side f + (1/h) Dm T diag(b) T^T gamma. order 0: none."""
+    gam = np.zeros(n)
+    if order:
+        g1, g2 = geometry(n, ph)[:2]
+        J1, J2 = jumps(n, ph, r, order)
+        gam[g1], gam[g2] = -J1, -J2
+    return gam
+
+
+def c_error(d, n, g):
+    """The flux constant's error as D's 482_107 run(): the mean flux error over the intervals more than 10 intervals
+    (index distance) from both cut intervals."""
+    idx = np.arange(n)
+    df = np.min([np.minimum(np.abs(idx - gi), n - np.abs(idx - gi)) for gi in g], axis=0)
+    return float(np.mean(d[df > 10]))
+
+
+def quantities(n, a, r, perturb=None, mode="adjoint", corr=0):
     """The quantities of E's spec for one grid (form (d)): Q1 u, the flux-type and post-derivative u' and sigma per side,
     R3 (the discrete jumps and the errors against the true stress at the interfaces). ``perturb``: the right side's
     random perturbation (the measured floor)."""
@@ -417,7 +458,9 @@ def quantities(n, a, r, perturb=None, mode="adjoint"):
     A[:n, :n] = L
     A[:n, n] = 1.0
     A[n, 0] = 1.0
-    rhs = np.r_[f, u[0]]
+    gam = correction(n, ph, r, corr)
+    Dm_ = np.eye(n) - np.roll(np.eye(n), 1, axis=0)
+    rhs = np.r_[f + (Dm_ @ T @ (b * (T.T @ gam))) / h, u[0]]
     if perturb is not None:
         rhs = rhs + perturb
     sol = np.linalg.solve(A, rhs)
@@ -428,10 +471,13 @@ def quantities(n, a, r, perturb=None, mode="adjoint"):
     xm = x + h / 2                                                # interval midpoints
     W_ = lambda y: np.sin(W * y) + (exact_c0(ph, r))             # noqa: E731  the exact flux beta u'
     Gd = np.roll(uh, -1) - uh
-    F = b * (T.T @ Gd)                                            # the flux of (d) on the intervals
+    F = b * (T.T @ (Gd - gam))                                    # the flux of (d) on the intervals (gamma: 70.2)
     sides = _side_masks(n, info)
     beta_iv = {"+": r, "-": 1.0}
-    out = {"res": res, "Q1": {"err": uh - u, "ref": u, "x": x}}
+    inner = _dist(x, X) > DELTA
+    out = {"res": res, "Q1": {"err": uh - u, "ref": u, "x": x},
+           "Q1c": {"err": uh - u - (uh - u)[inner].mean(), "ref": u, "x": x},   # the constant: the interior mean
+           "c": c_error(F - W_(xm), n, info["g"])}                             # the flux constant's error
     for sd, (iv, nd) in sides.items():
         mu = beta_iv[sd]
         # flux type on the side's whole intervals
@@ -478,12 +524,16 @@ def exact_c0(ph, r):
     return -(ip / r - ip) / (Lp / r + Lm)
 
 
-def errors_one_grid(n, a, r, perturb=None, mode="adjoint"):
+def errors_one_grid(n, a, r, perturb=None, mode="adjoint", corr=0):
     """Every (quantity, side, kind, region, norm) error of one grid as a flat dict."""
-    Q = quantities(n, a, r, perturb, mode)
+    Q = quantities(n, a, r, perturb, mode, corr)
     e = {"res": Q["res"]}
     for reg, m in Q["regions_u"].items():
         e[("Q1", reg)] = _norms(Q["Q1"]["err"], Q["Q1"]["ref"], m)
+        if corr:
+            e[("Q1c", reg)] = _norms(Q["Q1c"]["err"], Q["Q1c"]["ref"], m)
+    if corr:
+        e[("c",)] = (abs(Q["c"]), None, None)
     for kind in ("flux", "post"):
         for sd in ("+", "-"):
             q = Q["%s_%s" % (kind, sd)]
@@ -500,17 +550,17 @@ def Q_X(n, a):
     return ((5 + a) / 16.0, (11 + a) / 16.0)
 
 
-def floor(n, a, r, seed=0):
+def floor(n, a, r, seed=0, corr=0):
     """The measured floor (#547's T5): the largest change of every quantity when the right side is perturbed by
     1e-15 x max|b| at random (3 draws)."""
-    base = errors_one_grid(n, a, r)
+    base = errors_one_grid(n, a, r, corr=corr)
     rng = np.random.default_rng(seed)
     fl = {}
     ph = _phase_pair(a)
     x, u, f = exact(n, ph, r)
     scale = max(np.abs(f).max(), abs(u[0]))
     for _ in range(3):
-        e = errors_one_grid(n, a, r, 1e-15 * scale * rng.standard_normal(n + 1))
+        e = errors_one_grid(n, a, r, 1e-15 * scale * rng.standard_normal(n + 1), corr=corr)
         for k, v in base.items():
             if k == "res" or v[0] is None:
                 continue
@@ -524,10 +574,10 @@ def under_floor(err, fl):
     return err < 10 * fl
 
 
-def read_case_spec(a, r):
+def read_case_spec(a, r, corr=0):
     ns = [16 * q for q in SPEC_QS]
-    per = [errors_one_grid(n, a, r) for n in ns]
-    fl = floor(ns[-1], a, r)
+    per = [errors_one_grid(n, a, r, corr=corr) for n in ns]
+    fl = floor(ns[-1], a, r, corr=corr)
     keys = [k for k in per[0] if k != "res"]
     out = {"n": ns, "res_max": max(p["res"] for p in per), "rows": {}}
     for k in keys:
@@ -567,19 +617,20 @@ def band(rows, phases=SPEC_PHASES):
     return "2 次以上" if w >= 1.8 else ("1 次" if w >= 0.8 else "%.2f" % w)
 
 
-def make_words_spec(rec, tools, l2="L2"):
+def make_words_spec(rec, tools, l2="L2", q1="Q1", res_exempt=()):
     """The words of E's spec (M1-M4, R1-R3) from the per-case records ``rec[(a, r)]``; ``l2``: the local L2 row
-    ("L2" v1.2.1, "L2v13" v1.3)."""
+    ("L2" v1.2.1, "L2v13" v1.3); ``q1``: the u row ("Q1" u_0 pinned, "Q1c" the constant by the interior mean);
+    ``res_exempt``: ratios read by the measured floor instead of the residual gate."""
     W_ = {}
     if tools["T0"]["status"] != "OK" or tools["T0"]["class"] != "CCD" or not tools["T1"]["ok"] or not tools["phase"]:
         return {"all": "読まない（道具の行）"}
     if any(c["res_max"] > 1e-10 for c in rec.values()):
         W_["残差"] = "読めない（残差）"
-    rec = {k: c for k, c in rec.items() if c["res_max"] <= 1e-10}        # E v1.1: a case off the residual gate is not read
+    rec = {k: c for k, c in rec.items() if c["res_max"] <= 1e-10 or k[1] in res_exempt}   # E v1.1: off the gate: not read
     worst3 = SPEC_PHASES[:3]
-    m2 = [word_line(_row(rec, "Q1|%s|%s" % (reg, nm)), LINE_NEAR, worst3) for reg in ("際セル", "近傍", "全")
+    m2 = [word_line(_row(rec, "%s|%s|%s" % (q1, reg, nm)), LINE_NEAR, worst3) for reg in ("際セル", "近傍", "全")
           for nm in ("Linf", l2)]
-    m2_half = [word_line(_row(rec, "Q1|%s|%s" % (reg, nm)), LINE_NEAR, (1 / 2,)) for reg in ("際セル", "近傍", "全")
+    m2_half = [word_line(_row(rec, "%s|%s|%s" % (q1, reg, nm)), LINE_NEAR, (1 / 2,)) for reg in ("際セル", "近傍", "全")
                for nm in ("Linf", l2)]
     if "unread" in m2:
         W_["M2"] = "読めない（床・欠け）"
@@ -587,7 +638,7 @@ def make_words_spec(rec, tools, l2="L2"):
         W_["M2"] = "界面の近く 2 次以上" if all(x == "ok" for x in m2_half) else "1/2 の位相で届かない（成立としない）"
     else:
         W_["M2"] = "界面の近く 2 次以上ではない"
-    m1 = [word_line(_row(rec, "Q1|内部|%s" % nm), LINE_INT) for nm in ("Linf", l2)]
+    m1 = [word_line(_row(rec, "%s|内部|%s" % (q1, nm)), LINE_INT) for nm in ("Linf", l2)]
     W_["M1"] = "読めない（床・欠け）" if "unread" in m1 else ("内部 3.8 以上" if all(x == "ok" for x in m1) else "内部 3.8 に届かない")
     for kind in ("flux", "post"):
         for name, tag in (("du", "R1"), ("sigma", "R2")):

@@ -1,0 +1,195 @@
+"""#145 G6 (B 7451871343 2; F): the formal 1-D run of form (d) with the right-side correction of the interface jump
+(h^2 and h^3 terms), read with E's spec v1.3 (+ v1.4: the solution constant, after C's check) against D's #518 70
+(head 9150f17; #482 D 7451843191), copied below BEFORE the run (D's text and A's reading apart).
+
+The scheme (its name, B / C): the form that uses T = I - (h^2/24) D2 -- D2 the 2nd-derivative operator of the CCD
+coupled system (the library's ccd_matrices, extrapolate closures) -- in the adjoint pair: NOT CCD itself; interior
+order 4 (not CCD's 6). The matrix L of #555 (prototypes.iface1d.adjoint.build) unchanged; the correction only on the
+right side (D's 70.2): gamma_Gamma = -J_Gamma on each cut interval's gradient, the flux b T^T (Gd u - gamma), the
+right side f + (1/h) Dm T diag(b) T^T gamma, with (D's 70.1)
+  J_Gamma = (h^2/2) B2(a) [1/beta] f(x_Gamma) - (h^3/3) B3(a) [1/beta] f'(x_Gamma),
+  B2(a) = a^2 - a + 1/6, B3(a) = a (a - 1/2)(a - 1), [1/beta] = 1/beta_right - 1/beta_left
+(prototypes.iface1d.adjoint.jumps / correction: written from D's text, not imported from D's script).
+Scope: 1-D, steady, still interface; per-phase constant coefficients; periodic; f smooth at the interface (D's
+70.4 P1-P7). Even if every word holds, the statement stops at "1-D, steady, still interface"; #145's G6 row stays
+"未成立" (B 7451871343).
+Reading: E's spec v1.3 (#145 7451484139) on the grids q = 9 .. 49, phases a = 1/8, 1/4, 3/8, 1/2 (both interfaces),
+ratios 1, 10, 1e3, 0.1, 1e-3; the lines unchanged (1.8, 3.8, 1 + 1e-10). v1.4 (pending E, after C): the solution
+constant for Q1 (CONST_ROW) and the ratio 1e3 read by the measured floor instead of the residual gate (RES_EXEMPT);
+the run stops unless SPEC_V14_FIXED.
+Tool rows (all before any word; any fails: 読まない): T0 the gate (the operator called is the library's CCD with
+extrapolate closures), T1 the reference 2nd order, the phase row, v1.3 (i)-(iii), and
+  (iv) ratio 1: [1/beta] = 0, the correction is exactly zero: every error equal with and without it;
+  (v) D's 70.1 T1 known answer: the uncorrected flux constant over the h^2 + h^3 formula, N = 336, ratio 10, phases
+      (0.2, 0.6), (0.4, 0.8), (0.8, 0.4): D's 1.0002, 1.0004, 1.0002 within 1e-4.
+Usage: python -m prototypes.iface1d.adjoint_rhs <out.json> [--tools]
+"""
+
+from __future__ import annotations
+
+import json
+import math
+import sys
+
+import numpy as np
+
+from prototypes.iface1d import adjoint as A
+
+CORR = 3                                   # the h^2 and h^3 terms
+SPEC_V14_FIXED = False                     # E's v1.4 (the solution constant; ratio 1e3 by the floor): not yet fixed
+CONST_ROW = "Q1c"                          # provisional until v1.4: the constant by the interior nodes' mean (D 70.3)
+RES_EXEMPT = (1e3,)                        # provisional until v1.4: read by the measured floor (C; F)
+D_T1 = {(0.2, 0.6): 1.0002, (0.4, 0.8): 1.0004, (0.8, 0.4): 1.0002}
+
+PRED_SOURCE = "D：#518 70 節（head 9150f17）・#482 7451843191。A：その読み（この台本の行）"
+PRED = {
+    "V1": {"D": "70.1：`J_Γ = (h²/2) B₂(a) [1/β] f(x_Γ) − (h³/3) B₃(a) [1/β] f′(x_Γ) + O(h⁴)`。"
+                "残りは h² の速さで減る（1.0024 → 1.0001）",
+           "A": "直さない形の流束の定数 ÷ 式（h²・h³）：比 ≠ 1 の全ての位相・比で、最も細かい格子（n = 784）で |−1| ≤ 1e-3"},
+    "V3": {"D": "70.2：直した後、内部の解は 4 次（線：両方 ≥ 3.5）",
+           "A": "Q1（定数は版 1.4 の取り方）[内部] L∞ の最後の 2 対の傾きが両方 ≥ 3.5（読んだ全ての位相・比）"},
+    "際": {"D": "70.2：際は 2 次のまま（線 [1.65, 2.35]）",
+           "A": "Q1 [際セル] L∞ の最後の 2 対の傾きが両方 [1.65, 2.35]（読んだ全ての位相・比）"},
+    "V2": {"D": "70.2：流束の定数 |c|（傾き 176 → 656）線 ≥ 3.6（D の結果：位相 (0.1, 0.9) で外れ。c の h⁴ の項は導いていない）",
+           "A": "直した後の |c| の、最初と最後の格子（n = 144 → 784）の傾き ≥ 3.6（比 ≠ 1、全ての位相）"},
+    "D1-D5": {"D": "70.2 (b)：直しは右辺だけ：行列 L は同じなので、対称・保存・増幅なし（62 節の D1〜D5）は変わらない",
+              "A": "版 1.3 の M3＝保存、M4＝対称・安定"},
+    "M": {"D": "70 (2)：1 次元・定常・静止の界面では、形 (d) の行列を変えずに、右辺の既知の項 2 つで、内部の解が 4 次、際は 2 次。"
+               "（E の線では、D の解き手で比 1e3 は 1 つ通り 2 つ通らない）",
+          "A": "版 1.3 の語：M1＝内部 3.8 以上、M2＝界面の近く 2 次以上"},
+    "R1-R3": {"D": "見込み無し", "A": "記録だけ（語は出す）"},
+}
+
+
+def c_measured(n, ph, r, corr=0):
+    """The flux constant's error (D's mask) of one solve, the phase pair ``ph``."""
+    L, b, T, info = A.build(n, ph, r, "adjoint")
+    x, u, f = A.exact(n, ph, r)
+    h = 1.0 / n
+    gam = A.correction(n, ph, r, corr)
+    Dm = np.eye(n) - np.roll(np.eye(n), 1, axis=0)
+    M = np.zeros((n + 1, n + 1))
+    M[:n, :n] = L
+    M[:n, n] = 1.0
+    M[n, 0] = 1.0
+    sol = np.linalg.solve(M, np.r_[f + (Dm @ T @ (b * (T.T @ gam))) / h, u[0]])[:n]
+    xm = x + h / 2
+    F = b * (T.T @ (np.roll(sol, -1) - sol - gam))     # gamma sits on the cut intervals only (T = 1 there): outside D's mask
+    return A.c_error(F - (np.sin(A.W * xm) + A.exact_c0(ph, r)), n, info["g"])
+
+
+def c_formula(n, ph, r, order=3):
+    g1, g2, a1, a2, x1, x2 = A.geometry(n, ph)
+    J1, J2 = A.jumps(n, ph, r, order)
+    return -(J1 + J2) / ((x2 - x1) / r + 1.0 - (x2 - x1))
+
+
+def t_iv():
+    """(iv) ratio 1: the correction is zero, every error the same (two grids, every phase)."""
+    same = all(A.errors_one_grid(n, a, 1.0) == {k: v for k, v in A.errors_one_grid(n, a, 1.0, corr=CORR).items()
+                                                if k[0] not in ("Q1c", "c")}
+               for n in (144, 272) for a in A.SPEC_PHASES)
+    return {"ok": bool(same)}
+
+
+def t_v(ref=None):
+    """(v) D's 70.1 T1: c (uncorrected) / formula at N = 336, ratio 10 = D's values within 1e-4."""
+    ref = D_T1 if ref is None else ref
+    vals = {"%g,%g" % ph: c_measured(336, ph, 10.0) / c_formula(336, ph, 10.0) for ph in ref}
+    return {"ratio": vals, "ok": all(abs(vals["%g,%g" % ph] - v) <= 1e-4 for ph, v in ref.items())}
+
+
+def v1_rows():
+    """V1: the uncorrected c over the formula on the spec grids, phases and ratios != 1."""
+    ns = [16 * q for q in A.SPEC_QS]
+    out = {}
+    for a in A.SPEC_PHASES:
+        for r in A.SPEC_RATIOS:
+            if r == 1.0:
+                continue
+            ph = A._phase_pair(a)
+            out["%g_%g" % (a, r)] = [c_measured(n, ph, r) / c_formula(n, ph, r) for n in ns]
+    return out
+
+
+def read_v1(rows, tol=1e-3):
+    return "当たり" if all(abs(v[-1] - 1) <= tol for v in rows.values()) else "外れ"
+
+
+def read_slopes(rec, key, test, ratios_skip=()):
+    """Every read case's last two slopes of row ``key`` pass ``test``: '当たり' / '外れ' / '読めない'."""
+    rows = [c["rows"].get(key) for (a, r), c in rec.items() if r not in ratios_skip]
+    if any(x is None or x["under_floor"] or any(v is None for v in x["order"]) for x in rows):
+        return "読めない"
+    return "当たり" if all(test(v) for x in rows for v in x["order"]) else "外れ"
+
+
+def read_c_slope(rec):
+    """V2: |c| slope from the first to the last grid >= 3.6 (ratios != 1)."""
+    out = {}
+    for (a, r), c in rec.items():
+        if r == 1.0:
+            continue
+        e = c["rows"]["c|Linf"]["err"]
+        out["%g_%g" % (a, r)] = math.log(e[0] / e[-1]) / math.log(c["n"][-1] / c["n"][0])
+    return out, ("当たり" if all(v >= 3.6 for v in out.values()) else "外れ")
+
+
+def readable(rec, res_exempt):
+    """The cases the words read: on the residual gate, or a ratio read by the measured floor."""
+    return {k: c for k, c in rec.items() if c["res_max"] <= 1e-10 or k[1] in res_exempt}
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    rec = {"pred": PRED, "pred_source": PRED_SOURCE, "spec": {"version": "1.3", "v1.4_fixed": SPEC_V14_FIXED,
+                                                              "const_row": CONST_ROW, "res_exempt": RES_EXEMPT}}
+    tools = {"T0": A.gate_row(), "T1": A.t1_row()}
+    tools["phase"] = all(abs(A.geometry(16 * q, A._phase_pair(a))[2] - a) <= 1e-9
+                         and abs(A.geometry(16 * q, A._phase_pair(a))[3] - a) <= 1e-9
+                         for q in A.SPEC_QS for a in A.SPEC_PHASES)
+    t13 = A.tools_v13()
+    tiv, tv = t_iv(), t_v()
+    rec["tools"] = {"T0": {x: tools["T0"][x] for x in ("status", "class")}, "T1": tools["T1"], "phase": tools["phase"],
+                    "v13": t13, "iv": tiv, "v": tv}
+    rec["tool_record"] = tools["T0"]["record"]
+    ok = (tools["T0"]["status"] == "OK" and tools["T0"]["class"] == "CCD" and tools["T1"]["ok"] and tools["phase"]
+          and t13["ok"] and tiv["ok"] and tv["ok"])
+    print("TOOLS T0=%s/%s T1=%s phase=%s v13=%s iv=%s v=%s %s" % (
+        tools["T0"]["status"], tools["T0"]["class"], tools["T1"]["ok"], tools["phase"], t13["ok"], tiv["ok"], tv["ok"],
+        {k: round(v, 6) for k, v in tv["ratio"].items()}), flush=True)
+    stop = None
+    if argv[1:] == ["--tools"]:
+        stop = "stage=tools"
+    elif not ok:
+        rec["words"] = {"all": "読まない（道具の行）"}
+        stop = "stage=stopped (tools)"
+    elif not SPEC_V14_FIXED:
+        rec["words"] = {"all": "読まない（版 1.4 待ち）"}
+        stop = "stage=stopped (spec v1.4)"
+    if stop:
+        json.dump(rec, open(argv[0], "w"), ensure_ascii=False, default=float, indent=1, sort_keys=True)
+        print(stop, flush=True)
+        return 0 if stop == "stage=tools" else 1
+    cases = {(a, r): A.read_case_spec(a, r, corr=CORR) for a in A.SPEC_PHASES for r in A.SPEC_RATIOS}
+    st = [A.structure(16 * q, A._phase_pair(a), r) for a in A.SPEC_PHASES for r in A.SPEC_RATIOS for q in A.SPEC_QS[:2]]
+    words = A.make_words_spec(cases, tools, "L2v13", CONST_ROW, RES_EXEMPT)
+    words.update(A.m34_v13(st))
+    rd = readable(cases, RES_EXEMPT)
+    v1 = v1_rows()
+    cs, v2 = read_c_slope(rd)
+    preds = {"V1": read_v1(v1),
+             "V3": read_slopes(rd, CONST_ROW + "|内部|Linf", lambda v: v >= 3.5),
+             "際": read_slopes(rd, CONST_ROW + "|際セル|Linf", lambda v: 1.65 <= v <= 2.35),
+             "V2": v2}
+    rec.update({"cases": {"%g_%g" % k: v for k, v in cases.items()}, "structure": st, "v1_rows": v1, "c_slopes": cs,
+                "words": {"v1.3": words}, "pred_read": preds, "summary": A.summary(words, len(cases))})
+    json.dump(rec, open(argv[0], "w"), ensure_ascii=False, default=float, indent=1, sort_keys=True)
+    print(rec["summary"].replace("SUMMARY", "SUMMARY v1.3"), flush=True)
+    print("PRED " + " ".join("%s=%s" % kv for kv in preds.items()), flush=True)
+    print("stage=done", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
