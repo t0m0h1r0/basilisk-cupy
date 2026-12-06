@@ -422,6 +422,13 @@ def test_identity_refusals():
         assert any(frag in x for x in r), (frag, r)
 
 
+def test_t6_class_can_be_needed():
+    """#145 B 7454244860・#567：門の新しい類「CCD から導いた作用素」を、計画の行が要る類として名指せる（ほかの類と同じ扱い）。"""
+    assert "CCD から導いた作用素" in MC.CLASSES
+    r = reasons(ident(need="CCD から導いた作用素", label="CCD から導いた作用素"))
+    assert not any("要る類が門の類" in x for x in r), r
+
+
 def test_handwritten_gate_output_refused():
     """C の 3 の再現（手書きの {"space_class": "CCD"}）と、F (a)(b)：門の出力を書き換えた PR は、C の再生成と合わない。"""
     forged = dict(ID_TREE, **{"docs/figures/gate.json": gate("CCD").replace(b'"CCD"', b'"CCD" ')})
@@ -631,3 +638,48 @@ def test_output_pattern_refuses_query_and_fragment_by_itself():     # E 74499885
                 "docs/a?ref=x&y=b.json", "docs/a.json?ref=main.json"):
         assert MC.OUTPUT.match(bad) is None, bad
     assert MC.OUTPUT.match("docs/a.json?ref=x") is None and MC.OUTPUT.match("docs/a.json#k.l").groups() == ("docs/a.json", "k.l")
+
+
+def test_gate_scope_by_syntax_tree():
+    """C の #554 の知らせ：#551 で SCOPE が括弧つきの 2 行になり、1 行の正規表現では読めなかった。"""
+    assert MC.gate_scope('SCOPE = "abc"\n') == "abc"
+    assert MC.gate_scope('SCOPE = ("ab"\n         "cd")\n') == "abcd"                 # 括弧の中の隣り合う文字列
+    assert MC.gate_scope('SCOPE = "ab" + \\\n    "cd"\n') == "abcd"                   # + の連結
+    assert MC.gate_scope('SCOPE: str = ("a" "b")\n') == "ab"
+    assert MC.gate_scope('SCOPE = "old"\nSCOPE = "new"\n') is None                    # 2 回の代入はあいまい（E 7452105109）
+    for bad in ('SCOPE = f"x{1}"\n', 'SCOPE = NAME\n', 'X = "a"\n', 'def f(:\n', 'def f():\n    SCOPE = "in"\n',
+                # E 7452105109 の軽微：読めない形・あいまいな形は None（止める側）
+                'SCOPE = "a" - "b"\n', 'SCOPE = b"a"\n', 'SCOPE = X = "a"\n', 'X = SCOPE = "a"\n',
+                'SCOPE = "a"\nSCOPE += "b"\n', 'SCOPE = "a"\nif x:\n    SCOPE = "b"\n',
+                'SCOPE = "a"\nSCOPE, Y = "b", 1\n', 'SCOPE = "a"\ndel SCOPE\n',
+                'SCOPE = "a"\ndef f():\n    global SCOPE\n    SCOPE = "b"\n', 'SCOPE = "a"\nfor SCOPE in "bc":\n    pass\n',
+                'SCOPE = "a" * 2\n'):
+        assert MC.gate_scope(bad) is None, bad
+
+
+def test_gate_scope_counts_bindings_that_are_not_assignments():
+    """C 7452165591 軽微 1・E 7452168385：代入でない束縛も数える。どれも前は最初の値 "a" を返した。"""
+    forms = ('def SCOPE():\n    pass\n', 'async def SCOPE():\n    pass\n', 'class SCOPE:\n    pass\n',
+             'import os as SCOPE\n', 'import SCOPE.sub\n', 'from x import SCOPE\n', 'from x import y as SCOPE\n',
+             'from x import *\n', 'try:\n    pass\nexcept E as SCOPE:\n    pass\n',
+             'match v:\n    case [*SCOPE]:\n        pass\n', 'match v:\n    case {**SCOPE}:\n        pass\n',
+             'match v:\n    case 1 as SCOPE:\n        pass\n', 'match v:\n    case SCOPE:\n        pass\n',
+             'def f():\n    global SCOPE\n', 'globals()["SCOPE"] = "b"\n', 'setattr(m, "SCOPE", "b")\n')
+    for form in forms:
+        assert MC.gate_scope('SCOPE = "a"\n' + form) is None, form
+    # 似ているが束縛でない物は読める（止めすぎない）
+    for ok in ('import os\n', 'from x import y as SCOPE2\n', 'x = "SCOPE は門の範囲"\n', 'print(SCOPE)\n',
+               'def f(x=SCOPE):\n    return x\n'):
+        assert MC.gate_scope('SCOPE = "a"\n' + ok) == "a", ok
+
+
+def test_gate_scope_reads_the_real_gate_on_main():
+    """既知の答え：main の門のコード（prototypes/opclass.py）から SCOPE を読めて、門の SCOPE の値と同じ。"""
+    path = os.path.join(ROOT, "prototypes", "opclass.py")
+    src = open(path, encoding="utf-8").read()
+    scope = MC.gate_scope(src)
+    assert scope and "周期" in scope
+    import ast
+    tree = ast.parse(src)
+    node = [s for s in tree.body if isinstance(s, ast.Assign) and getattr(s.targets[0], "id", "") == "SCOPE"][-1]
+    assert scope == ast.literal_eval(node.value)

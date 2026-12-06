@@ -103,7 +103,7 @@ def decide(head_sha, comments):
 
 IDENT = re.compile(r"方式の同一性[：:]\s*(同一|等価|比較|基準|該当なし)")
 FIELD = re.compile(r"^\s*[-*]?\s*(要る類|門の名札|門の出力|門の再生成|門の範囲|引用|証明|理由)[：:]\s*(.+?)\s*$", re.M)
-CLASSES = ("CCD", "CCD の消去形", "CD", "基準")     # the classes a plan row can need: the gate's own values (#542)
+CLASSES = ("CCD", "CCD の消去形", "CCD から導いた作用素", "CD", "基準")   # the gate's own values (#542; T6: #145 B 7454244860, #567)
 NAME = r"[A-Za-z_][A-Za-z0-9_]*"
 CITE = re.compile(r"^`?([A-Za-z0-9_./-]+\.py)::(%s(?:\.%s)*)`?$" % (NAME, NAME))
 SAFE_PATH = re.compile(r"^[A-Za-z0-9_][A-Za-z0-9_./-]*$")      # no ? # % & or a leading / (E 7449625663 important 1)
@@ -111,7 +111,57 @@ OUTPUT = re.compile(r"^`?([A-Za-z0-9_][A-Za-z0-9_./-]*\.json)(?:#([A-Za-z0-9_.]+
 REGEN = re.compile(r"`([^`]+)`.*?head\s*`?([0-9a-f]{7,40})`?.*?出力\s*`?([0-9a-f]{16})\b")
 GATE_CODE = "prototypes/opclass.py"                # the gate's code; its SHA-256 on main must be in the output
 GATE_KEYS = ("space_operator_class", "status", "need", "gate_sha256", "head", "space_ops")   # opclass.gate_output (#542)
-SCOPE_RE = re.compile(r'^SCOPE = "([^"\n]+)"', re.M)   # the gate's range of the check (opclass.SCOPE, C 7449814196 minor 2)
+def gate_scope(source):
+    """The gate's SCOPE (C 7449814196 minor 2), read from the gate's code by its syntax tree, not by a pattern (C: #551
+    wrote it over 2 lines in parentheses). Safe side (E 7452105109): SCOPE must be bound exactly once in the whole module,
+    and that one binding must be a top-level ``SCOPE = <str>`` (or annotated) whose value is str literals, adjacent or
+    joined by +. Anything else (bytes, -, f-strings, names, two bindings) is None.
+    Bindings counted (C 7452165591 minor 1, E 7452168385): a Name stored or deleted (assignments of every form, augmented,
+    in if/for/with/functions, tuple targets, chains, walrus, del); def/class names; import names (``as`` first, else the
+    first part of the dotted name) and ``from x import *``; ``except ... as``; match captures (``as``, ``*rest``,
+    ``**rest``); ``global``/``nonlocal`` naming SCOPE; and the str literal "SCOPE" itself (``globals()["SCOPE"]``,
+    ``setattr(mod, "SCOPE", ...)``). Not counted: a name built at run time (``"SC" + "OPE"``, exec of built text); the
+    gate is main's code checked by C and E and its SHA-256 is matched with the output, so that is the remaining limit."""
+    import ast
+
+    def value(node):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Add):
+            a, b = value(node.left), value(node.right)
+            return None if a is None or b is None else a + b
+        return None
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return None
+    def others(n):
+        """Names bound by a node that is not an ast.Name ("*" may bind any name)."""
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            return [n.name]
+        if isinstance(n, ast.alias):
+            return [n.asname or n.name.split(".")[0]]
+        if isinstance(n, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
+            return [n.name] if n.name else []
+        if isinstance(n, ast.MatchMapping):
+            return [n.rest] if n.rest else []
+        if isinstance(n, (ast.Global, ast.Nonlocal)):
+            return list(n.names)
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value == "SCOPE":
+            return ["SCOPE"]
+        return []
+    binds = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "SCOPE"
+             and isinstance(n.ctx, (ast.Store, ast.Del))]
+    if len(binds) != 1 or any(x in ("SCOPE", "*") for n in ast.walk(tree) for x in others(n)):
+        return None
+    for st in tree.body:
+        if isinstance(st, ast.Assign) and len(st.targets) == 1 and st.targets[0] is binds[0]:
+            return value(st.value)
+        if isinstance(st, ast.AnnAssign) and st.target is binds[0] and st.value is not None:
+            return value(st.value)
+    return None
+
+
 COMPARE_MAX = 300                                  # GitHub's compare lists at most 300 files: more is unreadable
 OPERATOR_FILE = re.compile(r"^(basilisk_cupy|prototypes|cases)/.*\.py$")
 E_NA = "該当なしの理由を確かめた"
@@ -178,11 +228,11 @@ def _gate_reasons(f, fetch, fetch_main, head, cited, compare):
         if _sha(b) != obj["gate_sha256"]:
             r.append("C：門のコード %s の SHA-256 が main と違う（出力 %s、main %s）"
                      % (GATE_CODE, str(obj["gate_sha256"])[:16], _sha(b)[:16]))
-        sm = SCOPE_RE.search(b.decode("utf-8", "replace"))
-        if not sm:
-            r.append("C：main の門のコードに SCOPE が無い")
-        elif f.get("門の範囲") != sm.group(1):
-            r.append("C：「門の範囲：」が、門の SCOPE（%s）と違うか無い" % sm.group(1))
+        scope = gate_scope(b.decode("utf-8", "replace"))
+        if scope is None:
+            r.append("C：main の門のコードに SCOPE が無い（文字列の定数の代入）")
+        elif f.get("門の範囲") != scope:
+            r.append("C：「門の範囲：」が、門の SCOPE（%s）と違うか無い" % scope)
     ops = {o.get("op"): o for o in obj["space_ops"] if isinstance(o, dict)} if isinstance(obj["space_ops"], list) else {}
     for c, sha in cited:                      # E 7449625663 important 2: the cited function is an operator the gate judged
         path, name = CITE.match(c).groups()

@@ -109,6 +109,39 @@ def test_known_answers():
     check_known_answers()
 
 
+def _fft_op(T_of_theta, n=N):
+    """The staggered D0 T of a T given on |theta| (a symbol operator: i n 2 sin(theta/2) T(|theta|))."""
+    th = 2 * np.pi * np.fft.fftfreq(n)
+    a = np.abs(th)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        T = np.where(a > 0, T_of_theta(np.where(a > 0, a, 1.0)), 1.0)
+    sym = 1j * n * 2 * np.sin(th / 2) * T
+
+    def apply(f):
+        return np.fft.ifft(sym * np.fft.fft(f)), None
+    return apply
+
+
+def check_t6():
+    """G's spec (#145 7454529904) and D's #518 sec. 75.2: T6's known answers, its class, the counterexamples."""
+    for t in (0.05, 0.1, 0.2, 0.39):
+        ex = (t / 2) / np.sin(t / 2)
+        r = (O._t6_ref(np.array([t]))[0] - ex) / ex / t ** 6
+        assert 8.9e-5 <= r <= 9.2e-5, (t, r)
+    th = 2 * np.pi * np.arange(1, N // 2) / N
+    assert O._t6_ref(th).min() >= 1.0
+    assert O.classify(_fft_op(O._t6_ref)) == ("CCD から導いた作用素", "CCD から導いた作用素:staggered-T6")
+    assert O.classify(_fft_op(lambda t: (t / 2) / np.sin(t / 2)))[0] == "未知"          # exact: same to theta^4, not T6
+    k2 = lambda t: O._ccd_ref(t)[1]                                                   # noqa: E731
+    assert O.classify(_fft_op(lambda t: 1 + k2(t) / 24 + 7 * k2(t) ** 2 / 5760))[0] == "未知"   # D2 applied twice
+    assert O.classify(_fft_op(lambda t: 1 + k2(t) / 24))[0] != "CCD から導いた作用素"            # T4 (CCD-derived)
+    assert O.classify(*O._g1_adapter(g1_symbols()(N))) == ("CD", "CD:staggered-pade4")     # T4 of G1: unchanged
+
+
+def test_t6():
+    check_t6()
+
+
 def check_d2_and_string_adapters():
     """#145 F 7450042672: 2nd-derivative-only operators (no f' output) and the table's string adapters
     (prototypes.iface1d.forms): the Pade rows are CD, the flux rows 基準, the CCD rows CCD -- through call()."""
@@ -358,7 +391,9 @@ def test_table_pinned():
         "prototypes.iface1d.forms:ccd_rows": ("CCD", "e0521b8f240c71d0a244dca2c501bbeaa5e7c19fab667dd787c0b9df9f89a5ab"),
         "prototypes.iface1d.forms:flux2_rows": ("基準", "e0521b8f240c71d0a244dca2c501bbeaa5e7c19fab667dd787c0b9df9f89a5ab"),
         "prototypes.iface1d.forms:pade2_rows": ("CD", "e0521b8f240c71d0a244dca2c501bbeaa5e7c19fab667dd787c0b9df9f89a5ab"),
+        "prototypes.g1.ccd_periodic:symbols_t6": ("CCD から導いた作用素", "793fe871f39509361e582f580e390fca33bf18259ba8166f31be37a27cd6b539"),
     }
+    assert O.TABLE["prototypes.g1.ccd_periodic:symbols_t6"][2] is O._g1_adapter
     assert O.TABLE["basilisk_cupy.discretization.ccd:ccd_matrices"][2] is O._ccd_adapter
     assert O.TABLE["prototypes.g1.periodic:symbols"][2] is O._g1_adapter
     assert O.TOL == 1e-9 and O.N_PROBE == 64
@@ -400,6 +435,11 @@ MUTANTS = [
     ("string adapter not resolved", "        if isinstance(adapter, str):", "        if False:"),
     ("ops not in the output", "\"head\": head, \"space_ops\": ops, \"space_scope\": SCOPE}", "\"head\": head, \"space_ops\": [], \"space_scope\": SCOPE}"),
     ("call not traced", "    for tr in _ACTIVE:\n        tr.add(func, args, result)", "    for tr in []:\n        tr.add(func, args, result)"),
+    ("T6 coefficient 7/16", "    return 15.0 / 8.0 - (7.0 / 16.0) * k1 *", "    return 15.0 / 8.0 - (7.0 / 17.0) * k1 *"),
+    ("T6 cot as 2/theta", "k1 * np.cos(t / 2) / np.sin(t / 2) - k2 / 32.0", "k1 * 2.0 / t - k2 / 32.0"),
+    ("T6 kappa2 as theta^2", "np.sin(t / 2) - k2 / 32.0", "np.sin(t / 2) - t ** 2 / 32.0"),
+    ("T6 named CCD", "\"CCD から導いた作用素:staggered-T6\": 2 * np.sin", "\"CCD:staggered-T6\": 2 * np.sin"),
+    ("T6 row removed", "                   \"CCD から導いた作用素:staggered-T6\": 2 * np.sin(t / 2) * _t6_ref(t),\n", ""),
 ]
 
 
@@ -415,7 +455,7 @@ def test_mutants_fail(name, old, new, monkeypatch):
             monkeypatch.setattr(O, k, mod.__dict__[k])
     failed = False
     for fn in (check_known_answers, check_mutants_m, test_table_pinned, check_review_cases, check_review_cases_2,
-               check_d2_and_string_adapters, check_d2_branches):
+               check_d2_and_string_adapters, check_d2_branches, check_t6):
         try:
             fn()
         except (Exception, pytest.fail.Exception):             # noqa: BLE001 -- a wrong result or a crash
