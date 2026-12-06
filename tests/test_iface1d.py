@@ -95,13 +95,6 @@ def base_record():
 
 def check_words():
     w = R.make_words(base_record())
-    assert w["a"]["R1_D"] == "当たり" and w["c"]["R1_D"] == "当たり"
-    rec = base_record()
-    rec["R1"]["a"][5] = (5e-8, 0, 1)                          # D's words: hit; A's line 1e-6: miss
-    w2 = R.make_words(rec)["a"]
-    assert (w2["R1"], w2["R1_D"]) == ("外れ", "当たり")
-    rec["R1"]["a"][5] = (0.9e-9, 0, 1)
-    assert R.make_words(rec)["a"]["R1_D"] == "外れ"
     for f in "ac":
         assert all(w[f][k] == "当たり" for k in ("R1", "R2", "R3_R5_R6", "R7", "R8")), (f, w[f])
     assert w["a"]["R4"] == "当たり"
@@ -164,6 +157,13 @@ def test_tool_lines():
     check_tool_lines()
 
 
+def test_prediction_source_fields():
+    """F (#422): D's text and A's reading are separate fields; R1's D text carries D's own line >= 1e-6."""
+    for k, v in R.PRED_SOURCE.items():
+        assert set(v) == {"D", "A"} and v["D"] and v["A"], k
+    assert "「ならない」は ≥ 1e-6" in R.PRED_SOURCE["R1"]["D"]
+
+
 def test_prediction_copied():
     """D 7450139148 (#518 55.3): the copy written here again."""
     assert R.PRED["R1"] == {"a": 4, "b": 1, "c": 3}
@@ -198,7 +198,6 @@ MUTANTS = [
     ("degenerate line (E)", "    return any(v[-1] < 1e-11 for v in errs.values())", "    return False"),
     ("T4 word always (E)", "    return {f: all(v is not None and abs(v - w) <= TOL_ORDER for v in T4[f][\"order\"][\"全\"]) for f, w in",
      "    return {f: True or all(v is not None and abs(v - w) <= TOL_ORDER for v in T4[f][\"order\"][\"全\"]) for f, w in"),
-    ("R1_D rounding side", "and r1[p + 1][0] > 1e-9 else", "and r1[p + 1][0] > 0 else"),
     ("b R1 read as a", "        if f == \"b\":                               # D: (b)'s p <= 1", "        if False:                               # D: (b)'s p <= 1"),
 ]
 

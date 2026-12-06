@@ -48,10 +48,7 @@ EPS = 2.220446049250313e-16
 # D's prediction (#518 55.3, head 34969ba; #145 D 7450139148), copied as given: (i) firm, (ii) firm / reading, (iii)
 # reading, (iv) not placed.
 PRED = {
-    "R1": {"a": 4, "b": 1, "c": 3},                       # p <= this: rounding (<= 1e-9); p + 1: not rounding.
-    #                                                       The ">= 1e-6" of R1 is A's line, NOT D's (a copying
-    #                                                       error recorded on #547, E 7450327353); R1_D reads D's
-    #                                                       words (> 1e-9)
+    "R1": {"a": 4, "b": 1, "c": 3},                       # p <= this: rounding (<= 1e-9); p + 1: >= 1e-6
     "R2": {"a": "丸め", "c": "丸め"},                       # <= 1e-9 relative
     "R3": {"a": (4, 4, 4), "b": (2, 2, 2), "c": (3, 3, 3)},   # 際・内部・全, +- 0.35, every phase and ratio
     "R4": {"a": (4, 4)},                                    # u' 際・内部
@@ -63,6 +60,28 @@ PRED = {
     "R10": {"a": "置けない", "b": "比に比例", "c": "置けない"},
 }
 TOL_ORDER = 0.35
+
+# F (#422, after C's report): each copied row with D's text (where it is) and A's reading (the numbers the code uses)
+# in separate fields. D's rows: #518 design/482_26_integration_skeleton.md at head 34969ba, section 55.3 (#145 D
+# 7450139148).
+PRED_SOURCE = {
+    "R1": {"D": "55.3 の 2378 行：(a) p ≤ 4（5 では丸めにならない）・(b) p ≤ 1・(c) p ≤ 3（4 では丸めにならない）。"
+                "線：誤差 ÷ 解の大きさ ≤ 1e-9（連立の条件数 × 丸め）。「ならない」は ≥ 1e-6。(b) の p ≤ 1 は既知の跳び "
+                "g₁ ≠ 0 の本で読む",
+           "A": "p ≤ 見込みの全てで誤差 ≤ 1e-9、かつ p + 1 で ≥ 1e-6 なら当たり。(b) は跳びの本が無いので p ≤ 1 は"
+                "確かめられない、p = 2 の ≥ 1e-6 だけを読む"},
+    "R2": {"D": "55.3 の R2 の行：丸め（≤ 1e-9 相対）", "A": "補間の値・流束の跳びの最大 ÷ 解の最大 ≤ 1e-9"},
+    "R3": {"D": "55.3 の R3 の行：(a) 4・4・4、(b) 2・2・2、(c) 3・3・3（際・内部・全）。± 0.35、全ての位相・比",
+           "A": "最後の 2 組（n = 208 → 272 → 336）の傾き、各領域の最大ノルム、全ての位相・比で ± 0.35 の内"},
+    "R4": {"D": "55.3 の R4 の行：(a) の u′ の際・内部 4・4", "A": "u′ の誤差の傾きが ± 0.35 の内（R3 と同じ取り方）"},
+    "R7": {"D": "55.3 の R7 の行：(a)(c) 界面の近くの列で 1e-3 以上、(b) 丸め（≤ 1e-12）",
+           "A": "Σ h (βD₂) の列 ÷ Σ h |列|。(a)(c) は界面の近くの 6 節点の列の最大、比 1 は読まない"},
+    "R8": {"D": "55.3 の R8 の行：(a)(c) 丸めより 3 桁以上大きい、(b) 丸め",
+           "A": "後ろ向き Euler・dt = h・100 回の総量の変化。(a)(c) ≥ 1e-10、(b) ≤ 1e-12（D の「丸め」に A が付けた数）"},
+    "R9": {"D": "55.3 の R9 の行：(a)(c) 置けない、(b) 固有値は実数・0 以下、冪のノルムの最大 1（丸め）",
+           "A": "固有値の実部・虚部の最大 ≤ 1e-10 × 固有値の大きさ、冪のノルム ≤ 1 + 1e-10"},
+    "R10": {"D": "55.3 の R10 の行：(b) 比に比例", "A": "比 10 → 1e3 の対数の傾きが 1 ± 0.2"},
+}
 
 
 def exact(r, a):
@@ -336,9 +355,6 @@ def make_words(record):
             w["R1_p2"] = "当たり" if r1[2][0] >= 1e-6 else "外れ"
         else:
             w["R1"] = "当たり" if all(r1[q][0] <= 1e-9 for q in range(p + 1)) and r1[p + 1][0] >= 1e-6 else "外れ"
-            # E 7450327353 important 1: the line >= 1e-6 is A's (D's words: "p + 1 では丸めにならない"); D's words read
-            # with the rounding line 1e-9 on both sides. Both kept: R1 (A's line, fixed before the run) and R1_D.
-            w["R1_D"] = "当たり" if all(r1[q][0] <= 1e-9 for q in range(p + 1)) and r1[p + 1][0] > 1e-9 else "外れ"
         if f in ("a", "c"):
             w["R2"] = "当たり" if record["R2"][f] <= 1e-9 else "外れ"
         w["R3_R5_R6"], w["R3_bad"], w["R3_unread"] = hit_orders(record["orders"][f], f)
