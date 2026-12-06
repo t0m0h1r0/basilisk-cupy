@@ -97,6 +97,22 @@ def test_v4_reference_fine_enough():
     assert S.v4_stable([2.0, 2.1, 2.29]) is True and S.v4_stable([2.0, 2.1, 2.31]) is False
 
 
+def test_v1_floor_formula():
+    """E 7450979898: V1's floor = cond(bordered system) x eps x max|steady| / the error -- written here again."""
+    v = S.v_columns("b", 10.0, 1.0, 0.5)
+    L, m, g, s, _ = S.operator("b", 144, 10.0, 1.0, 0.5)
+    n = 144
+    Bm = np.zeros((n + 1, n + 1))
+    Bm[:n, :n] = L * m[:, None]
+    Bm[:n, n] = 1.0
+    Bm[n, 0] = 1.0
+    ex = S.R.exact(10.0, 0.5)
+    rhs = np.array([(ex["w"](x + g.h / 2) - ex["w"](x - g.h / 2)) / g.h for x in g.x])
+    sol = np.linalg.solve(Bm, np.r_[rhs, float(ex["u"](0.0))])[:n]
+    want = np.linalg.cond(Bm) * S.EPS * np.abs(sol).max() / float(s["u_err"].max())
+    assert v["V1_floor"] == pytest.approx(want, rel=1e-6)
+
+
 def test_v2_steady_side_uses_mass():
     """E 7450629193 important 2: the long-time limit with a density ratio matches Op p + gamma m = rhs."""
     v = S.v_columns("c", 1.0, 10.0, 0.5)
