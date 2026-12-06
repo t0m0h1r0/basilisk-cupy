@@ -1,6 +1,6 @@
 {
  "gate_sha256": "5f5ee995b535ad1029e79db3762ad066970f1eed829940345a85ad74cd8642e9",
- "head": "fc3ec863189749529f87f1506547b005c6cdc9cc",
+ "head": "0d5b0adee2083f02ec16a7ebe1efde4bc28c1876",
  "need": "CCD",
  "reason": "CCD（周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない））",
  "space_operator_class": "CCD",
