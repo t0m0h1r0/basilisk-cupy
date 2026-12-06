@@ -21,6 +21,16 @@
 見込み：下の PRED。**段 1（6a2773d）は、補題の見込み V0 だけ。段 2（このコミット）で、M0（密度比 10・100）の後に、密度比 1e3 の升目の見込み V1〜V3 を足して固定した。**
   密度比 1e3・a = 2/3・擾乱 S の形 P・(A1m) には、見込みを置かない（M0 の 10 → 100 の向きが、87.1 節の (A1m) の記録〔10：3.45・4.03、100：3.16・3.61、1e3：3.75・3.74〕では、1e3 で戻っている：向きを延ばせない）。
 
+  **段 3（このコミット。B の #145 7467087018：続きを流してよい。升目の語は E の仕様 #145 7467077018 で、見込みを固定し直してから）**
+    升目の語（E の仕様。関数 `word`）：`開き = max(r1, r2) ÷ min(r1, r2)`。開き > 2.0 →「読めない（位相で散る）」。逐次の差が 1e-11 未満・有限でない →「読めない（退化）」。
+      開き ≤ 2.0：a = 0 は `min(r1, r2) ≥ 3.3` で当たり、a = 2/3 は相乗平均 ≥ 3.3 で当たり、そうでなければ外れ。線 3.3 は変えていない。
+    道具の行 K5（足す）：既に読んだ 36 升目（密度比 10・100・1e3）に `word` を当てた数が、E の 4 の数（当たり：形 P 5・(A1m) 5・形 Ploc 11。読めない：2・2・0。外れ：5・5・1）と一致。
+    足す見込み（**まだ流していない行だけ**。V1〜V3 は、2fde54d で読んだ物をそのまま残す：読み直すと、また V1・V2 が外れと出る）
+      V4（補題 119-1）：(A1m) の 1 ステップは、a = 2/3 でも、質量のノルムを増やさない。
+      V5：基準（P1c × K-A）の逐次の差は、a = 0 の升目（密度比 100・1e3、擾乱 2 つ）で、形 P の 5 倍以上。
+    **見込みを置かない行（測るだけ）**：a = 2/3 の升目の、基準に対する倍率（その軸の記録が無い）。漸近の切り分けの行（形 P は、細かい側で比が 4 を越える：90.3 節。向きを延ばせない）。
+    測るだけの行 `phase`（足す。E の 5）：a = 2/3 で、縁がステップの途中で面を越える時の、ステップの中の位相（C = 1/4・1/8・1/16・1/32）。
+
 実行の記録
   2026-12-07 段 1（6a2773d）`--tools`（10 秒）：6 行とも当たり。K1 1.4e-14・4.1e-14、K2 0.0・8.9e-16・0.0・変わるセル 4、K3 S 3.451・4.031、L 5.107・3.118（差 0.003）、K4 6.5e-14・1.3e-13・2.5e-15（帯のセル 12）、S1 1.92、S2 +2.604。
     M0（比 2 つ〔相乗平均〕。形 P｜(A1m)｜形 Ploc(8, 2)）
@@ -80,6 +90,7 @@ TOOLS = {
     "K4": {"長さ": "N = 32、密度比 100、a = 2/3、C = 1/4、全てのステップ"},
     "S1 感度": {"長さ": "N = 32、C = 1/8・1/16・1/32、1 セル"},
     "S2 感度": {"長さ": "N = 32、密度比 100、C = 1/4、全てのステップ"},
+    "K5": {"長さ": "N = 32、密度比 10・100・1e3、C = 1/4〜1/32、1 セル（36 升目）"},
     "M0": {"長さ": "N = 32、密度比 10・100、C = 1/4〜1/32（印字だけ）"},
 }
 
@@ -134,6 +145,32 @@ PRED = {
         "固定": dict(FIX, 密度比="1e3", 形="P と (A1m)", 升目="L・a = 2/3"),
         "軸": {"形": ["P", "(A1m)"]},
         "最小": {TY: {"組": "M0：密度比 10・100、L・a = 2/3：形 P − (A1m) の相乗平均の差（密度比 10）", "値": -0.56, "式": -0.56, "軸の値": {"形": ["P", "(A1m)"]}}},
+    },
+    "V4（補題 119-1）(A1m) の 1 ステップは、縁がステップの途中で面を越える配置（a = 2/3）でも、質量のノルムを増やさない": {
+        "線": "N = 32・a = 2/3・密度比 10・1e2・1e3・1e4・1e5・1e6、C = 1/4、全てのステップ：(A1m) の g の上の写像の 2 ノルム − 1 が、丸めの線 `max(1e-9, 100 × 密度比 × 4n × ε)` 以下",
+        "見積もり": "補題 119-1（83 節）：段の質量・流束が何であっても、`g = √m u` の中点則 + 終わりの直交の射影は、ノルムを増やさない。a = 0 では、密度比 1e6 まで +4.0e-10 以下（86.4 節）",
+        "感度": "S2 感度",
+        "時刻": "該当しない（1 ステップの写像）",
+        "退化": "無い",
+        "床": "該当しない：補題の不等式の確かめ",
+        "型": [TY],
+        "固定": dict(FIX, 帯の位置="a = 2/3", 形="(A1m)", 刻みの値="C = 1/4"),
+        "軸": {"密度比": [10.0, 1e6]},
+        "最小": {TY: "該当しない：見積もりではなく、補題"},
+    },
+    "V5 基準（P1c × K-A）の逐次の差は、a = 0 の升目で、形 P の 5 倍以上（密度比 100・1e3）": {
+        "線": "N = 32・a = 0・密度比 100・1e3・擾乱 L・S：逐次の差 3 つ（(1/4, 1/8)・(1/8, 1/16)・(1/16, 1/32)）の全て（計 12 個）で、基準 ÷ 形 P ≥ 5",
+        "見積もり": "93.3 節の記録（擾乱 L・a = 0。基準の逐次の差 ÷ 形 P の逐次の差）：密度比 100 で 6.922e-02・2.957e-02・1.265e-02 ÷ 1.429e-03・5.073e-04・1.820e-04 = 48・58・70、1e3 で 2.347e-01・6.901e-02・2.243e-02 ÷ 1.106e-03・3.525e-04・1.446e-04 = 212・196・155。"
+                    "擾乱 S は、87.1 節の記録（密度比 1e3・C = 1/2 → 1/16：基準 4.8e-02・2.1e-02・1.0e-02、(A1m) 5.8e-03・1.4e-03・3.5e-04）から、8 倍以上と見る。**密度比 100・S は、記録が無い：1e3・S の値を当てる**",
+        "感度": "S1 感度",
+        "時刻": "帯が 1 セル進んだ時刻",
+        "退化": "逐次の差が 1e-11 より小さい組は読まない",
+        "床": 1e4,
+        "型": [TY],
+        "固定": dict(FIX, 帯の位置="a = 0", 形="基準（P1c × K-A）と 形 P"),
+        "軸": {"密度比": [100.0, 1e3], "擾乱の形": ["L", "S"]},
+        "最小": {TY: {"組": "93.3 節・87.1 節の記録：密度比 100・1e3、擾乱 L・S、a = 0（倍率の最小：87.1 節の S・密度比 1e3 の (A1m) に対する 8 倍）", "値": 8.0, "式": 8.0,
+                      "軸の値": {"密度比": [100.0, 1e3], "擾乱の形": ["L", "S"]}}},
     },
 }
 
@@ -270,6 +307,18 @@ def norm_max(ratio, C, a, form):
     return max(float(np.linalg.norm(gmap(ratio, C, a, k, form), 2)) for k in range(getA(ratio, C, a).nc))
 
 
+def word(r1, r2, a, d=None):
+    """升目の語（E の仕様 #145 7467077018）。"""
+    if d is not None and (min(d) < 1e-11 or not all(math.isfinite(x) for x in d)):
+        return "読めない（退化）"
+    if not (math.isfinite(r1) and math.isfinite(r2)) or min(r1, r2) <= 0:
+        return "読めない（退化）"
+    if max(r1, r2) / min(r1, r2) > 2.0:
+        return "読めない（位相で散る）"
+    val = min(r1, r2) if a == 0 else math.sqrt(r1 * r2)
+    return "当たり" if val >= 3.3 else "外れ"
+
+
 FORMS = (("P", "形 P"), ("A1m", "(A1m)"), ("Ploc", "形 Ploc(%d, %d)" % (QL, WL)))
 CELLS = tuple((ic, a) for a in (0.0, A23) for ic in ("L", "S"))
 
@@ -282,8 +331,8 @@ def cell_table(ratio, tag=""):
             d = seqd(ratio, a, ic, form)
             r1, r2 = d[0] / d[1], d[1] / d[2]
             out[(ic, a, form)] = (r1, r2, math.sqrt(r1 * r2), d)
-            print("%s密度比 %.0e・擾乱 %s・a = %s・%s：比 %s（相乗平均 %.2f）｜逐次の差 %s"
-                  % (tag, ratio, ic, "0" if a == 0 else "2/3", nm, rlab(CP, d), math.sqrt(r1 * r2), "・".join("%.3e" % x for x in d)))
+            print("%s密度比 %.0e・擾乱 %s・a = %s・%s：比 %s（相乗平均 %.2f、開き %.2f：%s）｜逐次の差 %s"
+                  % (tag, ratio, ic, "0" if a == 0 else "2/3", nm, rlab(CP, d), math.sqrt(r1 * r2), max(r1, r2) / min(r1, r2), word(r1, r2, a, d), "・".join("%.3e" % x for x in d)))
     return out
 
 
@@ -348,8 +397,15 @@ def tools():
     nbad = P127.norm_max(100.0, 0.25, "Rbad") - 1.0
     ok["S2 感度"] = nbad >= 1e-3
     print("(S2 感度) 質量を入れない射影（既知の違反）・密度比 100・C = 1/4：ノルムの最大 − 1 = %+.3e  %s" % (nbad, "当たり" if ok["S2 感度"] else "外れ"))
-    cell_table(10.0, "(M0) ")
-    cell_table(100.0, "(M0) ")
+    tabs = {10.0: cell_table(10.0, "(M0) "), 100.0: cell_table(100.0, "(M0) "), 1e3: cell_table(1e3, "(K5) ")}
+    cnt = {f_: {"当たり": 0, "読めない": 0, "外れ": 0} for f_, _nm in FORMS}
+    for ratio, tb in tabs.items():
+        for (ic, a, form), (r1, r2, _g, d_) in tb.items():
+            cnt[form][word(r1, r2, a, d_)[:3]] += 1
+    want = {"P": (5, 2, 5), "A1m": (5, 2, 5), "Ploc": (11, 0, 1)}
+    ok["K5"] = all((cnt[f_]["当たり"], cnt[f_]["読めない"], cnt[f_]["外れ"]) == want[f_] for f_ in want)
+    print("(K5) 升目の語（E の仕様）を 36 升目に当てた数（当たり・読めない・外れ）：形 P %s、(A1m) %s、形 Ploc %s（E の 4 の数：5・2・5／5・2・5／11・0・1）  %s"
+          % (tuple(cnt["P"].values()), tuple(cnt["A1m"].values()), tuple(cnt["Ploc"].values()), "当たり" if ok["K5"] else "外れ"))
     ok["M0"] = True
     return ok
 
@@ -379,7 +435,61 @@ def main():
     hit = gp <= ga + 0.1
     print("V3：密度比 1e3・L・a = 2/3：形 P %.2f、(A1m) %.2f  %s" % (gp, ga, "当たり" if hit else "外れ"))
     res[keys[3]] = hit
+    hit, rows = True, []
+    for ratio in (10.0, 1e2, 1e3, 1e4, 1e5, 1e6):
+        wv = norm_max(ratio, 0.25, A23, "A1m") - 1.0
+        hit = hit and wv <= tol(ratio)
+        rows.append("%.0e：%+.1e（線 %.1e）" % (ratio, wv, tol(ratio)))
+    print("V4：(A1m)・a = 2/3・C = 1/4 の 1 ステップの質量のノルムの最大 − 1：%s  %s" % ("、".join(rows), "当たり" if hit else "外れ"))
+    res[keys[4]] = hit
+    worst = np.inf
+    for ratio in (100.0, 1e3):
+        for ic, d in base_seq(ratio, 0.0).items():
+            dp = seqd(ratio, 0.0, ic, "P")
+            mult = [d[i] / dp[i] for i in range(3)]
+            worst = min(worst, min(mult))
+            print("    密度比 %.0e・擾乱 %s・a = 0：基準の逐次の差 %s（比 %s）、÷ 形 P：%s" % (ratio, ic, "・".join("%.3e" % x for x in d), rlab(CP, d), "・".join("%.0f" % x for x in mult)))
+    hit = worst >= 5.0
+    print("V5：基準 ÷ 形 P の逐次の差の倍率（a = 0、密度比 100・1e3、擾乱 2 つ：12 個）の最小 %.1f  %s" % (worst, "当たり" if hit else "外れ"))
+    res[keys[5]] = hit
     return res
+
+
+_BASE = {}
+
+
+def base_seq(ratio, a):
+    """基準（P1c × K-A）の逐次の差（C = 1/4 〜 1/32）：{擾乱: [d1, d2, d3]}。"""
+    if (ratio, a) not in _BASE:
+        xs = {ic: [] for ic in ("L", "S")}
+        for C in CP:
+            B = getA(ratio, C, a)
+            md = P74.Mode(32, ratio, 4, carry="KA", C=C)
+            md.f = [x.copy() for x in B.md.f]
+            md.build()
+            for ic in ("L", "S"):
+                z = B.x0(ic)
+                n0 = float(np.linalg.norm(np.sqrt(md.mass(0)) * z))
+                for k in range(md.ncyc):
+                    z = md.Lc[k] @ z
+                xs[ic].append(md.Sb @ (np.sqrt(md.Sb.T @ md.mass(0)) * z) / n0)
+        _BASE[(ratio, a)] = {ic: [float(np.linalg.norm(xs[ic][j] - xs[ic][j + 1])) for j in range(3)] for ic in ("L", "S")}
+    return _BASE[(ratio, a)]
+
+
+def measure_phase():
+    """測るだけ（E の #145 7467077018 の 5）：a = 2/3 で、帯の前の縁がステップの途中で面を越える時の、ステップの中の位相（越える時刻 ÷ Δt）。体積率の配列から読む。"""
+    n = 32
+    for C in CP:
+        B = getA(100.0, C, A23)
+        xf = [float(B.md.f[k][n // 4:, 0].sum()) + n / 4 for k in range(B.nc + 1)]        # 帯の前の縁の位置（セルの単位）：体積率の和から
+        ev = []
+        for k in range(B.nc):
+            nxt = math.floor(xf[k] + 1e-12) + 1
+            if xf[k] + 1e-12 < nxt < xf[k + 1] - 1e-12:
+                ev.append("ステップ %d で位相 %.4f" % (k, (nxt - xf[k]) / (xf[k + 1] - xf[k])))
+        print("a = 2/3・C = 1/%d：前の縁の位置 %.4f → %.4f。面を途中で越えるステップ：%s" % (int(round(1 / C)), xf[0], xf[-1], "、".join(ev) if ev else "無い"))
+    print("逐次の差の組：d1 ＝（C = 1/4, 1/8）、d2 ＝（1/8, 1/16）、d3 ＝（1/16, 1/32）")
 
 
 def measure_hard():
@@ -400,26 +510,14 @@ def measure_asym():
 
 
 def _base_cells(ratio):
-    """基準（P1c × K-A）の、升目ごとの逐次の差（C = 1/4 〜 1/32）と、形 P・Ploc の逐次の差に対する倍率。"""
+    """基準（P1c × K-A）の、升目ごとの逐次の差（C = 1/4 〜 1/32）と、形 P・(A1m)・Ploc の逐次の差に対する倍率。"""
     for a in (0.0, A23):
-        xs = {ic: [] for ic in ("L", "S")}
-        for C in CP:
-            B = getA(ratio, C, a)
-            md = P74.Mode(32, ratio, 4, carry="KA", C=C)
-            md.f = [x.copy() for x in B.md.f]
-            md.build()
-            for ic in ("L", "S"):
-                z = B.x0(ic)
-                n0 = float(np.linalg.norm(np.sqrt(md.mass(0)) * z))
-                for k in range(md.ncyc):
-                    z = md.Lc[k] @ z
-                xs[ic].append(md.Sb @ (np.sqrt(md.Sb.T @ md.mass(0)) * z) / n0)
-        for ic in ("L", "S"):
-            d = [float(np.linalg.norm(xs[ic][j] - xs[ic][j + 1])) for j in range(3)]
-            dp, dl = seqd(ratio, a, ic, "P"), seqd(ratio, a, ic, "Ploc")
-            print("密度比 %.0e・擾乱 %s・a = %s・基準（P1c × K-A）：比 %s｜逐次の差 %s｜基準 ÷ 形 P %s、基準 ÷ 形 Ploc %s"
-                  % (ratio, ic, "0" if a == 0 else "2/3", rlab(CP, d), "・".join("%.3e" % x for x in d),
-                     "・".join("%.0f" % (d[i] / dp[i]) for i in range(3)), "・".join("%.0f" % (d[i] / dl[i]) for i in range(3))))
+        for ic, d in base_seq(ratio, a).items():
+            r1, r2 = d[0] / d[1], d[1] / d[2]
+            dp, da, dl = seqd(ratio, a, ic, "P"), seqd(ratio, a, ic, "A1m"), seqd(ratio, a, ic, "Ploc")
+            print("密度比 %.0e・擾乱 %s・a = %s・基準（P1c × K-A）：比 %s（開き %.2f：%s）｜逐次の差 %s｜基準 ÷ 形 P %s、÷ (A1m) %s、÷ 形 Ploc %s"
+                  % (ratio, ic, "0" if a == 0 else "2/3", rlab(CP, d), max(r1, r2) / min(r1, r2), word(r1, r2, a, d), "・".join("%.3e" % x for x in d),
+                     "・".join("%.0f" % (d[i] / dp[i]) for i in range(3)), "・".join("%.0f" % (d[i] / da[i]) for i in range(3)), "・".join("%.0f" % (d[i] / dl[i]) for i in range(3))))
 
 
 def measure_base10():
@@ -435,4 +533,4 @@ def measure_base1e3():
 
 
 if __name__ == "__main__":
-    entry10(tools, main, {"hard": measure_hard, "asym": measure_asym, "base10": measure_base10, "base100": measure_base100, "base1e3": measure_base1e3}, PRED, TOOLS, __file__)
+    entry10(tools, main, {"phase": measure_phase, "hard": measure_hard, "asym": measure_asym, "base10": measure_base10, "base100": measure_base100, "base1e3": measure_base1e3}, PRED, TOOLS, __file__)
