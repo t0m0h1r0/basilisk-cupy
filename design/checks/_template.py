@@ -39,6 +39,14 @@
     数え上げに依らない見込みは `"最小": "該当しない：理由"`。欄が無い・組や結果が空・結果の語が違う・残差が数でない時は、流さない。
     （最小の組を解く計算は、見込みの固定の前に流してよい：道具の行と同じ扱い。その計算の式・台本の場所を「組」に書く。）
     entry7(tools, main, {"名前": 測るだけの関数}, PRED, TOOLS, __file__)   # 起動の引数は entry4〜entry6 と同じ
+**型ごとの最小の組（#422 の F の対策 7452535984〔12-06、順 110：帯の型で確かめた見積もりを、角の型に当てて外した件〕。次の見積もりからは `entry8`）**
+    PRED の各行に 8 つ目の欄 "型"：その見込み（式・見積もり・数え上げ）を**当てる配置の型**の並び（1 つ以上。例：["帯", "角の三角形"]、["界面が格子にそろう", "斜め"]）。
+    "最小" は、**型ごと**に書く：`"最小": {"帯": {...}, "角の三角形": {...}}`。型ごとの中身は、次のどれか：
+      数え上げ：`{"組": "…", "結果": "解ける" か "解けない", "残差": 数}`（entry7 と同じ）
+      見積もり：`{"組": "…", "値": 数, "式": 数}`（その型の最小の組で、実際に出した値と、見積もりの式の値）
+      `"該当しない：理由"`（その型で最小の組を出さない理由。**「ほかの型で確かめたから」は理由にならない**：書いたら、その型には見積もりを当てない）
+    型の欄が無い・空、最小の鍵が型の並びと合わない、型ごとの中身が上のどれでもない時は、流さない。台本の無い見積もり（文書だけ）でも、同じ表を文書に書く。
+    entry8(tools, main, {"名前": 測るだけの関数}, PRED, TOOLS, __file__)   # 起動の引数は entry4〜entry7 と同じ
 **比べの成立：界面の位相（#422 の F の対策〔12-06、位相の不一致の再発：順 94・順 102〕）**
     次数を格子の列から読む台本は、道具の行に `phases_match(格子の並び, 界面の法線〔整数〕, 格子 → 界面の位置の並び)` を入れる（1 次元は法線 `(1,)`）。
     界面の物理の式から、各格子で切られた区間の切片の集合を出して比べる。集合が違う格子の列の傾きは、次数として読まない（値だけ記録）。
@@ -321,6 +329,42 @@ def entry7(tools, reading, measures, predictions, tool_notes, script, pushed_che
     return entry6(tools, reading, measures, predictions, tool_notes, script, pushed_check, argv, stamp_dir)
 
 
+def _minimal_ok(m):
+    """型ごとの「最小」の中身が、数え上げ・見積もり・理由つきの「該当しない」のどれかか。"""
+    num = lambda v: isinstance(v, (int, float)) and not isinstance(v, bool)          # noqa: E731
+    if isinstance(m, str):
+        return m.strip().startswith("該当しない") and len(m.strip()) > len("該当しない：")
+    if not (isinstance(m, dict) and isinstance(m.get("組", None), str) and m["組"].strip()):
+        return False
+    if "結果" in m:
+        return m["結果"] in ("解ける", "解けない") and num(m.get("残差", None))
+    return num(m.get("値", None)) and num(m.get("式", None))
+
+
+def entry8(tools, reading, measures, predictions, tool_notes, script, pushed_check=_pushed, argv=None, stamp_dir=None):
+    """entry7 の「最小」を、見込みを当てる配置の型ごとに求める物（欄「型」を足す）。型ごとに、最小の組を実際に出した結果か、理由つきの「該当しない」。"""
+    bad = None
+    if isinstance(predictions, dict):
+        for k, v in predictions.items():
+            types = v.get("型", None) if isinstance(v, dict) else None
+            m = v.get("最小", None) if isinstance(v, dict) else None
+            if not (isinstance(types, (list, tuple)) and len(types) >= 1 and all(isinstance(t, str) and t.strip() for t in types)):
+                bad = "%s に 型 が無い（見込みを当てる配置の型を、1 つ以上）" % k
+            elif not (isinstance(m, dict) and set(m) == set(types)):
+                bad = "%s の 最小 が、型ごとになっていない（鍵が 型 の並びと合わない）" % k
+            else:
+                for t in types:
+                    if not _minimal_ok(m[t]):
+                        bad = "%s の 最小 の、型「%s」の中身が、数え上げ・見積もり・理由つきの「該当しない」のどれでもない" % (k, t)
+                        break
+            if bad is not None:
+                break
+    if bad is not None:
+        print("流さない（%s）。" % bad)
+        sys.exit(1)
+    return entry6(tools, reading, measures, predictions, tool_notes, script, pushed_check, argv, stamp_dir)
+
+
 def cut_phase_sets(N, normal, offsets):
     """界面 `n·x = z_k`（mod 1。n は整数のベクトル、格子は単位の区間を N 等分、節点は格子の点）が、各軸の向きの線の区間を切る時の、
     切片（区間の中の位置 a ∈ [0, 1)）の集合を、軸ごとに返す：{軸: 並べた切片の並び}。1 次元は normal = (1,)。
@@ -552,6 +596,28 @@ def _selftest():
             ok = got == want and (code or 0) == wcode
             good = good and ok
             print("  entry7・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
+        # entry8：型ごとの最小の組
+        def run8(pred, av):
+            log.clear()
+            code = 0
+            try:
+                entry8(all_ok, rd, ms, pred, N5, "w.py", pushed_check=yes, argv=av, stamp_dir=td)
+            except SystemExit as e:
+                code = e.code
+            return list(log), code
+        est = {"組": "ε = 0.1・比 10", "値": 20.0, "式": 19.0}
+        rows8 = (("型の欄が無い", {"Q1": dict(base7, 最小={"帯": est})}, [], 1),
+                 ("最小が型ごとでない（文字列だけ）", {"Q1": dict(base7, 型=["帯", "角"], 最小="該当しない：数え上げでない")}, [], 1),
+                 ("型が 2 つで、最小が 1 つの型だけ（帯で確かめて角に当てる）", {"Q1": dict(base7, 型=["帯", "角"], 最小={"帯": est})}, [], 1),
+                 ("型ごとの中身が欠ける（式が無い）", {"Q1": dict(base7, 型=["帯", "角"], 最小={"帯": est, "角": {"組": "δ = 0.1", "値": 3.0}})}, [], 1),
+                 ("型ごとの「該当しない」に理由が無い", {"Q1": dict(base7, 型=["帯", "角"], 最小={"帯": est, "角": "該当しない："})}, [], 1),
+                 ("型ごとにそろっている（見積もり 2 つ）", {"Q1": dict(base7, 型=["帯", "角"], 最小={"帯": est, "角": {"組": "δ = 0.1", "値": 3.0, "式": 2.5}})}, ["read"], 0),
+                 ("数え上げと、理由つきの該当しないの組", {"Q1": dict(base7, 型=["1 次元", "2 次元"], 最小={"1 次元": {"組": "d = 1", "結果": "解ける", "残差": 0.0}, "2 次元": "該当しない：この見込みは 2 次元に当てない（範囲に書いた）"})}, ["read"], 0))
+        for nm, pr, want, wcode in rows8:
+            got, code = run8(pr, ["--read"])
+            ok = got == want and (code or 0) == wcode
+            good = good and ok
+            print("  entry8・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
     finally:
         shutil.rmtree(td, ignore_errors=True)
     print("門の確かめ：%s" % ("当たり" if good else "外れ"))
