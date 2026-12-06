@@ -1,0 +1,13 @@
+TOOLS K1=True K2=True K3=True K4=True G1=True G2=True G3=True S1=True
+TOOLS-INFO {"K1": 1.4988010832439613e-15, "K2": 5.831843043439447e-16, "K3": {"T6_ratio": [8.961649436594697e-05, 9.150847379707347e-05], "iota_slope": 6.173546311683996}, "K4": {"errors": {"S-a": 7.801063316215107e-06, "S-b": 8.068748191925046e-06, "A1m": 8.875112103789995e-06, "A3": 2.0289134902817807e-05}, "max_rel": 2.4164751311062105e-07}, "G1": "CCD \u304b\u3089\u5c0e\u3044\u305f\u4f5c\u7528\u7d20", "G2": "CCD \u304b\u3089\u5c0e\u3044\u305f\u4f5c\u7528\u7d20", "G3": "CCD", "S1": 0.007774738661223198}
+PRECHECK line/roundoff steps=2048:10.0 steps=4096:10.0 ok=True
+run=V4_s_n16_s4096 1s
+run=V4_s_n24_s4096 5s
+run=V4_s_n32_s4096 25s
+run=V4_c_n16_s4096 26s
+run=V4_c_n24_s4096 31s
+run=V4_c_n32_s4096 51s
+run=V4_s_n32_s2048 61s
+run=V4_c_n32_s2048 71s
+WORDS V-4 主=当たり V-4 対照=当たり
+stage=done

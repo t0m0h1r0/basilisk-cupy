@@ -1,0 +1,22 @@
+{
+ "gate_sha256": "5f5ee995b535ad1029e79db3762ad066970f1eed829940345a85ad74cd8642e9",
+ "head": "31e6739ef905fec498d303813989aa79303cf3bb",
+ "need": "CCD",
+ "reason": "CCD（周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない））",
+ "space_operator_class": "CCD",
+ "space_ops": [
+  {
+   "args": [
+    80,
+    0.0125
+   ],
+   "match": "CCD",
+   "module_sha": "e0521b8f240c71d0a244dca2c501bbeaa5e7c19fab667dd787c0b9df9f89a5ab",
+   "op": "prototypes.iface1d.forms:ccd_rows",
+   "symbol": "CCD",
+   "table": "OK"
+  }
+ ],
+ "space_scope": "周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない）",
+ "status": "OK"
+}
