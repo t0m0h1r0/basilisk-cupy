@@ -1,0 +1,457 @@
+"""#482 順 127（B 7463943925、#145 の B 7463943625 の「順 127」。行：G2・G7）：局所の閉じた解の時間平均を渡す式を、拘束（離散の発散 0・圧力）つきの 2 次元の帯の並進の模型へ。#518 の 90 節。門つき（`_template.entry10`）。
+**模型まで。新しい方式の採用の提案ではない。凍結した形（時間の重みを含む）には入っていない。** 格子・質量・離散の発散は試作（MAC・VOF）を呼んで読んだ物（`482_125_source.py` の `BandF`）：**CCD ではない**。
+模型：88・89 節の帯の並進（Y7 の型、N = 32、a = 0、提供側の値、波数 m = 4 の成分：u・v の cos・sin の 4 本の線 × n 個）。運ぶ流れは `U = (1, 0)`（線ごとの輪の流束 F > 0）。拘束 `D u = 0`（`Z` ＝ D の零空間の基底）。
+式（90.1 節。1 ステップ、`m₀ → m₁`、θ ∈ [0, 1]。圧力の力 π〔ステップで積分した物〕は、ステップの間 一定と置く）
+  制御体積の中の式：`(m u)′ = F_in c − F_out u − π`、`m′ = F_in − F_out` ⇒ `m u′ = F_in (c_eff − u)`、`c_eff = c − π/F_in`。
+  閉じた解：`u(θ) − c_eff = (u₀ − c_eff)/μ(θ)`、`μ = (m/m₀)^p`、`p = F_in/(F_in − F_out)`。時間平均 `⟨1/μ^q⟩ = I_q = (1 − e^{−β_q L})/β_q`、`β_q = ((q − 1)F_in + F_out)/m₀`、`L = ln(m₁/m₀)/(m₁/m₀ − 1)`。`W = I_1`、`W₂ = I_2`。
+  渡す値：`v = ⟨u⟩ = (1 − W) c + W u₀ − X π`、`X = (1 − W)/F_in`、`c_i = v_{i−1}`。終わりの値：`m₁u₁* = m₀u₀ + F_in c − F_out v − π`（保存の形）。
+  エネルギーの収支（補題 127-1 の式）：`E(u₁*) − E(u₀) = −Σ ½F_in⟨(c − u)²⟩ − Σ ½F_out(⟨u²⟩ − v²) − vᵀπ`。
+    `⟨(c − u)²⟩ = (π/F_in)² − 2(π/F_in)(u₀ − c_eff)W + (u₀ − c_eff)²W₂`、`⟨u²⟩ − v² = (u₀ − c_eff)²(W₂ − W²)`。
+  拘束の置き方（3 つ。どれも「模型で比べる形」で、候補ではない）
+    形 P：拘束を、渡す値に置く（`D v = 0`、`π ⊥ Z`）。その後、終わりの値を、質量 m₁ の内積で `D u₁ = 0` へ直交に射影（(A1m) の拘束の置き方と同じ）。`vᵀπ = 0` なので、収支の右辺は 0 以下（補題 127-1）。
+    形 Q：拘束を、終わりの値に置く（`D u₁ = 0` を、同じ 1 つの π で）。射影は無い。圧力の仕事 `−vᵀπ` が 0 とは限らない。
+    形 R：拘束なしの式（89 節）で進めてから、質量 m₁ の内積で射影（運ぶ項と拘束を分ける）。
+  補題 127-2（向きの混じった輪）：面ごとに流束の符号が違ってもよい。入る面の値は、その面の上流の制御体積の渡す値。`F_in`・`F_out` は、入る・出る流束の合計、c は入る流束で重みを付けた平均。
+    `E₁ − E₀ = −Σ_面 ½|F|⟨(v_上流 − u_下流)²⟩ − Σ_面 ½|F|(⟨u_上流²⟩ − v_上流²) ≤ 0`。
+道具の行（`--tools`）
+  (K1) 力つきの閉じた解の式の、既知の答え：制御体積 1 つ・乱数 200 組（`m₀, F_in, F_out, u₀, c, π`）で、`m(θ)u′ = F_in(c − u) − π` を RK4（20000 分割）で積分した時間平均・2 乗の時間平均・終わりの値と、式（W・W₂・X・保存の式）の差（相対）≤ 1e-7。
+       感度：X を 0 にした式（力を平均に入れない）との差が 1e-3 以上。
+  (K2) 模型の作り：`‖Zᵀ G‖`（試作の勾配の像が Z に直交）≤ 1e-10、u の線の一様な場が `D` の零空間（≤ 1e-12）、流束の最小 > 0（密度比 100・C = 1/4・全てのステップ）。
+  (K3) 補題 127-1 の収支：形 P の 1 ステップで `E(u₁*) − E(u₀) + ΣD_空間 + ΣD_散らばり` の残り（÷ E₀）≤ 1e-10、`|vᵀπ|/E₀` ≤ 1e-10（密度比 100・1e3、C = 1/4・1/16、全てのステップ、乱数の `u₀` 5 つ〔発散 0 でない物も〕）。
+       感度：散らばりの項を落とした時の残りが 1e-6 以上の組が在る。
+  (K4) 既知の答え：密度比 1 で、形 P・Q・R の 1 ステップの写像は、拘束なしの式（89 節の `exact_ring`）を発散 0 の場に当てた物と同じ（差 ≤ 1e-9）。密度比 1 の逐次の差の比（C = 1/4 → 1/8 → 1/16 → 1/32、擾乱 S）が [3.8, 4.2]。
+  (K5) 補題 127-2 の式（向きの混じった輪）の既知の答え：(i) 全ての面が正の向きなら `exact_ring` と同じ（≤ 1e-12）。(ii) 向きの混じった輪 20 組で、渡す値・終わりの値が、制御体積ごとの式を RK4 で積分した物と合う（相対 ≤ 1e-7）。
+  (S1 感度) 次数の物差しが 1 次を見る：陰的 Euler（`BandF.step(…, "IE")`）の逐次の差の比（密度比 10・擾乱 S、C = 1/8 → 1/16 → 1/32）が 3 以下。
+  (S2 感度) ノルムの物差しが増幅を見る：形 R の射影を、質量を入れない Euclid の射影に替えた物（既知の違反）の、1 ステップの質量のノルムの最大 − 1 が 1e-3 以上（密度比 100・C = 1/4）。
+  (M0) 最小の組（印字）：密度比 10。形 (A1m)・P・Q・R の、比の並び（C = 1/2 〜 1/512）、ノルムの最大 − 1、損失の内訳。
+見込み：下の PRED。**段 1（このコミット）は、補題の見込み E0〜E2 だけ。数の見込み（密度比 100・1e3 の比、形 Q のノルム、損失の比）は、M0 の後に、段 2 で足して固定する。**
+"""
+from __future__ import annotations
+
+import importlib.util
+import math
+import os
+import sys
+
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
+
+import numpy as np  # noqa: E402
+
+_here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _here)
+sys.path.insert(0, os.path.dirname(os.path.dirname(_here)))
+from _template import entry10  # noqa: E402
+
+
+def _load(name, fn):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(_here, fn))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+P125 = _load("p125", "482_125_source.py")
+P126 = _load("p126", "482_126_fast_variable.py")
+TY = "帯の並進の模型（拘束つき・提供側・局所の閉じた解の時間平均を渡す式）"
+TYR = "向きの混じった輪（1 次元・拘束なし）"
+FIX = {"配置": "Y7 の型（帯の幅 N/4・U = (1, 0)・周期・格子にそろう平らな帯）1 つ", "格子": "N = 32（固定）", "波数": "m = 4", "帯の位置": "a = 0",
+       "運ぶ値": "提供側", "粘性": "0", "擾乱": "線形"}
+
+TOOLS = {
+    "K1": {"長さ": "該当しない：制御体積 1 つ・乱数 200 組、1 ステップ（RK4 20000 分割）"},
+    "K2": {"長さ": "N = 32、密度比 100、C = 1/4、全てのステップ"},
+    "K3": {"長さ": "N = 32、密度比 100・1e3、C = 1/4・1/16、全てのステップ"},
+    "K4": {"長さ": "N = 32、密度比 1、C = 1/4〜1/32、1 セル"},
+    "K5": {"長さ": "該当しない：制御体積 6 個の輪 20 組、1 ステップ"},
+    "S1 感度": {"長さ": "N = 32、C = 1/8・1/16・1/32、1 セル"},
+    "S2 感度": {"長さ": "N = 32、密度比 100、C = 1/4、全てのステップ"},
+    "M0": {"長さ": "N = 32、密度比 10、C = 1/2〜1/512（印字だけ）"},
+}
+
+PRED = {
+    "E0（式の形から）形 P は、u の線の一様な場をそのまま保ち、u の線の運動量の和を保つ": {
+        "線": "N = 32・密度比 10・1e2・1e3・1e6、C = 1/4・1/16、全てのステップ：u の線（cos・sin）の一様な場 1 の像 − 1 の最大 ≤ 1e-8、"
+              "`|1ᵀ(M₁T − M₀)|`（u の線の和）÷ 質量の最大 ≤ 1e-10",
+        "見積もり": "一様な場 `u₀ = 1`（u の線）は発散 0：`v = 1`・`π = 0` が式を満たす。`π ⊥ Z` で、u の線の一様な場は Z の中なので、圧力は u の線の運動量の和を変えない（90.1 節）",
+        "感度": "S2 感度",
+        "時刻": "該当しない（1 ステップの写像）",
+        "退化": "無い",
+        "床": "該当しない：丸めの残りを読む行",
+        "型": [TY],
+        "固定": dict(FIX, 形="P"),
+        "軸": {"密度比": [10.0, 1e6]},
+        "最小": {TY: "該当しない：見積もりではなく、式の形（一様な場は解）"},
+    },
+    "E1（補題 127-1）形 P の 1 ステップは、質量のノルムを増やさない（密度比 10〜1e6）": {
+        "線": "N = 32・密度比 10・1e2・1e3・1e4・1e5・1e6、C = 1/4・1/16・1/32、全てのステップ：g の上の写像の 2 ノルム − 1 ≤ 1e-9（全ての `u₀`：発散 0 でない物も含む）",
+        "見積もり": "収支 `E(u₁*) − E(u₀) = −Σ½F_in⟨(c − u)²⟩ − Σ½F_out(⟨u²⟩ − v²) − vᵀπ`。形 P は `v ∈ Z`・`π ⊥ Z` なので `vᵀπ = 0`。終わりの射影は、質量 m₁ の内積で直交（90.2 節）",
+        "感度": "S2 感度",
+        "時刻": "該当しない（1 ステップの写像）",
+        "退化": "無い",
+        "床": "該当しない：補題の不等式の確かめ",
+        "型": [TY],
+        "固定": dict(FIX, 形="P"),
+        "軸": {"密度比": [10.0, 1e6]},
+        "最小": {TY: "該当しない：見積もりではなく、補題（収支の式）"},
+    },
+    "E2（補題 127-2）面ごとに流束の向きが混じっても、局所の閉じた解の式の 1 ステップは、エネルギーを増やさない": {
+        "線": "制御体積 6 個の輪・乱数 2000 組（質量 1e-2〜1、面の流束は符号つき・大きさは両隣の質量の 0.45 倍以下。全ての組で、正と負の面が混じる）：`(E₁ − E₀)/E₀` の最大 ≤ 1e-12",
+        "見積もり": "制御体積ごと：`(½mu²)′ = Σ_入 ½F c² − Σ_出 ½F u² − Σ_入 ½F(c − u)²`。面ごとに、出る側の `½F⟨u²⟩` と、入る側の `½F v²` の差は Jensen で 0 以上（90.2 節）",
+        "感度": "S2 感度",
+        "時刻": "該当しない（1 ステップの写像）",
+        "退化": "正と負の面が混じらない組は数えない",
+        "床": "該当しない：補題の不等式の確かめ",
+        "型": [TYR],
+        "固定": "無い：乱数の輪の代数で、帯の配置に依らない",
+        "軸": {"質量の比": [1e-2, 1.0]},
+        "最小": {TYR: "該当しない：見積もりではなく、補題（面ごとの Jensen）"},
+    },
+}
+
+
+# ---------------------------------------------------------------- 式
+def _avg(beta, Lg):
+    """`(1 − e^{−β L})/β`（β → 0 で L）。"""
+    big = np.abs(beta) > 1e-12
+    return np.where(big, -np.expm1(-beta * Lg) / np.where(big, beta, 1.0), Lg)
+
+
+def _Lg(m0, m1):
+    d = m1 / m0 - 1.0
+    sm = np.abs(d) < 1e-8
+    return np.where(sm, 1.0 - 0.5 * d, np.log1p(d) / np.where(sm, 1.0, d))
+
+
+def coef(m0, m1, Fin, Fout):
+    """(W, W₂, X)：渡す値・2 乗の時間平均・力の係数。"""
+    Lg = _Lg(m0, m1)
+    W = _avg(Fout / m0, Lg)
+    W2 = _avg((Fin + Fout) / m0, Lg)
+    X = (1.0 - W) / Fin
+    return W, W2, X
+
+
+class Step:
+    """帯の模型の 1 ステップ（速度 u の上、4n）。"""
+
+    def __init__(self, B, k):
+        n = B.n
+        self.B, self.n = B, n
+        self.m0, self.m1, self.F = B.mass(k), B.mass(k + 1), B.flux(k)
+        self.R = np.kron(np.eye(4), np.roll(np.eye(n), 1, axis=0))        # (R w)_i = w_{i−1}（線ごと）
+        self.Fin = self.R @ self.F
+        self.W, self.W2, self.X = coef(self.m0, self.m1, self.Fin, self.F)
+        I = np.eye(4 * n)
+        self.GF = np.diag(self.F) - self.R @ np.diag(self.F)             # (G_F v)_i = F_i v_i − F_{i−1} v_{i−1}
+        self.Av = I - np.diag(1.0 - self.W) @ self.R                      # A_v v = W u₀ − X π
+        self.Z = B.Z
+
+    def proj1(self):
+        Z, m1 = self.Z, self.m1
+        return Z @ np.linalg.solve((Z.T * m1[None, :]) @ Z, Z.T * m1[None, :])
+
+    def free(self):
+        """拘束なし（89 節）：(T₀〔u₁ = T₀u₀〕, V₀〔v = V₀u₀〕)。"""
+        V0 = np.linalg.solve(self.Av, np.diag(self.W))
+        return (np.diag(self.m0) - self.GF @ V0) / self.m1[:, None], V0
+
+    def parts(self, form):
+        """返す：dict(T〔u₁ = T u₀〕, V〔v = V u₀〕, Pi〔π = Pi u₀〕, Ts〔射影の前の u₁* = Ts u₀〕)。"""
+        Z, I = self.Z, np.eye(4 * self.n)
+        if form == "P":
+            K = Z.T @ ((self.Av @ Z) / self.X[:, None])
+            V = Z @ np.linalg.solve(K, Z.T * (self.W / self.X)[None, :])
+            Pi = (np.diag(self.W) - self.Av @ V) / self.X[:, None]
+            Ts = (np.diag(self.m0) - self.GF @ V - Pi) / self.m1[:, None]
+            return {"T": self.proj1() @ Ts, "V": V, "Pi": Pi, "Ts": Ts}
+        T0, V0 = self.free()
+        if form == "Q":
+            Vx = np.linalg.solve(self.Av, np.diag(self.X))
+            Bm = (I - self.GF @ Vx) / self.m1[:, None]                    # u₁ = T₀u₀ − Bm π
+            Bi = np.linalg.inv(Bm)
+            Y = np.linalg.solve(Z.T @ Bi @ Z, Z.T @ Bi @ T0)
+            T = Z @ Y
+            Pi = Bi @ (T0 - T)
+            return {"T": T, "V": V0 - Vx @ Pi, "Pi": Pi, "Ts": T, "cond": float(np.linalg.cond(Bm))}
+        if form == "R":
+            return {"T": self.proj1() @ T0, "V": V0, "Pi": np.zeros_like(T0), "Ts": T0}
+        if form == "Rbad":                                                # 既知の違反：質量を入れない射影
+            return {"T": Z @ Z.T @ T0, "V": V0, "Pi": np.zeros_like(T0), "Ts": T0}
+        raise ValueError(form)
+
+    def gmap(self, form):
+        s0, s1 = np.sqrt(self.m0), np.sqrt(self.m1)
+        return s1[:, None] * self.parts(form)["T"] / s0[None, :]
+
+
+def gstep(B, k, form):
+    if form in ("A1m", "IE"):
+        return B.step(k, 1.0, form, constrained=True)
+    return Step(B, k).gmap(form)
+
+
+def march(ratio, C, ic, form, n=32, m=4):
+    B = P125.get(n, ratio, m, C)
+    g = np.sqrt(B.mass(0)) * B.x0(ic)
+    n0 = float(np.linalg.norm(g))
+    for k in range(B.nc):
+        g = gstep(B, k, form) @ g
+    return B.Sb @ g / n0
+
+
+def seq(ratio, ic, form, Cs):
+    xs = [march(ratio, C, ic, form) for C in Cs]
+    return [float(np.linalg.norm(xs[j] - xs[j + 1])) for j in range(len(Cs) - 1)]
+
+
+def rat(d):
+    return [d[j] / d[j + 1] if d[j + 1] > 0 else float("inf") for j in range(len(d) - 1)]
+
+
+def _r(v, f="%.2f"):
+    return "・".join(f % x for x in v)
+
+
+def norm_max(ratio, C, form, n=32, m=4):
+    B = P125.get(n, ratio, m, C)
+    return max(float(np.linalg.norm(gstep(B, k, form), 2)) for k in range(B.nc))
+
+
+def budget(st, u0):
+    """形 P の 1 ステップの収支（u₀ について）。返す：dict(E0, Es〔射影の前〕, E1, Dsp, Dj, vpi)。"""
+    p = st.parts("P")
+    v, pi, us, u1 = p["V"] @ u0, p["Pi"] @ u0, p["Ts"] @ u0, p["T"] @ u0
+    c = st.R @ v
+    a = u0 - (c - pi / st.Fin)
+    q = pi / st.Fin
+    dsp = 0.5 * st.Fin * (q * q - 2.0 * q * a * st.W + a * a * st.W2)
+    dj = 0.5 * st.F * a * a * (st.W2 - st.W ** 2)
+    return {"E0": 0.5 * float(st.m0 @ (u0 * u0)), "Es": 0.5 * float(st.m1 @ (us * us)), "E1": 0.5 * float(st.m1 @ (u1 * u1)),
+            "Dsp": float(dsp.sum()), "Dj": float(dj.sum()), "vpi": float(v @ pi), "dmin": float(min(dsp.min(), dj.min()))}
+
+
+def losses(ratio, C, ic, n=32, m=4):
+    """形 P の、1 セル分の損失の内訳（÷ 始めのエネルギー）。返す：dict(全体, 空間, 散らばり, 射影)。(A1m) の全体も。"""
+    B = P125.get(n, ratio, m, C)
+    u = B.x0(ic)
+    E00 = 0.5 * float(B.mass(0) @ (u * u))
+    acc = {"空間": 0.0, "散らばり": 0.0, "射影": 0.0}
+    for k in range(B.nc):
+        st = Step(B, k)
+        b = budget(st, u)
+        acc["空間"] += b["Dsp"] / E00
+        acc["散らばり"] += b["Dj"] / E00
+        acc["射影"] += (b["Es"] - b["E1"]) / E00
+        u = st.parts("P")["T"] @ u
+    acc["全体"] = 1.0 - 0.5 * float(B.mass(B.nc) @ (u * u)) / E00
+    xa = march(ratio, C, ic, "A1m")
+    acc["A1m"] = 1.0 - float(xa @ xa)
+    return acc
+
+
+# ---------------------------------------------------------------- 向きの混じった輪（補題 127-2）
+def signed_ring(m0, F):
+    """輪（面 i：制御体積 i と i + 1 の間。F_i > 0 なら i → i + 1）。返す：(T, Vm, m₁, 入る流束の合計, 出る流束の合計)。"""
+    n = len(m0)
+    Fp, Fm = np.maximum(F, 0.0), np.maximum(-F, 0.0)
+    Rm, Rp = np.roll(np.eye(n), 1, axis=0), np.roll(np.eye(n), -1, axis=0)   # (Rm w)_i = w_{i−1}、(Rp w)_i = w_{i+1}
+    Ain = np.diag(Rm @ Fp) @ Rm + np.diag(Fm) @ Rp                         # (Ain v)_i = Σ_入 |F| v_上流
+    fin = Rm @ Fp + Fm
+    fout = Fp + Rm @ Fm
+    m1 = m0 + fin - fout
+    Lg = _Lg(m0, m1)
+    W = _avg(fout / m0, Lg)
+    has = fin > 1e-14
+    Cb = np.where(has[:, None], Ain / np.where(has, fin, 1.0)[:, None], 0.0)   # c = Cb v（入る流束の重みの平均）
+    Wn = np.where(has, W, 1.0)                                             # 入る流束が無い制御体積：u は一定
+    Vm = np.linalg.solve(np.eye(n) - np.diag(1.0 - Wn) @ Cb, np.diag(Wn))
+    T = (np.diag(m0) + Ain @ Vm - np.diag(fout) @ Vm) / m1[:, None]
+    return T, Vm, m1, fin, fout
+
+
+def _rand_signed(rng, n=6):
+    while True:
+        m0 = 10 ** rng.uniform(-2.0, 0.0, n)
+        F = rng.uniform(0.05, 0.45, n) * np.minimum(m0, np.roll(m0, -1)) * rng.choice([-1.0, 1.0], n)
+        if (F > 0).any() and (F < 0).any():
+            return m0, F, rng.standard_normal(n)
+
+
+def _rk4(f, u0, steps=20000):
+    """返す：(終わりの値, 時間平均, 2 乗の時間平均)（Simpson）。"""
+    h = 1.0 / steps
+    U = np.empty((steps + 1,) + u0.shape)
+    U[0] = u = u0.copy()
+    for j in range(steps):
+        th = j * h
+        k1 = f(th, u)
+        k2 = f(th + 0.5 * h, u + 0.5 * h * k1)
+        k3 = f(th + 0.5 * h, u + 0.5 * h * k2)
+        k4 = f(th + h, u + h * k3)
+        u = u + (h / 6.0) * (k1 + 2 * k2 + 2 * k3 + k4)
+        U[j + 1] = u
+    w = np.ones(steps + 1)
+    w[1:-1:2], w[2:-1:2] = 4.0, 2.0
+    w *= h / 3.0
+    return u, w @ U, w @ (U * U)
+
+
+# ---------------------------------------------------------------- 道具の行
+CS = tuple(2.0 ** -j for j in range(1, 10))
+CP = (0.25, 0.125, 0.0625, 0.03125)                                       # 実用の刻み
+FORMS = (("A1m", "(A1m)"), ("P", "形 P"), ("Q", "形 Q"), ("R", "形 R"))
+
+
+def tools():
+    ok = {}
+    rng = np.random.default_rng(1270)
+    ns = 200
+    m0 = 10 ** rng.uniform(-2.0, 0.0, ns)
+    fin = rng.uniform(0.05, 1.0, ns)
+    fout = rng.uniform(0.0, 0.9, ns) * m0
+    u0, c, pi = rng.standard_normal(ns), rng.standard_normal(ns), 0.3 * rng.standard_normal(ns)
+    m1 = m0 + fin - fout
+    W, W2, X = coef(m0, m1, fin, fout)
+    ue, mu, mu2 = _rk4(lambda th, u: (fin * (c - u) - pi) / (m0 + (fin - fout) * th), u0)
+    ce = c - pi / fin
+    v = (1 - W) * c + W * u0 - X * pi
+    u1 = (m0 * u0 + fin * c - fout * v - pi) / m1
+    sc = np.abs(u0) + np.abs(c) + np.abs(pi / fin)
+    e1 = max(float((np.abs(mu - v) / sc).max()), float((np.abs(ue - u1) / sc).max()),
+             float((np.abs(mu2 - (ce * ce + 2 * ce * (u0 - ce) * W + (u0 - ce) ** 2 * W2)) / (sc * sc)).max()))
+    s1 = float((np.abs((1 - W) * c + W * u0 - mu) / sc).max())
+    ok["K1"] = e1 <= 1e-7 and s1 >= 1e-3
+    print("(K1) 力つきの閉じた解の式 − RK4（乱数 200 組：時間平均・2 乗の時間平均・終わりの値。相対）：差の最大 %.1e。感度：力を平均に入れない式との差 %.2e  %s" % (e1, s1, "当たり" if ok["K1"] else "外れ"))
+
+    B = P125.get(32, 100.0, 4, 0.25)
+    _D, G = B.md.DG()
+    zg = float(np.abs(B.Z.T @ G).max() / np.abs(G).max())
+    one = np.zeros(4 * 32)
+    one[:32] = 1.0
+    du = float(np.abs(B.D @ one).max())
+    fmin = min(float(B.flux(k).min()) for k in range(B.nc))
+    ok["K2"] = zg <= 1e-10 and du <= 1e-12 and fmin > 0
+    print("(K2) `‖Zᵀ G‖ ÷ ‖G‖` %.1e、u の線の一様な場の発散 %.1e、流束の最小 %.3e（> 0）  %s" % (zg, du, fmin, "当たり" if ok["K2"] else "外れ"))
+
+    e3, e3v, s3, dmin = 0.0, 0.0, 0.0, np.inf
+    for ratio in (100.0, 1e3):
+        for C in (0.25, 0.0625):
+            B = P125.get(32, ratio, 4, C)
+            for k in range(B.nc):
+                st = Step(B, k)
+                for j in range(5):
+                    u = rng.standard_normal(4 * 32) if j < 3 else B.Z @ rng.standard_normal(B.Z.shape[1])
+                    b = budget(st, u)
+                    e3 = max(e3, abs(b["Es"] - b["E0"] + b["Dsp"] + b["Dj"]) / b["E0"])
+                    e3v = max(e3v, abs(b["vpi"]) / b["E0"])
+                    s3 = max(s3, abs(b["Es"] - b["E0"] + b["Dsp"]) / b["E0"])
+                    dmin = min(dmin, b["dmin"] / b["E0"])
+    ok["K3"] = e3 <= 1e-10 and e3v <= 1e-10 and s3 >= 1e-6 and dmin >= -1e-12
+    print("(K3) 形 P の収支 `E(u₁*) − E(u₀) + ΣD_空間 + ΣD_散らばり` の残り ÷ E₀ %.1e、`|vᵀπ|/E₀` %.1e。感度：散らばりの項を落とした時の残りの最大 %.2e。散逸の項の最小 ÷ E₀ %.1e  %s"
+          % (e3, e3v, s3, dmin, "当たり" if ok["K3"] else "外れ"))
+
+    e4 = 0.0
+    B = P125.get(32, 1.0, 4, 0.25)
+    for k in range(B.nc):
+        st = Step(B, k)
+        T0 = st.free()[0]
+        for form in ("P", "Q", "R"):
+            e4 = max(e4, float(np.abs((st.parts(form)["T"] - T0) @ B.Z).max()))
+    r4 = {form: rat(seq(1.0, "S", form, CP)) for form in ("P", "Q", "R")}
+    ok["K4"] = e4 <= 1e-9 and all(3.8 <= x <= 4.2 for v_ in r4.values() for x in v_)
+    print("(K4) 密度比 1：形 P・Q・R − 拘束なしの式（発散 0 の場の上）の差の最大 %.1e。比（C = 1/4 → 1/32、擾乱 S）：P %s、Q %s、R %s  %s"
+          % (e4, _r(r4["P"]), _r(r4["Q"]), _r(r4["R"]), "当たり" if ok["K4"] else "外れ"))
+
+    e5a = 0.0
+    for _ in range(20):
+        m0_, m1_, F_, u0_ = P126._rand_ring(rng)
+        T_, Vm_ = signed_ring(m0_, F_)[:2]
+        Te, Ve = P126.exact_ring(m0_, m1_, F_)
+        e5a = max(e5a, float(np.abs(T_ - Te).max()), float(np.abs(Vm_ - Ve).max()))
+    e5b = 0.0
+    for _ in range(20):
+        m0_, F_, u0_ = _rand_signed(rng)
+        T_, Vm_, m1_, fi, fo = signed_ring(m0_, F_)
+        v_ = Vm_ @ u0_
+        Fp, Fm = np.maximum(F_, 0.0), np.maximum(-F_, 0.0)
+        ain = np.roll(Fp, 1) * np.roll(v_, 1) + Fm * np.roll(v_, -1)       # Σ_入 |F| v_上流
+        ue, mu, _ = _rk4(lambda th, u: (ain - fi * u) / (m0_ + (fi - fo) * th), u0_)
+        sc_ = float(np.abs(u0_).max())
+        e5b = max(e5b, float(np.abs(mu - v_).max()) / sc_, float(np.abs(ue - T_ @ u0_).max()) / sc_)
+    ok["K5"] = e5a <= 1e-12 and e5b <= 1e-7
+    print("(K5) 向きの混じった輪の式：全て正の向きの時の `exact_ring` との差 %.1e。向きの混じった輪 20 組の RK4 との差（渡す値・終わりの値。相対）%.1e  %s" % (e5a, e5b, "当たり" if ok["K5"] else "外れ"))
+
+    d = seq(10.0, "S", "IE", (0.125, 0.0625, 0.03125))
+    ok["S1 感度"] = d[1] > 0 and d[0] / d[1] <= 3.0
+    print("(S1 感度) 陰的 Euler・密度比 10・擾乱 S：比 %.2f  %s" % (d[0] / d[1], "当たり" if ok["S1 感度"] else "外れ"))
+    nb = norm_max(100.0, 0.25, "Rbad") - 1.0
+    ok["S2 感度"] = nb >= 1e-3
+    print("(S2 感度) 質量を入れない射影（既知の違反）・密度比 100・C = 1/4：1 ステップの質量のノルムの最大 − 1 = %+.3e  %s" % (nb, "当たり" if ok["S2 感度"] else "外れ"))
+
+    m0_print(10.0)
+    ok["M0"] = True
+    return ok
+
+
+def m0_print(ratio, tag="(M0) "):
+    for ic in ("L", "S"):
+        for form, nm in FORMS:
+            d = seq(ratio, ic, form, CS)
+            print("%s密度比 %.0e・擾乱 %s・%s：比（C = 1/2 → … → 1/512）%s｜差 %.2e → %.2e" % (tag, ratio, ic, nm, _r(rat(d)), d[0], d[-1]))
+    for form, nm in FORMS:
+        print("%s密度比 %.0e・%s：1 ステップの質量のノルムの最大 − 1：C = 1/4 %+.2e、C = 1/16 %+.2e" % (tag, ratio, nm, norm_max(ratio, 0.25, form) - 1, norm_max(ratio, 0.0625, form) - 1))
+    B = P125.get(32, ratio, 4, 0.25)
+    print("%s密度比 %.0e・形 Q の行列 `I − G_F A_v⁻¹X` の条件数の最大（C = 1/4）：%.2e" % (tag, ratio, max(Step(B, k).parts("Q")["cond"] for k in range(B.nc))))
+    for ic in ("L", "S"):
+        ref = losses(ratio, 1.0 / 512, ic)
+        for C in (0.25, 0.0625):
+            a = losses(ratio, C, ic)
+            print("%s密度比 %.0e・擾乱 %s・C = 1/%d：1 セル分の損失 ÷ E₀：形 P 全体 %.4e（空間 %.4e、散らばり %.4e、射影 %.4e）、(A1m) %.4e、細かい刻み（C = 1/512）の形 P %.4e・(A1m) %.4e"
+                  % (tag, ratio, ic, int(round(1 / C)), a["全体"], a["空間"], a["散らばり"], a["射影"], a["A1m"], ref["全体"], ref["A1m"]))
+
+
+# ---------------------------------------------------------------- 読む行
+def main():
+    keys = list(PRED)
+    res = {}
+    n = 32
+    wf, wm = 0.0, 0.0
+    for ratio in (10.0, 1e2, 1e3, 1e6):
+        for C in (0.25, 0.0625):
+            B = P125.get(n, ratio, 4, C)
+            for k in range(B.nc):
+                st = Step(B, k)
+                T = st.parts("P")["T"]
+                for b in range(2):
+                    one = np.zeros(4 * n)
+                    one[b * n:(b + 1) * n] = 1.0
+                    wf = max(wf, float(np.abs(T @ one - one).max()))
+                    wm = max(wm, float(np.abs((st.m1 * one) @ T - st.m0 * one).max() / st.m0.max()))
+    hit = wf <= 1e-8 and wm <= 1e-10
+    print("E0：形 P（密度比 10〜1e6、C = 1/4・1/16）：u の線の一様な場の像 − 1 の最大 %.1e、u の線の運動量の和の残り ÷ 質量の最大 %.1e  %s" % (wf, wm, "当たり" if hit else "外れ"))
+    res[keys[0]] = hit
+    hit, rows = True, []
+    for ratio in (10.0, 1e2, 1e3, 1e4, 1e5, 1e6):
+        w = max(norm_max(ratio, C, "P") - 1.0 for C in (0.25, 0.0625, 0.03125))
+        hit = hit and w <= 1e-9
+        rows.append("%.0e：%+.1e" % (ratio, w))
+    print("E1：形 P の 1 ステップの質量のノルムの最大 − 1（C = 1/4・1/16・1/32）：%s  %s" % ("、".join(rows), "当たり" if hit else "外れ"))
+    res[keys[1]] = hit
+    rng = np.random.default_rng(1272)
+    up, cnt = -np.inf, 0
+    for _ in range(2000):
+        m0_, F_, u0_ = _rand_signed(rng)
+        T_, _Vm, m1_, _fi, _fo = signed_ring(m0_, F_)
+        u1_ = T_ @ u0_
+        E0 = 0.5 * float(m0_ @ (u0_ * u0_))
+        up = max(up, (0.5 * float(m1_ @ (u1_ * u1_)) - E0) / E0)
+        cnt += 1
+    hit = up <= 1e-12
+    print("E2：向きの混じった輪 %d 組：`(E₁ − E₀)/E₀` の最大 %+.2e  %s" % (cnt, up, "当たり" if hit else "外れ"))
+    res[keys[2]] = hit
+    return res
+
+
+if __name__ == "__main__":
+    entry10(tools, main, {}, PRED, TOOLS, __file__)
