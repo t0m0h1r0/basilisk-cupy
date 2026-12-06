@@ -650,6 +650,22 @@ def test_gate_scope_by_syntax_tree():
         assert MC.gate_scope(bad) is None, bad
 
 
+def test_gate_scope_counts_bindings_that_are_not_assignments():
+    """C 7452165591 軽微 1・E 7452168385：代入でない束縛も数える。どれも前は最初の値 "a" を返した。"""
+    forms = ('def SCOPE():\n    pass\n', 'async def SCOPE():\n    pass\n', 'class SCOPE:\n    pass\n',
+             'import os as SCOPE\n', 'import SCOPE.sub\n', 'from x import SCOPE\n', 'from x import y as SCOPE\n',
+             'from x import *\n', 'try:\n    pass\nexcept E as SCOPE:\n    pass\n',
+             'match v:\n    case [*SCOPE]:\n        pass\n', 'match v:\n    case {**SCOPE}:\n        pass\n',
+             'match v:\n    case 1 as SCOPE:\n        pass\n', 'match v:\n    case SCOPE:\n        pass\n',
+             'def f():\n    global SCOPE\n', 'globals()["SCOPE"] = "b"\n', 'setattr(m, "SCOPE", "b")\n')
+    for form in forms:
+        assert MC.gate_scope('SCOPE = "a"\n' + form) is None, form
+    # 似ているが束縛でない物は読める（止めすぎない）
+    for ok in ('import os\n', 'from x import y as SCOPE2\n', 'x = "SCOPE は門の範囲"\n', 'print(SCOPE)\n',
+               'def f(x=SCOPE):\n    return x\n'):
+        assert MC.gate_scope('SCOPE = "a"\n' + ok) == "a", ok
+
+
 def test_gate_scope_reads_the_real_gate_on_main():
     """既知の答え：main の門のコード（prototypes/opclass.py）から SCOPE を読めて、門の SCOPE の値と同じ。"""
     path = os.path.join(ROOT, "prototypes", "opclass.py")
