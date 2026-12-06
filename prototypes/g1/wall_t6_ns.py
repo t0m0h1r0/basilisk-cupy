@@ -337,8 +337,12 @@ def border_row():
             x = inv[kx] @ np.concatenate([rng.standard_normal(m), np.zeros(n + 1)])
             lam, res = max(lam, abs(x[-1])), max(res, float(np.abs(C[kx] @ x[:m]).max()))
         bd[n] = {"lambda": lam, "Cx": res}
-    return {"rows": bd, "ok": bool(all(v["lambda"] <= TOOL_LINES["border_lambda"] and v["Cx"] <= LINE_W[n]
-                                       for n, v in bd.items()))}
+    return {"rows": bd, "ok": border_ok(bd)}
+
+
+def border_ok(bd):
+    """bd: {n: {"lambda", "Cx"}}: the border's multiplier at roundoff, the constraint within #469's line of that n."""
+    return bool(all(v["lambda"] <= TOOL_LINES["border_lambda"] and v["Cx"] <= LINE_W[n] for n, v in bd.items()))
 
 
 def _do(a):

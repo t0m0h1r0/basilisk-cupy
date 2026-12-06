@@ -257,3 +257,12 @@ def test_premise_divides_by_three():
     assert NS.words(R_fake(prem=0.0099), AMP)["premise"]["ok"]
     assert not NS.words(R_fake(prem=0.0101), AMP)["premise"]["ok"]
     assert abs(NS.words(R_fake(prem=0.005), AMP)["premise"]["value"] - 0.005) < 1e-12
+
+
+def test_border_ok_reads_the_line_of_each_n():
+    """E #586: the constraint's line is #469's of that n (1e-12 at 32 / 64, 3e-12 at 128, 6e-12 at 256)."""
+    assert NS.border_ok({32: {"lambda": 0.0, "Cx": 9e-13}, 256: {"lambda": 0.0, "Cx": 5e-12}})
+    assert not NS.border_ok({32: {"lambda": 0.0, "Cx": 2e-12}})
+    assert not NS.border_ok({64: {"lambda": 0.0, "Cx": 1.5e-12}})
+    assert NS.border_ok({128: {"lambda": 0.0, "Cx": 2.9e-12}}) and not NS.border_ok({128: {"lambda": 0.0, "Cx": 3.1e-12}})
+    assert not NS.border_ok({32: {"lambda": 2e-12, "Cx": 0.0}})
