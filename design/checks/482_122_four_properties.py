@@ -414,6 +414,57 @@ def main():
     return res
 
 
+def ie_q_step(P, t, tau, nu, theta):
+    """保存の形（質量と運動量 `q = m u`）の陰的 Euler：`m₁u₁ − m₀u₀ = Δt[−Δ(𝓕̄ ĉ(u₁)) − νK u₁ − Dᵀp]`、`D u₁ = 0`、`m₁ = m₀ − ΔtΔ𝓕̄`（𝓕̄：ステップの時間平均）。返す：g の上の写像 Φ、s₀、s₁。"""
+    D, K = P["D"], P["K"]
+    m0, m1 = Q.exact_m(P, t), Q.exact_m(P, t + tau)
+    Fbar = (P["IF"](t + tau) - P["IF"](t)) / tau
+    Lq = Q.Lmat(Fbar, theta) - 0.5 * np.diag(Q.dflux(Fbar)) - nu * K            # −Δ(𝓕 ĉ(u)) − νK u
+    big = np.zeros((NC + MC, NC + MC))
+    big[:NC, :NC] = np.diag(m1) - tau * Lq
+    big[:NC, NC:] = tau * D.T
+    big[NC:, :NC] = D
+    rhs = np.zeros((NC + MC, NC))
+    rhs[:NC] = np.diag(m0)
+    Pu = np.linalg.solve(big, rhs)[:NC]                                          # u₁ = Pu u₀
+    s0, s1 = np.sqrt(m0), np.sqrt(m1)
+    return (s1[:, None] * Pu) / s0[None, :], s0, s1
+
+
+def measure_ie():
+    """測るだけ：保存の形の陰的 Euler（1 次）の行（表の比べの行）。"""
+    for kind, P in (("滑らか", Q.model()), ("帯・r = 1e3", Q.model("band", 1e3)), ("帯・r = 1e6", Q.model("band", 1e6))):
+        for th in (0.0, 1.0):
+            row = []
+            for st in (4, 16):
+                tau = T_END / st
+                w = [0.0, 0.0, 0.0]
+                for k in range(st):
+                    Phi, s0, s1 = ie_q_step(P, k * tau, tau, 0.0, th)
+                    w = [max(w[0], float(np.linalg.norm(Phi @ Q.pi0(P, s0), 2)) - 1), max(w[1], float(np.linalg.norm(Q.pi0(P, s0) @ (Phi.T @ s1 - s0)) / np.linalg.norm(s0))),
+                         max(w[2], float(np.abs((Phi @ s0) / s1 - 1).max()))]
+                row.append("%d：ノルム − 1 %+.1e・運動量 %.1e・一様な流れ %.1e" % (st, w[0], w[1], w[2]))
+            print("陰的 Euler（保存の形）・%s・θ = %.0f・ν = 0：%s" % (kind, th, "、".join(row)))
+    P = Q.model()
+    ru = Q.ref_u(P, 0.05, 0.0)
+    e = []
+    for st in (16, 32, 64):
+        tau = T_END / st
+        s = np.sqrt(Q.exact_m(P, 0.0))
+        g = Q.pi0(P, s) @ (s * P["u0"])
+        for k in range(st):
+            Phi, s0, s1 = ie_q_step(P, k * tau, tau, 0.05, 0.0)
+            g = Phi @ g
+        e.append(float(np.abs(g / s1 - ru).max()))
+    s = np.sqrt(Q.exact_m(P, 0.0))
+    Pi = Q.pi0(P, s)
+    Kg = Pi @ (P["K"] / s[:, None] / s[None, :]) @ Pi
+    w = np.linalg.eigh(0.5 * (Kg + Kg.T))[1][:, -1]
+    Phi = ie_q_step(P, 0.0, T_END / 8, 1e6, 0.0)[0]
+    print("陰的 Euler（保存の形）・滑らか・ν = 0.05・θ = 0：時間の誤差 %s（比 %.3f・%.3f）。硬い粘性の成分の倍率 %.4f"
+          % ("・".join("%.3e" % x for x in e), e[0] / e[1], e[1] / e[2], float(np.linalg.norm(Phi @ w) / np.linalg.norm(w))))
+
+
 def measure_leak():
     """測るだけ：(A1) の、質量と運動量の余りの大きさと符号（解ける範囲）。"""
     for name in ("S-b", "L3C", "R2A", "S-a", "G2"):
@@ -434,4 +485,4 @@ def measure_leak():
 
 
 if __name__ == "__main__":
-    entry9(tools, main, {"leak": measure_leak}, PRED, TOOLS, __file__)
+    entry9(tools, main, {"leak": measure_leak, "ie": measure_ie}, PRED, TOOLS, __file__)
