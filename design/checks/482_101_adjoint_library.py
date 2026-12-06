@@ -16,7 +16,7 @@ A の模型の代わりではない（格子 2 つ・位相 1 つ・比 1 つだ
     (T1) 既知の答え：`T = I`（2 点の流束・抵抗の形＝基準）にすると、解の誤差の傾き（n = 96 → 176、位相 (0.4, 0.8)、比 10）が 2 ± 0.35。
     (S1 感度) 対称の物差し：勾配の側を `Tᵀ` でなく `T` にした形（随伴でない）は、`‖L − Lᵀ‖/‖L‖` が 1e-3 以上。
     (M0 最小の組：値を出すだけ) 随伴の対 + ライブラリの閉じ方で、同じ組（n = 96 → 176、位相 (0.4, 0.8)、比 10）の、解の誤差の傾き（全領域・最大ノルム）。
-  `--read`：見込みは PRED（構造だけ）。 `--measure flux`：〔順 101 (i) の最小の組〕解と流束の誤差を、界面の際・内部・全体の L2 に分けた値（測るだけ。位相 1 つ・比 10・格子 4 つ）。
+  `--read`：見込みは PRED（構造だけ）。 `--measure grad`：〔順 104 (a) の最小の組〕界面の際の勾配を 3 つの道で（式の流束 ÷ β／解の 2 点の差／解に片側の CCD の 1 階）。 `--measure flux`：〔順 101 (i) の最小の組〕解と流束の誤差を、界面の際・内部・全体の L2 に分けた値（測るだけ。位相 1 つ・比 10・格子 4 つ）。
 
 実行の記録
   `--tools` 1 回目（コミット 47df8cc）：**(T1) 外れ**（基準の傾き 0.99、誤差 8.6e-2）。D の組み方の誤り：差の行列 `Dm` の向きが逆（`roll(−1)`）で、区間の番号と抵抗 `R_g` が 1 つずれていた。
@@ -216,5 +216,55 @@ def main_flux():
             print("%s %s：%s ｜ 傾き %s" % ("基準（T = I）" if mode == "identity" else "随伴の対 + ライブラリの閉じ方", nm, "・".join("%.2e" % z for z in v), "・".join("%.2f" % z for z in sl)))
 
 
+def main_grad():
+    """測るだけ（順 104 (a) の最小の組）：界面の際の勾配を、3 つの道で。位相 (0.4, 0.8)、比 10、格子 4 つ。**勾配は相ごと（片側の値だけ）**。
+    (1) 式の流束 ÷ β（各相の中の区間）。(2) 数値解の 2 点の差 ÷ h（各相の中の区間。界面をまたがない）。(3) 数値解に、相ごとにライブラリの片側の CCD の 1 階を当てた物（節点）。
+    厳密な値：区間の中点・節点の u′ = F/β。際＝切られた区間から 10 以内。"""
+    from basilisk_cupy.discretization.ccd import ccd_matrices
+    grids = (96, 176, 256, 336)
+    ph, r = PH[1], 10.0
+    for mode, nm in (("identity", "基準（T = I）"), ("adjoint", "随伴の対 + ライブラリの閉じ方")):
+        out = []
+        for n in grids:
+            h = 1.0 / n
+            L, b, T, info = build(n, ph, r, mode)
+            g1, g2, a1, a2, x1, x2, beta, R = info
+            x, u, f = exact(n, ph, r)
+            sol = np.linalg.lstsq(L, f - f.mean(), rcond=1e-13)[0]
+            Dm = np.eye(n) - np.roll(np.eye(n), 1, axis=0)
+            Gd = -Dm.T
+            Lp, Lm = x2 - x1, 1.0 - (x2 - x1)
+            ip = (-math.cos(W * x2) + math.cos(W * x1)) / W
+            c0 = -(ip / r - ip) / (Lp / r + Lm)
+            xm = (np.arange(n) + 0.5) / n
+            pure = np.ones(n, dtype=bool)
+            pure[[g1, g2]] = False
+            gex_face = (np.sin(W * xm) + c0) / beta                       # 相の中の区間の中点の u′
+            idx = np.arange(n)
+            dist = np.minimum(np.minimum(np.abs(idx - g1), n - np.abs(idx - g1)), np.minimum(np.abs(idx - g2), n - np.abs(idx - g2)))
+            near = (dist <= 10) & pure
+            far = (dist > 10) & pure
+            g_flux = b * (T.T @ (Gd @ sol)) / beta
+            g_diff = (Gd @ sol) / h
+            e1, e2 = np.abs(g_flux - gex_face), np.abs(g_diff - gex_face)
+            # (3) 相ごとの片側の CCD の 1 階（節点）。相 +：節点 g1+1..g2、相 −：節点 g2+1..n−1, 0..g1
+            e3n, e3f = 0.0, 0.0
+            for nodes, bk in ((list(range(g1 + 1, g2 + 1)), r), (list(range(g2 + 1, n)) + list(range(0, g1 + 1)), 1.0)):
+                D1 = ccd_matrices(len(nodes), h, "extrapolate", "extrapolate")[0]
+                gnum = D1 @ sol[nodes]
+                xn = np.array(nodes) / n
+                gexn = (np.sin(W * xn) + c0) / bk
+                en = np.abs(gnum - gexn)
+                k = np.arange(len(nodes))
+                dn = np.minimum(k, len(nodes) - 1 - k)
+                e3n, e3f = max(e3n, float(en[dn <= 10].max())), max(e3f, float(en[dn > 10].max()))
+            out.append((float(e1[near].max()), float(e1[far].max()), float(e2[near].max()), float(e2[far].max()), e3n, e3f))
+        names = ("(1) 式の流束 ÷ β・際", "(1) 同・内部", "(2) 解の 2 点の差・際", "(2) 同・内部", "(3) 解に片側の CCD の 1 階・際", "(3) 同・内部")
+        for k, lab in enumerate(names):
+            v = [o[k] for o in out]
+            sl = [math.log(v[i] / v[i + 1]) / math.log(grids[i + 1] / grids[i]) for i in range(3)]
+            print("%s %s：%s ｜ 傾き %s" % (nm, lab, "・".join("%.2e" % z for z in v), "・".join("%.2f" % z for z in sl)))
+
+
 if __name__ == "__main__":
-    entry6(tools, main, {"flux": main_flux}, PRED, TOOLS, __file__)
+    entry6(tools, main, {"flux": main_flux, "grad": main_grad}, PRED, TOOLS, __file__)
