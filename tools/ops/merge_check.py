@@ -113,8 +113,10 @@ GATE_CODE = "prototypes/opclass.py"                # the gate's code; its SHA-25
 GATE_KEYS = ("space_operator_class", "status", "need", "gate_sha256", "head", "space_ops")   # opclass.gate_output (#542)
 def gate_scope(source):
     """The gate's SCOPE (C 7449814196 minor 2), read from the gate's code by its syntax tree, not by a pattern (C: #551
-    wrote it over 2 lines in parentheses). The last top-level ``SCOPE = <str>`` whose value is string literals, possibly
-    adjacent or joined by +, else None."""
+    wrote it over 2 lines in parentheses). Safe side (E 7452105109): SCOPE must be bound exactly once in the whole module
+    (assignments of every form, augmented, in if/for/with/functions, tuple targets, chains, del all count), and that one
+    binding must be a top-level ``SCOPE = <str>`` (or annotated) whose value is str literals, adjacent or joined by +.
+    Anything else (bytes, -, f-strings, names, two bindings) is None."""
     import ast
 
     def value(node):
@@ -128,14 +130,18 @@ def gate_scope(source):
         tree = ast.parse(source)
     except (SyntaxError, ValueError):
         return None
-    found = None
+    binds = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "SCOPE"
+             and isinstance(n.ctx, (ast.Store, ast.Del))]
+    if len(binds) != 1:
+        return None
     for st in tree.body:
-        if isinstance(st, ast.Assign) and len(st.targets) == 1 and isinstance(st.targets[0], ast.Name) \
-                and st.targets[0].id == "SCOPE":
-            found = value(st.value)
-        elif isinstance(st, ast.AnnAssign) and isinstance(st.target, ast.Name) and st.target.id == "SCOPE" and st.value:
-            found = value(st.value)
-    return found
+        if isinstance(st, ast.Assign) and len(st.targets) == 1 and st.targets[0] is binds[0]:
+            return value(st.value)
+        if isinstance(st, ast.AnnAssign) and st.target is binds[0] and st.value is not None:
+            return value(st.value)
+    return None
+
+
 COMPARE_MAX = 300                                  # GitHub's compare lists at most 300 files: more is unreadable
 OPERATOR_FILE = re.compile(r"^(basilisk_cupy|prototypes|cases)/.*\.py$")
 E_NA = "該当なしの理由を確かめた"

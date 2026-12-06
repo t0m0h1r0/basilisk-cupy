@@ -639,8 +639,14 @@ def test_gate_scope_by_syntax_tree():
     assert MC.gate_scope('SCOPE = ("ab"\n         "cd")\n') == "abcd"                 # 括弧の中の隣り合う文字列
     assert MC.gate_scope('SCOPE = "ab" + \\\n    "cd"\n') == "abcd"                   # + の連結
     assert MC.gate_scope('SCOPE: str = ("a" "b")\n') == "ab"
-    assert MC.gate_scope('SCOPE = "old"\nSCOPE = "new"\n') == "new"                    # 最後の代入
-    for bad in ('SCOPE = f"x{1}"\n', 'SCOPE = NAME\n', 'X = "a"\n', 'def f(:\n', 'def f():\n    SCOPE = "in"\n'):
+    assert MC.gate_scope('SCOPE = "old"\nSCOPE = "new"\n') is None                    # 2 回の代入はあいまい（E 7452105109）
+    for bad in ('SCOPE = f"x{1}"\n', 'SCOPE = NAME\n', 'X = "a"\n', 'def f(:\n', 'def f():\n    SCOPE = "in"\n',
+                # E 7452105109 の軽微：読めない形・あいまいな形は None（止める側）
+                'SCOPE = "a" - "b"\n', 'SCOPE = b"a"\n', 'SCOPE = X = "a"\n', 'X = SCOPE = "a"\n',
+                'SCOPE = "a"\nSCOPE += "b"\n', 'SCOPE = "a"\nif x:\n    SCOPE = "b"\n',
+                'SCOPE = "a"\nSCOPE, Y = "b", 1\n', 'SCOPE = "a"\ndel SCOPE\n',
+                'SCOPE = "a"\ndef f():\n    global SCOPE\n    SCOPE = "b"\n', 'SCOPE = "a"\nfor SCOPE in "bc":\n    pass\n',
+                'SCOPE = "a" * 2\n'):
         assert MC.gate_scope(bad) is None, bad
 
 
