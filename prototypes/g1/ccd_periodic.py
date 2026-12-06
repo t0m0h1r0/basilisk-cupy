@@ -117,6 +117,7 @@ T6_PREMISE = (128, 32768)
 T6_FORMULA = 8.09e-3                          # D (056d0f5): E_s = 8.09e-3 theta^6 (signed; v is the largest): recorded
 T6_D_ERR = {32: 4.5572e-7, 48: 4.0389e-8, 64: 7.2118e-9, 96: 6.3477e-10, 128: 1.1260e-10}   # D's modal script
 #                                               (#518 f731c75, design/checks/482_111b_t6_modal.py): the values read
+T6_CLASS = "CCD から導いた作用素"                # the gate's class of the T6 runs' D0 T (#567, opclass TABLE)
 T6_BAND = (0.9, 1.1)                          # A's reading: e(N) / D's value (the M2s-3 type)
 PRED_T6 = {
     "T6-0": {"D": "75.2：T₆ の相対の誤差 ÷ θ⁶ = +8.9e-5〜+9.2e-5（θ = 0.05〜0.39 で一定）：6 次。T₆ の記号は全ての波数で 1 以上（正）。"
@@ -187,8 +188,10 @@ def t6_tools(main_record=None, n_sym=128):
     r6 = [float((T6[k] - ex[k]) / ex[k] / th[k] ** 6) for k in ks]
     r4 = float((T4[ks[0]] - ex[ks[0]]) / ex[ks[0]] / th[ks[0]] ** 4)
     pos = all(float(t_symbol(n, "T6").min()) >= 1.0 - 1e-14 for n in T6_NS)
-    out = {"T6_ratio": [min(r6), max(r6)], "T4_ratio": r4, "T6_ge_1": pos,
-           "ok_symbols": symbols_ok(min(r6), max(r6), r4, pos)}
+    a, b = symbols_t6(64), symbols_ccd(64, "T6")             # the run's path (direct) = the probed path (call)
+    same = sorted(a) == sorted(b) and all(np.array_equal(a[k], b[k]) for k in a)
+    out = {"T6_ratio": [min(r6), max(r6)], "T4_ratio": r4, "T6_ge_1": pos, "paths_equal": bool(same),
+           "ok_symbols": symbols_ok(min(r6), max(r6), r4, pos) and bool(same)}
     if main_record is not None:
         e = run_P(64, T32, "M2", "CCD", "T4")["error"]
         want = main_record["space_M2"]["errors"][1]
@@ -318,21 +321,24 @@ def ccd_d2_symbol(n):
     return ccd_symbols(n)[1]
 
 
-def ccd_symbols(n):
-    """(d1, d2): the symbols of the library's periodic CCD D1, D2 (one coupled solve; via opclass.call)."""
+def ccd_symbols(n, via_call=True):
+    """(d1, d2): the symbols of the library's periodic CCD D1, D2 (one coupled solve). via_call: through opclass.call
+    (the gate probes ccd_matrices: class CCD); False only inside symbols_t6, whose own call the gate probes instead
+    (one operator per record: a nested probed call would make the record 混成)."""
     from basilisk_cupy.discretization import ccd
-    D1, D2 = OC.call(ccd.ccd_matrices, n, 1.0 / n, "periodic", "periodic")[:2]
+    f = OC.call if via_call else (lambda g, *a: g(*a))
+    D1, D2 = f(ccd.ccd_matrices, n, 1.0 / n, "periodic", "periodic")[:2]
     return np.fft.fft(D1[:, 0]), np.fft.fft(D2[:, 0])     # circulant: the FFT of the first column
 
 
-def t_symbol(n, tmode="T4"):
+def t_symbol(n, tmode="T4", via_call=True):
     """The projection pair's T (volume average -> point value), from the CCD symbols of n points (h = 1/n):
       T4 = 1 - (h^2/24) d2                                (CCD-derived, 4th order; #552)
       T6 = 15/8 - (7/16) kappa1 cot(theta/2) - kappa2/32  (D's #518 75.2: the library's FCCD 6th-order face gradient
            applied to the primitive; kappa1 = h Im d1 (~ theta), kappa2 = -h^2 d2 (~ theta^2); one coupled solve's
            (f', f'') pair; theta = 0: 1)."""
     h = 1.0 / n
-    d1, d2 = ccd_symbols(n)
+    d1, d2 = ccd_symbols(n, via_call)
     if tmode == "T4":
         return 1.0 - (h * h / 24.0) * d2.real
     th = 2 * np.pi * np.fft.fftfreq(n)
@@ -344,11 +350,11 @@ def t_symbol(n, tmode="T4"):
     return np.where(th != 0, T, 1.0)
 
 
-def symbols_ccd(n, tmode="T4"):
+def symbols_ccd(n, tmode="T4", via_call=True):
     """G1's symbols (prototypes/g1/periodic.symbols) with T (``tmode``: T4 or T6) and the viscosity from D2_CCD."""
     S = _G1_SYMBOLS(n)
-    d2 = ccd_d2_symbol(n).real                     # real for the symmetric periodic CCD
-    T1 = t_symbol(n, tmode)
+    d2 = ccd_symbols(n, via_call)[1].real          # real for the symmetric periodic CCD
+    T1 = t_symbol(n, tmode, via_call)
     th = 2 * np.pi * np.fft.fftfreq(n)
     X = lambda a: a[:, None] + 0 * th[None, :]     # noqa: E731
     Y = lambda a: a[None, :] + 0 * th[:, None]     # noqa: E731
@@ -356,12 +362,24 @@ def symbols_ccd(n, tmode="T4"):
     return S
 
 
+def symbols_t6(n):
+    """G1's symbols with T6 (the T6 runs' P.symbols, called through opclass.call): the gate's table reads its D0 T
+    (prototypes.opclass._g1_adapter) as "CCD から導いた作用素" (staggered-T6). The library's ccd_matrices inside is called
+    directly; the T4 record's gate (tool_row) reads that call as CCD, and t6_tools checks the two paths agree."""
+    return symbols_ccd(n, "T6", via_call=False)
+
+
 def run_P(n, steps, sol, form, tmode="T4"):
     """prototypes/g1/formal.run_P with the symbols of ``form`` ("CCD" or "CD"); ``tmode``: the CCD form's T."""
     from prototypes.g1 import formal as F
     saved = P.symbols
     try:
-        P.symbols = (lambda m: symbols_ccd(m, tmode)) if form == "CCD" else _G1_SYMBOLS   # formal.run_P: P.symbols(n)
+        if form != "CCD":
+            P.symbols = _G1_SYMBOLS
+        elif tmode == "T6":
+            P.symbols = lambda m: OC.call(symbols_t6, m)                 # formal.run_P: P.symbols(n)
+        else:
+            P.symbols = lambda m: symbols_ccd(m, tmode)
         r = F.run_P(n, steps, sol)
     finally:
         P.symbols = saved
@@ -389,6 +407,14 @@ def tool_row():
         symbols_ccd(64)
     rec = OC.space_record(tr)
     return {"status": OC.gate_space(rec, "CCD")[0], "class": rec["space_operator_class"], "record": rec}
+
+
+def tool_row_t6(n=64):
+    """The T6 runs' gate: their symbols_t6 call through opclass.call, read as "CCD から導いた作用素"."""
+    with OC.trace() as tr:
+        OC.call(symbols_t6, n)
+    rec = OC.space_record(tr)
+    return {"status": OC.gate_space(rec, T6_CLASS)[0], "class": rec["space_operator_class"], "record": rec}
 
 
 def _do(a):
@@ -526,10 +552,12 @@ def main(argv=None):
     if t6:
         main_record = json.load(open(argv[3]))
         tt = t6_tools(main_record)
-        print("TOOLS T6 symbols=%s base_T4=%s %s" % (tt["ok_symbols"], tt["ok_base"], tt["T6_ratio"]), flush=True)
-        if not (tt["ok_symbols"] and tt["ok_base"]):
-            json.dump({"tool": tool, "t6_tools": tt, "word": "読まない（道具の行）"}, open(out, "w"), ensure_ascii=False,
-                      default=float, indent=1)
+        g6 = tool_row_t6()
+        print("TOOLS T6 symbols=%s base_T4=%s gate=%s %s" % (tt["ok_symbols"], tt["ok_base"], g6["status"],
+                                                           tt["T6_ratio"]), flush=True)
+        if not (tt["ok_symbols"] and tt["ok_base"] and g6["status"] == "OK" and g6["class"] == T6_CLASS):
+            json.dump({"tool": tool, "tool_t6": g6, "t6_tools": tt, "word": "読まない（道具の行）"}, open(out, "w"),
+                      ensure_ascii=False, default=float, indent=1)
             print("stage=stopped (tools)", flush=True)
             return 1
         with ProcessPoolExecutor(int(os.environ.get("WORKERS", "4"))) as ex:
@@ -540,7 +568,8 @@ def main(argv=None):
             if os.path.exists(p):
                 j = json.load(open(p))
                 r[(k[2], k[3])] = j["error"] if j["div_max"] <= LINE_DIV else None
-        res = {"tool": {x: tool[x] for x in ("status", "class")}, "t6_tools": tt, "T6": t6_words(r), "pred_T6": PRED_T6,
+        res = {"tool": {x: tool[x] for x in ("status", "class")}, "tool_t6": {x: g6[x] for x in ("status", "class")},
+               "tool_t6_record": g6["record"], "t6_tools": tt, "T6": t6_words(r), "pred_T6": PRED_T6,
                "errors": {"%d_%d" % k: v for k, v in r.items()}, "tool_record": tool["record"],
                "main_record_run_commit": main_record.get("run_commit")}
         json.dump(res, open(out, "w"), ensure_ascii=False, default=float, indent=1, sort_keys=True)

@@ -484,3 +484,59 @@ def test_t6_mutants_fail(name, old, new, monkeypatch):
     except (Exception, pytest.fail.Exception):          # noqa: BLE001
         failed = True
     assert failed, name
+
+
+# ---- #566: the T6 runs through the gate (opclass TABLE row prototypes.g1.ccd_periodic:symbols_t6) ----------------
+def check_t6_gate(run_P, monkeypatch):
+    from prototypes import opclass as OC
+    from prototypes.g1 import formal as F
+    g = C.tool_row_t6()
+    assert g["status"] == "OK" and g["class"] == C.T6_CLASS == "CCD から導いた作用素"
+    assert [o["op"] for o in g["record"]["space_ops"]] == ["prototypes.g1.ccd_periodic:symbols_t6"]  # one operator
+    a, b = C.symbols_t6(32), C.symbols_ccd(32, "T6")                     # direct inner call = the probed call
+    assert sorted(a) == sorted(b) and all(np.array_equal(a[k], b[k]) for k in a)
+    assert C.t6_tools()["paths_equal"]
+    monkeypatch.setattr(F, "run_P", lambda n, steps, sol: {"T": P.symbols(n)["Tx"]})
+    with OC.trace() as tr:
+        r6 = run_P(16, 1, "M2", "CCD", "T6")
+    ops = [o["op"] for o in OC.space_record(tr)["space_ops"]]
+    assert len(ops) == 1 and ops[0].endswith(":symbols_t6"), ops                 # the run's T6 path goes through call
+    assert np.array_equal(r6["T"], C.symbols_ccd(16, "T6")["Tx"])
+    with OC.trace() as tr:
+        run_P(16, 1, "M2", "CCD", "T4")
+    assert [o["op"] for o in OC.space_record(tr)["space_ops"]] == ["basilisk_cupy.discretization.ccd:ccd_matrices"]
+
+
+def test_t6_gate(monkeypatch):
+    check_t6_gate(C.run_P, monkeypatch)
+
+
+def test_t6_gate_counter(monkeypatch):
+    """Known counter-case: T4's symbols under the T6 row's name are not read as CCD から導いた作用素."""
+    monkeypatch.setattr(C, "symbols_t6", lambda n: C.symbols_ccd(n, "T4", via_call=False))
+    C.symbols_t6.__module__, C.symbols_t6.__qualname__ = "prototypes.g1.ccd_periodic", "symbols_t6"
+    g = C.tool_row_t6()
+    assert g["status"] != "OK" and g["class"] != C.T6_CLASS, g["class"]
+
+
+MUTANTS_T6_GATE = [
+    ("run path not through call", "            P.symbols = lambda m: OC.call(symbols_t6, m)",
+     "            P.symbols = lambda m: symbols_t6(m)"),
+    ("run path T4", "            P.symbols = lambda m: OC.call(symbols_t6, m)",
+     "            P.symbols = lambda m: OC.call(symbols_ccd, m)"),
+]
+
+
+@pytest.mark.parametrize("name,old,new", MUTANTS_T6_GATE)
+def test_t6_gate_mutants_fail(name, old, new, monkeypatch):
+    src = open(C.__file__, encoding="utf-8").read()
+    assert src.count(old) == 1, name
+    mod = types.ModuleType("g1c_mut5")
+    mod.__file__ = C.__file__
+    exec(compile(src.replace(old, new), "g1c_mut5", "exec"), mod.__dict__)
+    failed = False
+    try:
+        check_t6_gate(mod.run_P, monkeypatch)
+    except (Exception, pytest.fail.Exception):          # noqa: BLE001
+        failed = True
+    assert failed, name
