@@ -1,0 +1,13 @@
+{
+ "run_commit": "311a1eed64e6c18c037ec4d88653d95d92810559",
+ "scripts": [
+  "prototypes/g1/ccd_periodic.py",
+  "prototypes/g1/formal.py",
+  "prototypes/g1/periodic.py",
+  "prototypes/opclass.py"
+ ],
+ "command": "WORKERS=4 python -m prototypes.g1.ccd_periodic <outdir> <out.json> --t6 docs/figures/g1_ccd_periodic.json",
+ "approval": "#145 7455600963",
+ "exit": 0,
+ "stopped_before": "#145 7455494873 (commit f6270d0): stopped at the tool rows, nothing run (#566 7455528908)"
+}
