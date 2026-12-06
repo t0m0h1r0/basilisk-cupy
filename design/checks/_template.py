@@ -494,10 +494,34 @@ def _pr_state(pr):
     sys.exit(0 if state == "OPEN" else 1)
 
 
+ABSENCE = ("形は無い", "道は無い", "方法は無い", "候補は無い")
+
+
+def _absence_bad(lines):
+    """「〜は無い」（存在の否定）を言う行のうち、探した範囲を書いていない物（#422 の D の記録：#518 の 76.5 節の「消す形は無い」）。
+    取り消し線（~~）の中だけに在る行は数えない。"""
+    import re
+    out = []
+    for ln in lines:
+        bare = re.sub(r"~~.*?~~", "", ln)
+        if any(p in bare for p in ABSENCE) and "探した範囲" not in bare:
+            out.append(ln)
+    return out
+
+
 def _push(branch, pr, window=120.0):
     import os
     import subprocess
     import time
+    here = os.path.dirname(os.path.abspath(__file__))
+    d = subprocess.run(("git", "diff", "--unified=0", "origin/%s..HEAD" % branch, "--", "design/*.md", ":(top)design/*.md"), cwd=here, capture_output=True, text=True)
+    added = [ln[1:] for ln in d.stdout.split("\n") if ln.startswith("+") and not ln.startswith("+++")]
+    bad = _absence_bad(added)
+    if bad:
+        print("push しない（足した行に、探した範囲の無い「〜は無い」が %d 行）。行に「探した範囲：<開いた節・PR>」を書くか、語を直す：" % len(bad))
+        for ln in bad[:5]:
+            print("  " + ln[:160])
+        sys.exit(1)
     try:
         state, t = open(_stamp_path(pr)).read().split()
         age = time.time() - float(t)
@@ -714,6 +738,18 @@ def _selftest():
             ok = got == want and (code or 0) == wcode
             good = good and ok
             print("  entry9・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
+        # 「〜は無い」の行の確かめ。既知の違反の行＝#518 の 76.5 節の表の 2 行目（直す前の文）
+        viol = "| 2 | 時間 2 次 | 運ぶ値を時間の中点で。切り替えの時刻が Δt の 1 次を作る | 58.1 節の (i)、#514 の 10.1 節 | 条件は在る。消す形は無い |"
+        rowsA = (("既知の違反：76.5 節の「消す形は無い」", [viol], 1),
+                 ("探した範囲を書いた行", [viol + "（探した範囲：#514 の 10.4 節）"], 0),
+                 ("取り消し線の中だけ", ["条件は在る。~~消す形は無い~~（直し：模型では在る）"], 0),
+                 ("取り消し線の外にも在る", ["~~消す形は無い~~ 試作で確かめた形は無い"], 1),
+                 ("関係の無い「無い」", ["新しい数は無い。証明は無い。"], 0))
+        for nm, lines, want in rowsA:
+            got = len(_absence_bad(lines))
+            ok = got == want
+            good = good and ok
+            print("  無いの行・%s：止まる行 = %d  %s" % (nm, got, "当たり" if ok else "外れ"))
     finally:
         shutil.rmtree(td, ignore_errors=True)
     print("門の確かめ：%s" % ("当たり" if good else "外れ"))
