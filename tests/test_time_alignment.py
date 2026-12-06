@@ -268,3 +268,121 @@ def test_no_new_direct_calls():
                         break
     new = sorted(found - set(ROSTER) - set(NOT_D_READING))
     assert not new, "calls of classify / grid_word outside the roster (use prototypes.time_alignment): %s" % new
+
+
+# Stage 2 (E's dossier method 3): a reading through the TIME gate only (classify_checked / grid_word_checked) bypasses the
+# dossier; only the fixed stage-1 scripts and the dossier module may call them directly.
+STAGE1_ROSTER = {
+    "prototypes/dossier.py": "the dossier gate calls the time-gated readings after check_dossier",
+    "prototypes/mac_v3/v5c_t23_aligned.py": "the stage-1 rerun script (#499; fixed before stage 2)",
+    "prototypes/mac_v3/v5c_t2_rerun.py": "the stage-1 rerun with controls (#499; fixed before stage 2)",
+}
+
+
+GATE_ONLY_PAT = r"\b(?:classify_checked|grid_word_checked)\b"     # any mention: a call, an import, an alias
+
+
+def _time_only_callers(texts, pat=GATE_ONLY_PAT):
+    import re
+    rx = re.compile(pat)
+    return {p for p, txt in texts.items() if p != "prototypes/time_alignment.py" and rx.search(txt)}
+
+
+def _repo_texts():
+    import os
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    out = {}
+    for top in ("prototypes", "design/checks", "cases"):
+        for dp, _, fs in os.walk(os.path.join(root, top)):
+            for fn in fs:
+                if fn.endswith(".py"):
+                    path = os.path.relpath(os.path.join(dp, fn), root).replace(os.sep, "/")
+                    out[path] = open(os.path.join(dp, fn), encoding="utf-8").read()
+    return out
+
+
+SYN = {"prototypes/x_call.py": "w = TA.classify_checked(a, b, dt0, g1, g2, tg)",
+       "prototypes/x_alias.py": "from prototypes.time_alignment import grid_word_checked as gw\nw = gw(f, dt0, 0, g, tg)",
+       "prototypes/x_gated.py": "from prototypes.dossier import classify_gated\nw = classify_gated(a, b, dt0, d1, d2, tg, exp)",
+       "prototypes/time_alignment.py": "def classify_checked(...): ..."}
+
+
+def test_scanner_finds_calls_and_aliases():
+    assert _time_only_callers(SYN) == {"prototypes/x_call.py", "prototypes/x_alias.py"}
+
+
+def test_scanner_mutant_call_only_misses_the_alias():
+    """Instruction 30-2: the earlier pattern (a call 'name(' only) misses an aliased import -- the mutant fails."""
+    assert _time_only_callers(SYN, r"(?:classify_checked|grid_word_checked)\s*\(") != {"prototypes/x_call.py", "prototypes/x_alias.py"}
+
+
+def test_no_new_time_only_readings():
+    new = sorted(_time_only_callers(_repo_texts()) - set(STAGE1_ROSTER))
+    assert not new, "readings through the time gate only (use prototypes.dossier.classify_gated): %s" % new
+
+
+def test_group_from_records_keeps_dts_and_last_dt():
+    """#422 F: group_from_records copies "dts" and "last_dt"; a run whose last step was shortened to land on T is
+    OK through the gate, and the same record without them (the old copy) is judged by steps x dt (INVALID)."""
+    from prototypes.time_alignment import check_time_alignment, group_from_records
+    T, dt = 1.0, 0.3
+    tr_last = {"steps": 4, "dt": dt, "last_dt": T - 3 * dt, "t0": 0.0, "measure_steps": []}
+    tr_dts = {"steps": 4, "dts": [dt, dt, dt, T - 3 * dt], "dt": dt, "t0": 0.0, "measure_steps": []}
+    g = group_from_records([{"time_record": tr_last}, {"time_record": tr_dts}])
+    assert g[0]["last_dt"] == T - 3 * dt and g[1]["dts"][-1] == T - 3 * dt
+    assert check_time_alignment(g, {"t_end": T, "t_measure": []})["status"] == "OK"
+    old = [{k: v for k, v in e.items() if k not in ("dts", "last_dt")} for e in g]     # the copy before the fix
+    assert check_time_alignment(old, {"t_end": T, "t_measure": []})["status"] == "INVALID"
+    assert group_from_records([{"time_record": {"steps": 2, "dt": 0.5, "t0": 0.0}}])[0].keys() == {
+        "steps", "dt", "t0", "measure_steps"}                                           # absent keys stay absent
+
+
+T_FORMS = {   # E on #519: the five forms of a time entry (T = 1, the intermediate targets 1/4 and 1/2 where measured)
+    "fixed dt": ({"steps": 8, "dt": 0.125, "t0": 0.0, "measure_steps": [2, 4]}, {"t_end": 1.0, "t_measure": [0.25, 0.5]}),
+    "dts uniform": ({"steps": 4, "dts": [0.25] * 4, "dt": 0.25, "t0": 0.0, "measure_steps": [1, 2]},
+                    {"t_end": 1.0, "t_measure": [0.25, 0.5]}),
+    "dts non-uniform": ({"steps": 4, "dts": [0.25, 0.25, 0.3, 0.2], "dt": 0.25, "t0": 0.0, "measure_steps": [1, 2]},
+                        {"t_end": 1.0, "t_measure": [0.25, 0.5]}),
+    "last_dt": ({"steps": 4, "dt": 0.3, "last_dt": 0.1, "t0": 0.0, "measure_steps": []}, {"t_end": 1.0, "t_measure": []}),
+    "t0 != 0": ({"steps": 8, "dt": 0.125, "t0": 0.5, "measure_steps": [2, 4]}, {"t_end": 1.5, "t_measure": [0.75, 1.0]}),
+}
+
+
+@pytest.mark.parametrize("form", sorted(T_FORMS))
+def test_group_from_records_loses_nothing(form):
+    """E on #519 (hole 1): every form goes through group_from_records unchanged -- the same entry and the same gate
+    result as the direct path (OK); and moving the record's t0 or a measure step makes both paths INVALID."""
+    from prototypes.time_alignment import check_time_alignment, group_from_records, time_dict
+    tr, tg = T_FORMS[form]
+    g = group_from_records([{"time_record": tr}, {"time_record": dict(tr)}])
+    for e in g:
+        assert all(e[k] == tr[k] for k in tr), (form, e)
+    assert check_time_alignment([tr, tr], tg)["status"] == check_time_alignment(g, tg)["status"] == "OK"
+    for bad in (dict(tr, t0=tr["t0"] + 0.01), dict(tr, measure_steps=[m + 1 for m in tr["measure_steps"]]) if tr[
+            "measure_steps"] else None):
+        if bad is None:
+            continue
+        gb = group_from_records([{"time_record": bad}, {"time_record": tr}])
+        assert check_time_alignment([bad, tr], tg)["status"] == check_time_alignment(gb, tg)["status"] == "INVALID"
+    rebuilt = time_dict(tr["steps"], tr["dt"], tr["t0"], tr["measure_steps"], tr.get("dts"), tr.get("last_dt"))
+    assert {k: rebuilt[k] for k in tr} == tr
+
+
+def test_drivers_make_both_time_entries_from_one_maker(monkeypatch):
+    """E on #519 (hole 2): y0.y011_run and stage1.y5_run build the time_record and the dossier's time from
+    time_alignment.time_dict -- a maker that adds last_dt reaches both."""
+    import prototypes.time_alignment as TA
+    from prototypes.mac_v3.y0 import y011_run
+    real = TA.time_dict
+    monkeypatch.setattr(TA, "time_dict", lambda *a, **k: dict(real(*a, **k), last_dt=0.123))
+    _, _, tr = y011_run(0.25 / 4, n=8, T=0.25, time_record=True)
+    assert tr["last_dt"] == 0.123 and tr["dossier"]["time"]["last_dt"] == 0.123
+    from prototypes.mac_v3.ka import default_ka
+    from prototypes.mac_v3.p1b import default_form
+    from prototypes.mac_v3.stage1 import y5_run
+    with default_ka(), default_form("P1c"):
+        r = y5_run(n=8, translate=True, uniform_mu=True, n_steps=4, t_end_periods=4 / 148)
+    assert r["time_record"]["last_dt"] == 0.123 and r["dossier"]["time"]["last_dt"] == 0.123
+    monkeypatch.undo()
+    _, _, tr = y011_run(0.25 / 4, n=8, T=0.25, time_record=True)
+    assert "last_dt" not in tr and {k: tr[k] for k in ("steps", "dt", "t0", "measure_steps")} == tr["dossier"]["time"]
