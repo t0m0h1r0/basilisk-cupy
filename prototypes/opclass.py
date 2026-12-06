@@ -50,6 +50,11 @@ The library's CCD with closures (ccd_matrices with lo / hi not periodic; F's dec
 classify_ccd_closed -- the interior rows against Chu-Fan's coupled rows and the end rows against the closure rows
 rebuilt from the library's CCD_WALL: "CCD（片側の閉じ方つき）". Interfaces, variable coefficients and other closures
 are still not seen.
+The wall T6 of D's #518 78.2 (type C; G's spec #145 7456753279): an operator whose table row's adapter is T6_WALL is
+read by classify_t6_wall -- its construction from the library's CCD with closures (the material through
+classify_ccd_closed, the interior rows = Delta T6, the K end rows in the span of the CCD tuple (v, D1 v, D2 v) at the
+end R + 1 points, the pair G = -Hv^-1 D^T): "CCD から導いた作用素:wall-T6-C". The coefficients' values, the end
+rows' quality and the order are NOT seen (the experiment's tool rows).
 """
 
 from __future__ import annotations
@@ -64,7 +69,8 @@ import numpy as np
 N_PROBE = 64
 TOL = 1e-9
 SCOPE = ("周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない）。ただしライブラリの CCD の閉じ方つきの呼び出し"
-         "は、内部の結合の式と CCD_WALL の端の行で照らす（界面・変係数は見ない）")
+         "は、内部の結合の式と CCD_WALL の端の行で照らす（界面・変係数は見ない）。壁の T₆（型 C）は作りで照らす（材料の CCD・内部の"
+         "行・端の行が CCD の組の端の点で書ける事・対。係数の質と次数は見ない）")
 
 
 def _ccd_adapter(result):
@@ -271,6 +277,110 @@ its test changed in the same PR. Both: ("CCD", "CCD（片側の閉じ方つき�
     return "CCD", "CCD（片側の閉じ方つき）"
 
 
+T6_WALL = "classify_t6_wall"          # the table's adapter field for a wall T6 of D's #518 78 type C (G 7456753279)
+T6_WALL_LABEL = "CCD から導いた作用素:wall-T6-C"
+
+
+def _t6_wall_lib(D1, D2, h):
+    """D's #518 77.1: the difference-form T6 on the vertices x_j = j h (j = 0..N): Delta T6 = (15/8) Delta -
+    (7h/16) M D1 + (h^2/32) Delta D2 (Delta: the fixed difference, M: the sum of neighbours; N x (N + 1))."""
+    N = D1.shape[0] - 1
+    Dl = np.zeros((N, N + 1))
+    Ms = np.zeros((N, N + 1))
+    i = np.arange(N)
+    Dl[i, i], Dl[i, i + 1] = -1.0, 1.0
+    Ms[i, i], Ms[i, i + 1] = 1.0, 1.0
+    return (15.0 / 8.0) * Dl - (7.0 * h / 16.0) * (Ms @ D1) + (h * h / 32.0) * (Dl @ D2)
+
+
+def _t6_wall_order3(Dn, Hc, Hv, K, R):
+    """D #145 7456784210 (the condition of #518 77.2, the left wall; index units h = 1, moments about each point):
+    rows i < K: sum_j D_ij (j - c_i)^k = Hc_i [k = 1]; columns 0 < j <= N/2: sum_i D_ij (c_i - j)^k = -Hv_j [k = 1];
+    the wall vertex j = 0: -1, -Hv_0, 0, 0 (k = 0..3); c_i = i + 1/2; each k-th moment divided by L^k (rows: L = R + K;
+    columns: max(L, j)). Returns the largest misfit."""
+    N = Dn.shape[0]
+    L = R + K
+    c = np.arange(N) + 0.5
+    j = np.arange(N + 1)
+    worst = 0.0
+    for k in range(4):
+        rows = ((j[None, :] - c[:K, None]) ** k * Dn[:K]).sum(axis=1)
+        want = Hc[:K] if k == 1 else np.zeros(K)
+        worst = max(worst, float(np.abs(rows - want).max()) / L ** k)
+        cols = ((c[:, None] - j[None, :N // 2 + 1]) ** k * Dn[:, :N // 2 + 1]).sum(axis=0)
+        want = -Hv[:N // 2 + 1] if k == 1 else np.zeros(N // 2 + 1)
+        if k == 0:
+            want = want.copy()
+            want[0] = -1.0
+        scale = np.maximum(L, j[:N // 2 + 1]).astype(float) ** k
+        worst = max(worst, float((np.abs(cols - want) / scale).max()))
+    return worst
+
+
+def classify_t6_wall(result):
+    """G's spec #145 7456753279 (D's #518 78.2 type C; the formulas: 77.1, 77.2, 78.2 -- not reviewed sections): the
+    construction, not the coefficients' quality or the order. ``result``: a dict with "D" (N x (N + 1), = scale x
+    (Delta T6 + E)), "scale" (the 1/h convention: D / scale is the dimensionless form), "h", "Hc" (N), "Hv" (N + 1),
+    "G" ((N + 1) x N), "lib" (ccd_matrices(N + 1, h, lo, hi)'s return), "lo", "hi", "K", "R". Checks:
+      1 the material is the library's CCD with closures (classify_ccd_closed);
+      2 E = D / scale - Delta T6(material) is 0 to rounding on every row but the K rows at each wall;
+      3 each of the left K rows of E lies in span{e_r, h D1[r], h^2 D2[r] : r <= R} (right: the mirror, N - r),
+        least squares with the singular values cut at 1e-12 x the largest (the set's rank is R + 3, G);
+      4 G = -Hv^-1 D^T (Hc, Hv diagonal);
+      5 (D #145 7456784210, F) the end rows' 3rd-order condition of #518 77.2 with the returned Hc, Hv (index units),
+        both walls (the right one mirrored: -J D J), and every weight positive -- the closure is DEFINED by this
+        condition (a correction of the right shape but wrong values, or none at all, is not the 78 closure).
+    All: ("CCD から導いた作用素", T6_WALL_LABEL); else ("未知", the reason). Recorded beside (not the class): K, R,
+    the closures, the residuals of 3 and 5."""
+    D = np.asarray(result["D"], float)
+    h, sc = float(result["h"]), float(result["scale"])
+    K, R = int(result["K"]), int(result["R"])
+    N = D.shape[0]
+    if D.shape != (N, N + 1) or N < 2 * K + 1:
+        return "未知", "形が違う"
+    lib = result["lib"]
+    cls, why = classify_ccd_closed(lib, N + 1, h, result["lo"], result["hi"])
+    if cls != "CCD":
+        return "未知", "材料が CCD でない（%s）" % why
+    D1, D2 = np.asarray(lib[0], float), np.asarray(lib[1], float)
+    Dn = D / sc
+    base = _t6_wall_lib(D1, D2, h)
+    E = Dn - base
+    big = np.abs(base).max()
+    inner = float(np.abs(E[K:N - K]).max()) / big if N > 2 * K else 0.0
+    if inner > TOL:
+        return "未知", "内部の行が T₆ の作りでない（%.1e）" % inner
+    worst = 0.0
+    for side in (0, 1):
+        pts = [r if side == 0 else N - r for r in range(R + 1)]
+        B = np.array([v for r in pts for v in (np.eye(N + 1)[r], h * D1[r], h * h * D2[r])])
+        U, S, Vt = np.linalg.svd(B.T, full_matrices=False)
+        keep = S > 1e-12 * S[0]
+        P = U[:, keep]
+        for i in (range(K) if side == 0 else range(N - K, N)):
+            e = E[i]
+            worst = max(worst, float(np.abs(e - P @ (P.T @ e)).max()) / big)
+    if worst > TOL:
+        return "未知", "端の行が CCD の組の端の R + 1 点で書けていない（%.1e）" % worst
+    Hv = np.asarray(result["Hv"], float)
+    Hc = np.asarray(result["Hc"], float)
+    if Hv.ndim != 1 or Hc.ndim != 1 or Hv.shape != (N + 1,) or Hc.shape != (N,):
+        return "未知", "重みが対角でない"
+    G = np.asarray(result["G"], float)
+    gref = -(D.T / Hv[:, None])
+    gerr = float(np.abs(G - gref).max()) / max(float(np.abs(gref).max()), 1e-300)
+    if G.shape != gref.shape or gerr > TOL:
+        return "未知", "対が D から作られていない（%.1e）" % gerr
+    if not (np.all(Hv > 0) and np.all(Hc > 0)):
+        return "未知", "重みに正でない物がある"
+    o3 = max(_t6_wall_order3(Dn, Hc, Hv, K, R),
+             _t6_wall_order3(-Dn[::-1, ::-1], Hc[::-1], Hv[::-1], K, R))
+    if o3 > TOL:
+        return "未知", "端 3 次の条件（#518 77.2、返された重み）が成り立たない（%.1e）" % o3
+    return "CCD から導いた作用素", "%s（K = %d・R = %d、%s・%s、端の残差 %.1e、端 3 次の外れ %.1e）" % (
+        T6_WALL_LABEL, K, R, result["lo"], result["hi"], worst, o3)
+
+
 def op_record(func, args, result):
     """One call: the class of what the call RETURNED (the object the run uses), probed through the table's adapter
     on the call's own size; the call's arguments; the table's verdict. Not in the table: not probed (確かめられない)."""
@@ -281,6 +391,8 @@ def op_record(func, args, result):
     try:
         if name == CCD_LIB and len(args) >= 4 and (args[2], args[3]) != ("periodic", "periodic"):
             sym, match = classify_ccd_closed(result, *args[:4])   # not periodic: interior + end rows (F, #145)
+        elif row[2] == T6_WALL:
+            sym, match = classify_t6_wall(result)                  # the wall T6 (G 7456753279): its construction
         else:
             adapter = row[2]
             if isinstance(adapter, str):                # "module:function" (resolved here: no import cycle)
