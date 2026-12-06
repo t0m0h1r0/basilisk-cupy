@@ -1,0 +1,13 @@
+{
+ "run_commit": "bb244a009d328c7fbc8e33ee3c56aa21e4c793e5",
+ "scripts": [
+  "prototypes/g1/advect_steady.py"
+ ],
+ "command": "OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4 python -u -m prototypes.g1.advect_steady --v4 <out.json>",
+ "python_env": "Python 3.13.5, numpy 2.5.5, scipy 1.18.1 (the environment with scipy; the research venv has none)",
+ "approval": "#145 7462896918",
+ "history": "#581 (commit 618d453): V-4 'not checkable (invalid run)' by A's validity line 1e-12 on 4096-step runs (A's 6.1a, #422 7462776484) -> #582: only the validity line fixed (max(1e-12, 10 x 1.3e-16 x steps)), the reading lines of #580 unchanged (F #581 7462783156) -> this rerun of the V-4 runs only",
+ "memory_check": "MemAvailable 38.4 GB before launch (F's condition: >= 4 GB)",
+ "exit": 0,
+ "gpu": "not used"
+}
