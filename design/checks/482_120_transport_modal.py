@@ -6,7 +6,9 @@
   時間について厳密な解：`q = e^{μt} a + b (e^{μt} − e^{st})/(μ − s)`。SDIRK2（いまの形。段の時刻 `t + γΔt`・`t + Δt`）：`q_n = Rⁿ a + S b (e^{sT} − Rⁿ)/(e^{sΔt} − R)`。
   誤差は、両成分の最大（`formal.run_P` と同じノルム）。T = 0.5、ν = 0.05（`prototypes/g1/periodic.py` の値）。
 道具の行（`--tools`）
-  (K1) U = 0 で、`482_111b_t6_modal.py` の `modal`（#566 の記録を再現した物）と同じ値：相対の差 ≤ 1e-10（M1・M2 × T₄・T₆ × 半離散・SDIRK2 の 8 組、N = 32）。
+  (K1) U = 0 で、`482_111b_t6_modal.py` の `modal`（#566 の記録を再現した物）と同じ値：**誤差の差の絶対値 ≤ 1e-14**（M1・M2 × T₄・T₆ × 半離散・SDIRK2 の 8 組、N = 32）。
+       〔線の直し（読む行の前）：はじめは「相対の差 ≤ 1e-10」と置いて外れた（最大 1.2e-8）。厳密解を、この台本は位相で、`482_111b` は式で作るので、場に 1e-16 の丸めの差が出る：
+        誤差 9e-9 に対して相対 1e-8。相対の線が、丸め ÷ 誤差 より厳しかった（線の作りの誤り）。式の誤りなら、差は誤差そのものの大きさ（1e-8〜1e-6）になる：絶対値 1e-14 は、その 1e-6 以下〕
   (K2) SDIRK2 の閉じた式が、段を 1 つずつ回した値と合う：N = 8、64 ステップ、U = (1, 0.5)、モードごとの最大の差 ≤ 1e-12。
   (K3) 流した厳密解：フーリエの位相で流した場が、格子の整数倍のずらし（N = 16、t = 0.25：ずれ (4h, 2h)）で `formal._fields` を回した物と合う：差 ≤ 1e-13。
   (S1 感度) 輸送の記号を 2 次の中心差分（`sin θ`）に替えると、M1・N = 16 の空間の誤差が 10 倍以上になる（輸送の誤差を物差しが見る）。
@@ -132,10 +134,10 @@ def tools():
         for tm in ("T4", "T6"):
             for st in (None, 256):
                 x, y = modal_adv(32, sol, tm, U=(0.0, 0.0), steps=st)["error"], M.modal(32, sol, tm, steps=st)["error"]
-                worst = max(worst, abs(x / y - 1))
-                print("    (K1 の組) %s・%s・%s：%.10e ／ %.10e（比 − 1 = %+.1e）" % (sol, tm, "半離散" if st is None else "SDIRK2 %d" % st, x, y, x / y - 1))
-    ok["K1"] = worst <= 1e-10
-    print("(K1) U = 0：この台本 ÷ `482_111b` の `modal` − 1 の最大（8 組）%.1e  %s" % (worst, "当たり" if ok["K1"] else "外れ"))
+                worst = max(worst, abs(x - y))
+                print("    (K1 の組) %s・%s・%s：%.10e ／ %.10e（差 %+.1e）" % (sol, tm, "半離散" if st is None else "SDIRK2 %d" % st, x, y, x - y))
+    ok["K1"] = worst <= 1e-14
+    print("(K1) U = 0：この台本 − `482_111b` の `modal` の、誤差の差の絶対値の最大（8 組）%.1e  %s" % (worst, "当たり" if ok["K1"] else "外れ"))
     r = modal_adv(8, "M1", "T6", steps=64)
     mu, s, dt = r["mu"], r["s"], T_END / 64
     gd = GAM * dt
