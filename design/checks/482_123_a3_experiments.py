@@ -1,0 +1,349 @@
+"""#482 順 123（B 7459177639。行：G7・G2・G3）：時間の形の候補 (A3) の、最小の実験 (a)(b) の仕様の数。#518 の 86 節。門つき（`_template.entry10`：欄「固定」つき）。
+**新しい方式は作っていない**：85 節の組み方（A3・A1m・A2）と、81 節の方式（S-a・S-b・MID）を、79.5 節の空間の作り（点の値の読み。差分 `δ`・補間 `ι` は「CCD から導いた作用素」、粘性は CCD の `D₂`。
+`482_115_time_energy.py` の `ops`・`adv`・`lap2` を呼ぶ）の上に載せた、密な行列の計算。**流れの解き手は呼ばない。A の本の見込みの数は、この台本の出力。**
+(a) 単相（密度が一様）：79.5 節の本そのもの（定常の、場所で変わる運ぶ場 w を離散の射影に 1 回掛けた物。歪対称の形 `N_s`。ν = 0.05。製造解 `u = e^{−t}(sin Kx cos Ky, −cos Kx sin Ky)`、T = 0.25）。
+    発散 0 の基底 Z の上の式 `z′ = (A_V + A_T) z + g e^{−t}`、`A_V = ν Zᵀ Δ_h Z`（対称・半負定値）、`A_T = −Zᵀ N_s Z`（反対称）。時間の形：
+      (A3)  `z ← R_a(Δt/2 · A_V) z`（S-a、力なし）→ 中点則 `z ← (I − Δt/2 A_T)⁻¹[(I + Δt/2 A_T) z + Δt g e^{−(t_n + Δt/2)}]` → `z ← R_a(Δt/2 · A_V) z`。
+      (A1m) 中点則を全体に（`A_V + A_T`、力は `t_n + Δt/2`）。 S-b・S-a：全体に（力は段の時刻）。
+(b) 密度が滑らかに変わる・界面なし：同じ点・同じ作用素。運ぶ速度は一様 `W = (1, 0.5)`、密度 `ρ(x, t) = ρ₀(x − Wt)`、`ρ₀ = exp(c sin(Kx + 0.7) cos(Ky + 0.3))`（密度比 `e^{2c}`）。
+    質量の流束（点の値）`F = (ρ W_x〔u の点〕, ρ W_y〔v の点〕)`。**離散の質量**（u・v の点ごと）：`m_{n+1} = m_n − Δt N_c(F(t_n + Δt/2)) 1`（`N_c`：保存の形。`1ᵀN_c = 0`）、`m_0` = ρ₀ の点の値。
+    運ぶ項 `L(F) = −N_s(F)`（どんな F でも反対称：補題 115-1。`L 1 = −½ N_c 1`）。粘性 `V = μ Δ_h`（μ = 0.05：対称・`V 1 = 0`）。拘束 `D u = 0`。`s = √m`、`g = s u`。
+      (A1m) `S = ½(s_n + s_{n+1})`、`K = S⁻¹(L(F_中) + V)S⁻¹ G − S⁻¹Dᵀp + S⁻¹f(t_中)`、`G = g_n + (Δt/2)K`、`D S⁻¹G = 0`、`ĝ = g_n + Δt K`、終わりに `D s_{n+1}⁻¹ g = 0` へ直交に射影。
+      (A3)  [質量 `m_n` を止めた S-a の半ステップ（粘性 + 拘束）] → [(A1m) で `V = 0`（力 f はここ）] → [質量 `m_{n+1}` で S-a の半ステップ]。
+      (A2)  S-b・S-a を丸ごと：段の √質量は、その時刻の**解析の**密度の点の値の平方根（端も）。段の流束は、その時刻の F。
+    製造解（時間の次数の行）：`u` は (a) と同じ、`p = 0`、`f = ρ(u_t + W·∇u) − μΔu`（解析の式・点の値）。
+読む量：(a) 1 ステップの写像のノルム − 1（力なし）、硬い粘性のモード（`v = (−1)^i`：x の向きに 1 点ごとに符号が替わる、y に一様な場）の 1 ステップの倍率、時間の誤差（時間について厳密な半離散の解との差）。
+        (b) ステップの写像の、質量のノルムでの作用素のノルム − 1、運動量の残り（x・y）、一様な流れ `(1, 0.5)` の残り、総質量の変化、逐次の差の比（時間の次数）。
+道具の行（`--tools`）
+  (K1) (a) の S-a が、`482_115_time_energy.py` の `time_error`（79.5 節の V-5 の数の出所）と同じ誤差：N = 8、ステップ数 8・16、差 ≤ 1e-12。
+  (K2) (b) の作りの既知の答え：密度が一様（c = 0）なら、(A1m) の 1 ステップの写像が、(a) の中点則の写像（Z の上）と同じ：N = 6、差 ≤ 1e-10。
+  (K3) (b) の作用素：`L + Lᵀ` の最大の成分 ≤ 1e-11、`1ᵀ N_c` の最大 ≤ 1e-11、`L 1 + ½ N_c 1` の最大 ≤ 1e-11（N = 6、密度比 100、t = 0.1）。
+  (S1 感度) (b) の物差しが違反を見る：(A2)・S-b（N = 6、密度比 3、4 ステップ）で、一様な流れの残り ≥ 1e-8、運動量の残り ≥ 1e-8。
+  (M0) 最小の組（印字）：(a) N = 8、(b) N = 6。
+見込み：下の PRED。**段 1（このコミット）は、定理の見込み H1 だけ。M0 の後、段 2 で、残りを足して固定する。**
+
+実行の記録
+  （流した後に書く）
+"""
+from __future__ import annotations
+
+import importlib.util
+import math
+import os
+import sys
+
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
+
+import numpy as np  # noqa: E402
+
+_here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _here)
+sys.path.insert(0, os.path.dirname(os.path.dirname(_here)))
+from _template import entry10  # noqa: E402
+
+
+def _load(tag, fn):
+    sp = importlib.util.spec_from_file_location(tag, os.path.join(_here, fn))
+    md = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(md)
+    return md
+
+
+P115 = _load("p115", "482_115_time_energy.py")
+P117 = _load("p117", "482_117_time_method.py")
+TAB = P117.TAB
+KW, NU, T_END = P115.KW, P115.NU, P115.T_END
+W = (1.0, 0.5)
+TA, TB = "(a) 単相・周期・定常の運ぶ場（歪対称の形）", "(b) 密度が滑らかに変わる・界面なし・一様な運ぶ速度"
+METH_A = ("A3", "A1m", "S-b", "S-a")
+
+TOOLS = {
+    "K1": {"長さ": "N = 8、ステップ数 8・16"},
+    "K2": {"長さ": "N = 6、1 ステップ"},
+    "K3": {"長さ": "N = 6（行列の代数）"},
+    "S1 感度": {"長さ": "N = 6、ステップ数 4"},
+    "M0": {"長さ": "(a) N = 8、(b) N = 6（印字だけ）"},
+}
+
+PRED = {
+    "H1（定理）(a) の (A3)・(A1m)・S-b と、(b) の (A1m)・(A3) は、1 ステップの写像のノルムが 1 以下。(b) の 2 つは、総質量・運動量・一様な流れを丸めで保つ": {
+        "線": "(a) N = 12、ν = 0・0.05、CFL = 0.5・5・50：(A3)・(A1m)・S-b のノルム ≤ 1 + 1e-12。"
+              "(b) N = 8、密度比 3・100、μ = 0・0.05、ステップ数 4・8 の全てのステップ：(A1m)・(A3) のノルム ≤ 1 + 1e-10、運動量の残り（x・y）≤ 1e-10、一様な流れの残り ≤ 1e-10、総質量の変化 ÷ 総質量 ≤ 1e-12",
+        "見積もり": "補題 119-1（代数的に安定 + 反対称の運ぶ項 + 段の拘束）、補題 119-2（M = 0）、補題 122-1。(A3) は、3 つの部分のそれぞれが増やさない（質量を止めた対称な粘性 + 拘束に S-a：正規な作用素に A 安定）",
+        "感度": "S1 感度",
+        "時刻": "(a) 1 ステップの写像（定常なので、どのステップも同じ）。(b) t = 0〜T = 0.25 の全てのステップ",
+        "退化": "(b)：離散の質量の最小が、始めの最小の 0.2 倍以下になった組は読まない（M0 で見る）",
+        "床": "該当しない：1・0 との差を読む行（許しの幅 1e-10 は、道具の行 S1 の違反の値の 1/100 以下である事を、M0 で見る）",
+        "型": [TA, TB],
+        "固定": {"(a) の運ぶ場": "79.5 節の定常の場（振幅 0.6・平均 (1, 0.5)）を離散の射影に掛けた物 1 つ", "(a) の格子": "N = 12", "(b) の運ぶ速度": "一様 (1, 0.5)",
+                 "(b) の密度の形": "exp(c sin(Kx + 0.7) cos(Ky + 0.3)) の並進 1 つ", "(b) の格子": "N = 8", "(b) の流束の時刻": "ステップの中点", "T": "0.25", "領域": "周期・一辺 1"},
+        "軸": {"粘性": [0.0, 0.05], "CFL": [0.5, 5.0, 50.0], "密度比": [3.0, 100.0], "ステップ数": [4, 8]},
+        "最小": {TA: "該当しない：見積もりではなく、定理（補題 119-1 と 79 節）", TB: "該当しない：見積もりではなく、定理（補題 119-1・119-2・122-1）"},
+    },
+}
+
+
+# ----------------------------------------------------------- (a) 単相 -----------------------------------------------------------
+_A = {}
+
+
+def a_parts(n, nu):
+    if (n, nu) not in _A:
+        O = P115.ops(n)
+        Z = O["Z"]
+        F = Z @ (Z.T @ P115.w_exact(n))
+        _A[(n, nu)] = (O, Z, nu * (Z.T @ P115.lap2(O) @ Z), -(Z.T @ P115.adv(O, F, "s") @ Z), F)
+    return _A[(n, nu)]
+
+
+def rk_phi(name, A, tau):
+    """Runge–Kutta（TAB[name]）を `z′ = A z` に当てた、1 ステップの写像の行列。"""
+    At, b = TAB[name]
+    s, m = b.size, A.shape[0]
+    K = np.linalg.solve(np.eye(s * m) - tau * np.kron(At, A), np.kron(np.ones((s, 1)), A))
+    return np.eye(m) + tau * sum(b[i] * K[i * m:(i + 1) * m] for i in range(s))
+
+
+def a_phi(method, AV, AT, tau):
+    if method == "A3":
+        Rv = rk_phi("S-a", AV, 0.5 * tau)
+        return Rv @ rk_phi("MID", AT, tau) @ Rv
+    return rk_phi({"A1m": "MID", "S-b": "S-b", "S-a": "S-a"}[method], AV + AT, tau)
+
+
+def a_march(method, n, steps, nu=NU):
+    O, Z, AV, AT, F = a_parts(n, nu)
+    g = Z.T @ P115.forcing0(n, nu)
+    z = Z.T @ P115.u_exact(n, 0.0)
+    tau = T_END / steps
+    if method == "A3":
+        Rv = rk_phi("S-a", AV, 0.5 * tau)
+        I = np.eye(z.size)
+        Mi, Mp = np.linalg.inv(I - 0.5 * tau * AT), I + 0.5 * tau * AT
+        for k in range(steps):
+            z = Rv @ z
+            z = Mi @ (Mp @ z + tau * g * math.exp(-(k * tau + 0.5 * tau)))
+            z = Rv @ z
+        return z
+    name = {"A1m": "MID", "S-b": "S-b", "S-a": "S-a"}[method]
+    return P117.step_rk(name, lambda t: AV + AT, z, tau, steps, lambda t: g * math.exp(-t))
+
+
+def a_time_error(method, n, steps):
+    O, Z, AV, AT, F = a_parts(n, NU)
+    return float(np.abs(Z @ (a_march(method, n, steps) - P115.space_error(n, "s")[1])).max())
+
+
+def a_norm(method, n, nu, cfl):
+    O, Z, AV, AT, F = a_parts(n, nu)
+    return float(np.linalg.norm(a_phi(method, AV, AT, cfl / (n * np.abs(F).max())), 2)) - 1.0
+
+
+def a_stiff(method, n, nu=NU, fac=1e3):
+    """硬い粘性のモード `v = (−1)^i`（v の点、x の番号 i）の、1 ステップ（`νΔt/h² = fac`）の倍率。"""
+    O, Z, AV, AT, F = a_parts(n, nu)
+    v = np.zeros((2, n, n))
+    v[1] = ((-1.0) ** np.arange(n))[:, None]
+    w = Z.T @ v.reshape(-1)
+    assert abs(np.linalg.norm(w) - np.linalg.norm(v)) <= 1e-9 * np.linalg.norm(v)      # 発散 0 の中に在る
+    return float(np.linalg.norm(a_phi(method, AV, AT, fac / (nu * n * n)) @ w) / np.linalg.norm(w))
+
+
+# ----------------------------------------------------------- (b) 密度が変わる -----------------------------------------------------------
+def rho_pts(n, t, c):
+    xu, yu, xv, yv = P115.pts(n)
+    r0 = lambda x, y: np.exp(c * np.sin(KW * (x - W[0] * t) + 0.7) * np.cos(KW * (y - W[1] * t) + 0.3))   # noqa: E731
+    return np.concatenate([r0(xu, yu).ravel(), r0(xv, yv).ravel()])
+
+
+def flux_pts(n, t, c):
+    r = rho_pts(n, t, c)
+    m2 = n * n
+    return np.concatenate([r[:m2] * W[0], r[m2:] * W[1]])
+
+
+def b_forcing(n, t, c, mu):
+    xu, yu, xv, yv = P115.pts(n)
+    e = math.exp(-t)
+    r = rho_pts(n, t, c)
+    m2 = n * n
+    out = []
+    for (x, y, comp) in ((xu, yu, 0), (xv, yv, 1)):
+        sx, cx, sy, cy = np.sin(KW * x), np.cos(KW * x), np.sin(KW * y), np.cos(KW * y)
+        if comp == 0:
+            u, ux, uy = sx * cy, KW * cx * cy, -KW * sx * sy
+        else:
+            u, ux, uy = -cx * sy, KW * sx * sy, -KW * cx * cy
+        rr = (r[:m2] if comp == 0 else r[m2:]).reshape(n, n)
+        out.append((rr * e * (-u + W[0] * ux + W[1] * uy) + mu * 2 * KW * KW * e * u).ravel())
+    return np.concatenate(out)
+
+
+def b_exact(n, t):
+    return P115.u_exact(n, t)
+
+
+class B:
+    """(b) の 1 本：格子 n、密度比 ratio、粘性 mu、ステップ数 steps。"""
+
+    def __init__(self, n, ratio, mu, steps):
+        self.n, self.c, self.mu, self.steps, self.tau = n, 0.5 * math.log(ratio), mu, steps, T_END / steps
+        self.O = P115.ops(n)
+        self.Dr = self.O["D"][:-1]                       # 周期の圧力の定数の分（行の和が 0）を 1 行落とす：核は同じ
+        self.Lap = P115.lap2(self.O)
+        self.one = np.ones(2 * n * n)
+        ms = [rho_pts(n, 0.0, self.c)]
+        for k in range(steps):
+            ms.append(ms[-1] - self.tau * (P115.adv(self.O, flux_pts(n, (k + 0.5) * self.tau, self.c), "c") @ self.one))
+        self.m = ms
+
+    def solve(self, name, tau, s0, Ss, LVs, s1, rhs, fs=None):
+        """g の形の 1 ステップ（段の √質量 Ss、段の作用素 L + V の並び LVs、端の √質量）。rhs：g（列か行列）。fs：段の力（点の値）の並び。"""
+        At, b = TAB[name]
+        ns, nu_, nc = b.size, s0.size, self.Dr.shape[0]
+        nb = nu_ + nc
+        big = np.zeros((ns * nb, ns * nb))
+        R = np.zeros((ns * nb,) + rhs.shape[1:])
+        for i in range(ns):
+            Ai = LVs[i] / Ss[i][:, None] / Ss[i][None, :]
+            Ci = self.Dr / Ss[i][None, :]
+            r0 = i * nb
+            big[r0:r0 + nu_, r0:r0 + nu_] += np.eye(nu_)
+            big[r0:r0 + nu_, r0 + nu_:r0 + nb] = Ci.T
+            for j in range(ns):
+                c0 = j * nb
+                big[r0:r0 + nu_, c0:c0 + nu_] -= tau * At[i, j] * Ai
+                big[r0 + nu_:r0 + nb, c0:c0 + nu_] += tau * At[i, j] * Ci
+            R[r0:r0 + nu_] = Ai @ rhs
+            if fs is not None:
+                R[r0:r0 + nu_] += (fs[i] / Ss[i]).reshape((-1,) + (1,) * (rhs.ndim - 1))
+            R[r0 + nu_:r0 + nb] = -(Ci @ rhs)
+        sol = np.linalg.solve(big, R)
+        out = rhs + tau * sum(b[i] * sol[i * nb:i * nb + nu_] for i in range(ns))
+        C1 = self.Dr / s1[None, :]
+        return out - C1.T @ np.linalg.solve(C1 @ C1.T, C1 @ out)
+
+    def step(self, arr, k, rhs, force=False):
+        """ステップ k（t_k → t_{k+1}）。返す：(写像を当てた物, s₀, s₁)。arr："A1m"・"A3"・"A2:S-b"・"A2:S-a"。"""
+        n, tau, t = self.n, self.tau, k * self.tau
+        zero = np.zeros_like(self.Lap)
+        if arr.startswith("A2"):
+            name = arr.split(":")[1]
+            cs = TAB[name][0].sum(axis=1)
+            s0, s1 = np.sqrt(rho_pts(n, t, self.c)), np.sqrt(rho_pts(n, t + tau, self.c))
+            Ss = [np.sqrt(rho_pts(n, t + ci * tau, self.c)) for ci in cs]
+            LVs = [-P115.adv(self.O, flux_pts(n, t + ci * tau, self.c), "s") + self.mu * self.Lap for ci in cs]
+            fs = [b_forcing(n, t + ci * tau, self.c, self.mu) for ci in cs] if force else None
+            return self.solve(name, tau, s0, Ss, LVs, s1, rhs, fs), s0, s1
+        s0, s1 = np.sqrt(self.m[k]), np.sqrt(self.m[k + 1])
+        Sm = 0.5 * (s0 + s1)
+        LT = -P115.adv(self.O, flux_pts(n, t + 0.5 * tau, self.c), "s")
+        fm = [b_forcing(n, t + 0.5 * tau, self.c, self.mu)] if force else None
+        if arr == "A1m":
+            return self.solve("MID", tau, s0, [Sm], [LT + self.mu * self.Lap], s1, rhs, fm), s0, s1
+        x = self.solve("S-a", 0.5 * tau, s0, [s0, s0], [self.mu * self.Lap] * 2, s0, rhs) if self.mu > 0 else rhs
+        x = self.solve("MID", tau, s0, [Sm], [LT + zero], s1, x, fm)
+        x = self.solve("S-a", 0.5 * tau, s1, [s1, s1], [self.mu * self.Lap] * 2, s1, x) if self.mu > 0 else x
+        return x, s0, s1
+
+    def props(self, arr):
+        """全てのステップの最大：(ノルム − 1, 運動量の残り x・y の大きい方, 一様な流れの残り, 総質量の変化 ÷ 総質量, 質量の最小 ÷ 始めの最小)。"""
+        n, m2 = self.n, self.n * self.n
+        I = np.eye(2 * m2)
+        ex, ey = np.concatenate([np.ones(m2), np.zeros(m2)]), np.concatenate([np.zeros(m2), np.ones(m2)])
+        cu = W[0] * ex + W[1] * ey
+        w = [0.0, 0.0, 0.0]
+        for k in range(self.steps):
+            Phi, s0, s1 = self.step(arr, k, I)
+            C0 = self.Dr / s0[None, :]
+            Pi = I - C0.T @ np.linalg.solve(C0 @ C0.T, C0)
+            w[0] = max(w[0], float(np.linalg.norm(Phi @ Pi, 2)) - 1.0)
+            for e in (ex, ey):
+                w[1] = max(w[1], float(np.linalg.norm(Phi.T @ (s1 * e) - s0 * e) / np.linalg.norm(s0 * e)))
+            w[2] = max(w[2], float(np.abs((Phi @ (s0 * cu)) / s1 - cu).max()))
+        dm = abs(float(self.m[-1].sum() - self.m[0].sum())) / float(self.m[0].sum())
+        return w[0], w[1], w[2], dm, float(min(x.min() for x in self.m) / self.m[0].min())
+
+    def march(self, arr):
+        """製造解の力つきで t = T まで。返す：速度（点の値）。"""
+        s = np.sqrt(self.m[0]) if not arr.startswith("A2") else np.sqrt(rho_pts(self.n, 0.0, self.c))
+        g = s * b_exact(self.n, 0.0)
+        for k in range(self.steps):
+            g, s0, s1 = self.step(arr, k, g, force=True)
+        return g / s1
+
+
+def b_order(arr, n, ratio, mu, steps3):
+    us = [B(n, ratio, mu, st).march(arr) for st in steps3]
+    d = [float(np.abs(us[i] - us[i + 1]).max()) for i in range(len(us) - 1)]
+    return d, float(np.abs(us[-1] - b_exact(n, T_END)).max())
+
+
+# ----------------------------------------------------------- 道具の行 -----------------------------------------------------------
+def m0_print():
+    n = 8
+    for meth in METH_A:
+        e = [a_time_error(meth, n, st) for st in (8, 16, 32)]
+        print("(M0)(a) N = %d・%s：時間の誤差 %s（比 %.3f・%.3f）｜ノルム − 1（ν = 0.05：CFL 0.5・5・50）%s、（ν = 0）%s｜硬い粘性のモードの倍率 %.2e"
+              % (n, meth, "・".join("%.4e" % x for x in e), e[0] / e[1], e[1] / e[2], "・".join("%+.1e" % a_norm(meth, n, NU, c) for c in (0.5, 5.0, 50.0)),
+                 "・".join("%+.1e" % a_norm(meth, n, 0.0, c) for c in (0.5, 5.0, 50.0)), a_stiff(meth, n)))
+    n = 6
+    for ratio in (3.0, 100.0):
+        for arr in ("A1m", "A3", "A2:S-b", "A2:S-a"):
+            row = []
+            for st in (4, 8):
+                p = B(n, ratio, 0.05, st).props(arr)
+                row.append("%d：ノルム − 1 %+.1e・運動量 %.1e・一様な流れ %.1e・総質量 %.1e（質量の最小の比 %.2f）" % ((st,) + p))
+            print("(M0)(b) N = %d・密度比 %.0f・μ = 0.05・%s：%s" % (n, ratio, arr, "、".join(row)))
+    for arr in ("A1m", "A3", "A2:S-b"):
+        d, ex = b_order(arr, n, 3.0, 0.05, (4, 8, 16, 32))
+        print("(M0)(b) N = %d・密度比 3・%s：逐次の差 %s（比 %.3f・%.3f）、32 ステップの製造解との差 %.3e" % (n, arr, "・".join("%.3e" % x for x in d), d[0] / d[1], d[1] / d[2], ex))
+
+
+def tools():
+    ok = {}
+    d = max(abs(a_time_error("S-a", 8, st) - P115.time_error(8, "s", st)) for st in (8, 16))
+    ok["K1"] = d <= 1e-12
+    print("(K1) (a) の S-a の誤差 − `482_115` の `time_error`（N = 8、8・16 ステップ）%.1e  %s" % (d, "当たり" if ok["K1"] else "外れ"))
+    n = 6
+    bb = B(n, 1.0, 0.05, 4)
+    I = np.eye(2 * n * n)
+    Phi = bb.step("A1m", 0, I)[0]
+    O, Z, AV, AT, F = a_parts(n, 0.05)
+    Fb = flux_pts(n, 0.0, 0.0)                                           # 密度 1：流束 = 一様な W（発散 0）
+    ATb = -(Z.T @ P115.adv(O, Fb, "s") @ Z)
+    d2 = float(np.abs(Z.T @ Phi @ Z - rk_phi("MID", AV + ATb, bb.tau)).max())
+    ok["K2"] = d2 <= 1e-10
+    print("(K2) (b)・密度が一様：(A1m) の写像 − (a) の中点則の写像（Z の上。N = 6）%.1e  %s" % (d2, "当たり" if ok["K2"] else "外れ"))
+    Fq = flux_pts(n, 0.1, 0.5 * math.log(100.0))
+    Nc, Ns = P115.adv(O, Fq, "c"), P115.adv(O, Fq, "s")
+    one = np.ones(2 * n * n)
+    k3 = (float(np.abs(Ns + Ns.T).max()), float(np.abs(one @ Nc).max()), float(np.abs(-Ns @ one + 0.5 * (Nc @ one)).max()))
+    ok["K3"] = max(k3) <= 1e-11
+    print("(K3) (b) の作用素（密度比 100）：`N_s + N_sᵀ` %.1e、`1ᵀN_c` %.1e、`L1 + ½N_c1` %.1e  %s" % (k3 + ("当たり" if ok["K3"] else "外れ",)))
+    p = B(n, 3.0, 0.05, 4).props("A2:S-b")
+    ok["S1 感度"] = p[1] >= 1e-8 and p[2] >= 1e-8
+    print("(S1 感度) (b)・(A2)・S-b（N = 6、密度比 3、4 ステップ）：運動量の残り %.2e、一様な流れの残り %.2e  %s" % (p[1], p[2], "当たり" if ok["S1 感度"] else "外れ"))
+    m0_print()
+    ok["M0"] = True
+    return ok
+
+
+def main():
+    wa = max(a_norm(meth, 12, nu, cfl) for meth in ("A3", "A1m", "S-b") for nu in (0.0, NU) for cfl in (0.5, 5.0, 50.0))
+    wb = [0.0, 0.0, 0.0, 0.0]
+    for ratio in (3.0, 100.0):
+        for mu in (0.0, 0.05):
+            for st in (4, 8):
+                bb = B(8, ratio, mu, st)
+                for arr in ("A1m", "A3"):
+                    p = bb.props(arr)
+                    wb = [max(wb[i], p[i]) for i in range(4)]
+    hit = wa <= 1e-12 and wb[0] <= 1e-10 and wb[1] <= 1e-10 and wb[2] <= 1e-10 and wb[3] <= 1e-12
+    print("H1：(a) ノルム − 1 の最大 %+.1e（18 組）。(b) ノルム − 1 %+.1e、運動量 %.1e、一様な流れ %.1e、総質量 %.1e（16 組）  %s" % (wa, wb[0], wb[1], wb[2], wb[3], "当たり" if hit else "外れ"))
+    return {list(PRED)[0]: hit}
+
+
+if __name__ == "__main__":
+    entry10(tools, main, {}, PRED, TOOLS, __file__)

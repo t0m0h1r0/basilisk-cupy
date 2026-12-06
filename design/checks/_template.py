@@ -421,6 +421,41 @@ def entry9(tools, reading, measures, predictions, tool_notes, script, pushed_che
     return entry8(tools, reading, measures, predictions, tool_notes, script, pushed_check, argv, stamp_dir)
 
 
+def _fixed_bad(k, v):
+    """entry10 の欄「固定」の確かめ。悪い所が在れば、その文。無ければ None。"""
+    f = v.get("固定", None) if isinstance(v, dict) else None
+    if isinstance(f, str):
+        return None if (f.startswith("無い：") and len(f.strip()) >= 8) else "%s の 固定 が、理由つきの「無い：…」でない" % k
+    if isinstance(f, dict) and len(f) >= 1 and all(isinstance(a, str) and a.strip() and isinstance(x, (str, int, float)) and str(x).strip() for a, x in f.items()):
+        return None
+    return "%s に 固定 が無い（模型・生成器が固定している量〔線が振っていない前提：配置の並び・領域の長さ・位置など〕を、名と値で 1 つ以上。無ければ「無い：理由」）" % k
+
+
+def entry10(tools, reading, measures, predictions, tool_notes, script, pushed_check=_pushed, argv=None, stamp_dir=None):
+    """entry9 に、欄「固定」を足した物（#422 の D の記録 7459286304・F の許し〔12-06、順 121：1 つの生成器の幾何で見えた境を、一般の条件の形で書いた〕）。
+    PRED の各行に欄 "固定"：その見込みの線が前提にしている、**模型・生成器が固定している量**（線が振っていない物）を、名と値で：
+      `"固定": {"平らな部分の長さ": "X に同じ", "線の長さ": "4X（周期）"}`。無ければ `"固定": "無い：理由"`。欄が無い・空・理由が無い時は、流さない。
+    「固定」に量が在る見込みは、読む行の後に、その並びを印字する（結果を文書へ写す時に、範囲が付いて来る）。
+    固定した量を振らせる事は、門では決められない（どの量が効くかは問題ごと）：書かせて、結果の隣に出す所まで。"""
+    bad = None
+    if isinstance(predictions, dict):
+        for k, v in predictions.items():
+            bad = _fixed_bad(k, v)
+            if bad is not None:
+                break
+    if bad is not None:
+        print("流さない（%s）。" % bad)
+        sys.exit(1)
+
+    def reading10():
+        res = reading()
+        for k, v in predictions.items():
+            if isinstance(v.get("固定", None), dict):
+                print("〔固定〕%s：%s" % (k[:48], "、".join("%s = %s" % (a, x) for a, x in v["固定"].items())))
+        return res
+    return entry9(tools, reading10, measures, predictions, tool_notes, script, pushed_check, argv, stamp_dir)
+
+
 def cut_phase_sets(N, normal, offsets):
     """界面 `n·x = z_k`（mod 1。n は整数のベクトル、格子は単位の区間を N 等分、節点は格子の点）が、各軸の向きの線の区間を切る時の、
     切片（区間の中の位置 a ∈ [0, 1)）の集合を、軸ごとに返す：{軸: 並べた切片の並び}。1 次元は normal = (1,)。
@@ -765,6 +800,28 @@ def _selftest():
             ok = got == want and (code or 0) == wcode
             good = good and ok
             print("  entry9・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
+        # entry10：欄「固定」。既知の違反の行＝順 121 の見込み R2 の形（`482_121_ka_energy_form.py` の版 ae09ff3：生成器 `ramp_flux` の平らな部分の長さを書いていない）
+        def run10(pred, av):
+            log.clear()
+            code = 0
+            try:
+                entry10(all_ok, rd, ms, pred, N5, "w.py", pushed_check=yes, argv=av, stamp_dir=td)
+            except SystemExit as e:
+                code = e.code
+            return list(log), code
+        r2 = dict(base7, 型=["全ての面が K-A"], 軸={"上がる比": [1.2, 2.0, 4.0], "区間の面の数": [4, 16, 32, 64, 128]}, 最小={
+            "全ての面が K-A": {"組": "比 1.5・3.0 × X = 4〜128", "値": 3.07, "式": 3.14, "軸の値": {"上がる比": [1.5, 3.0], "区間の面の数": [4, 8, 16, 32, 64, 128]}}})
+        rows10 = (("既知の違反：順 121 の R2（欄「固定」が無い）", {"Q1": r2}, [], 1),
+                  ("固定が空の並び", {"Q1": dict(r2, 固定={})}, [], 1),
+                  ("固定が「無い：」だけ（理由が無い）", {"Q1": dict(r2, 固定="無い：")}, [], 1),
+                  ("固定を、名と値で書いた", {"Q1": dict(r2, 固定={"平らな部分の長さ": "X に同じ", "線の長さ": "4X（周期）"})}, ["read"], 0),
+                  ("理由つきの「無い」", {"Q1": dict(r2, 固定="無い：恒等式で、配置に依らない")}, ["read"], 0),
+                  ("固定は在るが、entry9 の欄が欠ける（軸が無い）", {"Q1": {k: v for k, v in dict(r2, 固定={"線の長さ": "4X"}).items() if k != "軸"}}, [], 1))
+        for nm, pr, want, wcode in rows10:
+            got, code = run10(pr, ["--read"])
+            ok = got == want and (code or 0) == wcode
+            good = good and ok
+            print("  entry10・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
         # 「〜は無い」の行の確かめ。既知の違反の行＝#518 の 76.5 節の表の 2 行目（直す前の文）
         viol = "| 2 | 時間 2 次 | 運ぶ値を時間の中点で。切り替えの時刻が Δt の 1 次を作る | 58.1 節の (i)、#514 の 10.1 節 | 条件は在る。消す形は無い |"
         rowsA = (("既知の違反：76.5 節の「消す形は無い」", [viol], 1),
