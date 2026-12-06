@@ -92,6 +92,7 @@ def _load(name, file):
 P113 = _load("p113", "482_113_t6_wall.py")
 P111, SEL = P113.P111, P113.SEL
 NREF, WC, NHV = 256, 70, 7
+LAM, RC = 1e-3, None                                       # accp の罰の掛け数（零空間の座標に LAM：二乗和では LAM²）、特異値の打ち切り（None：既定）
 TYPES = ["型 C：CCD の組の端の数点で作り替えた端の行", "型 V：頂点の値だけの補正（順 113）", "型 C・主の形（K = R = 10）", "型 C・最小の幅（K = R = 5）"]
 CD_ACC = {32: 4.37e-5, 64: 2.64e-6, 128: 1.61e-7}             # 壁の文書の 6.3 節：CD のコンパクトな対（S-acc）の Stokes の段の誤差
 TM, TN = "型 C・主の形（K = R = 10）", "型 C・最小の幅（K = R = 5）"
@@ -240,13 +241,13 @@ def design(K, R, kind):
     A, b, Ao, bo = np.array(A), np.array(b), np.array(Ao), np.array(bo)
     x0 = np.zeros(nun)
     x0[3 * nb:] = 1.0
-    dx, *_ = np.linalg.lstsq(A, b - A @ x0, rcond=None)
+    dx, *_ = np.linalg.lstsq(A, b - A @ x0, rcond=RC)
     xp = x0 + dx
     if kind == "accp":
-        Z = null_space(A)
+        Z = null_space(A, rcond=RC)
         if Z.shape[1]:
-            Aq = np.vstack([Ao @ Z, 1e-3 * Z])
-            bq = np.concatenate([bo - Ao @ xp, 1e-3 * (x0 - xp)])
+            Aq = np.vstack([Ao @ Z, LAM * Z])
+            bq = np.concatenate([bo - Ao @ xp, LAM * (x0 - xp)])
             z, *_ = np.linalg.lstsq(Aq, bq, rcond=None)
             xp = xp + Z @ z
     out = {"alpha": xp[:nb].reshape(K, R + 1), "beta": xp[nb:2 * nb].reshape(K, R + 1), "gamma": xp[2 * nb:3 * nb].reshape(K, R + 1),
@@ -558,5 +559,148 @@ def measure_gate():
               % (nm, c2, c3, rank, "名札される" if g else "止まる", c5, pos, "名札される" if (g and c5 <= 1e-9 and pos) else "止まる"))
 
 
+def measure_sens():
+    """A の問い（#145 7457116095 の 1）：accp の係数が、作り方の細部でどれだけ動くか。主の形（K = R = 10）。基準＝この台本の既定
+    （n = 256 の行列、列 j = 0..70、LAM = 1e-3〔二乗和では 1e-6〕、特異値の打ち切りは既定＝ε × max(式の数, 未知数の数) × 最大の特異値）。"""
+    global NREF, WC, LAM, RC
+    base = design(10, 10, "accp")
+    n = NREF
+    # 条件の式の行列の特異値（階数の切れ目が、はっきりしているか）
+    key = [k for k in _CACHE if k == (10, 10, "accp")][0]
+    print("基準：未知数 %d、式 %d、階数 %d、4 次のモーメントの残差 %.6f、式の残差 %.1e" % (base["shape"][1], base["shape"][0], base["rank"], base["obj"], base["residual"]))
+    st0 = stokes(64, base, 4096)[0]
+    saved = (NREF, WC, LAM, RC)
+    for nm, kw in (("LAM = 1e-2", dict(LAM=1e-2)), ("LAM = 1e-4", dict(LAM=1e-4)), ("LAM = 1e-6", dict(LAM=1e-6)),
+                   ("特異値の打ち切り 1e-10", dict(RC=1e-10)), ("特異値の打ち切り 1e-8", dict(RC=1e-8)),
+                   ("列 j = 0..60", dict(WC=60)), ("列 j = 0..90", dict(WC=90)), ("n = 128 の行列", dict(NREF=128)), ("n = 512 の行列", dict(NREF=512))):
+        NREF, WC, LAM, RC = saved
+        for k_, v_ in kw.items():
+            globals()[k_] = v_
+        _CACHE.clear()
+        S = design(10, 10, "accp")
+        d = [float(np.abs(S[t] - base[t]).max()) for t in ("alpha", "beta", "gamma")]
+        dh = float(np.abs(S["hv"] - base["hv"]).max())
+        st = stokes(64, S, 4096)[0]
+        print("%s：|Δα|・|Δβ|・|Δγ| の最大 %.1e・%.1e・%.1e、|ΔH_v| %.1e、階数 %d、4 次のモーメントの残差 %.6f、式の残差 %.1e、Stokes の段 N = 64 の誤差 %.4e（基準 %.4e）"
+              % (nm, d[0], d[1], d[2], dh, S["rank"], S["obj"], S["residual"], st, st0))
+    NREF, WC, LAM, RC = saved
+    _CACHE.clear()
+
+
+def measure_lib4w():
+    """対照 (L)（順 111：T₄・ライブラリの閉じ方のまま）の重み：H_c = h（一様）、H_v,j = h × Σ_{i=1}^{N−1} T_ij（内部の頂点 j。T の内部の行の、列の和）、
+    壁の頂点は H_v,0 = h × (1/2 + Σ_{i=1}^{N−1} T_i0)。T = I − (h²/24) D₂（壁の行は単位の行）。"""
+    for n in (64, 128):
+        T = P111.T_lib(n)
+        hv = np.array([T[1:n, j].sum() + (0.5 if j in (0, n) else 0.0) for j in range(n + 1)])
+        O = P113.pair(n, "lib4")
+        print("N = %d：H_v/h（壁の頂点・1..7）%s、内部の最小・最大 %.6f・%.6f。この台本の作り（列の 1 次のモーメント）との差 %.1e。H_c/h は 1（差 %.1e）"
+              % (n, "・".join("%.10f" % v for v in hv[:8]), hv[1:n].min(), hv[1:n].max(), float(np.abs(hv - O["Hv"] * n).max()), float(np.abs(O["Hc"] * n - 1).max())))
+
+
+# ----- 滑る壁の Stokes の段の模型（F の #145 の決め：A の本は #469 の W＝滑る壁。x は 1 モード、y に滑る壁：v = 0、壁の応力 τ = 0） -----
+def _generic(n, sol):
+    """sol：型 C の設計・("V", kind)・("sbp", 名)。返す：Dy（N × (N−1)）、Gy（(N−1) × N）、H_c（N）、H_v（内部の N−1）。"""
+    if isinstance(sol, tuple) and sol[0] == "sbp":
+        Dy, Gy, Hc, Hv = P111.sbp_ops(n, sol[1])
+        return Dy, Gy, Hc, Hv
+    O = build(n, sol)
+    return O["Dy"], O["Gy"], O["Hc"], O["Hv"][1:n]
+
+
+def slip_march(n, sol, a, b, amp, steps, pressure):
+    """1 つの項 (amp, a, b)（`prototypes/g1/formal.py` の `_fields`：u = A sin(ax) cos(by) e^{−t}、v = −A (a/b) cos(ax) sin(by) e^{−t}、
+    p = 0.5 A sin(ax) sin(by) e^{−t}）の、y の向きの 1 モードの模型。滑る壁：壁の頂点の応力 τ_0 = τ_N = 0 → `L_u = Dy Gy`（内部の頂点だけ）、`L_v = Gy Dy`。
+    pressure = False：速度の組（u ∝ sin ax、v ∝ cos ax）。右辺は c (U, V) e^{−t}、c = −1 + ν(a² + b²)。返す：数値解 − 厳密解（u・v の成分）。
+    pressure = True：製造解の圧力の勾配だけを右辺に置いた、x の位相がずれた組（u ∝ cos ax、v ∝ sin ax）。厳密解は 0。返す：数値解。"""
+    from scipy.linalg import lu_factor, lu_solve
+    NU_, GAM_, T_ = SEL.NU, SEL.GAM, SEL.T
+    h = 1.0 / n
+    Dy, Gy, Hc, Hv = _generic(n, sol)
+    m = n - 1
+    yc, yv = (np.arange(n) + 0.5) * h, np.arange(1, n) * h
+    aa = -a if pressure else a
+    Nm = np.zeros((n + m, n + m))
+    Nm[:n, :n] = NU_ * (Dy @ Gy - a * a * np.eye(n))
+    Nm[n:, n:] = NU_ * (Gy @ Dy - a * a * np.eye(m))
+    Gm = np.vstack([-aa * np.eye(n), Gy])
+    Dm = np.hstack([aa * np.eye(n), Dy])
+    if pressure:
+        ue = np.zeros(n + m)
+        fs = np.concatenate([0.5 * amp * a * np.sin(b * yc), 0.5 * amp * b * np.cos(b * yv)])
+    else:
+        ue = np.concatenate([amp * np.cos(b * yc), -amp * (a / b) * np.sin(b * yv)])
+        fs = (-1.0 + NU_ * (a * a + b * b)) * ue
+    tau = T_ / steps
+    S = np.zeros((2 * n + m, 2 * n + m))
+    S[:n + m, :n + m] = np.eye(n + m) - GAM_ * tau * Nm
+    S[:n + m, n + m:] = GAM_ * tau * Gm
+    S[n + m:, :n + m] = Dm
+    lu = lu_factor(S)
+    M = np.concatenate([Hc, Hv])
+    u = ue.copy()
+    t, dmax, emax, e_prev = 0.0, 0.0, 0.0, None
+    for _ in range(steps):
+        s1 = lu_solve(lu, np.concatenate([u + GAM_ * tau * fs * math.exp(-(t + GAM_ * tau)), np.zeros(n)]))[:n + m]
+        k1 = (s1 - u) / (GAM_ * tau)
+        u = lu_solve(lu, np.concatenate([u + (1 - GAM_) * tau * k1 + GAM_ * tau * fs * math.exp(-(t + tau)), np.zeros(n)]))[:n + m]
+        t += tau
+        dmax = max(dmax, float(np.abs(Dm @ u).max()))
+    err = u - ue * math.exp(-T_)
+    Ssym = M[:, None] * Nm
+    return err[:n], err[n:], dmax, float(np.abs(Ssym - Ssym.T).max() / np.abs(Ssym).max())
+
+
+def slip_error(n, sol, name, steps=4096):
+    """製造解 M1・M2（`formal.SOLUTIONS`）の、滑る壁の模型の誤差：項ごとに、速度の組と、圧力の勾配の組（x の位相が 90° ずれる）を解き、
+    y の各点で二乗和の平方根 → y の最大 → 項の和（上限）。u・v の大きい方。"""
+    Kw = 2 * math.pi
+    terms = {"M1": [(1.0, Kw, Kw)], "M2": [(1.0, Kw, Kw), (0.5, 2 * Kw, Kw)]}[name]
+    eu = ev = 0.0
+    dmax = sym = 0.0
+    for amp, a, b in terms:
+        u1, v1, d1, s1 = slip_march(n, sol, a, b, amp, steps, False)
+        u2, v2, d2, s2 = slip_march(n, sol, a, b, amp, steps, True)
+        eu += float(np.sqrt(u1 ** 2 + u2 ** 2).max())
+        ev += float(np.sqrt(v1 ** 2 + v2 ** 2).max())
+        dmax, sym = max(dmax, d1, d2), max(sym, s1, s2)
+    return max(eu, ev), dmax, sym
+
+
+def measure_sliptools():
+    """滑る壁の模型の、既知の答えの行（見込みの数を出す前に、別の命令で読む）。
+    (a) 次数の既知の答え：壁の文書の陽的な対 sbp21（端 1・内部 2）→ 傾き 2 ± 0.15、sbp42（端 2・内部 4）→ 傾き 3 ± 0.35（射影の模型で 2.00・2.97）。
+    (b) 対照 (L)（T₄・ライブラリの閉じ方のまま）→ 傾き 2 ± 0.15（粘着壁の模型で 1.97・1.99）。
+    (c) 時間の誤差：N = 64・主の形で、2048 と 4096 ステップの誤差の差 ÷ 4096 の誤差 ≤ 0.01。
+    (d) 構造：質量 × 粘性の対称からの外れ ≤ 1e-10、発散 ≤ 1e-9（主の形）。"""
+    ok = True
+    for nm, sol, lo, hi in (("sbp21", ("sbp", "sbp21"), 1.85, 2.15), ("sbp42", ("sbp", "sbp42"), 2.65, 3.35), ("対照 (L)", ("V", "lib4"), 1.85, 2.15)):
+        e = [slip_error(n, sol, "M2")[0] for n in (64, 128)]
+        sl = slope(e[0], e[1])
+        good = lo <= sl <= hi
+        ok = ok and good
+        print("(%s) 滑る壁の模型・M2：誤差 %.4e・%.4e（N = 64・128）、傾き %.2f（線 [%.2f, %.2f]）  %s" % (nm, e[0], e[1], sl, lo, hi, "当たり" if good else "外れ"))
+    S = chosen("main")
+    e1, e2 = slip_error(64, S, "M2", 2048)[0], slip_error(64, S, "M2", 4096)
+    good = abs(e1 - e2[0]) / e2[0] <= 0.01 and e2[2] <= 1e-10 and e2[1] <= 1e-9
+    ok = ok and good
+    print("(時間・構造) 主の形・N = 64・M2：2048 と 4096 ステップの誤差 %.4e・%.4e（差の比 %.1e）、対称からの外れ %.1e、発散 %.1e  %s"
+          % (e1, e2[0], abs(e1 - e2[0]) / e2[0], e2[2], e2[1], "当たり" if good else "外れ"))
+    print("滑る壁の模型の既知の答えの行：%s" % ("全て当たり" if ok else "外れが在る（見込みの数に使わない）"))
+
+
+def measure_slip():
+    """滑る壁の模型での値（A の本〔#469 の W の組：滑る壁、製造解 M1・M2〕への、D の見込みの数の材料）。主の形・最小の幅の形・対照 (L)。"""
+    S, Nn = chosen("main"), chosen("narrow")
+    for name in ("M1", "M2"):
+        for nm, sol in (("主の形（K = R = 10）", S), ("最小の幅の形（K = R = 5）", Nn), ("対照 (L)", ("V", "lib4"))):
+            ns = (32, 64, 128, 256)
+            r = [slip_error(n, sol, name) for n in ns]
+            e = [x[0] for x in r]
+            print("%s・%s：誤差 %s（N = 32・64・128・256）、傾き %s、発散 ≤ %.1e"
+                  % (name, nm, "・".join("%.4e" % v for v in e), "・".join("%.3f" % slope(e[i], e[i + 1]) for i in range(3)), max(x[1] for x in r)))
+
+
 if __name__ == "__main__":
-    entry9(tools, main, {"coeffs": measure_coeffs, "dump": measure_dump, "gate": measure_gate}, PRED, TOOLS, __file__)
+    entry9(tools, main, {"coeffs": measure_coeffs, "dump": measure_dump, "gate": measure_gate, "sens": measure_sens, "lib4w": measure_lib4w,
+                         "sliptools": measure_sliptools, "slip": measure_slip}, PRED, TOOLS, __file__)
