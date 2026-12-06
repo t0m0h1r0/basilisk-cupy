@@ -3,6 +3,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import subprocess
 import tempfile
 
@@ -34,8 +35,17 @@ class FakeGH:
         return subprocess.CompletedProcess(argv, 0, json.dumps({"body": self.body, "updated_at": t}), "")
 
 
+_DIRS = []                                         # files() の一時の場所。module の終わりに消す
+
+
+def teardown_module():
+    for d in _DIRS:
+        shutil.rmtree(d, ignore_errors=True)
+
+
 def files(old, new):
     d = tempfile.mkdtemp()
+    _DIRS.append(d)
     po, pn = os.path.join(d, "old"), os.path.join(d, "new")
     with open(po, "w", encoding="utf-8") as f:
         f.write(old)
@@ -61,6 +71,9 @@ def test_replaces_only_the_named_line():
     assert code == 0 and "EDIT DONE" in out
     assert fake.body == "# 表\n| 行 | 状態 |\n| G1 | 済（B） |\n| G2 | 済 |\n"
     assert len(patches(fake)) == 1
+    # E 7452168385 軽微：書く 1 回は PATCH で、その Issue の本文の端点（偽の gh は動詞を問わないので呼び出しの記録で見る）
+    argv = patches(fake)[0]
+    assert argv[:5] == ["gh", "api", "-X", "PATCH", "repos/t0m0h1r0/basilisk-cupy/issues/145"] and "--input" in argv
 
 
 def test_multi_line_block_and_deletion():
@@ -88,6 +101,15 @@ def test_stops_when_issue_changed_before_writing():
     po, pn = files("| G1 | 未 |\n", "| G1 | 済 |\n")
     code, out = run(["145", "--old", po, "--new", pn], fake)
     assert code == 1 and "更新された" in out and patches(fake) == []
+
+
+def test_stops_when_updated_at_is_missing():
+    """E 7452168385 軽微：updated_at が読めないと取り直しの比較が None 同士で通ってしまう。書かずに止まる。"""
+    for t in (None, ""):
+        fake = FakeGH(updates=(t,))
+        po, pn = files("| G1 | 未 |\n", "| G1 | 済 |\n")
+        code, out = run(["145", "--old", po, "--new", pn], fake)
+        assert code == 1 and "updated_at" in out and patches(fake) == [] and fake.body == BODY, t
 
 
 def test_dry_run_does_not_write():

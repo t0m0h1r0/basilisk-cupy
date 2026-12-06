@@ -113,10 +113,15 @@ GATE_CODE = "prototypes/opclass.py"                # the gate's code; its SHA-25
 GATE_KEYS = ("space_operator_class", "status", "need", "gate_sha256", "head", "space_ops")   # opclass.gate_output (#542)
 def gate_scope(source):
     """The gate's SCOPE (C 7449814196 minor 2), read from the gate's code by its syntax tree, not by a pattern (C: #551
-    wrote it over 2 lines in parentheses). Safe side (E 7452105109): SCOPE must be bound exactly once in the whole module
-    (assignments of every form, augmented, in if/for/with/functions, tuple targets, chains, del all count), and that one
-    binding must be a top-level ``SCOPE = <str>`` (or annotated) whose value is str literals, adjacent or joined by +.
-    Anything else (bytes, -, f-strings, names, two bindings) is None."""
+    wrote it over 2 lines in parentheses). Safe side (E 7452105109): SCOPE must be bound exactly once in the whole module,
+    and that one binding must be a top-level ``SCOPE = <str>`` (or annotated) whose value is str literals, adjacent or
+    joined by +. Anything else (bytes, -, f-strings, names, two bindings) is None.
+    Bindings counted (C 7452165591 minor 1, E 7452168385): a Name stored or deleted (assignments of every form, augmented,
+    in if/for/with/functions, tuple targets, chains, walrus, del); def/class names; import names (``as`` first, else the
+    first part of the dotted name) and ``from x import *``; ``except ... as``; match captures (``as``, ``*rest``,
+    ``**rest``); ``global``/``nonlocal`` naming SCOPE; and the str literal "SCOPE" itself (``globals()["SCOPE"]``,
+    ``setattr(mod, "SCOPE", ...)``). Not counted: a name built at run time (``"SC" + "OPE"``, exec of built text); the
+    gate is main's code checked by C and E and its SHA-256 is matched with the output, so that is the remaining limit."""
     import ast
 
     def value(node):
@@ -130,9 +135,24 @@ def gate_scope(source):
         tree = ast.parse(source)
     except (SyntaxError, ValueError):
         return None
+    def others(n):
+        """Names bound by a node that is not an ast.Name ("*" may bind any name)."""
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            return [n.name]
+        if isinstance(n, ast.alias):
+            return [n.asname or n.name.split(".")[0]]
+        if isinstance(n, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)):
+            return [n.name] if n.name else []
+        if isinstance(n, ast.MatchMapping):
+            return [n.rest] if n.rest else []
+        if isinstance(n, (ast.Global, ast.Nonlocal)):
+            return list(n.names)
+        if isinstance(n, ast.Constant) and isinstance(n.value, str) and n.value == "SCOPE":
+            return ["SCOPE"]
+        return []
     binds = [n for n in ast.walk(tree) if isinstance(n, ast.Name) and n.id == "SCOPE"
              and isinstance(n.ctx, (ast.Store, ast.Del))]
-    if len(binds) != 1:
+    if len(binds) != 1 or any(x in ("SCOPE", "*") for n in ast.walk(tree) for x in others(n)):
         return None
     for st in tree.body:
         if isinstance(st, ast.Assign) and len(st.targets) == 1 and st.targets[0] is binds[0]:
