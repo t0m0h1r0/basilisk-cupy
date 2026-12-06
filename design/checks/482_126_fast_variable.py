@@ -145,8 +145,19 @@ def step_u(B, k, kind):
     Rm = np.roll(I, 1, axis=0)                                            # (Rm w)_i = w_{i−1}
     for b in range(4):
         sl = slice(b * n, (b + 1) * n)
-        la = lam(kind, m0[sl], m1[sl])
         G = np.diag(F[sl]) - Rm @ np.diag(F[sl])                          # (G v)_i = F_i v_i − F_{i−1} v_{i−1}
+        if kind == "exact":
+            # 局所の閉じた解（測るだけの行 `exact`）：制御体積の中の式 `m(t) u′ = F_in (c − u)`（入る値 c は、ステップの間 一定と置く）の厳密な解
+            #   `u(t) − c = (u₀ − c)(m₀/m(t))^p`、`p = F_in/(F_in − F_out)`。下流へ渡す値 v ＝ その時間平均 `c + (u₀ − c) W`。
+            #   `W = −expm1(−β L)/β`、`β = F_out/m₀`、`L = ln(m₁/m₀)/(m₁/m₀ − 1)`（質量が変わらない時 L = 1）。c ＝ 上流の制御体積の v。
+            d = m1[sl] / m0[sl] - 1.0
+            Lg = np.where(np.abs(d) < 1e-8, 1.0 - 0.5 * d, np.log1p(d) / np.where(np.abs(d) < 1e-8, 1.0, d))
+            beta = F[sl] / m0[sl]
+            Wt = np.where(beta > 1e-12, -np.expm1(-beta * Lg) / np.where(beta > 1e-12, beta, 1.0), Lg)
+            Vm = np.linalg.solve(I - np.diag(1.0 - Wt) @ Rm, np.diag(Wt))  # v = Vm u₀
+            T[sl, sl] = (np.diag(m0[sl]) - G @ Vm) / m1[sl][:, None]      # m₁u₁ = m₀u₀ − (G v)：保存の形のまま
+            continue
+        la = lam(kind, m0[sl], m1[sl])
         T[sl, sl] = np.linalg.solve(np.diag(m1[sl]) + G @ np.diag(1.0 - la), np.diag(m0[sl]) - G @ np.diag(la))
     return T, m0, m1
 
@@ -309,6 +320,23 @@ def measure_norm():
             print("密度比 %.0e・C = 1/%d：ノルムの最大 − 1：幾何 %+.2e、対数 %+.2e、算術 %+.2e" % (ratio, int(round(1 / C)), norm_max(ratio, C, "geo") - 1, norm_max(ratio, C, "log") - 1, norm_max(ratio, C, "arith") - 1))
 
 
+def measure_exact():
+    """測るだけ（(2) の「在る・無い」の材料。**候補として出す物ではない**）：下流へ渡す値を、制御体積の中の式の厳密な解の時間平均にした式（`step_u` の kind = "exact"）。"""
+    one = np.ones(4 * 32)
+    for ratio, Cs in ((100.0, CS), (1e3, tuple(2.0 ** -j for j in range(1, 12)))):
+        for ic in ("L", "S"):
+            d, dg = seq(ratio, ic, "exact", Cs), seq(ratio, ic, "geo", Cs)
+            print("密度比 %.0e・擾乱 %s・局所の閉じた解：比 %s｜差 %.2e → %.2e（幾何の重みの差 %.2e → %.2e）" % (ratio, ic, _r(rat(d)), d[0], d[-1], dg[0], dg[-1]))
+        for C in (0.25, 0.0625, 0.015625):
+            B = P125.get(32, ratio, 4, C)
+            w = [0.0, 0.0]
+            for k in range(B.nc):
+                T, m0, m1 = step_u(B, k, "exact")
+                w[0] = max(w[0], float(np.abs(T @ one - 1.0).max()))
+                w[1] = max(w[1], float(np.abs(m1 @ T - m0).max() / m0.max()))
+            print("    密度比 %.0e・C = 1/%d：1 ステップの質量のノルムの最大 − 1 = %+.2e、一様な場のずれ %.1e、運動量の残り %.1e" % (ratio, int(round(1 / C)), norm_max(ratio, C, "exact") - 1, w[0], w[1]))
+
+
 def measure_where():
     """測るだけ：逐次の差が、前の縁（重い相が入って行く側）と後ろの縁（重い相が出て行く側）のどちらに在るか。密度比 100、C = 1/16 と 1/32 の差。"""
     n = 32
@@ -327,4 +355,4 @@ def measure_where():
 
 
 if __name__ == "__main__":
-    entry10(tools, main, {"norm": measure_norm, "where": measure_where}, PRED, TOOLS, __file__)
+    entry10(tools, main, {"norm": measure_norm, "where": measure_where, "exact": measure_exact}, PRED, TOOLS, __file__)
