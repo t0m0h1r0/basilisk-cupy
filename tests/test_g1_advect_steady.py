@@ -64,8 +64,9 @@ def test_copy_of_d_numbers():
 # ---------------------------------------------------------------- V-4 words on synthetic records
 def v4_fake(tr="s", over=None):
     D = A.D_V4[tr]
-    r = {(n, A.V4_STEPS, tr): {"error": D[n], "div_max": 1e-15, "mom_max": 1e-16} for n in A.V4_NS}
-    r[(A.V4_PREMISE[0], A.V4_PREMISE[1], tr)] = {"error": D["premise_e"], "div_max": 1e-15, "mom_max": 1e-16}
+    r = {(n, A.V4_STEPS, tr): {"error": D[n], "div_max": 1e-15, "mom_max": 1e-16, "steps": A.V4_STEPS} for n in A.V4_NS}
+    r[(A.V4_PREMISE[0], A.V4_PREMISE[1], tr)] = {"error": D["premise_e"], "div_max": 1e-15, "mom_max": 1e-16,
+                                                 "steps": A.V4_PREMISE[1]}
     for k, v in (over or {}).items():
         r[k + (tr,)].update(v)
     return r
@@ -88,8 +89,9 @@ def test_v4_hit(tr):
     ({(16, 4096): {"error": A.D_V4["s"][16] * 1.05}, (24, 4096): {"error": A.D_V4["s"][24] * 1.05}}, "当たり"),
     ({(32, 4096): {"error": 5e-10}, (32, 2048): {"error": 5e-10}}, "読めない（前提：丸めの積もり）"),
     ({(32, 4096): {"error": 9e-12}, (32, 2048): {"error": 9e-12}}, "確かめられない（退化）"),
-    ({(24, 4096): {"div_max": 2e-12}}, "確かめられない（本が無効）"),
-    ({(24, 4096): {"mom_max": 2e-12}}, "確かめられない（本が無効）"),
+    ({(24, 4096): {"div_max": 6e-12}}, "確かめられない（本が無効）"),
+    ({(24, 4096): {"mom_max": 6e-12}}, "確かめられない（本が無効）"),
+    ({(32, 2048): {"mom_max": 3e-12}}, "確かめられない（本が無効）"),
 ])
 def test_v4_edges(over, word):
     assert A.v4_word(v4_fake("s", over), "s")["word"] == word
@@ -310,3 +312,50 @@ def test_k4_sees_forcing_time_per_form(monkeypatch, form):
         return real_step(self, u, t, g)
     monkeypatch.setattr(A.Stepper, "step", step)
     assert not _k4_only(monkeypatch)
+
+
+# ---------------------------------------------------------------- F #581 7462783156: the V-4 rerun's validity line
+def test_valid_line_formula():
+    assert A.VALID_FACTOR == 10.0 and A.ROUND_PER_STEP == 1.3e-16 and A.LINES["A-5"] == 1e-12
+    assert A.valid_line(64) == 1e-12                                   # the short runs keep A-5's line
+    assert A.valid_line(4096) == pytest.approx(10 * 1.3e-16 * 4096)    # 5.3e-12 at the longest run
+    ok, rows = A.valid_precheck([2048, 4096])
+    assert ok and all(v >= 10 for v in rows.values())
+
+
+def test_precheck_sees_the_old_line(monkeypatch):
+    """The old line (1e-12 for every run) fails the precheck at 4096 steps: 1e-12 / (1.3e-16 x 4096) = 1.9 < 10."""
+    monkeypatch.setattr(A, "valid_line", lambda steps: 1e-12)
+    ok, rows = A.valid_precheck([4096])
+    assert not ok and rows["4096"] < 10
+
+
+def test_v4_word_uses_the_step_line():
+    """A 4096-step run with momentum 1.4e-12 (the seen size) is valid now; 6e-12 (> 5.3e-12) is not."""
+    r = v4_fake("s", {(32, 4096): {"mom_max": 1.4e-12, "steps": 4096}})
+    for k in r:
+        r[k].setdefault("steps", k[1])
+    assert A.v4_word(r, "s")["word"] == "当たり"
+    r[(32, 4096, "s")]["mom_max"] = 6e-12
+    assert A.v4_word(r, "s")["word"] == "確かめられない（本が無効）"
+
+
+def test_main_v4_stops_on_precheck(tmp_path, monkeypatch):
+    ok0 = A.tools(verbose=False)
+    monkeypatch.setattr(A, "tools", lambda verbose=True: ok0)
+    monkeypatch.setattr(A, "valid_line", lambda steps: 1e-12)
+    monkeypatch.setattr(A, "march", lambda *a, **k: (_ for _ in ()).throw(AssertionError("ran")))
+    out = tmp_path / "v4.json"
+    assert A.main(["--v4", str(out)]) == 1
+    assert json.load(open(out))["word"].startswith("読まない")
+
+
+def test_main_v4_small(tmp_path, monkeypatch):
+    monkeypatch.setattr(A, "V4_NS", (8, 10, 12))
+    monkeypatch.setattr(A, "V4_STEPS", 16)
+    monkeypatch.setattr(A, "V4_PREMISE", (12, 8))
+    monkeypatch.setattr(A, "D_V4", {tr: {**A.D_V4[tr], 8: 1.0, 10: 1.0, 12: 1.0} for tr in ("s", "c")})
+    out = tmp_path / "v4.json"
+    assert A.main(["--v4", str(out)]) == 0
+    res = json.load(open(out))
+    assert set(res["words"]) == {"V-4 主", "V-4 対照"} and len(res["V4_runs"]) == 8
