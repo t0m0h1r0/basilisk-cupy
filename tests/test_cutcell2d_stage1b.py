@@ -43,6 +43,56 @@ def check_measures():
     assert B.unread(None) == "欠け" and B.unread({}) is None
 
 
+def _fake_one_grid(res=1e-14, flag=0, alt_mult=None, ns=(144, 272, 400, 528)):
+    """A fake one_grid (the shape of the real one): Q1 errors n^-4 in 内部 / 遠 / 全, a residual, a GMRES flag; with
+    rtol (the 1e-10 solve) the errors multiplied by alt_mult[n] (to move its slopes)."""
+    def og(n, cfg, a, r, form, draws=0, seed=0, rtol=None):
+        k = 1.0 if rtol is None or alt_mult is None else alt_mult.get(n, 1.0)
+        e = {("Q1", reg): (float(n) ** -4 * k, float(n) ** -4 * k) for reg in ("内部", "遠", "全")}
+        e.update({"res": res(n) if callable(res) else res, "rk": 1e-16, "subtracted": 0.0, "argmax_dist": 0.0,
+                  "gmres": {"flag": flag(n) if callable(flag) else flag} if form == "M" else None,
+                  "seconds": {}, "maxrss_mb": 0.0})
+        if draws:
+            return e, [dict(e) for _ in range(draws)]
+        return e
+    return og
+
+
+def check_read_case_flags(monkeypatch):
+    """(read_case's own module is patched: under a mutant it is the mutant's.) E #575: the flags read_case computes -- the residual rule on the three read grids and its direction, the
+    1e-10 solve's slopes within 0.2 (M only), the cap (M only)."""
+    qs = (9, 17, 25, 33)
+    err = lambda n: float(n) ** -4                                                       # noqa: E731
+    monkeypatch.setitem(B.read_case.__globals__, "one_grid", _fake_one_grid())
+    c = B.read_case((1, 2), 0.25, 10.0, "M", qs)
+    r = c["rows"]["Q1|内部|Linf"]
+    assert not r["res_unread"] and not r["solver_unread"] and not r["iter_unread"] and not c["capped"]
+    for n, bad in ((272, True), (528, True), (144, False)):            # the read grids are 272, 400, 528
+        monkeypatch.setitem(B.read_case.__globals__, "one_grid", _fake_one_grid(res=lambda m, n=n: 0.11 * err(m) if m == n else 1e-14))
+        assert B.read_case((1, 2), 0.25, 10.0, "M", qs)["rows"]["Q1|内部|Linf"]["res_unread"] is bad, n
+    monkeypatch.setitem(B.read_case.__globals__, "one_grid", _fake_one_grid(res=lambda m: 0.09 * err(m)))   # under 1/10: read
+    assert B.read_case((1, 2), 0.25, 10.0, "M", qs)["rows"]["Q1|内部|Linf"]["res_unread"] is False
+    k = (528 / 400) ** 0.25                                                              # slope 0.25 lower at the end
+    monkeypatch.setitem(B.read_case.__globals__, "one_grid", _fake_one_grid(alt_mult={528: k}))
+    c = B.read_case((1, 2), 0.25, 10.0, "M", qs)
+    assert c["rows"]["Q1|内部|Linf"]["solver_unread"] and c["rows"]["Q1|遠|Linf"]["solver_unread"]
+    assert "solver_unread" not in c["rows"]["Q1|全|Linf"]                                 # only 内部 / 遠
+    k = (528 / 400) ** 0.15
+    monkeypatch.setitem(B.read_case.__globals__, "one_grid", _fake_one_grid(alt_mult={528: k}))
+    assert B.read_case((1, 2), 0.25, 10.0, "M", qs)["rows"]["Q1|内部|Linf"]["solver_unread"] is False
+    monkeypatch.setitem(B.read_case.__globals__, "one_grid", _fake_one_grid(alt_mult={528: (528 / 400) ** 0.25}))
+    assert "solver_unread" not in B.read_case((1, 2), 0.25, 10.0, "C1", qs)["rows"]["Q1|内部|Linf"]   # C1: no alt
+    monkeypatch.setitem(B.read_case.__globals__, "one_grid", _fake_one_grid(flag=lambda n: 1 if n == 400 else 0))
+    c = B.read_case((1, 2), 0.25, 10.0, "M", qs)
+    assert c["capped"] and c["rows"]["Q1|内部|Linf"]["iter_unread"]
+    monkeypatch.setitem(B.read_case.__globals__, "one_grid", _fake_one_grid(flag=1))
+    assert not B.read_case((1, 2), 0.25, 10.0, "C1", qs)["capped"]                      # C1: direct, no cap
+
+
+def test_read_case_flags(monkeypatch):
+    check_read_case_flags(monkeypatch)
+
+
 def test_measures():
     check_measures()
     a = {k: v["A"] for k, v in B.PRED.items()}
@@ -131,6 +181,12 @@ def test_main_cap_rule(monkeypatch, tmp_path):
 
 
 MUTANTS = [
+    ("res grids", "for i in range(len(ns) - 3, len(ns)))", "for i in range(len(ns) - 1, len(ns)))"),
+    ("res direction", "per[i][\"res\"] > RES_FRAC * v[\"err\"][i]", "per[i][\"res\"] < RES_FRAC * v[\"err\"][i]"),
+    ("alt tol", "abs(x - y) > ALT_SLOPE_TOL for", "abs(x - y) > 0.5 for"),
+    ("alt for C1 too", "if form == \"M\" else None\n", "if True else None\n"),
+    ("capped off", "    capped = form == \"M\" and any(", "    capped = False and any("),
+    # ("cap for C1" is equivalent: C1's direct solve has no GMRES record, so its gmres entries are None)
     ("rk signed", "    return float(abs(f.sum()) / np.abs(f).sum())", "    return float(f.sum() / np.abs(f).sum())"),
     ("rk not normalised", "    return float(abs(f.sum()) / np.abs(f).sum())", "    return float(abs(f.sum()))"),
     ("far region", "    return dist > FAR", "    return dist > 0"),
@@ -156,7 +212,7 @@ def test_mutants_fail(name, old, new, monkeypatch):
         if not k.startswith("__") and k in mut.__dict__:
             monkeypatch.setattr(B, k, mut.__dict__[k])
     failed = False
-    for fn in (check_words, test_constants_and_pred, check_measures):
+    for fn in (check_words, test_constants_and_pred, check_measures, lambda: check_read_case_flags(monkeypatch)):
         try:
             fn()
         except (Exception, pytest.fail.Exception):          # noqa: BLE001
