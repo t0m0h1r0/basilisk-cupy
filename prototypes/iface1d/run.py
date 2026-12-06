@@ -48,7 +48,10 @@ EPS = 2.220446049250313e-16
 # D's prediction (#518 55.3, head 34969ba; #145 D 7450139148), copied as given: (i) firm, (ii) firm / reading, (iii)
 # reading, (iv) not placed.
 PRED = {
-    "R1": {"a": 4, "b": 1, "c": 3},                       # p <= this: rounding (<= 1e-9); p + 1: >= 1e-6
+    "R1": {"a": 4, "b": 1, "c": 3},                       # p <= this: rounding (<= 1e-9); p + 1: not rounding.
+    #                                                       The ">= 1e-6" of R1 is A's line, NOT D's (a copying
+    #                                                       error recorded on #547, E 7450327353); R1_D reads D's
+    #                                                       words (> 1e-9)
     "R2": {"a": "丸め", "c": "丸め"},                       # <= 1e-9 relative
     "R3": {"a": (4, 4, 4), "b": (2, 2, 2), "c": (3, 3, 3)},   # 際・内部・全, +- 0.35, every phase and ratio
     "R4": {"a": (4, 4)},                                    # u' 際・内部
@@ -135,6 +138,21 @@ def floor(s, seed=0):
     return d / s["scale"]
 
 
+def t5_ok(errs, fl):
+    """T5: every read error on the finest grid >= 10 x the measured floor."""
+    return all(errs[k][-1] >= 10 * fl for k in errs)
+
+
+def is_degenerate(errs):
+    """An error under 1e-11 of the solution on the finest grid: not read (D's degenerate case)."""
+    return any(v[-1] < 1e-11 for v in errs.values())
+
+
+def t4_word(T4):
+    """T4: the plain controls' orders over the whole line, (a) 6 and (c) 4, within +-0.35."""
+    return {f: all(v is not None and abs(v - w) <= TOL_ORDER for v in T4[f]["order"]["全"]) for f, w in (("a", 6), ("c", 4))}
+
+
 def orders(errs, ns):
     """The last two pairs' slopes log(e1/e2)/log(n2/n1) of the errors over ns."""
     out = []
@@ -180,11 +198,11 @@ def read_orders(form, r, a, record, plain=False):
         res.append(s["res"])
         if q == QS[-1]:
             fl = floor(s)
-            floor_ok = all(errs[k][-1] >= 10 * fl for k in errs)
+            floor_ok = t5_ok(errs, fl)
             cond = s["cond"]
     out = {"n": ns, "err": errs, "order": {k: orders(v, ns) for k, v in errs.items()}, "res_max": max(res),
            "T3": max(res) <= 1e-10, "T5": floor_ok, "floor_finest": fl, "cond_finest": cond,
-           "degenerate": any(v[-1] < 1e-11 for v in errs.values())}
+           "degenerate": is_degenerate(errs)}
     if form == "a" and not plain:
         out["du_order"] = {k: orders(v, ns) for k, v in derrs.items()}
     return out
@@ -318,6 +336,9 @@ def make_words(record):
             w["R1_p2"] = "当たり" if r1[2][0] >= 1e-6 else "外れ"
         else:
             w["R1"] = "当たり" if all(r1[q][0] <= 1e-9 for q in range(p + 1)) and r1[p + 1][0] >= 1e-6 else "外れ"
+            # E 7450327353 important 1: the line >= 1e-6 is A's (D's words: "p + 1 では丸めにならない"); D's words read
+            # with the rounding line 1e-9 on both sides. Both kept: R1 (A's line, fixed before the run) and R1_D.
+            w["R1_D"] = "当たり" if all(r1[q][0] <= 1e-9 for q in range(p + 1)) and r1[p + 1][0] > 1e-9 else "外れ"
         if f in ("a", "c"):
             w["R2"] = "当たり" if record["R2"][f] <= 1e-9 else "外れ"
         w["R3_R5_R6"], w["R3_bad"], w["R3_unread"] = hit_orders(record["orders"][f], f)
@@ -351,8 +372,7 @@ def main(argv=None):
     record["T4"] = {f: read_orders(f, 1.0, 0.5, record, plain=True) for f in ("a", "c")}
     record["orders"] = {f: {"%g_%g" % (r, a): read_orders(f, r, a, record) for r in RATIOS for a in PHASES}
                         for f in FORMS}
-    record["T4_word"] = {f: all(v is not None and abs(v - w) <= TOL_ORDER for v in record["T4"][f]["order"]["全"])
-                         for f, w in (("a", 6), ("c", 4))}
+    record["T4_word"] = t4_word(record["T4"])
     record["R1"] = {f: {p: r1_solve(f, p) for p in range(0, PRED["R1"][f] + 2)} for f in FORMS}
     record["R2"] = {f: max(r2_jumps(f, r, a, 16 * QS[-1]) for r in RATIOS for a in PHASES) for f in ("a", "c")}
     record["R7_10"] = {f: {"%g" % r: r7_to_r10(f, r) for r in RATIOS} for f in FORMS}

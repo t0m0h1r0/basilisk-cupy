@@ -95,6 +95,13 @@ def base_record():
 
 def check_words():
     w = R.make_words(base_record())
+    assert w["a"]["R1_D"] == "当たり" and w["c"]["R1_D"] == "当たり"
+    rec = base_record()
+    rec["R1"]["a"][5] = (5e-8, 0, 1)                          # D's words: hit; A's line 1e-6: miss
+    w2 = R.make_words(rec)["a"]
+    assert (w2["R1"], w2["R1_D"]) == ("外れ", "当たり")
+    rec["R1"]["a"][5] = (0.9e-9, 0, 1)
+    assert R.make_words(rec)["a"]["R1_D"] == "外れ"
     for f in "ac":
         assert all(w[f][k] == "当たり" for k in ("R1", "R2", "R3_R5_R6", "R7", "R8")), (f, w[f])
     assert w["a"]["R4"] == "当たり"
@@ -141,6 +148,22 @@ def test_words():
     check_words()
 
 
+def check_tool_lines():
+    """E 7450327353 minor 1: T5 (10 x the floor), the degenerate line (1e-11), T4's word."""
+    errs = {"際": [1e-3, 1e-9], "内部": [1e-3, 1e-9], "全": [1e-3, 1e-9]}
+    assert R.t5_ok(errs, 0.99e-10) is True and R.t5_ok(errs, 1.01e-10) is False
+    assert R.is_degenerate(errs) is False
+    assert R.is_degenerate({"全": [1e-3, 0.9e-11]}) is True and R.is_degenerate({"全": [1e-3, 1.1e-11]}) is False
+    ok = {"a": {"order": {"全": [6.0, 6.2]}}, "c": {"order": {"全": [4.0, 3.9]}}}
+    assert R.t4_word(ok) == {"a": True, "c": True}
+    bad = {"a": {"order": {"全": [6.0, 6.36]}}, "c": {"order": {"全": [4.0, None]}}}
+    assert R.t4_word(bad) == {"a": False, "c": False}
+
+
+def test_tool_lines():
+    check_tool_lines()
+
+
 def test_prediction_copied():
     """D 7450139148 (#518 55.3): the copy written here again."""
     assert R.PRED["R1"] == {"a": 4, "b": 1, "c": 3}
@@ -171,6 +194,11 @@ MUTANTS = [
     ("tools ignored", "    tools_ok = {f: record[\"tools\"][\"T1_\" + f][\"status\"] == \"OK\" and record[\"tools\"][\"T2\"] for f in FORMS}",
      "    tools_ok = {f: True for f in FORMS}"),
     ("phase ignored", "== \"OK\" and record[\"tools\"][\"T2\"] for f in FORMS}", "== \"OK\" for f in FORMS}"),
+    ("T5 line (E)", "    return all(errs[k][-1] >= 10 * fl for k in errs)", "    return all(errs[k][-1] >= 0 * fl for k in errs)"),
+    ("degenerate line (E)", "    return any(v[-1] < 1e-11 for v in errs.values())", "    return False"),
+    ("T4 word always (E)", "    return {f: all(v is not None and abs(v - w) <= TOL_ORDER for v in T4[f][\"order\"][\"全\"]) for f, w in",
+     "    return {f: True or all(v is not None and abs(v - w) <= TOL_ORDER for v in T4[f][\"order\"][\"全\"]) for f, w in"),
+    ("R1_D rounding side", "and r1[p + 1][0] > 1e-9 else", "and r1[p + 1][0] > 0 else"),
     ("b R1 read as a", "        if f == \"b\":                               # D: (b)'s p <= 1", "        if False:                               # D: (b)'s p <= 1"),
 ]
 
@@ -185,8 +213,12 @@ def test_mutants_fail(name, old, new, monkeypatch):
     monkeypatch.setattr(R, "make_words", mod.make_words)
     monkeypatch.setattr(R, "hit_orders", mod.hit_orders)
     failed = False
-    try:
-        check_words()
-    except (Exception, pytest.fail.Exception):                  # noqa: BLE001
-        failed = True
+    monkeypatch.setattr(R, "t5_ok", mod.t5_ok)
+    monkeypatch.setattr(R, "is_degenerate", mod.is_degenerate)
+    monkeypatch.setattr(R, "t4_word", mod.t4_word)
+    for fn in (check_words, check_tool_lines):
+        try:
+            fn()
+        except (Exception, pytest.fail.Exception):              # noqa: BLE001
+            failed = True
     assert failed, name
