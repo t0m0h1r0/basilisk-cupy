@@ -136,6 +136,62 @@ def check_m34():
         assert w["条件5"] == "採らない（条件 5）" and w[col].endswith("でない"), k
 
 
+def check_v13():
+    m, dom = np.zeros(8, bool), np.ones(8, bool)
+    m[:2] = True
+    assert abs(A._norms(np.ones(8), 2 * np.r_[np.ones(2), 3 * np.ones(6)], m, dom)[2] - 1 / (2 * np.sqrt(7))) < 1e-14
+    assert abs(A._norms(np.ones(8), 2 * np.ones(8), m)[2] - 0.5) < 1e-14
+    rec = _rec()
+    for c in rec.values():
+        c["rows"].update({k[:-2] + "L2v13": dict(v) for k, v in list(c["rows"].items()) if k.endswith("|L2")})
+        c["rows"]["Q1|近傍|L2v13"] = {"order": [1.0, 1.0], "under_floor": False}
+    assert A.make_words_spec(rec, TOOLS)["M2"] == "界面の近く 2 次以上"
+    assert A.make_words_spec(rec, TOOLS, "L2v13")["M2"] == "界面の近く 2 次以上ではない"
+    W4 = A.m4_word_v13
+    assert W4({"path": "eig", "pow": 1.0}) == "安定" and W4({"path": "eig", "pow": 1 + 2e-10}) == "1 を超える"
+    assert W4({"path": "pow", "pow_BE": 1 + 5e-11, "pow_TR": 1.0, "fl_pow": 0.0}) == "安定"
+    assert W4({"path": "pow", "pow_BE": 1 + 1e-9, "pow_TR": 1.0, "fl_pow": 2e-10}) == "読めない（丸めの床）"
+    assert W4({"path": "pow", "pow_BE": 1.0, "pow_TR": 1 + 1e-9, "fl_pow": 1e-11}) == "1 を超える"
+    n = 16
+    lam = -np.linspace(0.0, 1e8, n)
+    for x, want in ((5.0, "安定"), (1e3, "1 を超える")):           # the eigenvalue floor is 10 eps ||L||
+        la = lam.copy()
+        la[0] = x * A.EPS * 1e8
+        row = A.m4_v13(A._sym_op(n, la), 1.0)
+        assert row["path"] == "eig" and W4(row) == want, x
+    lam1 = -np.linspace(0.0, 1.0, n)
+    la = lam1.copy()
+    la[0] = 5e-12                                   # above the floor (10 eps), |r| - 1 = 5e-12, |r|^200 - 1 = 1e-9
+    assert W4(A.m4_v13(A._sym_op(n, la), 1.0)) == "1 を超える"
+    la[0] = 3.0                                     # tau l = 3: backward Euler |r| = 0.5, the trapezoid |r| = 5
+    row = A.m4_v13(A._sym_op(n, la), 1.0)
+    assert row["r_BE"] < 1 < row["r_TR"] and W4(row) == "1 を超える"
+    Lj = np.zeros((4, 4))
+    Lj[2, 3] = 1.0
+    Lj[:2, :2] = -np.eye(2)
+    assert A.m4_v13(Lj, 1.0)["path"] == "pow" and A.m4_v13(-np.eye(4), 1.0)["path"] == "eig"
+    t = A.t13_iii()
+    assert t["ok"] and t["words"]["a"] == "1 を超える" and t["words"]["b"] == "1 を超える", t
+    good = {"D1": 1e-16, "D2_re": 1e-17, "D3": 1e-16, "D5_BE": 1.0, "D5_TR": 1.0, "D5_BE_pow": 1.0, "D5_TR_pow": 1.0}
+    st = [dict(good, v13={"D1": 1e-16, "path": "eig", "pow": 1.0}),
+          dict(good, D5_TR_pow=1 + 8e-10, v13={"D1": 1e-16, "path": "eig", "pow": 1.0})]
+    assert A.m34_v13(st) == {"M3": "保存", "M4": "対称・安定", "条件5": "前提を満たす"}
+    assert A.m34(st)["M4"] == "対称・安定でない"                                   # v1.2.1 unchanged
+    st[1]["v13"] = {"D1": 2e-9, "path": "pow", "pow_BE": 1 + 1e-9, "pow_TR": 1.0, "fl_pow": 2e-10}
+    assert A.m34_v13(st)["M4"] == "読めない（丸めの床）" and A.m34_v13(st)["条件5"] == "読めない"
+    st[1]["v13"]["fl_pow"] = 1e-12
+    assert A.m34_v13(st)["M4"] == "対称・安定でない（1 を超える）" and A.m34_v13(st)["条件5"] == "採らない（条件 5）"
+    st[1]["v13"]["pow_BE"] = 1.0
+    assert A.m34_v13(st)["M4"] == "対称でない" and A.m34_v13(st)["条件5"] == "採らない（条件 5）"
+    st[1]["v13"] = {"D1": 1e-16, "path": "eig", "pow": 1.0}
+    st[1]["D3"] = 2e-10
+    assert A.m34_v13(st)["条件5"] == "採らない（条件 5）"
+
+
+def test_v13():
+    check_v13()
+
+
 def test_words():
     check_words()
 
@@ -171,11 +227,24 @@ MUTANTS = [
     ("M3 line", "cons = all(v[\"D3\"] <= 1e-10 for v in S)", "cons = all(v[\"D3\"] <= 1e-9 for v in S)"),
     ("floor factor 10 -> 0", "    return err < 10 * fl", "    return err < 0 * fl"),
     ("floor factor 10 -> 1", "    return err < 10 * fl", "    return err < 1 * fl"),
-    ("M1 interior from L2 only", "    m1 = [word_line(_row(rec, \"Q1|内部|%s\" % nm), LINE_INT) for nm in (\"Linf\", \"L2\")]",
-     "    m1 = [word_line(_row(rec, \"Q1|内部|%s\" % nm), LINE_INT) for nm in (\"L2\",)]"),
+    ("M1 interior from L2 only", "    m1 = [word_line(_row(rec, \"Q1|内部|%s\" % nm), LINE_INT) for nm in (\"Linf\", l2)]",
+     "    m1 = [word_line(_row(rec, \"Q1|内部|%s\" % nm), LINE_INT) for nm in (l2,)]"),
     ("R3 true-value bands use plus only", "for k in (\"sigma_err_plus\", \"sigma_err_minus\")}",
      "for k in (\"sigma_err_plus\", \"sigma_err_plus\")}"),
     ("residual cases kept", "    rec = {k: c for k, c in rec.items() if c[\"res_max\"] <= 1e-10}", "    pass"),
+    ("v13 L2 over the region", "max(np.sqrt(np.mean(ref[dom] ** 2)), 1e-300)", "max(np.sqrt(np.mean(ref[m] ** 2)), 1e-300)"),
+    ("v13 L2 as a sum", "float(np.sqrt(np.mean(err[m] ** 2)) /", "float(np.sqrt(np.sum(err[m] ** 2)) /"),
+    ("v13 eigen floor 10 -> 0", "        fl = 10 * EPS * nL", "        fl = 0 * EPS * nL"),
+    ("v13 eigen floor 10 -> 1e6", "        fl = 10 * EPS * nL", "        fl = 1e6 * EPS * nL"),
+    ("v13 pow floor x10 -> x1", "    return \"1 を超える\" if exc > 10 * row[\"fl_pow\"] else", "    return \"1 を超える\" if exc > 1 * row[\"fl_pow\"] else"),
+    ("v13 pow line", "    if exc <= LINE_STAB:", "    if exc <= 1e-8:"),
+    ("v13 eig line", "        return \"安定\" if row[\"pow\"] <= 1 + LINE_STAB else", "        return \"安定\" if row[\"pow\"] <= 1 + 1e-8 else"),
+    ("v13 powers not taken", "\"pow\": max(rm, rm ** POW_K)})", "\"pow\": rm})"),
+    ("v13 TR ignored", "        rm = float(max(r_be.max(), r_tr.max()))", "        rm = float(r_be.max())"),
+    ("v13 Jordan ignored", "    if d1 <= 1e-9 and force != \"pow\":", "    if force != \"pow\":"),
+    ("v13 asym called sym", "        m4 = \"対称・安定\" if sym else \"対称でない\"", "        m4 = \"対称・安定\""),
+    ("v13 unread before over", "    if \"1 を超える\" in ws:", "    if False:"),
+    ("v13 c5 ignores M3", "(\"前提を満たす\" if (cons and m4 == \"対称・安定\") else", "(\"前提を満たす\" if (m4 == \"対称・安定\") else"),
     ("M4 stability", "stab = all(v[\"D2_re\"] <= 1e-10 and v[k] <= 1 + 1e-10", "stab = all(v[k] <= 1 + 1e-10"),
 ]
 
@@ -187,10 +256,11 @@ def test_mutants_fail(name, old, new, monkeypatch):
     mod = types.ModuleType("adj_mut")
     mod.__file__ = A.__file__
     exec(compile(src.replace(old, new), "adj_mut", "exec"), mod.__dict__)
-    for k in ("make_words_spec", "word_line", "band", "m34", "_row", "under_floor"):
+    for k in ("make_words_spec", "word_line", "band", "m34", "_row", "under_floor", "_norms", "m4_v13", "m4_word_v13",
+              "m34_v13", "t13_iii", "_sym_op", "_pow_max"):
         monkeypatch.setattr(A, k, getattr(mod, k))
     failed = False
-    for fn in (check_words, check_m34):
+    for fn in (check_words, check_m34, check_v13):
         try:
             fn()
         except (Exception, pytest.fail.Exception):          # noqa: BLE001
