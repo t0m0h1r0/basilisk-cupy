@@ -195,16 +195,18 @@ def test_march_measures_div_and_momentum():
 
 def test_k4_copy():
     assert A.E_K4 == {"S-a": 7.801063e-06, "S-b": 8.068748e-06, "A1m": 8.875112e-06, "A3": 2.028913e-05}
-    assert (A.K4_N, A.K4_STEPS) == (12, 64) and A.TOOL_LINES["K4"] == 1e-6
+    assert (A.K4_N, A.K4_STEPS) == (12, 64)
+    assert A.TOOL_LINES == {"K1": 1e-12, "K2": 1e-10, "K3_T6": (8.9e-5, 9.2e-5), "K3_iota_slope": 0.3, "K4": 1e-6,
+                            "S1": 1e-3}                            # E 7462693252: the lines' sizes are pinned
 
 
 def _k4_only(monkeypatch):
-    """K4 alone (the other rows are cheap but not needed): the run's errors against E's values."""
-    errs = {f: A.march(A.K4_N, A.K4_STEPS, f)["error"] for f in A.FORMS}
-    return max(abs(errs[f] / A.E_K4[f] - 1.0) for f in A.FORMS) <= A.TOOL_LINES["K4"]
+    """K4 through the real tool rows (E 7462693252: not a copy of its code in the test)."""
+    return A.tools(verbose=False)[0]["K4"]
 
 
 @pytest.mark.parametrize("name", ["transport sign", "forcing coefficient", "A1m forcing time", "S-b stage time"])
+# each case changes one form's run (or all): K4 must look at every form (the real tools(), not a copy)
 def test_k4_sees_the_mutants(monkeypatch, name):
     A._OPS.clear()
     if name == "transport sign":
