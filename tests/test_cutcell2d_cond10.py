@@ -235,3 +235,11 @@ def test_tk5_uses_new_problem(monkeypatch):
     monkeypatch.setattr(C, "geo_new", lambda *a, **k: seen.append(1) or real(*a, **k))
     s = C.structure("C1", n=16)
     assert seen and set(s) == {"sym", "min_eig", "null", "colsum", "step"}
+
+
+def test_control_needs_both_arms():
+    """The control holds only when (C0) AND (C1) are second order: (C1) alone off -> not read."""
+    r = _recs()
+    for q in C.QS:
+        r[("C1", q)]["R1"] = [1e-2 * (16 * q) ** -3.0] * 3
+    assert not C.control_ok(r)[0] and C.word_r1(True, r)[0] == "読まない（対照が 2 次に見えない）"
