@@ -15,7 +15,14 @@
   (K3) GMRES の数え方の既知の答え：恒等の式（前処理が厳密な逆）で、反復 1 回。対角の式（固有値が 3 種）で、3 回。
   (K4) 反復の解の確かめ：残りの線 1e-10 で解いた c・p̄ から作った 1 ステップの終わりの値が、直接の解と一致（相対 ≤ 1e-7。密度比 100・C = 1/4・全てのステップ・乱数の u₀）。
   (M0) 最小の組（印字）：密度比 100。形 P と、形 Ploc(8, 2) の、C = 1/4〜1/32 の反復の回数（平均・最大。線 1e-3・1e-6）、定常の反復の収束の率（前処理した作用素の `I − P⁻¹M` のスペクトル半径）、1 セル進む間の全体の圧力の解きの回数。
-見込み：下の PRED。**段 1（このコミット）は、作りの見込み S0 だけ。密度比 1e3 の見込みは、M0（密度比 100）の後に、段 2 で足して固定する。**
+見込み：下の PRED。**段 1（dc7b8b4）は、作りの見込み S0 だけ。密度比 1e3 の見込みは、M0（密度比 100）の後に、段 2 で足して固定する。**
+
+実行の記録
+  2026-12-07 段 1（dc7b8b4）`--tools`（3 秒）：**K4 が外れ**（「届いたか」の印が偽）。K1 4.4e-14、K2 2.2e-17、K3 1 回・3 回は当たり。
+    **原因：D の道具の誤り**。「届いたか」を scipy の GMRES の戻りの印で判定していた：その印は、前処理した残りでの判定で、線の境で偽になる事が在る
+    （密度比 100・C = 1/4・k = 0 の 1 組で確かめた：線 1e-10 で 19 回、本当の残り 9.0e-11、直接の解との差 8.2e-11 なのに印は真、線 1e-8 では本当の残り 1.0e-08 で印は偽）。解そのものは合っている。
+    直し（段 1b）：届いたかを、前処理しない本当の残り `‖M x − b‖ ÷ ‖b‖ ≤ 2 × 線` で判定する。反復の数え方（K3）は変えていない。**読む行は、まだ 1 度も流していない。**
+    〔M0 の印字（段 1 の版。届いたかの判定の前の数え方は同じ）は、段 1b の流し直しの値を記録する。〕
 """
 from __future__ import annotations
 
@@ -142,9 +149,10 @@ def gm(M, b, Pi, rtol):
     def cb(_):
         it[0] += 1
     n = b.size
-    x, info = gmres(LinearOperator((n, n), matvec=lambda v: M @ v), b, rtol=rtol, atol=0.0, restart=n, maxiter=1,
-                    M=LinearOperator((n, n), matvec=lambda v: Pi @ v), callback=cb, callback_type="pr_norm")
-    return x, it[0], info == 0
+    x, _info = gmres(LinearOperator((n, n), matvec=lambda v: M @ v), b, rtol=rtol, atol=0.0, restart=n, maxiter=1,
+                     M=LinearOperator((n, n), matvec=lambda v: Pi @ v), callback=cb, callback_type="pr_norm")
+    res = float(np.linalg.norm(M @ x - b) / np.linalg.norm(b))             # 届いたかは、前処理しない本当の残りで判定する（scipy の戻りの印は、前処理した残りの判定で、境で食い違う）
+    return x, it[0], res <= 2.0 * rtol
 
 
 _PC = {}
@@ -205,6 +213,7 @@ def its_row(ratio, q, w, tag, name):
         r3, r6 = march_split(ratio, C, q, w, 1e-3), march_split(ratio, C, q, w, 1e-6)
         out[C] = (sum(r3[1]), sum(r6[1]))
         nst = len(r3[1])
+        assert r3[2] and r6[2], "GMRES が線に届いていないステップが在る"
         print("%s密度比 %.0e・%s・C = 1/%d：反復の回数（ステップの平均・最大）：線 1e-3 %.1f・%d、線 1e-6 %.1f・%d｜定常の反復の率 %.3f｜1 セル進む間の全体の圧力の解き（反復 + 射影）：%d・%d 回（形 P を直接解く数え方では %d 回）"
               % (tag, ratio, name, int(round(1 / C)), np.mean(r3[1]), max(r3[1]), np.mean(r6[1]), max(r6[1]), rho(ratio, C, q, w), sum(r3[1]) + nst, sum(r6[1]) + nst, 2 * nst))
     return out
