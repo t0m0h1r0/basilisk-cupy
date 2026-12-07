@@ -11,6 +11,7 @@ Arms (stage 1b's three): (M) line-wise T + stage 1b's right side (uncut cells: t
 sub-cells: the integral); (C1) T = I + the same right side; (C0) T = I + the integral right side.
 Grids: q = 9, 17, 25, 33 (N = 16 q; 6.25 q's fractional part 0.25 on every grid: one phase of the grid against the
 interface -- E's v137-1.0 0 (b)). Read on the last two pairs.
+far_fraction (recorded, TK3): the share of ALL sub-cells (cut ones included) with distance > 1/8 (E #598 minor).
 Regions (D's script): [切られたセル] / [近傍] (uncut, distance <= 1/16) / [内部] (distance > 1/16) / [遠] (distance > 1/8);
 the distance is Geo.dist at the sub-cell centroid; errors over max|u|. The far region read three ways:
   R1a  max |e - mean(e[内部])| over [遠]   (D's reading)
@@ -345,6 +346,14 @@ def tk3(ns=NS):
     return out
 
 
+def kt_dense_diff(n=48):
+    """The matrix-free K_T phi against TL.K_T_dense(m) @ phi (relative)."""
+    gr = Grid(n)
+    K, _ = TL.K_T_dense(gr.m)
+    kp = gr.kt_apply(gr.u)
+    return float(np.abs(kp - K @ gr.u).max() / np.abs(kp).max())
+
+
 def tk4(ns=NS):
     """r = |sum rhs| / sum|rhs|: (C0) <= TK4_C0, (M) / (C1) >= TK4_MC1 on every grid; the identity sum(rho) = sum(rhs)
     ((M): K_T's columns sum to 0) relative TK4_IDENT; and (A) the matrix-free K_T = TL.K_T_dense at N = 48."""
@@ -354,10 +363,7 @@ def tk4(ns=NS):
         r = gr.uncut_max("M")
         out[str(n)] = {"r_C0": SB.rk_ratio(gr.f0), "r_M_C1": SB.rk_ratio(gr.f),
                        "identity": abs(r["sum_rho"] - r["sum_rhs"]) / r["sum_abs_rhs"]}
-    gr = Grid(48)
-    K, _ = TL.K_T_dense(gr.m)
-    kp = gr.kt_apply(gr.u)
-    out["kt_dense"] = float(np.abs(kp - K @ gr.u).max() / np.abs(kp).max())
+    out["kt_dense"] = kt_dense_diff()
     rows = [v for k, v in out.items() if k != "kt_dense"]
     out["ok"] = bool(all(v["r_C0"] <= TK4_C0 and v["r_M_C1"] >= TK4_MC1 and v["identity"] <= TK4_IDENT for v in rows)
                      and out["kt_dense"] <= 1e-9)
@@ -430,6 +436,33 @@ def tk9(ns=TK9_NS):
     return out
 
 
+TK9B_Q = 17                                    # E #598 7484534364 Major 2: a read grid (N = 272)
+TK9B_FACTORS = (100.0, 10.0)                   # the stop 100 x stricter; at the iteration cap, 10 x
+
+
+def tk9b(q=TK9B_Q):
+    """E v137-1.0 2 TK9, the second half (E #598 7484534364 Major 2): on a read grid the stop's effect -- the (M)
+    solve at TL.GMRES_RTOL against the solve with the stop 100 x stricter (10 x if that reaches the iteration cap):
+    R1a / R1b / R1c of the difference (read the same way) <= TK9_FRAC x each value."""
+    gr = Grid(16 * q)
+    p1, _r1, g1, _ = gr.solve("M")
+    out = {"n": 16 * q, "base": {"rtol": TL.GMRES_RTOL, "gmres": g1}, "tried": []}
+    p2 = None
+    for fac in TK9B_FACTORS:
+        rt = TL.GMRES_RTOL / fac
+        p, _r, g, _ = gr.solve("M", rtol=rt)
+        out["tried"].append({"factor": fac, "rtol": rt, "gmres": g})
+        if g is not None and g.get("flag", 0) == 0:
+            p2, out["factor"] = p, fac
+            break
+    if p2 is None:
+        out["ok"] = False
+        return out
+    out["rows"] = tk9_rows(gr, p1, p2)
+    out["ok"] = bool(all(a <= TK9_FRAC * b for a, b in out["rows"].values()))
+    return out
+
+
 def ta():
     """A's row: E's table (v137-1.0 0 (a), D's script) -- (M)'s R1a/b/c at N = 48, 80 -- within TA_TOL."""
     out = {}
@@ -441,9 +474,9 @@ def ta():
     return out
 
 
-TOOL_ROWS = ("TK1", "TK2", "TK3", "TK4", "TK5", "TK6", "TK7", "TK8", "TK9", "TA")
+TOOL_ROWS = ("TK1", "TK2", "TK3", "TK4", "TK5", "TK6", "TK7", "TK8", "TK9", "TK9b", "TA")
 _TOOL_FUNS = {"TK1": tk1, "TK2": tk2, "TK3": tk3, "TK4": tk4, "TK5": tk5, "TK6": tk6, "TK7": tk7, "TK8": tk8,
-              "TK9": tk9, "TA": ta}
+              "TK9": tk9, "TK9b": tk9b, "TA": ta}
 
 
 def tools():

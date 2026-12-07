@@ -243,3 +243,142 @@ def test_control_needs_both_arms():
     for q in C.QS:
         r[("C1", q)]["R1"] = [1e-2 * (16 * q) ** -3.0] * 3
     assert not C.control_ok(r)[0] and C.word_r1(True, r)[0] == "読まない（対照が 2 次に見えない）"
+
+
+# ---------------------------------------------------------------- E #598 7484534364 Major 1 (the gate's aggregation, range, the floor and records)
+def test_tools_every_row_counts(monkeypatch):
+    """tools(): ok only when EVERY row is ok; each row alone failing makes it false; every row is listed."""
+    assert set(C._TOOL_FUNS) == set(C.TOOL_ROWS) and len(C.TOOL_ROWS) == 11
+    assert "TK9b" in C.TOOL_ROWS and "TA" in C.TOOL_ROWS
+    for name in C.TOOL_ROWS:
+        funs = {k: (lambda: {"ok": True}) for k in C.TOOL_ROWS}
+        monkeypatch.setattr(C, "_TOOL_FUNS", funs)
+        assert C.tools()["ok"]
+        funs = dict(funs, **{name: (lambda: {"ok": False})})
+        monkeypatch.setattr(C, "_TOOL_FUNS", funs)
+        assert not C.tools()["ok"], name
+
+
+def test_tool_rows_default_ranges():
+    import inspect
+    assert inspect.signature(C.tk3).parameters["ns"].default == C.NS
+    assert inspect.signature(C.tk4).parameters["ns"].default == C.NS
+    assert inspect.signature(C.tk9).parameters["ns"].default == C.TK9_NS
+    assert inspect.signature(C.tk9b).parameters["q"].default == C.TK9B_Q == 17 and C.TK9B_FACTORS == (100.0, 10.0)
+
+
+def test_tk3_every_grid_counts():
+    """N = 48's far share (0.167) is under the line, N = 80's inside: the pair fails."""
+    assert C.tk3(ns=(80,))["ok"] and not C.tk3(ns=(80, 48))["ok"] and not C.tk3(ns=(48, 80))["ok"]
+
+
+class _FakeGrid:
+    def __init__(self, n, bad_n=None):
+        self.f0 = np.array([1.0, -1.0 + (1e-6 if n == bad_n else 0.0)])
+        self.f = np.array([1.0, -0.5])
+
+    def uncut_max(self, form):
+        return {"sum_rho": 0.5, "sum_rhs": 0.5, "sum_abs_rhs": 1.5}
+
+
+def test_tk4_every_grid_counts(monkeypatch):
+    monkeypatch.setattr(C, "kt_dense_diff", lambda: 0.0)
+    monkeypatch.setattr(C, "Grid", lambda n: _FakeGrid(n))
+    assert C.tk4(ns=(1, 2, 3))["ok"]
+    for bad in (1, 2, 3):
+        monkeypatch.setattr(C, "Grid", lambda n, b=bad: _FakeGrid(n, b))
+        assert not C.tk4(ns=(1, 2, 3))["ok"], bad
+    monkeypatch.setattr(C, "Grid", lambda n: _FakeGrid(n))
+    monkeypatch.setattr(C, "kt_dense_diff", lambda: 1e-6)
+    assert not C.tk4(ns=(1, 2, 3))["ok"]
+
+
+def test_tk1_both_arms():
+    r = C.tk1()
+    assert set(r["rec"]) == {"M|際セル", "M|内部", "C0|際セル", "C0|内部"}
+    assert set(r["self"]) == {"%s|%s" % (f, g) for f in ("M", "C0") for g in ("際セル", "近傍", "内部", "全")}
+
+
+def test_tk5_both_arms(monkeypatch):
+    good = {"sym": 0.0, "min_eig": 0.0, "null": 1, "colsum": 0.0, "step": 1.0}
+    seen = []
+    monkeypatch.setattr(C, "structure", lambda f, n=48: seen.append(f) or dict(good))
+    assert C.tk5()["ok"] and sorted(seen) == ["C1", "M"]
+    for badf in ("M", "C1"):
+        monkeypatch.setattr(C, "structure", lambda f, n=48, b=badf: dict(good, null=2 if f == b else 1))
+        assert not C.tk5()["ok"], badf
+
+
+@pytest.mark.parametrize("bad", ["R1a", "R1b", "R1c"])
+def test_tk9_every_reading_counts(monkeypatch, bad):
+    monkeypatch.setattr(C, "tk9_rows", lambda gr, a, b: {k: ((1.0 if k == bad else 0.0), 1.0) for k in ("R1a", "R1b", "R1c")})
+    assert not C.tk9(ns=(32,))["ok"]
+
+
+class _FakeSolveGrid:
+    """tk9b's grid: the solve's gmres flag per rtol; the readings through tk9_rows."""
+
+    def __init__(self, n, cap=()):
+        self.n, self.cap, self.calls = n, cap, []
+
+    def solve(self, form, rtol=None):
+        self.calls.append(rtol)
+        flag = 20 if rtol is not None and any(abs(rtol - c) <= 1e-30 for c in self.cap) else 0
+        return np.zeros(3), 0.0, {"flag": flag, "iterations": 5}, []
+
+
+def test_tk9b_strict_then_ten(monkeypatch):
+    from prototypes.cutcell2d import tline as TL
+    made = []
+    monkeypatch.setattr(C, "tk9_rows", lambda gr, a, b: {k: (0.0, 1.0) for k in ("R1a", "R1b", "R1c")})
+    monkeypatch.setattr(C, "Grid", lambda n: made.append(_FakeSolveGrid(n)) or made[-1])
+    r = C.tk9b()
+    assert r["ok"] and r["factor"] == 100.0 and made[-1].n == 272 and made[-1].calls == [None, TL.GMRES_RTOL / 100]
+    made.clear()
+    monkeypatch.setattr(C, "Grid", lambda n: made.append(_FakeSolveGrid(n, cap=(TL.GMRES_RTOL / 100,))) or made[-1])
+    r = C.tk9b()
+    assert r["ok"] and r["factor"] == 10.0 and made[-1].calls == [None, TL.GMRES_RTOL / 100, TL.GMRES_RTOL / 10]
+    monkeypatch.setattr(C, "Grid", lambda n: _FakeSolveGrid(n, cap=(TL.GMRES_RTOL / 100, TL.GMRES_RTOL / 10)))
+    assert not C.tk9b()["ok"]
+    monkeypatch.setattr(C, "Grid", lambda n: _FakeSolveGrid(n))
+    for bad in ("R1a", "R1b", "R1c"):
+        monkeypatch.setattr(C, "tk9_rows", lambda gr, a, b, x=bad: {k: ((1.0 if k == x else 0.0), 1.0) for k in ("R1a", "R1b", "R1c")})
+        assert not C.tk9b()["ok"], bad
+
+
+@pytest.mark.parametrize("form", C.FORMS)
+def test_one_real_floor_and_records(monkeypatch, form):
+    """The real one() on a small grid (N = 32, made the last grid): the floor from the draws is > 0 and < 1e-12;
+    rk = SB.rk_ratio of the arm's right side; the residual scaled by max|f / area|."""
+    monkeypatch.setattr(C, "QS", (1, 2))
+    rec = C.one(form, 2)
+    assert len(rec["floor"]) == 3 and all(0.0 < v < 1e-12 for v in rec["floor"]), rec["floor"]
+    assert rec["floor_max"] == pytest.approx(max(rec["floor"]))
+    gr = C.Grid(32)
+    assert rec["rk"] == SB.rk_ratio(gr.rhs(form)) and rec["rk"] > 0
+    assert rec["subtracted"] == SB.subtracted(gr.rhs(form), gr.m.nP)
+    rho, *_ = gr.resid(form)
+    kp = gr.kt_apply(gr.u) if form == "M" else gr.k_apply(gr.u)
+    manual = (kp + gr.rhs(form)) / gr.area / np.abs(gr.f / gr.area).max()
+    assert np.allclose(rho, manual, rtol=0, atol=1e-12)
+    assert rec["resid"]["max"] == pytest.approx(float(np.abs(manual[~gr.cut]).max()))
+    assert rec["R1"] == list(gr.far3(gr.solve(form)[0]))
+
+
+def test_word_not_finite():
+    r = _recs()
+    r[("M", 33)]["R1"][1] = float("nan")
+    assert C.word_r1(True, r)[1] == "else"
+
+
+def test_control_and_ratio_use_the_right_entries():
+    """(C1) vs (C0) and R1c (index 2) are told apart: distinct values per arm / reading."""
+    r = _recs(p_m=(2.0, 2.0, 2.0))
+    for q in C.QS:
+        r[("C0", q)]["R1"] = [1e-2 * (16 * q) ** -2.0, 2e-2 * (16 * q) ** -2.0, 4e-2 * (16 * q) ** -2.0]
+        r[("C1", q)]["R1"] = [3e-2 * (16 * q) ** -2.0] * 3
+    v, _ = C.ratio_rows(r)
+    assert v == pytest.approx([r[("M", q)]["R1"][2] / r[("C0", q)]["R1"][2] for q in C.QS[-3:]])
+    for q in C.QS:
+        r[("C1", q)]["R1"][2] = 1e-2 * (16 * q) ** -3.0          # only (C1)'s R1c off
+    assert not C.control_ok(r)[0]
