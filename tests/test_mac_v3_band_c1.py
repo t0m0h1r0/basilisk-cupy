@@ -123,3 +123,12 @@ def test_main_guards(tmp_path, monkeypatch):
     out2 = tmp_path / "o2.json"
     assert BC.main([str(out2)]) == 1
     assert json.load(open(out2))["words"] == {"all": "読まない（道具の行）"}
+
+
+def test_l_column_is_ds():
+    """C #588: L sits at D's column 3n//8 + 1 (N = 32: 13, next to the band's front edge), not eprime's x index 25."""
+    assert BC.L_COL(32) == 13 and BC.L_COL(64) == 25
+    u, v = BC.y7_pert(32, "L")
+    cols = sorted(set(np.nonzero(np.abs(u) + np.abs(v) > 0)[0].tolist()))
+    assert cols == [12, 13]                                  # v at columns 12, 13 (psi differenced in x), u at 13
+    assert BC.K3_L == (30.0, (1.690e-03, 4.589e-04, 1.134e-04))

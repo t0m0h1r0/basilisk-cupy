@@ -160,11 +160,26 @@ def step_A1m(B, k, u):
 STEPS = {"P": step_P, "A1m": step_A1m}
 
 
+L_COL = lambda n: 3 * n // 8 + 1                               # noqa: E731  D's y7_init (482_74 l. 261): the column
+#   next to the band's front edge (N = 32: 13). eprime.y7_fields puts L at x index 25 (its N = 64 value), which at
+#   N = 32 lies deep in the light phase (C #588: 30-42 % off D's model). The same column for a = 0 and 2/3, as D's model.
+
+
+def y7_pert(n, ic, eps=1.0, my=4, mx=4):
+    """eprime.y7_fields' perturbation with L at D's column (u' and v', the base flow not added)."""
+    h = 1.0 / n
+    I, J = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+    if ic == "L":
+        psi = np.where(I == L_COL(n), 1.0, 0.0) * np.cos(2 * math.pi * my * J / n) * eps / (2 * math.pi * my)
+    else:
+        psi = np.cos(2 * math.pi * mx * I / n) * np.cos(2 * math.pi * my * J / n) * eps / (2 * math.pi * my)
+    return (np.roll(psi, -1, 1) - psi) / h, -(np.roll(psi, -1, 0) - psi) / h
+
+
 def init_pert(B, ic):
-    """The perturbation of eprime.y7_fields (eps = 1: linear), (u', v') flattened."""
-    from prototypes.mac_v3.eprime import y7_fields
-    u, v = y7_fields(B.n, ic, eps=1.0)
-    return np.concatenate([(u - 1.0).ravel(), v.ravel()])
+    """The perturbation (eps = 1: linear), (u', v') flattened."""
+    u, v = y7_pert(B.n, ic)
+    return np.concatenate([u.ravel(), v.ravel()])
 
 
 def march(ratio, C, a, ic, form, n=N):
@@ -183,13 +198,13 @@ BASE_EPS, BASE_TOL = 1e-6, 1e-13
 
 def march_base(ratio, C, a, ic, n=N, eps=BASE_EPS, tol=BASE_TOL):
     """P1c x K-A (grid3.S1Box(carry="KA", form="P1c")): (perturbed - unperturbed) / eps after one cell, as g / n0."""
-    from prototypes.mac_v3.eprime import y7_fields
     from prototypes.mac_v3.grid3 import S1Box
     B = Band(n, ratio, a, C)
     g = B.g
     fU, fS = B.f[0].copy(), B.f[0].copy()
     uU, vU = np.ones((n, n)), np.zeros((n, n))
-    uS, vS = y7_fields(n, ic, eps=eps)
+    du, dv = y7_pert(n, ic, eps=eps)
+    uS, vS = 1.0 + du, dv
     IU = S1Box(g, tol=tol, uref=1.0, carry="KA", form="P1c")
     IS = S1Box(g, tol=tol, uref=1.0, carry="KA", form="P1c")
     m0 = np.concatenate([x.ravel() for x in g.face_mass(fU)])
@@ -316,6 +331,7 @@ def phases(a=A23, n=N, Cs=CS):
 
 # ---------------------------------------------------------------- tool rows
 K3_D = {"P": (1.633e-03, 4.078e-04, 1.028e-04), "A1m": (1.416e-03, 3.485e-04, 8.695e-05)}   # D 94.3: 1e3, S, a = 0
+K3_L = (30.0, (1.690e-03, 4.589e-04, 1.134e-04))           # C #588: density ratio 30 (outside the cells), L, a = 0, P
 TOOL_LINES = {"shift": 1e-12, "flux": 1e-12, "K3": 1e-3, "S1": 0.1}
 
 
@@ -335,6 +351,8 @@ def tools():
     for form, want in K3_D.items():
         d = seqd(1e3, 0.0, "S", form)
         k3[form] = {"d": d, "rel": [x / y - 1 for x, y in zip(d, want)]}
+    dL = seqd(K3_L[0], 0.0, "L", "P")
+    k3["P_L30"] = {"d": dL, "rel": [x / y - 1 for x, y in zip(dL, K3_L[1])]}
     ok["K3"] = bool(all(abs(r) <= TOOL_LINES["K3"] for v in k3.values() for r in v["rel"]))
     info["K3"] = k3
     # S1 (sensitivity): form P with W = 1/2 (no closed-form average) moves K3's differences by more than 10 %
