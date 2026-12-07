@@ -219,5 +219,31 @@ def measure_scan():
         print("    形 P の逐次の差 %s｜比 %s" % ("・".join("%.3e" % x for x in eP), "・".join("%.2f" % (eP[i] / eP[i + 1]) for i in range(2))), flush=True)
 
 
+def d_sub(ratio, C, q, Q=QBIG):
+    """小区間 q の形 Pπ(q) に残る、圧力の時刻の効き：`D^(q)(C) = ‖x_形 Pπ(q)(C) − x_形 Pπ(Q)(C)‖`。"""
+    return float(np.linalg.norm(P129.march(ratio, C, "Ppi", q) - P129.march(ratio, C, "Ppi", Q)))
+
+
+def sub_rows(ratio, Cs=(0.25, 0.125, 0.0625), qs=(2, 4, 8), tag="    "):
+    """尺度の仮説「小区間 q の形の、圧力の時刻の効きは、刻み C/q の形 P の物と同じ大きさ」：`D^(q)(C) ÷ D_π(C/q)` を並べる。返す：比の並び。"""
+    out = []
+    for C in Cs:
+        row = []
+        for q in qs:
+            ds, dp = d_sub(ratio, C, q), d_pi(ratio, C / q)
+            row.append(ds / dp)
+            out.append(ds / dp)
+        print("%s密度比 %g・C = 1/%d：`D^(q)(C) ÷ D_π(C/q)`（q = %s）%s｜`D^(q)` %s" % (
+            tag, ratio, int(round(1 / C)), "・".join("%d" % q for q in qs), "・".join("%.3f" % r for r in row),
+            "・".join("%.3e" % d_sub(ratio, C, q) for q in qs)), flush=True)
+    return out
+
+
+def measure_sub():
+    """測るだけ（見込みは置いていない。尺度の仮説の、見た密度比〔100・300〕での下見）。"""
+    for ratio in (100.0, 300.0):
+        sub_rows(ratio)
+
+
 if __name__ == "__main__":
-    entry10(tools, main, {"scan": measure_scan}, PRED, TOOLS, __file__)
+    entry10(tools, main, {"scan": measure_scan, "sub": measure_sub}, PRED, TOOLS, __file__)
