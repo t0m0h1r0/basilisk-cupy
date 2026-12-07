@@ -49,3 +49,20 @@ def test_the_two_errors_this_prevents():
     assert good and t["uniform"]["ratio"] < 0.02
     good, t = RL.precheck({"momentum": (RL.Line("steps", nsteps=4096), 1.44e-12)})
     assert not good and t["momentum"]["ratio"] == pytest.approx(1.44e-12 / (10 * 1.3e-16 * 4096))
+
+
+def test_c_593_refusals():
+    """C #593 7480914589: a signed value, an infinite line and an empty check do not pass."""
+    L = RL.Line("matrix", ratio=10.0, n=32)
+    with pytest.raises(ValueError):
+        RL.ok(L, -1.0)
+    with pytest.raises(ValueError):
+        RL.precheck({"x": (L, -1e-3)})
+    with pytest.raises(ValueError):
+        RL.ok(L, float("nan"))
+    with pytest.raises(ValueError):
+        RL.Line("matrix", ratio=float("inf"), n=32)
+    with pytest.raises(ValueError):
+        RL.Line("steps", nsteps=10 ** 400)
+    assert RL.precheck({}) == (False, {})
+    assert RL.ok(L, 0.0)                                  # max(0, norm - 1) of a non-growing map

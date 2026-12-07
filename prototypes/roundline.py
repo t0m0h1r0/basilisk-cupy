@@ -27,6 +27,16 @@ class Line:
     __slots__ = ("form", "args", "value")
 
     def __init__(self, form, **args):
+        try:
+            value = self._value(form, args)
+        except OverflowError:
+            raise ValueError("a roundoff line must be finite: %r" % (args,)) from None
+        if not np.isfinite(value):
+            raise ValueError("a roundoff line must be finite: %r" % (args,))
+        self.form, self.args, self.value = form, dict(args), float(value)
+
+    @staticmethod
+    def _value(form, args):
         if form == "matrix":
             ratio, n = float(args["ratio"]), int(args["n"])
             if ratio < 1.0 or n < 1:
@@ -39,7 +49,7 @@ class Line:
             value = max(1e-12, 10.0 * 1.3e-16 * nsteps)
         else:
             raise ValueError("a roundoff line's form is one of %s" % (FORMS,))
-        self.form, self.args, self.value = form, dict(args), float(value)
+        return float(value)
 
     def __repr__(self):
         return "Line(%s, %s) = %.3e" % (self.form, ", ".join("%s=%s" % kv for kv in sorted(self.args.items())), self.value)
@@ -48,21 +58,30 @@ class Line:
         return {"form": self.form, "args": self.args, "value": self.value}
 
 
+def _magnitude(value):
+    """A roundoff row's quantity is a size: finite and >= 0 (a signed quantity, e.g. norm - 1, is passed as
+    max(0, x) by the script -- a negative value is refused so that a sign error cannot pass; C #593 7480914589)."""
+    v = float(value)
+    if not np.isfinite(v) or v < 0.0:
+        raise ValueError("a roundoff row's value must be finite and >= 0: %r" % (value,))
+    return v
+
+
 def ok(line, value):
-    """A roundoff row read against its line (value <= line). A bare number is refused."""
+    """A roundoff row read against its line (value <= line). A bare number as the line is refused."""
     if not isinstance(line, Line):
         raise TypeError("a roundoff row's line must be a roundline.Line, not %r" % (line,))
-    return bool(float(value) <= line.value)
+    return bool(_magnitude(value) <= line.value)
 
 
 def precheck(rows, fraction=PRE_FRACTION):
     """rows: {name: (Line, value)} measured at the most severe setting BEFORE the run. Returns (ok, table):
     ok when every value / line <= fraction; table {name: {"value", "line", "ratio"}}."""
-    table, good = {}, True
+    table, good = {}, bool(rows)                     # an empty check is not a check
     for name, (line, value) in rows.items():
         if not isinstance(line, Line):
             raise TypeError("precheck: %s's line must be a roundline.Line" % name)
-        r = float(value) / line.value
+        r = _magnitude(value) / line.value
         table[name] = {"value": float(value), "line": line.to_json(), "ratio": r}
         good = good and r <= fraction
     return good, table
