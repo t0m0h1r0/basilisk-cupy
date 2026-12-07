@@ -588,6 +588,38 @@ def entry11(tools, reading, measures, predictions, tool_notes, script, pushed_ch
     return entry10(tools, reading, measures, predictions, tool_notes, script, pushed_check, argv, stamp_dir)
 
 
+def _cut_bad(k, v, tool_notes):
+    """entry12 の欄「切り方」の確かめ。悪い所が在れば、その文。無ければ None。"""
+    c = v.get("切り方", None) if isinstance(v, dict) else None
+    if isinstance(c, str):
+        return None if (c.startswith("無い：") and len(c.strip()) >= 8) else "%s の 切り方 が、理由つきの「無い：…」でない" % k
+    if not (isinstance(c, dict) and isinstance(c.get("道具", None), str) and str(c.get("境", "")).strip()):
+        return ("%s に 切り方 が無い（読みが、量を置き場所・範囲の境で切って読むなら、その境と、「境までの分 ÷ 全体」が 1 の近くである事を見た道具の行の鍵を。"
+                "切らない読みは「無い：理由」）" % k)
+    key = c["道具"]
+    if "切り方" not in key or not (isinstance(tool_notes, dict) and key in tool_notes):
+        return "%s の 切り方 の 道具「%s」が、TOOLS の鍵でないか、名に「切り方」を含まない" % (k, key)
+    return None
+
+
+def entry12(tools, reading, measures, predictions, tool_notes, script, pushed_check=_pushed, argv=None, stamp_dir=None):
+    """entry11 に、欄「切り方」を足した物（#422 の D の記録〔12-07、順 145：塊の端を「端から 6 面」と決めて成分を分けたが、交代する並びを途中で切っていて、固定した読みが「読めない」になった〕）。
+    PRED の各行に欄 "切り方"：その読みが、量を**置き場所・範囲の境で切って**読む時（端から k 面・界面から d 以内・波数 k まで、など）：
+      `"切り方": {"境": "塊の端＝端から 12 面", "道具": "K4 切り方"}`：境の中身と、**「境までの分 ÷ 全体」が 1 の近くである事（境が、切る物を覆う事）を見た道具の行**の鍵（TOOLS に在り、名に「切り方」を含む）。
+      切らない読みは `"切り方": "無い：理由"`。欄が無い・理由が無い・鍵が無い時は、流さない。
+    門が見るのは、書いた事まで：道具の行が、その境で本当に覆う事を見たかは、D の手順（道具の行の印字に、境と割合を出す）。"""
+    bad = None
+    if isinstance(predictions, dict):
+        for k, v in predictions.items():
+            bad = _cut_bad(k, v, tool_notes)
+            if bad is not None:
+                break
+    if bad is not None:
+        print("流さない（%s）。" % bad)
+        sys.exit(1)
+    return entry11(tools, reading, measures, predictions, tool_notes, script, pushed_check, argv, stamp_dir)
+
+
 DOCPRED = ("式に入れただけ", "式に数を入れただけ")
 
 
@@ -653,6 +685,56 @@ def _push(branch, pr, window=120.0):
         sys.exit(1)
     os.remove(_stamp_path(pr))                                           # 1 回の確かめで、push は 1 回だけ
     r = subprocess.run(("git", "push", "origin", branch), cwd=os.path.dirname(os.path.abspath(__file__)))
+    if r.returncode == 0:                                                # --report が読む印：push の終了の値が 0 だった head
+        hd = subprocess.run(("git", "rev-parse", "HEAD"), cwd=here, capture_output=True, text=True).stdout.strip()
+        with open(_stamp_path("pushed_" + branch.replace("/", "_")), "w") as f:
+            f.write(hd)
+    sys.exit(r.returncode)
+
+
+def _report_bad(local, pushed, remote, body, dirty):
+    """報告を投稿してよいかの確かめ（#422 の D の記録〔12-07、順 145 の報告：push が確かめで止まったのに、同じ命令の続きで投稿し、新しい節の無い head を書いた〕）。
+    悪い所が在れば、その文。無ければ None。"""
+    import re
+    if not local or pushed != local:
+        return "手元の head（%s）が、最後に成功した push の head（%s）でない：push が止まったか、push の後にコミットした" % (local[:7], (pushed or "無し")[:7])
+    if remote != local:
+        return "push 先の head（%s）が、手元の head（%s）と一致しない" % ((remote or "無し")[:7], local[:7])
+    if dirty:
+        return "design/ に、コミットしていない変更が在る"
+    m = re.search(r"head `([0-9a-f]{7,40})`", body)
+    if m is None or not local.startswith(m.group(1)):
+        return "本文の最初の「head `…`」が、push 先の head（%s）でない（書いた値：%s）" % (local[:7], m.group(1) if m else "無い")
+    return None
+
+
+def _report(branch, issue, path, leak_cmd, kind):
+    """`--report <枝> <Issue・PR の番号> <本文.md> [--pr-body] -- <漏えいの検査の命令 …>`：
+    push の終了の値が 0 だった head ＝ 手元の head ＝ push 先の head で、本文の最初の head がその値の時だけ、漏えいの検査（命令の末尾に本文の場所を足して流す：終了の値 0）を通して、投稿する。
+    漏えいの検査の命令は、呼ぶ側が渡す（公開のリポジトリに、内部の場所を書かない）。`--pr-body` は、コメントではなく本文の置き換え。"""
+    import os
+    import subprocess
+    here = os.path.dirname(os.path.abspath(__file__))
+    run = lambda *a: subprocess.run(a, cwd=here, capture_output=True, text=True).stdout.strip()   # noqa: E731
+    local = run("git", "rev-parse", "HEAD")
+    try:
+        pushed = open(_stamp_path("pushed_" + branch.replace("/", "_"))).read().strip()
+    except OSError:
+        pushed = ""
+    remote = run("git", "ls-remote", "origin", "refs/heads/" + branch).split("\t")[0].strip()
+    dirty = bool(run("git", "status", "--porcelain", "--", ":(top)design"))
+    bad = _report_bad(local, pushed, remote, open(path, encoding="utf-8").read(), dirty)
+    if bad is None and not leak_cmd:
+        bad = "漏えいの検査の命令が無い（`--` の後ろに）"
+    if bad is not None:
+        print("投稿しない（%s）。" % bad)
+        sys.exit(1)
+    lk = subprocess.run(tuple(leak_cmd) + (path,), stdout=subprocess.DEVNULL)
+    if lk.returncode != 0:
+        print("投稿しない（漏えいの検査が通らない：終了の値 %d）。" % lk.returncode)
+        sys.exit(1)
+    verb = ("issue", "edit", str(issue)) if kind == "body" else ("issue", "comment", str(issue))
+    r = subprocess.run(("gh",) + verb + ("-R", "t0m0h1r0/basilisk-cupy", "--body-file", path))
     sys.exit(r.returncode)
 
 
@@ -907,6 +989,44 @@ def _selftest():
             ok = got == want and (code or 0) == wcode
             good = good and ok
             print("  entry11・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
+        # entry12：欄「切り方」。既知の違反の行＝順 145 の見込み P1 の形（`482_145_component_reading.py` の版 7e61e22：固定に「塊の端＝端から 6 面以内」と書き、その境が覆う事を見る道具の行が無い）
+        def run12(pred, av, notes):
+            log.clear()
+            code = 0
+            try:
+                entry12(all_ok, rd, ms, pred, notes, "w.py", pushed_check=yes, argv=av, stamp_dir=td)
+            except SystemExit as e:
+                code = e.code
+            return list(log), code
+        r4 = dict(r3, 参照="無い：読む量は恒等式の残差で、参照の解を使わない", 固定={"塊の端": "端から 6 面以内"})
+        N12 = dict(N5, **{"K8 切り方": {"長さ": "端から k 面までの和 ÷ 全体（k = 6・12）"}})
+        rows12 = (("既知の違反：順 145 の P1（欄「切り方」が無い）", {"Q1": r4}, N12, [], 1),
+                  ("切り方の道具の鍵が TOOLS に無い", {"Q1": dict(r4, 切り方={"境": "端から 12 面", "道具": "K8 切り方"})}, N5, [], 1),
+                  ("切り方の道具の名に「切り方」が無い", {"Q1": dict(r4, 切り方={"境": "端から 12 面", "道具": next(iter(N5))})}, N5, [], 1),
+                  ("切り方が「無い：」だけ（理由が無い）", {"Q1": dict(r4, 切り方="無い：")}, N12, [], 1),
+                  ("境と道具の行を書いた", {"Q1": dict(r4, 切り方={"境": "端から 12 面", "道具": "K8 切り方"})}, N12, ["read"], 0),
+                  ("理由つきの「無い」", {"Q1": dict(r4, 切り方="無い：領域の全体で読む（切らない）")}, N12, ["read"], 0),
+                  ("切り方は在るが、entry11 の欄が欠ける（参照が無い）", {"Q1": dict(r3, 切り方={"境": "端から 12 面", "道具": "K8 切り方"})}, N12, [], 1))
+        for nm, pr, notes, want, wcode in rows12:
+            got, code = run12(pr, ["--read"], notes)
+            ok = got == want and (code or 0) == wcode
+            good = good and ok
+            print("  entry12・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
+        # 報告の投稿の確かめ（--report）。既知の違反＝順 145 の報告（push が止まって、手元の head が push 先に無いのに投稿した）
+        H1, H0 = "9f3b10a" + "0" * 33, "73f3e5f" + "0" * 33
+        okbody = "【D 設計】順 145：#518 の 110 節（head `9f3b10a`）。直し：はじめは head `73f3e5f` と書いた。"
+        rowsR = (("既知の違反：push が止まった（最後に成功した push の head が古い）", (H1, H0, H0, okbody, False), True),
+                 ("push 先の head が違う", (H1, H1, H0, okbody, False), True),
+                 ("push の印が無い", (H1, "", H1, okbody, False), True),
+                 ("コミットしていない変更が在る", (H1, H1, H1, okbody, True), True),
+                 ("本文の最初の head が古い", (H1, H1, H1, "#518 の 110 節（head `73f3e5f`）", False), True),
+                 ("本文に head が無い", (H1, H1, H1, "#518 の 110 節", False), True),
+                 ("全てそろった", (H1, H1, H1, okbody, False), False))
+        for nm, args_, want in rowsR:
+            got = _report_bad(*args_) is not None
+            ok = got == want
+            good = good and ok
+            print("  報告の投稿・%s：止まる = %s  %s" % (nm, got, "当たり" if ok else "外れ"))
         # 「〜は無い」の行の確かめ。既知の違反の行＝#518 の 76.5 節の表の 2 行目（直す前の文）
         viol = "| 2 | 時間 2 次 | 運ぶ値を時間の中点で。切り替えの時刻が Δt の 1 次を作る | 58.1 節の (i)、#514 の 10.1 節 | 条件は在る。消す形は無い |"
         rowsA = (("既知の違反：76.5 節の「消す形は無い」", [viol], 1),
@@ -959,6 +1079,10 @@ if __name__ == "__main__":
     elif "--ack" in sys.argv:
         i = sys.argv.index("--ack")
         _ack(sys.argv[i + 1], sys.argv[i + 2])
+    elif "--report" in sys.argv:
+        i = sys.argv.index("--report")
+        j = sys.argv.index("--") if "--" in sys.argv else len(sys.argv)
+        _report(sys.argv[i + 1], sys.argv[i + 2], sys.argv[i + 3], sys.argv[j + 1:], "body" if "--pr-body" in sys.argv[:j] else "comment")
     elif "--push" in sys.argv:
         i = sys.argv.index("--push")
         _push(sys.argv[i + 1], sys.argv[i + 2])
