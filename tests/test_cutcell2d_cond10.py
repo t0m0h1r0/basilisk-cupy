@@ -521,3 +521,15 @@ def test_tline_returns_draw_marks():
     base, pert, info = TL.solve_T(gr.m, gr.f, gr.ex, perturbs=[np.zeros(gr.m.nP)] * 2, method="reduced")
     assert len(info["gmres_perturbs"]) == 2 and all(g["flag"] == 0 and np.isfinite(g["res"]) for g in info["gmres_perturbs"])
     assert info["gmres_perturbs"][0]["res"] == pert[0][2]
+
+
+def test_tline_draw_marks_at_the_cap(monkeypatch):
+    """A real cap (tiny stop, one restart of 2): the base and every draw report flag != 0."""
+    from prototypes.cutcell2d import tline as TL
+    monkeypatch.setattr(TL, "GMRES_RTOL", 1e-16)
+    monkeypatch.setattr(TL, "GMRES_RESTART", 2)
+    monkeypatch.setattr(TL, "GMRES_MAXITER", 1)
+    gr = C.Grid(32)
+    _b, _p, info = TL.solve_T(gr.m, gr.f, gr.ex, perturbs=[np.zeros(gr.m.nP)] * 2, method="reduced")
+    assert info["gmres"]["flag"] != 0 and len(info["gmres_perturbs"]) == 2
+    assert all(g["flag"] != 0 for g in info["gmres_perturbs"])
