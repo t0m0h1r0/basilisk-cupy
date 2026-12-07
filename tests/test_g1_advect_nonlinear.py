@@ -141,7 +141,8 @@ def test_main_stops(tmp_path, monkeypatch):
 
 
 def test_known_answer_n8_is_ds():
-    assert NL.K_D8[("S-a", "s")] == 8.996285763e-05 and len(NL.K_D8) == 6
+    assert NL.K_D8[("S-a", "s")] == 8.996285763e-05 and len(NL.K_D8) == 8
+    assert NL.K_D8[("S-b", "s")] == 1.758882925e-04 and NL.K_D8[("S-b", "c")] == 2.186778788e-04   # E #597
     e = float(np.abs(NL.run(8, 8, "S-a", "s")[0] - NL.exact(8, NL.T_END)).max())
     assert abs(e / NL.K_D8[("S-a", "s")] - 1) <= NL.K_TOL
 
@@ -170,3 +171,79 @@ def test_precheck_rows_settings_and_line(monkeypatch):
     assert not NL.precheck_rows()[0]
     monkeypatch.setattr(NL, "free", lambda *a, **k: (1e-16, -1e-16, 1e-15, 1.1e-10))
     assert not NL.precheck_rows()[0]
+
+
+
+# ---------------------------------------------------------------- E #597 7482794736
+def test_free_cfl_and_momentum_scale(monkeypatch):
+    """free(): tau n max|u| = CFL, and the momentum is |sum u_1 - sum u_0| h^2 (per component, the max)."""
+    seen = []
+    real_step = NL.NL.step
+
+    def step(self, u, t, tau, form, f=None):
+        seen.append((tau, float(np.abs(u).max())))
+        return real_step(self, u, t, tau, form, f)
+    monkeypatch.setattr(NL.NL, "step", step)
+    n = 8
+    hi, lo, mom, div = NL.free(n, "S-a", "s", NL.NU, 2.0, nsteps=1)
+    tau, umax0 = seen[0]
+    u0 = NL.project(NL.sops(n), NL.exact(n, 0.0))
+    assert tau * n * float(np.abs(u0).max()) == pytest.approx(2.0)
+    u1 = real_step(NL.NL(n, NL.NU, "s"), u0, 0.0, tau, "S-a")
+    m = n * n
+    want = max(abs(u1[:m].sum() - u0[:m].sum()), abs(u1[m:].sum() - u0[m:].sum())) / m
+    assert mom == pytest.approx(want, rel=1e-6, abs=1e-18)
+    assert hi == pytest.approx(float(np.linalg.norm(u1)) / float(np.linalg.norm(u0)) - 1.0, abs=1e-14)
+
+
+def test_space_premise_both_signs():
+    assert NL.space_words(_space(half=0.5), "s")["word"].startswith("確かめられない（前提")   # half steps smaller
+    assert NL.space_words(_space(half=0.92), "s")["word"] == "当たり"
+
+
+def test_stage_errors_and_projection(monkeypatch):
+    monkeypatch.setattr(NL, "NEWTON_TOL", -1.0)                       # never converges: an error, not a silent result
+    S = NL.NL(8, NL.NU, "s")
+    u = NL.project(S.O, NL.exact(8, 0.0))
+    with pytest.raises(RuntimeError):
+        S.solve(u, 0.01, 1.0, 1.0, u)
+    monkeypatch.setattr(NL, "NEWTON_TOL", 1e-13)
+    calls = []
+    real = NL.project
+    monkeypatch.setattr(NL, "project", lambda O, q: calls.append(1) or real(O, q))
+    NL.run(8, 1, "S-a", "s")
+    assert calls                                                     # the initial value is projected
+
+
+def test_tools_restore_chord_refresh():
+    before = NL.CHORD_REFRESH
+    ok, info = NL.tools()
+    assert NL.CHORD_REFRESH == before == 8
+    assert all(ok.values()), (ok, info)                   # K8 now holds S-b too (E #597)
+
+
+def test_main_pool_is_spawn(tmp_path, monkeypatch):
+    import concurrent.futures as cf
+    seen = {}
+
+    class Pool:
+        def __init__(self, workers, mp_context=None):
+            seen["ctx"] = mp_context.get_start_method()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+        def map(self, f, xs):
+            return []
+    monkeypatch.setattr(cf, "ProcessPoolExecutor", Pool)
+    monkeypatch.setattr(NL, "tools", lambda: ({"B": True}, {}))
+    monkeypatch.setattr(NL, "precheck_rows", lambda: (True, {}))
+    monkeypatch.setattr(NL, "hard_rows", lambda: {"N-1": {}, "N-2": {}, "N-3": {}})
+    monkeypatch.setattr(NL, "time_rows", lambda: {k: {"d": list(v), "ratios": [v[0] / v[1], v[1] / v[2]]}
+                                                  for k, v in NL.D_T.items()})
+    monkeypatch.setattr(NL, "obs_rows", lambda: {})
+    assert NL.main([str(tmp_path / "r"), str(tmp_path / "o.json")]) == 0
+    assert seen["ctx"] == "spawn"
