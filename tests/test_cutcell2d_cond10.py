@@ -264,7 +264,7 @@ def test_tool_rows_default_ranges():
     assert inspect.signature(C.tk3).parameters["ns"].default == C.NS
     assert inspect.signature(C.tk4).parameters["ns"].default == C.NS
     assert inspect.signature(C.tk9).parameters["ns"].default == C.TK9_NS
-    assert inspect.signature(C.tk9b).parameters["q"].default == C.TK9B_Q == 17 and C.TK9B_FACTORS == (100.0, 10.0)
+    assert inspect.signature(C.tk9b).parameters["q"].default == C.TK9B_Q == 17
 
 
 def test_tk3_every_grid_counts():
@@ -315,35 +315,58 @@ def test_tk9_every_reading_counts(monkeypatch, bad):
     assert not C.tk9(ns=(32,))["ok"]
 
 
-class _FakeSolveGrid:
-    """tk9b's grid: the solve's gmres flag per rtol; the readings through tk9_rows."""
+def test_tk9b_ladder_lines_pinned():
+    from prototypes.cutcell2d import tline as TL
+    assert C.TK9B_LADDER == (1e-10, 1e-11, 1e-12) and C.TK9B_LADDER[-1] == TL.GMRES_RTOL
+    assert (C.TK9B_Q, C.TK9B_D1_FRAC, C.TK9B_GROW, C.TK9B_TINY) == (17, 0.1, 2.0, 1e-3)
 
-    def __init__(self, n, cap=()):
-        self.n, self.cap, self.calls = n, cap, []
+
+def test_ladder_ok_rows():
+    good = {k: [1.0 + 1e-3, 1.0 + 1e-4, 1.0] for k in ("R1a", "R1b", "R1c")}     # D0 9e-4, D1 1e-4
+    assert C.ladder_ok(good)[0]
+    # D1 just over R/10 on one reading only
+    one = dict(good, R1b=[1.0 + 0.5, 1.0 + 0.1001, 1.0])
+    ok, rows = C.ladder_ok(one)
+    assert not ok and [k for k, v in rows.items() if not v["ok"]] == ["R1b"]
+    assert C.ladder_ok(dict(good, R1b=[1.0 + 0.5, 1.0 + 0.0999, 1.0]))[0]
+    # every reading over R/10
+    assert not any(v["ok"] for v in C.ladder_ok({k: [2.0, 1.5, 1.0] for k in good})[1].values())
+    # D1 grows: D1 > 2 D0 and D1 > R/1000 -> fails; D1 = 2 D0 holds
+    assert not C.ladder_ok(dict(good, R1c=[1.0 + 0.011, 1.0 + 0.01, 1.0]))[0]       # D0 1e-3, D1 1e-2
+    assert C.ladder_ok(dict(good, R1c=[1.0 + 0.0075, 1.0 + 0.005, 1.0]))[0]        # D0 2.5e-3, D1 5e-3 = 2 D0
+    # both under the floor: D1 > 2 D0 but D1 <= R/1000 -> holds
+    assert C.ladder_ok(dict(good, R1a=[1.0 + 1.1e-4, 1.0 + 1e-4, 1.0]))[0]          # D0 1e-5, D1 1e-4 = R/1e4
+    assert not C.ladder_ok(dict(good, R1a=[1.0 + 2.1e-3, 1.0 + 2e-3, 1.0]))[0]      # D1 2e-3 > R/1000, > 2 D0
+    assert not C.ladder_ok({})[0]
+
+
+class _FakeLadderGrid:
+    def __init__(self, n):
+        self.n, self.calls = n, []
 
     def solve(self, form, rtol=None):
-        self.calls.append(rtol)
-        flag = 20 if rtol is not None and any(abs(rtol - c) <= 1e-30 for c in self.cap) else 0
-        return np.zeros(3), 0.0, {"flag": flag, "iterations": 5}, []
+        self.calls.append((form, rtol))
+        return np.full(3, rtol), 0.0, {"flag": 0}, []
+
+    def far3(self, phi):
+        r = float(phi[0])
+        return (1.0 + r, 1.0 + 2 * r, 1.0 + 3 * r)
 
 
-def test_tk9b_strict_then_ten(monkeypatch):
-    from prototypes.cutcell2d import tline as TL
+def test_tk9b_runs_the_ladder(monkeypatch):
     made = []
-    monkeypatch.setattr(C, "tk9_rows", lambda gr, a, b: {k: (0.0, 1.0) for k in ("R1a", "R1b", "R1c")})
-    monkeypatch.setattr(C, "Grid", lambda n: made.append(_FakeSolveGrid(n)) or made[-1])
+    monkeypatch.setattr(C, "Grid", lambda n: made.append(_FakeLadderGrid(n)) or made[-1])
     r = C.tk9b()
-    assert r["ok"] and r["factor"] == 100.0 and made[-1].n == 272 and made[-1].calls == [None, TL.GMRES_RTOL / 100]
-    made.clear()
-    monkeypatch.setattr(C, "Grid", lambda n: made.append(_FakeSolveGrid(n, cap=(TL.GMRES_RTOL / 100,))) or made[-1])
-    r = C.tk9b()
-    assert r["ok"] and r["factor"] == 10.0 and made[-1].calls == [None, TL.GMRES_RTOL / 100, TL.GMRES_RTOL / 10]
-    monkeypatch.setattr(C, "Grid", lambda n: _FakeSolveGrid(n, cap=(TL.GMRES_RTOL / 100, TL.GMRES_RTOL / 10)))
+    assert made[0].n == 272 and made[0].calls == [("M", 1e-10), ("M", 1e-11), ("M", 1e-12)]
+    assert r["ok"] and r["R"]["R1b"] == [1.0 + 2e-10, 1.0 + 2e-11, 1.0 + 2e-12] and len(r["ladder"]) == 3
+    monkeypatch.setattr(C, "ladder_ok", lambda R: (False, {}))
     assert not C.tk9b()["ok"]
-    monkeypatch.setattr(C, "Grid", lambda n: _FakeSolveGrid(n))
-    for bad in ("R1a", "R1b", "R1c"):
-        monkeypatch.setattr(C, "tk9_rows", lambda gr, a, b, x=bad: {k: ((1.0 if k == x else 0.0), 1.0) for k in ("R1a", "R1b", "R1c")})
-        assert not C.tk9b()["ok"], bad
+
+
+def test_tk9b_small_grid():
+    """The real solves on a small grid (q = 2, N = 32): the ladder runs and is read."""
+    r = C.tk9b(q=2)
+    assert len(r["ladder"]) == 3 and all(len(v) == 3 for v in r["R"].values()) and isinstance(r["ok"], bool)
 
 
 @pytest.mark.parametrize("form", C.FORMS)

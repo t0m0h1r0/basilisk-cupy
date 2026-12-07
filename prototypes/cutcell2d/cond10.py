@@ -436,30 +436,37 @@ def tk9(ns=TK9_NS):
     return out
 
 
-TK9B_Q = 17                                    # E #598 7484534364 Major 2: a read grid (N = 272)
-TK9B_FACTORS = (100.0, 10.0)                   # the stop 100 x stricter; at the iteration cap, 10 x
+TK9B_Q = 17                                    # E v137-1.1 (#145 7485054351): a read grid (N = 272)
+TK9B_LADDER = (1e-10, 1e-11, 1e-12)            # the stopping lines (the last = the run's TL.GMRES_RTOL)
+TK9B_D1_FRAC = 0.1                             # D1 = |R(1e-11) - R(1e-12)| <= R(1e-12) / 10
+TK9B_GROW = 2.0                                # and D1 <= 2 x D0 (D0 = |R(1e-10) - R(1e-11)|) ...
+TK9B_TINY = 1e-3                               # ... or D1 <= R(1e-12) / 1000
+
+
+def ladder_ok(R):
+    """R: {reading: [R(1e-10), R(1e-11), R(1e-12)]} -> (ok, {reading: {"D0", "D1", "ok"}}) (E v137-1.1)."""
+    rows = {}
+    for k, (r0, r1, r2) in R.items():
+        d0, d1 = abs(r0 - r1), abs(r1 - r2)
+        ok = d1 <= TK9B_D1_FRAC * r2 and (d1 <= TK9B_GROW * d0 or d1 <= TK9B_TINY * r2)
+        rows[k] = {"D0": d0, "D1": d1, "ok": bool(ok)}
+    return bool(rows) and all(v["ok"] for v in rows.values()), rows
 
 
 def tk9b(q=TK9B_Q):
-    """E v137-1.0 2 TK9, the second half (E #598 7484534364 Major 2): on a read grid the stop's effect -- the (M)
-    solve at TL.GMRES_RTOL against the solve with the stop 100 x stricter (10 x if that reaches the iteration cap):
-    R1a / R1b / R1c of the difference (read the same way) <= TK9_FRAC x each value."""
+    """E v137-1.1 (#145 7485054351, replacing v137-1.0's TK9 second half): the stop's effect on a read grid -- the
+    (M) solve at the stopping lines TK9B_LADDER; R1a / R1b / R1c at each; ladder_ok. q = 25, 33: no ladder (the record
+    keeps each case's gmres end mark / iterations / residual; "not checked" is written after reading)."""
     gr = Grid(16 * q)
-    p1, _r1, g1, _ = gr.solve("M")
-    out = {"n": 16 * q, "base": {"rtol": TL.GMRES_RTOL, "gmres": g1}, "tried": []}
-    p2 = None
-    for fac in TK9B_FACTORS:
-        rt = TL.GMRES_RTOL / fac
-        p, _r, g, _ = gr.solve("M", rtol=rt)
-        out["tried"].append({"factor": fac, "rtol": rt, "gmres": g})
-        if g is not None and g.get("flag", 0) == 0:
-            p2, out["factor"] = p, fac
-            break
-    if p2 is None:
-        out["ok"] = False
-        return out
-    out["rows"] = tk9_rows(gr, p1, p2)
-    out["ok"] = bool(all(a <= TK9_FRAC * b for a, b in out["rows"].values()))
+    out = {"n": 16 * q, "ladder": []}
+    R = {"R1a": [], "R1b": [], "R1c": []}
+    for rt in TK9B_LADDER:
+        phi, res, g, _ = gr.solve("M", rtol=rt)
+        out["ladder"].append({"rtol": rt, "gmres": g, "res": res})
+        for k, v in zip(("R1a", "R1b", "R1c"), gr.far3(phi)):
+            R[k].append(v)
+    out["R"] = R
+    out["ok"], out["rows"] = ladder_ok(R)
     return out
 
 
