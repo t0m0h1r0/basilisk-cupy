@@ -75,6 +75,12 @@ def source(g, ex, x, y, beta):
     return (g.p ** 2 + g.q ** 2) * (2 * np.pi * np.cos(2 * np.pi * s) * ex.G(w) - 4 * np.pi ** 2 * beta * ex.V(s) * np.cos(2 * np.pi * w + ex.th))
 
 
+def beta_of(g, s):
+    """`Geo.beta` の、配列の版（界面の上の点は使わない）。"""
+    z = np.asarray(s) - np.floor(s)
+    return np.where((z > g.xi0) & (z < g.xi1), g.r, 1.0)
+
+
 def geo_new(a=A_PH, r=RATIO):
     return Mo.Geo(CFG[0], CFG[1], (6 + a) / 16.0, (10 + a) / 16.0, r)
 
@@ -230,13 +236,13 @@ def tools():
         y0 = (lev * g.q + g.p * w) / (g.p ** 2 + g.q ** 2)
         ep = 1e-9
         xa, ya, xb, yb = x0 - ep * nrm[0], y0 - ep * nrm[1], x0 + ep * nrm[0], y0 + ep * nrm[1]
-        ba, bb = g.beta(g.psi(xa, ya)), g.beta(g.psi(xb, yb))
+        ba, bb = beta_of(g, g.psi(xa, ya)), beta_of(g, g.psi(xb, yb))
         fa, fb = ex.flux(xa, ya, ba), ex.flux(xb, yb, bb)
         e2 = max(e2, float(np.abs(ex.u(xa, ya) - ex.u(xb, yb)).max()), float(np.abs((fa[0] - fb[0]) * nrm[0] + (fa[1] - fb[1]) * nrm[1]).max()))
     x, y = rng.uniform(0, 1, 200), rng.uniform(0, 1, 200)
     keep = g.dist(x, y) > 0.01
     x, y = x[keep], y[keep]
-    be = g.beta(g.psi(x, y))
+    be = beta_of(g, g.psi(x, y))
     d = 1e-4
     div = (ex.flux(x + d, y, be)[0] - ex.flux(x - d, y, be)[0] + ex.flux(x, y + d, be)[1] - ex.flux(x, y - d, be)[1]) / (2 * d)
     sv = source(g, ex, x, y, be)
