@@ -692,7 +692,7 @@ def _push(branch, pr, window=120.0):
     sys.exit(r.returncode)
 
 
-def _report_bad(local, pushed, remote, body, dirty):
+def _report_bad(local, pushed, remote, body, dirty, anywhere=False):
     """報告を投稿してよいかの確かめ（#422 の D の記録〔12-07、順 145 の報告：push が確かめで止まったのに、同じ命令の続きで投稿し、新しい節の無い head を書いた〕）。
     悪い所が在れば、その文。無ければ None。"""
     import re
@@ -702,15 +702,19 @@ def _report_bad(local, pushed, remote, body, dirty):
         return "push 先の head（%s）が、手元の head（%s）と一致しない" % ((remote or "無し")[:7], local[:7])
     if dirty:
         return "design/ に、コミットしていない変更が在る"
-    m = re.search(r"head `([0-9a-f]{7,40})`", body)
-    if m is None or not local.startswith(m.group(1)):
-        return "本文の最初の「head `…`」が、push 先の head（%s）でない（書いた値：%s）" % (local[:7], m.group(1) if m else "無い")
+    hs = re.findall(r"head `([0-9a-f]{7,40})`", body)
+    if anywhere:                                                         # PR の本文（節ごとに、その時の head が並ぶ）：いまの head が、どこかに在る事
+        if not any(local.startswith(h) for h in hs):
+            return "本文に、push 先の head（%s）を名指す「head `…`」が無い" % local[:7]
+        return None
+    if not hs or not local.startswith(hs[0]):
+        return "本文の最初の「head `…`」が、push 先の head（%s）でない（書いた値：%s）" % (local[:7], hs[0] if hs else "無い")
     return None
 
 
 def _report(branch, issue, path, leak_cmd, kind):
     """`--report <枝> <Issue・PR の番号> <本文.md> [--pr-body] -- <漏えいの検査の命令 …>`：
-    push の終了の値が 0 だった head ＝ 手元の head ＝ push 先の head で、本文の最初の head がその値の時だけ、漏えいの検査（命令の末尾に本文の場所を足して流す：終了の値 0）を通して、投稿する。
+    push の終了の値が 0 だった head ＝ 手元の head ＝ push 先の head で、本文の最初の head がその値（`--pr-body` は、本文のどこかにその値）の時だけ、漏えいの検査（命令の末尾に本文の場所を足して流す：終了の値 0）を通して、投稿する。
     漏えいの検査の命令は、呼ぶ側が渡す（公開のリポジトリに、内部の場所を書かない）。`--pr-body` は、コメントではなく本文の置き換え。"""
     import os
     import subprocess
@@ -723,7 +727,7 @@ def _report(branch, issue, path, leak_cmd, kind):
         pushed = ""
     remote = run("git", "ls-remote", "origin", "refs/heads/" + branch).split("\t")[0].strip()
     dirty = bool(run("git", "status", "--porcelain", "--", ":(top)design"))
-    bad = _report_bad(local, pushed, remote, open(path, encoding="utf-8").read(), dirty)
+    bad = _report_bad(local, pushed, remote, open(path, encoding="utf-8").read(), dirty, anywhere=(kind == "body"))
     if bad is None and not leak_cmd:
         bad = "漏えいの検査の命令が無い（`--` の後ろに）"
     if bad is not None:
@@ -1021,7 +1025,9 @@ def _selftest():
                  ("コミットしていない変更が在る", (H1, H1, H1, okbody, True), True),
                  ("本文の最初の head が古い", (H1, H1, H1, "#518 の 110 節（head `73f3e5f`）", False), True),
                  ("本文に head が無い", (H1, H1, H1, "#518 の 110 節", False), True),
-                 ("全てそろった", (H1, H1, H1, okbody, False), False))
+                 ("全てそろった", (H1, H1, H1, okbody, False), False),
+                 ("PR の本文：いまの head が、2 つ目に在る", (H1, H1, H1, "head `3103adc` の節。head `9f3b10a` の節。", False, True), False),
+                 ("PR の本文：いまの head が、どこにも無い", (H1, H1, H1, "head `3103adc` の節。head `73f3e5f` の節。", False, True), True))
         for nm, args_, want in rowsR:
             got = _report_bad(*args_) is not None
             ok = got == want
