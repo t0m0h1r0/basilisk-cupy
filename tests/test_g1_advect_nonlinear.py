@@ -144,3 +144,29 @@ def test_known_answer_n8_is_ds():
     assert NL.K_D8[("S-a", "s")] == 8.996285763e-05 and len(NL.K_D8) == 6
     e = float(np.abs(NL.run(8, 8, "S-a", "s")[0] - NL.exact(8, NL.T_END)).max())
     assert abs(e / NL.K_D8[("S-a", "s")] - 1) <= NL.K_TOL
+
+
+# ---------------------------------------------------------------- C #597 7482628920
+def test_space_reads_the_last_two_slopes_only():
+    """12 -> 16 out of the band (values in 0.9 .. 1.1) is not read; 16 -> 24 out of the band is read."""
+    w = NL.space_words(_space(scale={12: 0.95}), "s")
+    assert w["slopes"][0] < 5.7 and w["word"] == "当たり"
+    w = NL.space_words(_space(scale={16: 0.9, 24: 1.1}), "s")
+    assert w["slopes"][1] < 5.7 and w["word"] == "外れ"
+
+
+def test_precheck_rows_settings_and_line(monkeypatch):
+    seen = []
+
+    def fake(n, form, tr, nu, cfl, nsteps=16):
+        seen.append((n, form, tr, nu, cfl, nsteps))
+        return (1e-16, -1e-16, 1e-15, 1e-14)
+    monkeypatch.setattr(NL, "free", fake)
+    ok, tab = NL.precheck_rows()
+    assert ok and sorted(tab) == ["N-2", "N-3 divergence", "N-3 momentum"]
+    assert (12, "A1m", "s", 0.0, 5.0, 16) in seen and (12, "S-a", "s", NL.NU, 2.0, 16) in seen
+    assert all(t["line"]["value"] == 1e-9 for t in tab.values())
+    monkeypatch.setattr(NL, "free", lambda *a, **k: (1.1e-10, -1e-16, 1e-15, 1e-14))   # 0.11 of the line
+    assert not NL.precheck_rows()[0]
+    monkeypatch.setattr(NL, "free", lambda *a, **k: (1e-16, -1e-16, 1e-15, 1.1e-10))
+    assert not NL.precheck_rows()[0]
