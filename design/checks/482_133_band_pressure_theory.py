@@ -332,5 +332,20 @@ def measure_width():
     width_row(1e3, 0.125, 8, 6)          # 2 つ目の波数（最小の組が、波数の軸を動かす為）
 
 
+def measure_subref():
+    """測るだけ（B の #482 7481968930：Y1 の外れを見分ける行。1 回だけ）。密度比 1e4 の `D^(q)(C) ÷ D_π(C/q)` を、参照の小区間 Q = 64（読む行と同じ）・256・1024 で。
+    比が 1 に戻れば、外れは物差し（参照の小区間が足りない）。戻らなければ、仮説の側。Q = 1024 は、C/q ≥ 1/64 の 8 組だけ（C = 1/16・q = 8 は、計算の時間の為に除く）。"""
+    ratio, Cs, qs = 1e4, (0.25, 0.125, 0.0625), (2, 4, 8)
+    for Q in (64, 256, 1024):
+        for C in Cs:
+            row = []
+            for q in qs:
+                if Q == 1024 and C / q < 1.0 / 64 - 1e-12:
+                    row.append("―")
+                    continue
+                row.append("%.3f" % (d_sub(ratio, C, q, Q) / d_pi(ratio, C / q, Q)))
+            print("    密度比 %g・参照 Q = %4d・C = 1/%d：`D^(q)(C) ÷ D_π(C/q)`（q = 2・4・8）%s" % (ratio, Q, int(round(1 / C)), "・".join(row)), flush=True)
+
+
 if __name__ == "__main__":
-    entry10(tools, main, {"scan": measure_scan, "sub": measure_sub, "width": measure_width}, PRED, TOOLS, __file__)
+    entry10(tools, main, {"scan": measure_scan, "sub": measure_sub, "width": measure_width, "subref": measure_subref}, PRED, TOOLS, __file__)
