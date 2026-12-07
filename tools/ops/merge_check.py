@@ -101,12 +101,22 @@ def gate_same(old, new):
     return all(strip(x) == strip(y) for x, y in zip(a, b))
 
 
-def gate_only_reasons(compare_old, fetch_old, fetch_head, fetch_main):
+def op_path(op):
+    """module:qualname -> the module's file path (prototypes.g1.x:f -> prototypes/g1/x.py)."""
+    mod = str(op).split(":", 1)[0]
+    return mod.replace(".", "/") + ".py" if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.]*", mod) else None
+
+
+def gate_only_reasons(compare_old, fetch_old, fetch_head, fetch_main, compare_head=None):
     """[] when the PR's head differs from an OK'd older head ONLY by the gate's outputs written again (#422 B record 15,
     line 25: a regeneration after the gate's code changed on main needs no new OK): the older head is an ancestor,
     every changed file is a gate output (GATE_OUT), present at both, the gate's answer (GATE_KEYS), status OK, its
-    gate_sha256 = SHA-256 of the gate's code on main, and the same verdict as at the older head (gate_same).
-    Otherwise the reasons (the OK then has to name the head as before)."""
+    gate_sha256 = SHA-256 of the gate's code on main, and the same verdict as at the older head (gate_same); and
+    (E #592 7470889248 important) the output was written again: every operator's module_sha is the SHA-256 of its
+    file at the head, and the commit the gate ran at (its "head") is new (not the older output's) and an ancestor of
+    (or) the PR's head (compare_head). Limit: an output edited by hand to look so is not told apart without running
+    the gate again (the record is not authenticated: prototypes/opclass's note). Otherwise the reasons (the OK then
+    has to name the head as before)."""
     c = compare_old
     if c is None:
         return ["比べが読めない"]
@@ -139,6 +149,31 @@ def gate_only_reasons(compare_old, fetch_old, fetch_head, fetch_main):
             r.append("%s：門の答えが OK でないか、門のコードが main と違う" % path)
         elif not gate_same(oa, ob):
             r.append("%s：門の判定が OK の head の物と違う" % path)
+        else:
+            r += _regenerated(path, oa, ob, fetch_head, compare_head)
+    return r
+
+
+def _regenerated(path, oa, ob, fetch_head, compare_head):
+    """The output was written again at a new commit of this PR, with the head's operator files."""
+    r = []
+    ran = str(ob.get("head", ""))
+    if not re.fullmatch(r"[0-9a-f]{40}", ran):
+        return ["%s：門を走らせたコミットが 40 桁の hash でない" % path]
+    if ran == str(oa.get("head", "")):
+        r.append("%s：門を走らせたコミットが古い出力と同じ（出し直していない）" % path)
+    c = compare_head(ran) if compare_head else None
+    if c is None:
+        r.append("%s：門を走らせたコミットと PR の head の比べが読めない" % path)
+    elif c.get("status") not in ("ahead", "identical") or c.get("behind_by") != 0:
+        r.append("%s：門を走らせたコミットが PR の head の祖先でない（%s）" % (path, c.get("status")))
+    for o in ob.get("space_ops") or []:
+        fp = op_path(o.get("op")) if isinstance(o, dict) else None
+        b, why = _read(fetch_head, fp, "作用素のファイル（head）") if fp else (None, "作用素の名が読めない")
+        if why:
+            r.append("%s：%s" % (path, why))
+        elif o.get("module_sha") != _sha(b):
+            r.append("%s：作用素 %s の module_sha が、head のファイルの SHA-256 と違う" % (path, o.get("op")))
     return r
 
 
@@ -527,7 +562,8 @@ def main(argv):
         full = _full_sha(h)
         if full is None:
             return ["head %s が読めない" % h]
-        r = gate_only_reasons(_compare_to(head)(full), _fetch_at(full), _fetch_at(head), _fetch_at("main"))
+        r = gate_only_reasons(_compare_to(head)(full), _fetch_at(full), _fetch_at(head), _fetch_at("main"),
+                              _compare_to(head))
         if not r:
             accepted[h] = full
         return r

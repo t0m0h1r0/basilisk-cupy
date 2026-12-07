@@ -9,7 +9,7 @@
   records = store.load_all()        # store.read_back: how many came from an earlier process
 
 The place must be empty unless resume=True; a resumed place must carry the same code SHA-256 (MANIFEST), else it
-refuses (a record of other code is never read). Keys are strings of [A-Za-z0-9_.=+-].
+refuses (a record of other code is never read); the same for the run's settings (settings=). Keys are strings of [A-Za-z0-9_.=+-].
 """
 
 from __future__ import annotations
@@ -33,8 +33,11 @@ def code_sha(paths):
 
 
 class CaseStore:
-    def __init__(self, outdir, code_sha, resume=False):
+    def __init__(self, outdir, code_sha, resume=False, settings=None):
+        """settings: the run's fixed settings (grids, ratios, ...) as JSON-able data; a resumed place must carry the
+        same (C #592 7470856534: the code alone does not tell two settings apart)."""
         self.dir, self.code_sha, self.read_back = outdir, str(code_sha), 0
+        self.settings = json.loads(json.dumps(settings, default=float)) if settings is not None else None
         os.makedirs(outdir, exist_ok=True)
         names = sorted(os.listdir(outdir))
         man = os.path.join(outdir, MANIFEST)
@@ -43,11 +46,14 @@ class CaseStore:
         if names:
             if not os.path.exists(man):
                 raise RuntimeError("a resumed place without %s" % MANIFEST)
-            got = json.load(open(man)).get("code_sha")
+            m = json.load(open(man))
+            got = m.get("code_sha")
             if got != self.code_sha:
                 raise RuntimeError("a resumed place of other code (%s, now %s)" % (str(got)[:12], self.code_sha[:12]))
+            if m.get("settings") != self.settings:
+                raise RuntimeError("a resumed place of other settings")
         else:
-            self._write(man, {"code_sha": self.code_sha})
+            self._write(man, {"code_sha": self.code_sha, "settings": self.settings})
 
     def _path(self, key):
         if not KEY.match(key) or key == MANIFEST:
