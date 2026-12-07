@@ -211,5 +211,22 @@ def main():
     return {keys[0]: v <= 1e-9}
 
 
+def measure_far():
+    """測るだけ（見込みは置いていない：M0〔N = 48・80〕は層が [遠] に掛かっていて、次数を置けない）。同じ位相の格子（N = 16q、q = 5・9・13・17：`6.25q` の小数部が同じ）で、
+    (1, 0)・一様な解の、(M)・(C0) の [遠] の誤差と、[遠] の奥（距離 > 1/4）の誤差、誤差の x についての傾き。"""
+    ns = (80, 144, 208, 272)
+    for form in ("M", "C0"):
+        far, deep, lf = [], [], []
+        for n in ns:
+            cu = caseu(n)
+            e = np.abs(cu.err(form))
+            far.append(float(e[cu.dist > FAR].max()))
+            deep.append(float(e[cu.dist > 0.25].max()))
+            lf.append(cu.linfit(form))
+            print("    (%s) N = %d：[遠] %.3e｜距離 > 1/4 %.3e｜[遠] の誤差の x についての傾き %+.3e｜1 次式からの外れ ÷ 誤差の幅 %.2e" % (form, n, far[-1], deep[-1], lf[-1][0], lf[-1][1]), flush=True)
+        sl = lambda v: "・".join("%.2f" % slope(v[i], v[i + 1], ns[i], ns[i + 1]) for i in range(len(ns) - 1))   # noqa: E731
+        print("    (%s) 格子への傾き：[遠] %s｜距離 > 1/4 %s｜x についての傾き %s" % (form, sl(far), sl(deep), sl([v[0] for v in lf])), flush=True)
+
+
 if __name__ == "__main__":
-    entry11(tools, main, {}, PRED, TOOLS, __file__)
+    entry11(tools, main, {"far": measure_far}, PRED, TOOLS, __file__)
