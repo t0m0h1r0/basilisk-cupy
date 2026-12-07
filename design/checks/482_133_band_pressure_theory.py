@@ -205,5 +205,19 @@ def main():
     return res
 
 
+def measure_scan():
+    """測るだけ（見込みは置いていない。Y0 の外れの後の、形の下見）：密度比 300〜1e6 の `D_π`（粗い側）を、小区間 Q = 64・256（C = 1/4・1/8 は 1024 も）で。"""
+    CP = (0.25, 0.125, 0.0625, 0.03125)
+    for ratio in (300.0, 1e3, 1e4, 1e5, 1e6):
+        print("密度比 %g（C = 1/4・1/8・1/16・1/32。`C × 密度比` %s）" % (ratio, "・".join("%.3g" % (C * ratio) for C in CP)))
+        for q in (64, 256, 1024):
+            Cs = CP if q < 1024 else CP[:2]
+            d = [d_pi(ratio, C, q) for C in Cs]
+            print("    Q = %4d：`D_π` %s｜比 %s｜`D_π ÷ C` %s" % (q, "・".join("%.3e" % x for x in d), "・".join("%.2f" % (d[i] / d[i + 1]) for i in range(len(d) - 1)),
+                                                        "・".join("%.3e" % (d[i] / Cs[i]) for i in range(len(d)))), flush=True)
+        eP = [float(np.linalg.norm(P129.march(ratio, CP[i], "P") - P129.march(ratio, CP[i + 1], "P"))) for i in range(3)]
+        print("    形 P の逐次の差 %s｜比 %s" % ("・".join("%.3e" % x for x in eP), "・".join("%.2f" % (eP[i] / eP[i + 1]) for i in range(2))), flush=True)
+
+
 if __name__ == "__main__":
-    entry10(tools, main, {}, PRED, TOOLS, __file__)
+    entry10(tools, main, {"scan": measure_scan}, PRED, TOOLS, __file__)
