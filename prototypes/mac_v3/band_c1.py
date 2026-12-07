@@ -273,8 +273,9 @@ def one_step_norm(B, k, form):
     applied to an m0-orthonormal basis Z of ker D (u = Z c, ||g|| = ||c||), then the largest singular value of
     diag(s1) Phi Z."""
     import scipy.linalg as sla
-    Dd = B.D.toarray()
-    Z = sla.null_space(Dd)
+    if getattr(B, "_Z", None) is None:                          # ker D: the same for every step of the band
+        B._Z = sla.null_space(B.D.toarray())
+    Z = B._Z
     R = np.linalg.cholesky(Z.T @ (B.m[k][:, None] * Z))
     Zm = Z @ np.linalg.inv(R.T)
     Phi = STEPS[form](B, k, Zm)

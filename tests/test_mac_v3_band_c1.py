@@ -132,3 +132,35 @@ def test_l_column_is_ds():
     cols = sorted(set(np.nonzero(np.abs(u) + np.abs(v) > 0)[0].tolist()))
     assert cols == [12, 13]                                  # v at columns 12, 13 (psi differenced in x), u at 13
     assert BC.K3_L == (30.0, (1.690e-03, 4.589e-04, 1.134e-04))
+
+
+# ---------------------------------------------------------------- E #588 7468130700
+def test_seqd_gives_one_difference_per_pair(monkeypatch):
+    monkeypatch.setattr(BC, "march", lambda r, C, a, ic, form, n=BC.N: np.full(3, 1.0 / C))
+    d = BC.seqd(10.0, 0.0, "S", "P")
+    assert len(d) == len(BC.CS) - 1 == 3
+    assert d == pytest.approx([abs(1 / a - 1 / b) * math.sqrt(3) for a, b in zip(BC.CS, BC.CS[1:])])
+
+
+def test_cell_rows_ratios_and_word(monkeypatch):
+    """Known differences d = (8, 2, 0.5) give r = (4, 4), the geometric mean 4 and the word 当たり."""
+    monkeypatch.setattr(BC, "seqd", lambda ratio, a, ic, form, Cs=BC.CS: [8.0, 2.0, 0.5])
+    rows = BC.cell_rows(forms=("P",))
+    assert len(rows) == 12
+    for v in rows.values():
+        assert v["r"] == [4.0, 4.0] and v["gm"] == 4.0 and v["word"] == "当たり"
+    monkeypatch.setattr(BC, "seqd", lambda ratio, a, ic, form, Cs=BC.CS: [8.0, 4.0, 0.5])
+    v = BC.cell_rows(forms=("P",))[(10.0, "L", 0.0, "P")]
+    assert v["r"] == [2.0, 8.0] and v["word"] == "読めない（位相で散る）"
+
+
+def test_overall_word_needs_no_unreadable():
+    rows = fake_rows()
+    for k in rows:
+        rows[k]["word"] = "当たり"
+    k = next(k for k in rows if k[3] == "A1m")
+    rows[k]["word"] = "読めない（位相で散る）"
+    s = BC.words(fake_hard(), rows)["summary"]
+    assert s["全体_A1m"] == "成立しない" and s["全体_P"] == "成立"
+    rows[k]["word"] = "外れ"
+    assert BC.words(fake_hard(), rows)["summary"]["全体_A1m"] == "成立しない"
