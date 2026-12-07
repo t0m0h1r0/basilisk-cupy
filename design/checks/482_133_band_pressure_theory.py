@@ -245,5 +245,46 @@ def measure_sub():
         sub_rows(ratio)
 
 
+_SOLM = {}
+
+
+def march_m(ratio, C, form, q, w, m, n=32, ic="L"):
+    """`P129.march` と同じ（界面に沿う波数 m を替えられる物。控えの鍵に m を入れる）。"""
+    key = (ratio, C, form, q, w, m, n, ic)
+    if key not in _SOLM:
+        B = P129.P125.get(n, ratio, m, C)
+        g = np.sqrt(B.mass(0)) * B.x0(ic)
+        n0 = float(np.linalg.norm(g))
+        for k in range(B.nc):
+            g = P129.gmap(B, k, form, q, w) @ g
+        _SOLM[key] = B.Sb @ g / n0
+    return _SOLM[key]
+
+
+def r_poisson(m, n=32):
+    """離散の Poisson の解（界面に沿う波数 m の 1 つの波）が、界面から 1 セル離れるごとに掛かる倍率：`r + 1/r = 4 − 2cos(2πm/n)` の小さい方。"""
+    return math.exp(-math.acosh(2.0 - math.cos(2.0 * math.pi * m / n)))
+
+
+def lam(ratio, C, q, w, m):
+    """帯に限る事で失う分の割合：`λ_w = ‖x_形 Ploc(q, w) − x_形 Pπ(q)‖ ÷ ‖x_形 P − x_形 Pπ(q)‖`（帯が空なら 1、全てのセルなら 0）。"""
+    xg = march_m(ratio, C, "Ppi", q, None, m)
+    return float(np.linalg.norm(march_m(ratio, C, "Ploc", q, w, m) - xg) / np.linalg.norm(march_m(ratio, C, "P", 1, None, m) - xg))
+
+
+def width_row(ratio, C, q, m, ws=(0, 1, 2, 3, 4, 5), tag="    "):
+    v = [lam(ratio, C, q, w, m) for w in ws]
+    print("%s密度比 %g・C = 1/%d・q = %d・波数 m = %d（`2πm/N` = %.3f。Poisson の倍率 r = %.3f）：`λ_w`（w = %s）%s｜隣との比 %s" % (
+        tag, ratio, int(round(1 / C)), q, m, 2 * math.pi * m / 32, r_poisson(m), "・".join("%d" % w for w in ws), "・".join("%.3e" % x for x in v),
+        "・".join("%.3f" % (v[i + 1] / v[i]) for i in range(len(v) - 1))), flush=True)
+    return v
+
+
+def measure_width():
+    """測るだけ（見込みは置いていない。見た波数 m = 4 での、帯の幅についての下見）。"""
+    for ratio, C in ((1e3, 0.125), (1e3, 0.0625), (100.0, 0.125)):
+        width_row(ratio, C, 8, 4)
+
+
 if __name__ == "__main__":
-    entry10(tools, main, {"scan": measure_scan, "sub": measure_sub}, PRED, TOOLS, __file__)
+    entry10(tools, main, {"scan": measure_scan, "sub": measure_sub, "width": measure_width}, PRED, TOOLS, __file__)
