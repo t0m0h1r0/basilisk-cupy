@@ -296,5 +296,21 @@ def measure_n272():
     reading((208, 272), tag="    ")
 
 
+def measure_seq():
+    """測るだけ（道具の診断：「読めない」の後。塊の端の取り方が、閉じ方の食い違いを覆っているか）：x の向きの最初の行の塊について、
+    流束の食い違い `δF ÷ max|F*|` の、端からの並び（12 面）と、端から k 面までの和 ÷ 塊の全ての面の和（k = 3・6・12）。N = 144。"""
+    S = split(144)
+    cu = S.cu
+    fmax = float(np.abs(cu.F).max())
+    blks, _short = TL.blocks(cu.m)
+    for (o, l, dofs, per) in blks:
+        if o == "x" and l == 0:
+            d = S.dF[dofs] / fmax
+            tot = float(d.sum())
+            print("    塊（面 %d 個）：端からの並び %s｜隣との比 %s" % (len(dofs), "・".join("%+.2e" % v for v in d[:12]), "・".join("%+.2f" % (d[i + 1] / d[i]) for i in range(4, 11))))
+            print("      反対の端からの並び %s" % "・".join("%+.2e" % v for v in d[::-1][:12]))
+            print("      端から k 面までの和（両端）÷ 全ての面の和：%s（全ての面の和 %+.3e）" % ("・".join("k = %d：%+.2f" % (k, (d[:k].sum() + d[-k:].sum()) / tot) for k in (3, 6, 12)), tot), flush=True)
+
+
 if __name__ == "__main__":
-    entry11(tools, main, {"rules": measure_rules, "n272": measure_n272}, PRED, TOOLS, __file__)
+    entry11(tools, main, {"rules": measure_rules, "n272": measure_n272, "seq": measure_seq}, PRED, TOOLS, __file__)
