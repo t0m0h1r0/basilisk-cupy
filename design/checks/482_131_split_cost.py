@@ -1,0 +1,279 @@
+"""#482 順 131（B 7470793905、#145 の B 7470789413 の 3 の (ii)。行：G2）：形 P ＋ 帯だけの小区間の圧力（形 Ploc）を、「全体の圧力の解き + 帯の小さい系」に分けて解いた時の費用。#518 の 96 節。門つき（`_template.entry10`）。
+**模型まで。採用の提案ではない。凍結した形（時間の重みを含む）には入っていない。** 格子・質量・離散の発散は試作（MAC・VOF）を呼んで読んだ物：**CCD ではない**。
+分けて解く作り（96.1 節。1 ステップ）
+  未知数：入る値 c（制御体積ごと）と、帯の外の圧力 p̄（外のセル）。帯のセルの圧力（小区間ごと）は、c・p̄ を与えた時の「掃き」の中で、帯の小さい系として解く。
+  掃き S(c, p̄)：q 個の小区間を順に進める（小区間ごとに、帯の小さい系の解きが 2 回：拘束つきの解き + 帯への射影）。出す物：渡す値の時間平均 `⟨u⟩`、流束の重みつきの和 `Σ_j F_j v_j`、終わりの値。
+  閉じる式：`c = (上流の Σ_j F_j v_j) ÷ F_in`、`D_外⟨u⟩ = 0`。c・p̄ について線形（掃きがアフィン）。
+  反復：この線形の式を、前処理つきの GMRES で解く。前処理：c の塊は恒等、p̄ の塊は、**ステップの係数 X の、ふつうの変数係数の Poisson の作用素 `D_外 X D_外ᵀ` の逆**（＝ 全体の圧力の解き 1 回）。
+    1 回の反復 ＝ 掃き 1 回（帯の小さい系 `2q` 回）＋ 全体の圧力の解き 1 回。ステップの終わりに、全体の射影（全体の圧力の解き 1 回）。
+  **1 ステップの全体の圧力の解きの回数 ＝ 反復の回数 + 1。** 形 P（帯が空・q = 1）も、同じ作りで数える（形 P の連立の式も、入る値と圧力の結びを反復で解く事になる）。
+  〔p̄ の定数の分（`D_外ᵀ` の零空間）は、`D_外ᵀ` の像の正規直交の基底 U の上で解く：`f̄ = U z`、拘束は `Uᵀ⟨u⟩ = 0`。前処理は `−(UᵀXU)⁻¹`。〕
+読む物：反復の回数（残りの相対の線 1e-3・1e-6）、1 セル進む間の全体の圧力の解きの回数、同じ誤差に届く時の、形 P（刻みを細かくする）との比。密度比 100・1e3、擾乱 L、a = 0。小区間・帯は順 130 の規則 R（q = 8・16、w = 2）。
+道具の行（`--tools`）
+  (K1) この台本の部品（`pieces`）から直接解いた 1 ステップの写像 ＝ `482_c_band_book_spec.py` の `p_loc_g`（密度比 100・C = 1/4・q = 8・w = 2 と、帯が空・q = 1：差 ≤ 丸めの線 × q）。
+  (K2) 形 P（帯が空・q = 1）では、p̄ の塊が `−UᵀXU` に厳密に等しい（前処理が、その塊の厳密な逆：差 ≤ 1e-10 相対）。
+  (K3) GMRES の数え方の既知の答え：恒等の式（前処理が厳密な逆）で、反復 1 回。対角の式（固有値が 3 種）で、3 回。
+  (K4) 反復の解の確かめ：残りの線 1e-10 で解いた c・p̄ から作った 1 ステップの終わりの値が、直接の解と一致（相対 ≤ 1e-7。密度比 100・C = 1/4・全てのステップ・乱数の u₀）。
+  (M0) 最小の組（印字）：密度比 100。形 P と、形 Ploc(8, 2) の、C = 1/4〜1/32 の反復の回数（平均・最大。線 1e-3・1e-6）、定常の反復の収束の率（前処理した作用素の `I − P⁻¹M` のスペクトル半径）、1 セル進む間の全体の圧力の解きの回数。
+見込み：下の PRED。**段 1（このコミット）は、作りの見込み S0 だけ。密度比 1e3 の見込みは、M0（密度比 100）の後に、段 2 で足して固定する。**
+"""
+from __future__ import annotations
+
+import importlib.util
+import math
+import os
+import sys
+
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "1")
+
+import numpy as np  # noqa: E402
+from scipy.linalg import null_space, svd  # noqa: E402
+from scipy.sparse.linalg import LinearOperator, gmres  # noqa: E402
+
+_here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _here)
+sys.path.insert(0, os.path.dirname(os.path.dirname(_here)))
+from _template import entry10  # noqa: E402
+
+
+def _load(name, fn):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(_here, fn))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+P130 = _load("p130", "482_130_q_w_rule.py")
+PCS, P129, P127 = P130.PCS, P130.P129, P130.P127
+tol, coef, CP, getA, q_rule = PCS.tol, PCS.coef, PCS.CP, PCS.getA, P130.q_rule
+WR = P130.WR
+TY = "帯の並進の模型（拘束つき・提供側。形 P・形 Ploc を、全体の圧力の解き + 帯の小さい系に分けて、前処理つきの GMRES で解く）"
+FIX = {"配置": "Y7 の型（帯の幅 N/4・U = (1, 0)・周期・平らな帯）", "格子": "N = 32（固定）", "波数": "m = 4", "帯の位置": "a = 0", "運ぶ値": "提供側", "粘性": "0", "擾乱": "線形・縁の近く（L）",
+       "反復": "前処理つきの GMRES（再始動なし）。前処理：ステップの係数 X の Poisson の逆", "始めの推定": "0"}
+
+TOOLS = {
+    "K1": {"長さ": "N = 32、密度比 100、C = 1/4、全てのステップ"},
+    "K2": {"長さ": "N = 32、密度比 100、C = 1/4、全てのステップ"},
+    "K3": {"長さ": "該当しない：小さい行列の式"},
+    "K4": {"長さ": "N = 32、密度比 100、C = 1/4、全てのステップ"},
+    "M0": {"長さ": "N = 32、密度比 100、C = 1/4〜1/32、1 セル（印字だけ）"},
+}
+
+PRED = {
+    "S0（作りから）分けて解いた解で進めた 1 セル分の解は、1 つの式として直接解いた解と同じ": {
+        "線": "N = 32・密度比 100・1e3・擾乱 L・a = 0、C = 1/4・1/16：形 Ploc（規則 R）と形 P を、残りの線 1e-10 の GMRES で進めた 1 セル分の解 − 直接解いた解（質量のノルム、÷ 始めのノルム）≤ 1e-7",
+        "見積もり": "分けて解く式は、直接解く式と同じ線形の式（未知数の取り方が違うだけ）。GMRES の残りが 1e-10 なら、解の差は、条件数 × 1e-10 の程度",
+        "感度": "K3",
+        "時刻": "帯が 1 セル進んだ時刻",
+        "退化": "GMRES が線に届かなかったステップが在れば、読まない（外れと数える）",
+        "床": "該当しない：同じ式の 2 つの解き方の一致",
+        "型": [TY],
+        "固定": dict(FIX, 形="Ploc(規則 R)・P", 残りの線="1e-10"),
+        "軸": {"密度比": [100.0, 1e3]},
+        "最小": {TY: "該当しない：見積もりではなく、作り（同じ線形の式）"},
+    },
+}
+
+
+# ---------------------------------------------------------------- 部品
+def pieces(B, Bq, k, q, w):
+    """1 ステップの、c・f̄ についてアフィンな掃きの行列。`p_loc_g` と同じ式（道具の行 K1 で照らす）。"""
+    n, nz, Z, D = B.n, 4 * B.n, B.Z, B.D
+    R = np.kron(np.eye(4), np.roll(np.eye(n), 1, axis=0))
+    ms = [Bq.mass(k * q + j) for j in range(q + 1)]
+    Fs = [Bq.flux(k * q + j) for j in range(q)]
+    Fins = [R @ F for F in Fs]
+    Fin_tot, F_tot = sum(Fins), sum(Fs)
+    rows = PCS.band_rows_g(B, k, w) if w >= 0 else np.zeros(2 * n, bool)
+    DB, Do = D[rows], D[~rows]
+    ZB = null_space(DB) if DB.shape[0] else np.eye(nz)
+    I = np.eye(nz)
+    Uu, Uc, Uf = I.copy(), np.zeros((nz, nz)), np.zeros((nz, nz))
+    Au, Ac, Af = (np.zeros((nz, nz)) for _ in range(3))
+    Bu, Bc, Bf = (np.zeros((nz, nz)) for _ in range(3))
+    for j in range(q):
+        W, _W2, X = coef(ms[j], ms[j + 1], Fins[j], Fs[j])
+        K = (ZB.T / X[None, :]) @ ZB
+        Yu = np.linalg.solve(K, ZB.T * (W / X)[None, :])
+        Yc = np.linalg.solve(K, ZB.T * ((1.0 - W) / X)[None, :])
+        Yf = -np.linalg.solve(K, ZB.T) / q
+        Vu, Vc, Vf = ZB @ Yu @ Uu, ZB @ (Yu @ Uc + Yc), ZB @ (Yu @ Uf + Yf)
+        Au, Ac, Af = Au + Vu / q, Ac + Vc / q, Af + Vf / q
+        Bu, Bc, Bf = Bu + Fs[j][:, None] * Vu, Bc + Fs[j][:, None] * Vc, Bf + Fs[j][:, None] * Vf
+        Pj = ZB @ np.linalg.solve((ZB.T * ms[j + 1][None, :]) @ ZB, ZB.T)
+        Uu, Uc, Uf = (Pj @ (ms[j][:, None] * Uu - Fs[j][:, None] * Vu),
+                      Pj @ (ms[j][:, None] * Uc + np.diag(Fins[j]) - Fs[j][:, None] * Vc),
+                      Pj @ (ms[j][:, None] * Uf - Fs[j][:, None] * Vf - I / q))
+    Rc = lambda M: (R @ M) / Fin_tot[:, None]                              # noqa: E731
+    Uo = svd(Do.T, full_matrices=False)
+    r = int((Uo[1] > 1e-10 * Uo[1][0]).sum())
+    U = Uo[0][:, :r]                                                       # `D_外ᵀ` の像の正規直交の基底
+    _W, _W2, Xs = coef(ms[0], ms[q], Fin_tot, F_tot)                       # ステップの係数 X（前処理に使う）
+    return {"Au": Au, "Ac": Ac, "Af": Af, "RBu": Rc(Bu), "RBc": Rc(Bc), "RBf": Rc(Bf), "Uu": Uu, "Uc": Uc, "Uf": Uf, "U": U, "Xs": Xs,
+            "Z": Z, "m1": ms[q], "m0": ms[0], "nz": nz, "r": r}
+
+
+def system(pc):
+    """(M, rhs の行列 Bm〔rhs = Bm u₀〕, 前処理の逆 Pi)。未知数 x = (c, z)、`f̄ = U z`。"""
+    nz, r, U = pc["nz"], pc["r"], pc["U"]
+    M = np.zeros((nz + r, nz + r))
+    M[:nz, :nz] = np.eye(nz) - pc["RBc"]
+    M[:nz, nz:] = -pc["RBf"] @ U
+    M[nz:, :nz] = U.T @ pc["Ac"]
+    M[nz:, nz:] = U.T @ pc["Af"] @ U
+    Bm = np.vstack([pc["RBu"], -U.T @ pc["Au"]])
+    Pi = np.eye(nz + r)
+    Pi[nz:, nz:] = -np.linalg.inv((U.T * pc["Xs"][None, :]) @ U)
+    return M, Bm, Pi
+
+
+def finish(pc, u0, x):
+    """c・z から、1 ステップの終わりの値（全体の射影の後）。"""
+    nz, Z, m1 = pc["nz"], pc["Z"], pc["m1"]
+    uq = pc["Uu"] @ u0 + pc["Uc"] @ x[:nz] + pc["Uf"] @ (pc["U"] @ x[nz:])
+    return Z @ np.linalg.solve((Z.T * m1[None, :]) @ Z, Z.T @ (m1 * uq))
+
+
+def gm(M, b, Pi, rtol):
+    """前処理つきの GMRES（再始動なし・始めの推定 0）。返す：(解, 反復の回数, 届いたか)。"""
+    it = [0]
+
+    def cb(_):
+        it[0] += 1
+    n = b.size
+    x, info = gmres(LinearOperator((n, n), matvec=lambda v: M @ v), b, rtol=rtol, atol=0.0, restart=n, maxiter=1,
+                    M=LinearOperator((n, n), matvec=lambda v: Pi @ v), callback=cb, callback_type="pr_norm")
+    return x, it[0], info == 0
+
+
+_PC = {}
+
+
+def get_pc(ratio, C, k, q, w, a=0.0):
+    key = (ratio, C, k, q, w, a)
+    if key not in _PC:
+        if len(_PC) > 400:
+            _PC.clear()
+        pc = pieces(getA(ratio, C, a), getA(ratio, C / q, a), k, q, w)
+        pc["sys"] = system(pc)
+        _PC[key] = pc
+    return _PC[key]
+
+
+def march_split(ratio, C, q, w, rtol, a=0.0, ic="L"):
+    """分けて解いて進める。返す：(1 セル分の解〔g ÷ 始めのノルム〕, ステップごとの反復の回数, 全て届いたか)。"""
+    B = getA(ratio, C, a)
+    u = B.x0(ic)
+    n0 = float(np.linalg.norm(np.sqrt(B.mass(0)) * u))
+    its, good = [], True
+    for k in range(B.nc):
+        pc = get_pc(ratio, C, k, q, w, a)
+        M, Bm, Pi = pc["sys"]
+        x, it, okk = gm(M, Bm @ u, Pi, rtol)
+        its.append(it)
+        good = good and okk
+        u = finish(pc, u, x)
+    return B.Sb @ (np.sqrt(B.mass(B.nc)) * u) / n0, its, good
+
+
+def march_direct(ratio, C, q, w, a=0.0, ic="L"):
+    B = getA(ratio, C, a)
+    u = B.x0(ic)
+    n0 = float(np.linalg.norm(np.sqrt(B.mass(0)) * u))
+    for k in range(B.nc):
+        pc = get_pc(ratio, C, k, q, w, a)
+        M, Bm, _Pi = pc["sys"]
+        u = finish(pc, u, np.linalg.solve(M, Bm @ u))
+    return B.Sb @ (np.sqrt(B.mass(B.nc)) * u) / n0
+
+
+def rho(ratio, C, q, w):
+    """定常の反復 `x ← x + P⁻¹(b − M x)` の収束の率（`I − P⁻¹M` のスペクトル半径の、ステップの最大）。"""
+    B = getA(ratio, C)
+    out = 0.0
+    for k in range(B.nc):
+        M, _Bm, Pi = get_pc(ratio, C, k, q, w)["sys"]
+        out = max(out, float(np.abs(np.linalg.eigvals(np.eye(M.shape[0]) - Pi @ M)).max()))
+    return out
+
+
+def its_row(ratio, q, w, tag, name):
+    """反復の回数の行。返す：{C: (線 1e-3 の合計, 線 1e-6 の合計)}（1 セル進む間の反復の回数の合計）。"""
+    out = {}
+    for C in CP:
+        r3, r6 = march_split(ratio, C, q, w, 1e-3), march_split(ratio, C, q, w, 1e-6)
+        out[C] = (sum(r3[1]), sum(r6[1]))
+        nst = len(r3[1])
+        print("%s密度比 %.0e・%s・C = 1/%d：反復の回数（ステップの平均・最大）：線 1e-3 %.1f・%d、線 1e-6 %.1f・%d｜定常の反復の率 %.3f｜1 セル進む間の全体の圧力の解き（反復 + 射影）：%d・%d 回（形 P を直接解く数え方では %d 回）"
+              % (tag, ratio, name, int(round(1 / C)), np.mean(r3[1]), max(r3[1]), np.mean(r6[1]), max(r6[1]), rho(ratio, C, q, w), sum(r3[1]) + nst, sum(r6[1]) + nst, 2 * nst))
+    return out
+
+
+# ---------------------------------------------------------------- 道具の行
+def tools():
+    ok = {}
+    B = getA(100.0, 0.25)
+    e1 = e2 = 0.0
+    for k in range(B.nc):
+        for (q, w) in ((8, 2), (1, -1)):
+            pc = get_pc(100.0, 0.25, k, q, w)
+            M, Bm, _Pi = pc["sys"]
+            X = np.linalg.solve(M, Bm)
+            nz = pc["nz"]
+            uq = pc["Uu"] + pc["Uc"] @ X[:nz] + pc["Uf"] @ (pc["U"] @ X[nz:])
+            T = pc["Z"] @ np.linalg.solve((pc["Z"].T * pc["m1"][None, :]) @ pc["Z"], (pc["Z"].T * pc["m1"][None, :]) @ uq)
+            e1 = max(e1, float(np.abs(T - PCS.p_loc_g(B, getA(100.0, 0.25 / q), k, q, w)).max()) / q)
+        pc = get_pc(100.0, 0.25, k, 1, -1)
+        U = pc["U"]
+        Zb = U.T @ pc["Af"] @ U
+        Xb = (U.T * pc["Xs"][None, :]) @ U
+        e2 = max(e2, float(np.abs(Zb + Xb).max() / np.abs(Xb).max()))
+    ok["K1"] = e1 <= tol(100.0)
+    print("(K1) 部品から直接解いた写像 − `p_loc_g`（q = 8・w = 2 と、帯が空・q = 1。÷ q）：差の最大 %.1e  %s" % (e1, "当たり" if ok["K1"] else "外れ"))
+    ok["K2"] = e2 <= 1e-10
+    print("(K2) 形 P：p̄ の塊 + `UᵀXU`（相対）%.1e  %s" % (e2, "当たり" if ok["K2"] else "外れ"))
+    rng = np.random.default_rng(1310)
+    A1 = rng.standard_normal((30, 30)) + 30 * np.eye(30)
+    b = rng.standard_normal(30)
+    _x, i1, g1 = gm(A1, b, np.linalg.inv(A1), 1e-10)
+    A3 = np.diag(np.repeat([1.0, 2.0, 5.0], 10))
+    _x, i3, g3 = gm(A3, b, np.eye(30), 1e-10)
+    ok["K3"] = g1 and g3 and i1 == 1 and i3 == 3
+    print("(K3) GMRES の数え方：前処理が厳密な逆 → %d 回、固有値が 3 種の対角の式 → %d 回  %s" % (i1, i3, "当たり" if ok["K3"] else "外れ"))
+    e4 = 0.0
+    for k in range(B.nc):
+        pc = get_pc(100.0, 0.25, k, 8, 2)
+        M, Bm, Pi = pc["sys"]
+        for _ in range(3):
+            u0 = B.Z @ rng.standard_normal(B.Z.shape[1])
+            x, _it, okk = gm(M, Bm @ u0, Pi, 1e-10)
+            ud = finish(pc, u0, np.linalg.solve(M, Bm @ u0))
+            e4 = max(e4, float(np.linalg.norm(finish(pc, u0, x) - ud) / np.linalg.norm(ud)) if okk else 1.0)
+    ok["K4"] = e4 <= 1e-7
+    print("(K4) 残りの線 1e-10 の反復の解から作った終わりの値 − 直接の解（相対）：%.1e  %s" % (e4, "当たり" if ok["K4"] else "外れ"))
+    its_row(100.0, 1, -1, "(M0) ", "形 P")
+    its_row(100.0, q_rule(100.0), WR, "(M0) ", "形 Ploc(%d, %d)" % (q_rule(100.0), WR))
+    ok["M0"] = True
+    return ok
+
+
+# ---------------------------------------------------------------- 読む行
+def main():
+    keys = list(PRED)
+    res = {}
+    worst, good = 0.0, True
+    for ratio in (100.0, 1e3):
+        for C in (0.25, 0.0625):
+            for (q, w) in ((q_rule(ratio), WR), (1, -1)):
+                xs, _its, okk = march_split(ratio, C, q, w, 1e-10)
+                good = good and okk
+                worst = max(worst, float(np.linalg.norm(xs - march_direct(ratio, C, q, w))))
+    hit = good and worst <= 1e-7
+    print("S0：分けて解いた解（線 1e-10）− 直接解いた解（1 セル分。密度比 100・1e3、C = 1/4・1/16、形 Ploc・形 P）：差の最大 %.1e、GMRES は全て届いた：%s  %s" % (worst, good, "当たり" if hit else "外れ"))
+    res[keys[0]] = hit
+    return res
+
+
+if __name__ == "__main__":
+    entry10(tools, main, {}, PRED, TOOLS, __file__)
