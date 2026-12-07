@@ -1,0 +1,6 @@
+TOOLS K1=True K2=True K3=True S1=True
+stage=hard 95s
+stage=cells 213s
+stage=asym 258s
+WORDS 堅い_P_0=外れ 堅い_P_2/3=外れ 堅い_A1m_0=外れ 堅い_A1m_2/3=外れ 升目_P=5・2・5 升目_A1m=5・2・5 升目_base=0・2・10 全体_P=成立しない 全体_A1m=成立しない 全体_base=成立しない
+stage=done
