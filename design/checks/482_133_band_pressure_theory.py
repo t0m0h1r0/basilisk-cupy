@@ -347,5 +347,19 @@ def measure_subref():
             print("    密度比 %g・参照 Q = %4d・C = 1/%d：`D^(q)(C) ÷ D_π(C/q)`（q = 2・4・8）%s" % (ratio, Q, int(round(1 / C)), "・".join(row)), flush=True)
 
 
+def measure_wneed():
+    """式の値だけ（新しい計算は無い。B の #482 7482453542：費用の利点が、格子・波長でどう変わるかの分析の材料）。
+    帯に限る事で失う分 `λ_w ≈ λ₀ r²ʷ` を ε 以下にする帯の幅 `w = ln(λ₀/ε) ÷ (2|ln r|)`（λ₀ = 0.8：width の行の w = 0 の値の上の端）。
+    `r`：界面に沿う波長（セルの数）ごとの、離散の Poisson の倍率。帯のセルの割合：帯の幅 `2w + 1` ÷ 界面に直交する向きの格子の数 N⊥（界面 1 本・箱の端から端まで）。"""
+    lam0 = 0.8
+    print("界面に沿う波長（セル）｜r²｜ε = 5 % の w｜ε = 20 % の w｜w ÷ 波長（ε = 5 %）｜帯のセルの割合（ε = 5 %。N⊥ = 32・128・512）")
+    for lt in (4, 8, 16, 32, 64, 128, 256):
+        r = math.exp(-math.acosh(2.0 - math.cos(2.0 * math.pi / lt)))
+        w5 = math.log(lam0 / 0.05) / (2.0 * abs(math.log(r)))
+        w20 = math.log(lam0 / 0.20) / (2.0 * abs(math.log(r)))
+        fr = ["%.2f" % min(1.0, (2 * math.ceil(w5) + 1) / nn) for nn in (32, 128, 512)]
+        print("    %4d｜%.4f｜%.1f（切り上げ %d）｜%.1f（切り上げ %d）｜%.3f｜%s" % (lt, r * r, w5, math.ceil(w5), w20, math.ceil(w20), w5 / lt, "・".join(fr)))
+
+
 if __name__ == "__main__":
-    entry10(tools, main, {"scan": measure_scan, "sub": measure_sub, "width": measure_width, "subref": measure_subref}, PRED, TOOLS, __file__)
+    entry10(tools, main, {"scan": measure_scan, "sub": measure_sub, "width": measure_width, "subref": measure_subref, "wneed": measure_wneed}, PRED, TOOLS, __file__)
