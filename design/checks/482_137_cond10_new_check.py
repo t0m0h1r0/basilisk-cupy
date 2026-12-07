@@ -395,5 +395,29 @@ def main():
     return res
 
 
+def measure_moment():
+    """測るだけ（見込みなし。[遠] に残る 2 次の成分の出所の目安）：厳密解を入れた時の残りの、界面に直交する向きの 1 次のモーメント（界面ごと・単位の長さあたり・`1/β` の重みつき・× N²）を、
+    切られたセルの分（3 つの腕で同じ：帯の 2 次の形の分＝S1 の元）と、切られていないセルの分（(M) では塊の端の閉じ方の分＝S3 の元）に分けて並べる。
+    遠くの誤差の、界面に沿う平均の成分は、界面の両側の解の「ずれ」で決まり、ずれは、この 1 次のモーメントに比例する（1 次元の Green の関数：0 次のモーメント＝総和は `h³`）。"""
+    for n in (80, 112, 144):
+        cc = case(n)
+        g = cc.g
+        nrm = math.hypot(g.p, g.q)
+        z = cc.g.psi(cc.xc[:, 0], cc.xc[:, 1])
+        z = z - np.floor(z)
+        beta = np.array([c["beta"] for c in cc.m.cells])
+        area = np.array([c["area"] for c in cc.m.cells])
+        for form in FORMS:
+            rho = cc.resid(form)[0]
+            out = []
+            for lev in (g.xi0, g.xi1):
+                sd = ((z - lev + 0.5) % 1.0 - 0.5) / nrm
+                near = np.abs(sd) <= 8.0 / n
+                mom = rho * area * sd / beta * n * n / nrm        # ÷ 界面の長さ（箱の中：|(p, q)|）
+                out.append((float(mom[near & cc.cut].sum()), float(mom[near & ~cc.cut].sum())))
+            print("    N = %3d・(%s)：残りの 1 次のモーメント（× N²）界面 1：切られたセル %+.4f・切られていないセル %+.4f｜界面 2：切られたセル %+.4f・切られていないセル %+.4f" % (
+                n, form, out[0][0], out[0][1], out[1][0], out[1][1]), flush=True)
+
+
 if __name__ == "__main__":
-    entry11(tools, main, {}, PRED, TOOLS, __file__)
+    entry11(tools, main, {"moment": measure_moment}, PRED, TOOLS, __file__)
