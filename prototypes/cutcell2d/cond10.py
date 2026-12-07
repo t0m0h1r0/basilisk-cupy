@@ -170,6 +170,8 @@ class Grid:
         else:
             base, info = SB._solve(m, f, self.ex, sform, (), rtol)
             pert = []
+        self.pert_res = [float(p[2]) for p in pert]      # the draws' true residuals
+        self.pert_gmres = (info.get("gmres_perturbs") if isinstance(info, dict) and form == "M" else None) if pert else []
         return base[0], base[2], (info.get("gmres") if isinstance(info, dict) else None), [p[0] for p in pert]
 
     # -- the readings
@@ -258,7 +260,7 @@ def one(form, q):
     last = q == QS[-1]
     phi, res, gm, pert = gr.solve(form, draws=DRAWS if last else 0)
     t2 = time.time()
-    rec = {"q": q, "n": n, "frac_6.25q": frac_phase(q), "nP": int(gr.m.nP), "far_count": int((gr.dist > FAR).sum()),
+    rec = {"form": form, "q": q, "n": n, "frac_6.25q": frac_phase(q), "nP": int(gr.m.nP), "far_count": int((gr.dist > FAR).sum()),
            "far_fraction": float((gr.dist > FAR).mean()), "dist_max": float(gr.dist.max()),
            "R1": list(gr.far3(phi)), "regs": gr.regs(phi), "profile": gr.profile(phi), "res": res, "gmres": gm}
     f = gr.rhs(form)
@@ -266,15 +268,82 @@ def one(form, q):
     rec["subtracted"] = SB.subtracted(f, gr.m.nP)
     rec["subtracted_over_max_rhs"] = float(rec["subtracted"] / np.abs(f).max())
     rec["resid"] = gr.uncut_max(form)
+    rec["pert_res"] = list(gr.pert_res)
+    rec["pert_gmres"] = gr.pert_gmres
     if last:
         fl = [max(abs(a - b) for a, b in zip(gr.far3(p), rec["R1"])) for p in pert]
         per_r = [max(abs(gr.far3(p)[i] - rec["R1"][i]) for p in pert) for i in range(3)]
         rec["floor"] = per_r
         rec["floor_max"] = max(fl)
+    rec["invalid"] = solve_invalid(rec)
     t3 = time.time()
     rec["seconds"] = {"build": t1 - t0, "solve": t2 - t1, "read": t3 - t2}
     rec["maxrss_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
     return rec
+
+
+RES_FRAC = 0.1                                 # E v137-1.2 (c) / F #145 7492154348: res <= 1/10 of min(R1a, R1b, R1c)
+
+
+def _finite(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
+def solve_invalid(rec, form=None, q=None):
+    """E v137-1.2 row 1b, one case (arm `form`, grid `q`): the reasons [] = none.
+    (a) (M): the GMRES end mark missing or flag != 0; (b) res missing / not finite, or R1a/b/c not finite;
+    (c) on the last three grids: res > RES_FRAC x min(R1a, R1b, R1c); (d) the draws (the last grid): (M) each draw's
+    flag missing / != 0, every arm each draw's res missing / not finite (no size line on the draws' res)."""
+    form = rec.get("form", form)
+    q = rec.get("q", q)
+    out = []
+    if form == "M":
+        g = rec.get("gmres")
+        if not isinstance(g, dict) or "flag" not in g:
+            out.append("(a) flag missing")
+        elif g["flag"] != 0:
+            out.append("(a) flag=%s" % g["flag"])
+    r1 = rec.get("R1")
+    r1_ok = isinstance(r1, list) and len(r1) == 3 and all(_finite(x) for x in r1)
+    if not _finite(rec.get("res")):
+        out.append("(b) res missing / not finite")
+    if not r1_ok:
+        out.append("(b) R1 not finite")
+    if r1_ok and _finite(rec.get("res")) and q in QS[-3:] and not (rec["res"] <= RES_FRAC * min(r1)):
+        out.append("(c) res > %g x min(R1)" % RES_FRAC)
+    if q == QS[-1]:
+        pr = rec.get("pert_res")
+        if not isinstance(pr, list) or len(pr) != DRAWS or not all(_finite(x) for x in pr):
+            out.append("(d) draw res missing / not finite")
+        if form == "M":
+            pg = rec.get("pert_gmres")
+            if not isinstance(pg, list) or len(pg) != DRAWS or any(not isinstance(x, dict) or x.get("flag", None) != 0 for x in pg):
+                out.append("(d) draw flag missing / != 0")
+    return out
+
+
+def invalid_cases(recs):
+    """{case name: reasons} over the 12 cases (row 1b); a missing case counts."""
+    out = {}
+    for k in keys():
+        v = recs.get(k)
+        why = solve_invalid(v, *k) if isinstance(v, dict) else ["no record"]
+        if why:
+            out[key_name(k)] = why
+    return out
+
+
+def solve_table(recs):
+    """Row 1b's source table (E v137-1.2: always in the record): per case flag / res / R1 finite / draws."""
+    out = {}
+    for k in keys():
+        v = recs.get(k) or {}
+        g = v.get("gmres") if isinstance(v.get("gmres"), dict) else {}
+        out[key_name(k)] = {"flag": g.get("flag"), "iterations": g.get("iterations"), "res": v.get("res"),
+                            "R1_finite": bool(isinstance(v.get("R1"), list) and all(_finite(x) for x in v["R1"])),
+                            "pert_res": v.get("pert_res"), "pert_flag": [x.get("flag") for x in (v.get("pert_gmres") or [])
+                                                                         if isinstance(x, dict)]}
+    return out
 
 
 def keys():
@@ -515,6 +584,9 @@ def ratio_rows(recs):
     return r, [x / gm - 1.0 for x in r]
 
 
+SOLVE_WORD, SOLVE_ROW = "読まない（解きの終わりの印）", "1b"   # E v137-1.2: right after row 1 (tools, control), before row 2
+
+
 def floor_used(recs):
     """Any read row (the last grid's R1a/b/c of the three arms) under 10 x its floor."""
     return bool(any(S1.under_floor(recs[(f, QS[-1])]["R1"][i], recs[(f, QS[-1])]["floor"][i])
@@ -527,14 +599,21 @@ def word_r1(tools_ok, recs):
         return "読まない（道具の行）", "1"
     try:
         c_ok, _ = control_ok(recs)
+    except (ValueError, ZeroDivisionError, KeyError, TypeError):
+        c_ok = None
+    if c_ok is False:
+        return "読まない（対照が 2 次に見えない）", "1"
+    if invalid_cases(recs):                        # E v137-1.2 row 1b: right after row 1
+        return SOLVE_WORD, SOLVE_ROW
+    try:
+        if c_ok is None:
+            raise ValueError("control")
         sl = m_slopes(recs)
         _, dev = ratio_rows(recs)
     except (ValueError, ZeroDivisionError, KeyError, TypeError):
         return "読めない（値が無い）", "else"
     if not all(math.isfinite(s) for s in sl):
         return "読めない（値が無い）", "else"
-    if not c_ok:
-        return "読まない（対照が 2 次に見えない）", "1"
     if floor_used(recs):
         return "確かめられない", "2"
     if all(s >= LINE_HI for s in sl):
@@ -629,7 +708,7 @@ def main(argv=None):
     word, row = word_r1(t["ok"], recs)
     c_ok, c_sl = control_ok(recs)
     ratio, dev = ratio_rows(recs)
-    rec.update(words={"R-1": word, "row": row}, control={"ok": c_ok, "slopes": c_sl}, m_slopes=m_slopes(recs),
+    rec.update(words={"R-1": word, "row": row, "row_1b": invalid_cases(recs)}, solve_table=solve_table(recs), control={"ok": c_ok, "slopes": c_sl}, m_slopes=m_slopes(recs),
                ratio_M_C0_R1c={"values": ratio, "deviation": dev}, floor_used=floor_used(recs), records=records(recs),
                cases={key_name(k): v for k, v in recs.items()}, read_back=store.read_back, seconds=time.time() - t0)
     json.dump(rec, open(out, "w"), ensure_ascii=False, default=float, indent=1, sort_keys=True)

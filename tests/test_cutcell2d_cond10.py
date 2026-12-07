@@ -84,6 +84,14 @@ def test_keys_biggest_first():
 
 
 # ---------------------------------------------------------------- the word table
+def _valid(f, q, r):
+    """A case record whose solves are valid (row 1b silent): residual 0, (M) flags 0, the last grid's draws."""
+    r.update(form=f, q=q, res=0.0, gmres={"flag": 0} if f == "M" else None)
+    if q == C.QS[-1]:
+        r.update(pert_res=[0.0] * C.DRAWS, pert_gmres=[{"flag": 0}] * C.DRAWS if f == "M" else None)
+    return r
+
+
 def _recs(p_m=(4.0, 4.0, 4.0), p_c=2.0, ratio=None, floor=0.0, m_scale=1e-3):
     """Errors c n^-p per arm / reading (exact slopes); (M)'s R1c optionally set so that (M)/(C0) at the last three
     grids is `ratio` (a list of 3)."""
@@ -95,7 +103,7 @@ def _recs(p_m=(4.0, 4.0, 4.0), p_c=2.0, ratio=None, floor=0.0, m_scale=1e-3):
                 r1 = [m_scale * n ** -p for p in p_m]
             else:
                 r1 = [1e-2 * n ** -p_c] * 3
-            out[(f, q)] = {"R1": r1, "floor": [floor] * 3}
+            out[(f, q)] = _valid(f, q, {"R1": r1, "floor": [floor] * 3})
     if ratio is not None:
         for j, q in enumerate(C.QS[-3:]):
             out[("M", q)]["R1"][2] = ratio[j] * out[("C0", q)]["R1"][2]
@@ -139,9 +147,13 @@ def test_word_boundaries():
 
 
 def test_word_no_value():
+    """A zero read value: row 1b (c) (res <= 0.1 x 0 fails at a residual > 0) before the 'otherwise' row; with
+    residual 0 the 'otherwise' row."""
     r = _recs()
     r[("M", 33)]["R1"][0] = 0.0
     assert C.word_r1(True, r)[1] == "else"
+    r[("M", 33)]["res"] = 1e-16
+    assert C.word_r1(True, r)[1] == "1b"
 
 
 def test_floor_counts_every_arm():
@@ -185,7 +197,9 @@ def test_main_end_to_end_small(tmp_path, monkeypatch):
             fake[form] = gr.far3(phi)
         n = 16 * q
         s = (n / 144.0) ** -2
-        return {"q": q, "n": n, "R1": [x * s for x in fake[form]], "floor": [0.0] * 3,
+        return {"form": form, "q": q, "n": n, "R1": [x * s for x in fake[form]], "floor": [0.0] * 3, "res": 0.0,
+                "gmres": {"flag": 0} if form == "M" else None, "pert_res": [0.0] * 3,
+                "pert_gmres": [{"flag": 0}] * 3 if form == "M" else None,
                 "regs": {"内部": 1e-3 * s, "近傍": 1e-3 * s}, "profile": [1e-3 * s, 2e-3 * s, None],
                 "resid": {"max": 1.0, "cells_from_interface": 2.0}, "rk": 1e-6 * s, "subtracted": 1e-9, "subtracted_over_max_rhs": 1e-8}
     monkeypatch.setattr(C, "one", small)
@@ -195,6 +209,7 @@ def test_main_end_to_end_small(tmp_path, monkeypatch):
     rec = json.load(open(out))
     assert rec["words"]["row"] in ("4", "5d", "1") and set(rec["records"]) == {"R-2", "R-3", "R-4", "R-5", "R-6"}
     assert len(rec["cases"]) == 12 and rec["grids"]["frac_6.25q"] == [0.25] * 4
+    assert rec["words"]["row_1b"] == {} and len(rec["solve_table"]) == 12
 
 
 
@@ -391,7 +406,7 @@ def test_one_real_floor_and_records(monkeypatch, form):
 def test_word_not_finite():
     r = _recs()
     r[("M", 33)]["R1"][1] = float("nan")
-    assert C.word_r1(True, r)[1] == "else"
+    assert C.word_r1(True, r)[1] == "1b"
 
 
 def test_control_and_ratio_use_the_right_entries():
@@ -405,3 +420,116 @@ def test_control_and_ratio_use_the_right_entries():
     for q in C.QS:
         r[("C1", q)]["R1"][2] = 1e-2 * (16 * q) ** -3.0          # only (C1)'s R1c off
     assert not C.control_ok(r)[0]
+
+
+# ---------------------------------------------------------------- E v137-1.2 row 1b (F #145 7492154348 1)
+def _rec(form="M", q=33, **kw):
+    r = _valid(form, q, {"R1": [1e-4, 2e-4, 3e-4]})
+    r["res"] = 1e-12
+    r.update(kw)
+    return r
+
+
+def test_row_1b_conditions():
+    assert C.RES_FRAC == 0.1 and C.solve_invalid(_rec()) == [] and C.solve_invalid(_rec("C1")) == []
+    # (a) (M) only
+    assert C.solve_invalid(_rec(gmres={"flag": 20})) == ["(a) flag=20"]
+    assert C.solve_invalid(_rec(gmres=None)) == ["(a) flag missing"]
+    assert C.solve_invalid(_rec(gmres={})) == ["(a) flag missing"]
+    assert C.solve_invalid(_rec("C0", gmres=None)) == []
+    # (b)
+    for bad in (float("nan"), float("inf"), None):
+        assert C.solve_invalid(_rec(res=bad)) == ["(b) res missing / not finite"], bad
+    r = _rec()
+    del r["res"]
+    assert C.solve_invalid(r) == ["(b) res missing / not finite"]
+    assert C.solve_invalid(_rec(R1=[1e-4, float("nan"), 1e-4])) == ["(b) R1 not finite"]
+    # (c): the last three grids only, 0.1 x min(R1)
+    assert C.solve_invalid(_rec(res=1e-5)) == [] and C.solve_invalid(_rec(res=1.0001e-5)) == ["(c) res > 0.1 x min(R1)"]
+    for q in C.QS[-3:]:
+        assert C.solve_invalid(_rec("C1", q, res=1e-3)) == ["(c) res > 0.1 x min(R1)"], q
+    assert C.solve_invalid(_rec("C1", C.QS[0], res=1e-3)) == []
+    # (d): the last grid's draws
+    assert C.solve_invalid(_rec(pert_res=[0.0, float("nan"), 0.0])) == ["(d) draw res missing / not finite"]
+    assert C.solve_invalid(_rec(pert_res=[0.0, 0.0])) == ["(d) draw res missing / not finite"]
+    assert C.solve_invalid(_rec("C0", pert_res=None)) == ["(d) draw res missing / not finite"]
+    assert C.solve_invalid(_rec(pert_res=[1.0] * 3)) == []                         # no size line on the draws
+    assert C.solve_invalid(_rec(pert_gmres=[{"flag": 0}, {"flag": 20}, {"flag": 0}])) == ["(d) draw flag missing / != 0"]
+    assert C.solve_invalid(_rec(pert_gmres=None)) == ["(d) draw flag missing / != 0"]
+    assert C.solve_invalid(_rec(pert_gmres=[{"flag": 0}, {}, {"flag": 0}])) == ["(d) draw flag missing / != 0"]
+    assert C.solve_invalid(_rec("C1", pert_gmres=None)) == []
+    assert C.solve_invalid(_rec(q=25, pert_res=None, pert_gmres=None)) == []      # draws only on the last grid
+
+
+def test_row_1b_word_and_order():
+    r = _recs()
+    assert C.invalid_cases(r) == {} and C.word_r1(True, r)[1] == "3"
+    for f in C.FORMS:
+        for q in C.QS:
+            bad = _recs()
+            bad[(f, q)]["res"] = float("nan")
+            assert C.invalid_cases(bad) == {C.key_name((f, q)): ["(b) res missing / not finite"]}
+            assert C.word_r1(True, bad) == (C.SOLVE_WORD, C.SOLVE_ROW) == ("読まない（解きの終わりの印）", "1b")
+    missing = _recs()
+    del missing[("C1", 17)]
+    assert C.invalid_cases(missing) == {"C1_q17": ["no record"]}
+    capped = _recs()
+    capped[("M", 25)]["gmres"] = {"flag": 20}
+    assert C.word_r1(False, capped)[1] == "1"                                    # the tool rows first
+    ctrl = _recs(p_c=3.0)
+    ctrl[("M", 25)]["gmres"] = {"flag": 20}
+    assert C.word_r1(True, ctrl)[0] == "読まない（対照が 2 次に見えない）"       # row 1 (control) before 1b
+    fl = _recs(floor=1.0)
+    fl[("M", 25)]["gmres"] = {"flag": 20}
+    assert C.word_r1(True, fl)[1] == "1b"                                        # 1b before row 2 (floor)
+    t = C.solve_table(capped)
+    assert t["M_q25"]["flag"] == 20 and t["M_q33"]["pert_flag"] == [0, 0, 0] and len(t) == 12
+
+
+@pytest.mark.parametrize("form", C.FORMS)
+def test_one_records_the_marks(monkeypatch, form):
+    monkeypatch.setattr(C, "QS", (1, 2))
+    rec = C.one(form, 2)
+    assert rec["form"] == form and rec["q"] == 2 and rec["invalid"] == [] and len(rec["pert_res"]) == 3
+    assert all(np.isfinite(rec["pert_res"]))
+    if form == "M":
+        assert [g["flag"] for g in rec["pert_gmres"]] == [0, 0, 0] and all("res" in g for g in rec["pert_gmres"])
+    else:
+        assert rec["pert_gmres"] is None
+    rec0 = C.one(form, 1)
+    assert rec0["pert_res"] == [] and rec0["invalid"] == []
+
+
+def test_one_marks_a_capped_solve(monkeypatch):
+    real = C.SB._solve
+
+    def capped(m, f, ex, form, perturbs=(), rtol=None):
+        out = real(m, f, ex, form, perturbs, rtol)
+        out[-1]["gmres"] = dict(out[-1]["gmres"], flag=20)
+        if perturbs:
+            out[-1]["gmres_perturbs"][1] = dict(out[-1]["gmres_perturbs"][1], flag=20)
+        return out
+    monkeypatch.setattr(C.SB, "_solve", capped)
+    monkeypatch.setattr(C, "QS", (1, 2))
+    assert C.one("M", 1)["invalid"] == ["(a) flag=20"]
+    assert C.one("M", 2)["invalid"] == ["(a) flag=20", "(d) draw flag missing / != 0"]
+
+
+def test_tline_returns_draw_marks():
+    from prototypes.cutcell2d import tline as TL
+    gr = C.Grid(32)
+    base, pert, info = TL.solve_T(gr.m, gr.f, gr.ex, perturbs=[np.zeros(gr.m.nP)] * 2, method="reduced")
+    assert len(info["gmres_perturbs"]) == 2 and all(g["flag"] == 0 and np.isfinite(g["res"]) for g in info["gmres_perturbs"])
+    assert info["gmres_perturbs"][0]["res"] == pert[0][2]
+
+
+def test_tline_draw_marks_at_the_cap(monkeypatch):
+    """A real cap (tiny stop, one restart of 2): the base and every draw report flag != 0."""
+    from prototypes.cutcell2d import tline as TL
+    monkeypatch.setattr(TL, "GMRES_RTOL", 1e-16)
+    monkeypatch.setattr(TL, "GMRES_RESTART", 2)
+    monkeypatch.setattr(TL, "GMRES_MAXITER", 1)
+    gr = C.Grid(32)
+    _b, _p, info = TL.solve_T(gr.m, gr.f, gr.ex, perturbs=[np.zeros(gr.m.nP)] * 2, method="reduced")
+    assert info["gmres"]["flag"] != 0 and len(info["gmres_perturbs"]) == 2
+    assert all(g["flag"] != 0 for g in info["gmres_perturbs"])

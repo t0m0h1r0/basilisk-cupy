@@ -347,7 +347,7 @@ def _solve_reduced(M, D, b_idx, s_idx, binfo, Ds, diag, nP, nF, h, f, perturbs, 
     Mop = sla.LinearOperator((Nr, Nr), matvec=lu0.solve)
     xc = mesh.centroids()
     mean = float(V @ ex.u(xc[:, 0], xc[:, 1])) if ex is not None else 0.0
-    out = []
+    out, pinfo = [], []
     for q in [None] + list(perturbs):
         rhs = np.r_[np.zeros(nb), f + (0.0 if q is None else q), mean]
         its = [0]
@@ -369,7 +369,9 @@ def _solve_reduced(M, D, b_idx, s_idx, binfo, Ds, diag, nP, nF, h, f, perturbs, 
         out.append((phi, F, res))
         if q is None:
             ginfo = {"flag": int(flag), "iterations": its[0], "lam": float(x[-1]), "res2": res2}
-    info = {"blocks": len(blks), "gmres": ginfo}
+        else:                                          # E v137-1.2 (d): each draw's end mark (added; nothing else changes)
+            pinfo.append({"flag": int(flag), "iterations": its[0], "res": res})
+    info = {"blocks": len(blks), "gmres": ginfo, "gmres_perturbs": pinfo}
     return (out[0], info) if not perturbs else (out[0], out[1:], info)
 
 
