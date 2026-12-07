@@ -1,0 +1,31 @@
+{
+ "gate_sha256": "25e22ff881f14cf555c590b569ba473974ef62c94c8773d09d4b8493df2370ee",
+ "head": "719ad7132b9132d6a01e118754900b69146f62a3",
+ "need": "CCD から導いた作用素",
+ "reason": "CCD から導いた作用素（周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない）。ただしライブラリの CCD の閉じ方つきの呼び出しは、内部の結合の式と CCD_WALL の端の行で照らす（界面・変係数は見ない）。壁の T₆（型 C）は作りで照らす（材料の CCD・内部の行・端の行が CCD の組の端の点で書ける事・対。係数の質と次数は見ない））",
+ "space_operator_class": "CCD から導いた作用素",
+ "space_ops": [
+  {
+   "args": [
+    32
+   ],
+   "match": "CCD から導いた作用素:staggered-T6",
+   "module_sha": "fce7f6859d660fb259b70571794306639f7ee3f82c792ae5f919edb07b13879e",
+   "op": "prototypes.g1.ccd_stagger:delta_vc",
+   "symbol": "CCD から導いた作用素",
+   "table": "OK"
+  },
+  {
+   "args": [
+    32
+   ],
+   "match": "CCD から導いた作用素:staggered-iota6",
+   "module_sha": "fce7f6859d660fb259b70571794306639f7ee3f82c792ae5f919edb07b13879e",
+   "op": "prototypes.g1.ccd_stagger:iota_c",
+   "symbol": "CCD から導いた作用素",
+   "table": "OK"
+  }
+ ],
+ "space_scope": "周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない）。ただしライブラリの CCD の閉じ方つきの呼び出しは、内部の結合の式と CCD_WALL の端の行で照らす（界面・変係数は見ない）。壁の T₆（型 C）は作りで照らす（材料の CCD・内部の行・端の行が CCD の組の端の点で書ける事・対。係数の質と次数は見ない）",
+ "status": "OK"
+}
