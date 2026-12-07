@@ -66,3 +66,20 @@ def test_c_593_refusals():
         RL.Line("steps", nsteps=10 ** 400)
     assert RL.precheck({}) == (False, {})
     assert RL.ok(L, 0.0)                                  # max(0, norm - 1) of a non-growing map
+
+
+def test_e_593_edges():
+    """E #593: n = 0, the boundaries (equality passes), the table's value and the line's arguments."""
+    with pytest.raises(ValueError):
+        RL.Line("matrix", ratio=10.0, n=0)
+    L = RL.Line("matrix", ratio=1e6, n=32)
+    assert RL.ok(L, L.value) and not RL.ok(L, np.nextafter(L.value, np.inf))
+    good, t = RL.precheck({"q": (L, 0.1 * L.value)})
+    assert good                                            # value / line == 1/10 passes
+    good, _ = RL.precheck({"q": (L, np.nextafter(0.1 * L.value, np.inf))})
+    assert not good
+    _, t = RL.precheck({"q": (L, 2.5e-8)})
+    assert t["q"]["value"] == 2.5e-8 and t["q"]["line"] == {"form": "matrix", "args": {"ratio": 1e6, "n": 32},
+                                                             "value": L.value}
+    S = RL.Line("steps", nsteps=4096)
+    assert S.to_json()["args"] == {"nsteps": 4096}
