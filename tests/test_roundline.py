@@ -12,7 +12,7 @@ def test_forms_are_the_sources():
     assert RL.Line("matrix", ratio=10.0, n=32).value == 1e-9                     # the floor
     assert RL.Line("matrix", ratio=1e6, n=32).value == pytest.approx(100 * 1e6 * 128 * eps)
     assert RL.Line("steps", nsteps=64).value == 1e-12                           # the short runs' line
-    assert RL.Line("steps", nsteps=4096).value == pytest.approx(10 * 1.3e-16 * 4096)
+    assert RL.Line("steps", nsteps=4096).value == pytest.approx(100 * 1.3e-16 * 4096)
     assert RL.PRE_FRACTION == 0.1 and RL.FORMS == ("matrix", "steps")
 
 
@@ -43,12 +43,12 @@ def test_ok_and_precheck():
 def test_the_two_errors_this_prevents():
     """With the values in the records: #589's uniform-field row (3e-8 at ratio 1e6, N = 32) is 0.01 of the common
     matrix line -- the run passes (the hand line 1e-12 failed it after the run). #581's momentum row (1.44e-12 at
-    4096 steps) is 0.27 of the common steps line -- the check stops the run BEFORE it starts, so the row's line is
-    looked at before any result (it was found only after the run)."""
+    4096 steps) is 0.027 of the common steps line (F #593 7481013365: the factor 100, as the matrix form): the run
+    passes the check, with a factor 3.7 to spare under the 1/10."""
     good, t = RL.precheck({"uniform": (RL.Line("matrix", ratio=1e6, n=32), 3e-8)})
     assert good and t["uniform"]["ratio"] < 0.02
     good, t = RL.precheck({"momentum": (RL.Line("steps", nsteps=4096), 1.44e-12)})
-    assert not good and t["momentum"]["ratio"] == pytest.approx(1.44e-12 / (10 * 1.3e-16 * 4096))
+    assert good and t["momentum"]["ratio"] == pytest.approx(1.44e-12 / (100 * 1.3e-16 * 4096))   # 0.027 (F #593)
 
 
 def test_c_593_refusals():

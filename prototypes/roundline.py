@@ -5,8 +5,11 @@ checked: quantity / line <= PRE_FRACTION (else the run does not start).
 The two forms in use (their sources):
   matrix(ratio, n)   max(1e-9, 100 x ratio x 4n x eps)   D's #518 94.2 / V0 / V4 (the norm and the uniform field of a
                                                          step whose matrix scales with the density ratio)
-  steps(nsteps)      max(1e-12, 10 x 1.3e-16 x nsteps)   #566's per-step roundoff (1.3e-16) with the 1/10 rule
-                                                         (#422 7455736701); 1e-12 the short runs' line (#582)
+  steps(nsteps)      max(1e-12, 100 x 1.3e-16 x nsteps)  #566's per-step roundoff (1.3e-16) with the factor 100 of the
+                                                         matrix form (F #593 7481013365: the 1/10 of precheck then
+                                                         leaves a factor 10 over the estimate; the record #581 / #583
+                                                         saw 2.8 x the estimate at 4096 steps); 1e-12 the short runs'
+                                                         line (#582)
 A script declares its roundoff rows as Line objects (a name, the form, its arguments); `ok(line, value)` reads a
 row and refuses a bare number (TypeError), so a hand-written line cannot be read; `precheck(rows)` takes the
 (Line, value) pairs of the most severe setting and returns (ok, table) with value / line <= PRE_FRACTION.
@@ -46,7 +49,7 @@ class Line:
             nsteps = int(args["nsteps"])
             if nsteps < 1:
                 raise ValueError("steps: nsteps >= 1")
-            value = max(1e-12, 10.0 * 1.3e-16 * nsteps)
+            value = max(1e-12, 100.0 * 1.3e-16 * nsteps)
         else:
             raise ValueError("a roundoff line's form is one of %s" % (FORMS,))
         return float(value)
