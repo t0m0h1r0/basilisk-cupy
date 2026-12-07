@@ -81,7 +81,70 @@ def names_head(body, head_sha):
     return any(head_sha.lower().startswith(h) for h in HEX.findall(first.lower()))
 
 
-def decide(head_sha, comments):
+GATE_OUT = re.compile(r"^docs/figures/[A-Za-z0-9_.-]*gate[A-Za-z0-9_.-]*\.json$")   # the gate's output files
+GATE_FREE = ("gate_sha256", "head", "reason", "space_scope")       # keys a re-run of the gate may change (#422 B 15-25)
+OP_FREE = ("module_sha",)
+
+
+def gate_same(old, new):
+    """Two gate outputs that say the same thing: every key but GATE_FREE equal, and the operators the same but for
+    OP_FREE (a re-run of the gate at another commit or with another gate code)."""
+    if not (isinstance(old, dict) and isinstance(new, dict)):
+        return False
+    keys = set(old) | set(new)
+    if any(old.get(k) != new.get(k) for k in keys - set(GATE_FREE) - {"space_ops"}):
+        return False
+    a, b = old.get("space_ops"), new.get("space_ops")
+    if not (isinstance(a, list) and isinstance(b, list)) or len(a) != len(b):
+        return False
+    strip = lambda o: {k: v for k, v in o.items() if k not in OP_FREE} if isinstance(o, dict) else o   # noqa: E731
+    return all(strip(x) == strip(y) for x, y in zip(a, b))
+
+
+def gate_only_reasons(compare_old, fetch_old, fetch_head, fetch_main):
+    """[] when the PR's head differs from an OK'd older head ONLY by the gate's outputs written again (#422 B record 15,
+    line 25: a regeneration after the gate's code changed on main needs no new OK): the older head is an ancestor,
+    every changed file is a gate output (GATE_OUT), present at both, the gate's answer (GATE_KEYS), status OK, its
+    gate_sha256 = SHA-256 of the gate's code on main, and the same verdict as at the older head (gate_same).
+    Otherwise the reasons (the OK then has to name the head as before)."""
+    c = compare_old
+    if c is None:
+        return ["比べが読めない"]
+    if c.get("status") != "ahead" or c.get("behind_by") != 0:
+        return ["OK の head の子孫でない（%s）" % c.get("status")]
+    files = c.get("files") or []
+    if not files or len(files) >= COMPARE_MAX:
+        return ["変わったファイルが無いか、多すぎる"]
+    other = [x for x in files if not GATE_OUT.match(x)]
+    if other:
+        return ["門の出力の他が変わった：%s" % ", ".join(sorted(other)[:5])]
+    code, why = _read(fetch_main, GATE_CODE, "門のコード（main）")
+    if why:
+        return [why]
+    r = []
+    for path in files:
+        a, wa = _read(fetch_old, path, "OK の head の門の出力")
+        b, wb = _read(fetch_head, path, "今の head の門の出力")
+        if wa or wb:
+            r.append(wa or wb)
+            continue
+        try:
+            oa, ob = json.loads(a.decode("utf-8")), json.loads(b.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            r.append("%s が JSON として読めない" % path)
+            continue
+        if not (isinstance(ob, dict) and all(k in ob for k in GATE_KEYS)):
+            r.append("%s が門の答えでない" % path)
+        elif ob["status"] != "OK" or ob["gate_sha256"] != _sha(code):
+            r.append("%s：門の答えが OK でないか、門のコードが main と違う" % path)
+        elif not gate_same(oa, ob):
+            r.append("%s：門の判定が OK の head の物と違う" % path)
+    return r
+
+
+def decide(head_sha, comments, gate_only=None):
+    """gate_only(older_sha) -> reasons: an OK naming an older head counts when the only change since is the gate's
+    outputs written again (gate_only_reasons)."""
     reasons = []
     short = head_sha[:7]
     for who, prefix in REVIEWERS.items():
@@ -96,6 +159,8 @@ def decide(head_sha, comments):
             reasons.append("%s：最新の判定（%s）が OK でない（%s）" % (who, last["created_at"], "読めない" if v == "UNREAD" else "NG"))
         elif not names_head(last["body"], head_sha):
             first = last["body"].lstrip().split("\n", 1)[0].lower()
+            if gate_only is not None and any(not gate_only(h) for h in HEX.findall(first)):
+                continue                      # the change since the named head is the gate's outputs only
             reasons.append("%s：最新の OK（%s）の 1 行目が今の head %s を名指していない（名指し：%s）"
                            % (who, last["created_at"], short, ", ".join(sorted(h[:7] for h in HEX.findall(first))) or "なし"))
     return not reasons, reasons
@@ -184,7 +249,7 @@ def _read(fetch, path, what):
     return b, None
 
 
-def _gate_reasons(f, fetch, fetch_main, head, cited, compare):
+def _gate_reasons(f, fetch, fetch_main, head, cited, compare, old_fetch=None):
     m = OUTPUT.match(f["門の出力"])
     if not m:
         return ["C：門の出力の形が違う（<path>.json[#<鍵>.<鍵>]）：%s" % f["門の出力"]]
@@ -245,14 +310,27 @@ def _gate_reasons(f, fetch, fetch_main, head, cited, compare):
     if not g:
         r.append("C：門の再生成の形が違う（`<命令>` head `<7 字>` 出力 `<SHA-256 の先頭 16 字>`）")
     else:
+        rr = []
         if not ran.startswith(g.group(2)):
-            r.append("C：門の再生成の head（%s）が、門の出力の head（門を走らせたコミット）と違う" % g.group(2))
+            rr.append("C：門の再生成の head（%s）が、門の出力の head（門を走らせたコミット）と違う" % g.group(2))
         if g.group(3) != _sha(raw)[:16]:
-            r.append("C：C が再生成した門の出力（%s）が、PR の門の出力（%s）と違う" % (g.group(3), _sha(raw)[:16]))
+            rr.append("C：C が再生成した門の出力（%s）が、PR の門の出力（%s）と違う" % (g.group(3), _sha(raw)[:16]))
+        if rr and old_fetch is not None:      # the OK named an older head and only the gate's outputs changed since:
+            ob, _w = _read(old_fetch, m.group(1), "OK の head の門の出力")      # C's line holds for the older output
+            try:
+                oo = json.loads(ob.decode("utf-8")) if ob else None
+                for k in (m.group(2) or "").split(".") if m.group(2) else []:
+                    oo = oo[k]
+            except (ValueError, UnicodeDecodeError, KeyError, TypeError):
+                oo = None
+            if (ob is not None and isinstance(oo, dict) and str(oo.get("head", "")).startswith(g.group(2))
+                    and g.group(3) == _sha(ob)[:16] and gate_same(oo, obj)):
+                rr = []
+        r += rr
     return r
 
 
-def identity_reasons(body, fetch, head="", fetch_main=None, changed=(), e_body="", compare=None):
+def identity_reasons(body, fetch, head="", fetch_main=None, changed=(), e_body="", compare=None, old_fetch=None):
     """Reasons (empty = ok) for C's latest OK verdict. fetch(path) / fetch_main(path) -> bytes at the PR head / on
     main, None if absent, TOO_BIG if unreadable. changed: the PR's file paths. e_body: E's latest OK verdict.
     compare(base) -> {status, behind_by, files} of base...head (GitHub's compare), or None if unreadable."""
@@ -301,7 +379,7 @@ def identity_reasons(body, fetch, head="", fetch_main=None, changed=(), e_body="
                 r.append("C：引用の名が、そのファイルに定義されていない：%s" % c)
             else:
                 cited.append((c, _sha(b)))
-    r += _gate_reasons(f, fetch, fetch_main or (lambda p: None), head, cited, compare)
+    r += _gate_reasons(f, fetch, fetch_main or (lambda p: None), head, cited, compare, old_fetch)
     if kind == "同一" and f["要る類"] != f["門の名札"]:
         r.append("C：方式の同一性が同一なのに、要る類（%s）と門の名札（%s）が違う" % (f["要る類"], f["門の名札"]))
     if kind == "等価" and "証明" not in f:
@@ -381,21 +459,89 @@ def _compare_to(head):
     return compare
 
 
+def _full_sha(h):
+    p = subprocess.run(["gh", "api", "%s/commits/%s" % (REPO, h), "--jq", ".sha"], capture_output=True, text=True)
+    s = p.stdout.strip()
+    return s if p.returncode == 0 and re.fullmatch(r"[0-9a-f]{40}", s) else None
+
+
+IMPACT_HEAD = "## 門の変更が効く PR"
+
+
+def _open_prs():
+    out = subprocess.check_output(["gh", "api", "--paginate", "%s/pulls?state=open&per_page=100" % REPO, "--jq",
+                                   ".[].number"], text=True)
+    return [int(x) for x in out.split()]
+
+
+def gate_impact(n, open_prs, files_of):
+    """The open PRs (not n) holding a gate output (GATE_OUT): after a change of the gate's code their outputs name
+    the old gate_sha256 and must be written again (#422 B record 15, line 25: tell before, not after)."""
+    out = []
+    for m in open_prs:
+        if int(m) == int(n):
+            continue
+        gates = sorted(f["filename"] for f in files_of(m) if GATE_OUT.match(f["filename"]))
+        if gates:
+            out.append((int(m), gates))
+    return out
+
+
+def impact_section(rows):
+    return IMPACT_HEAD + "\n" + ("\n".join("- #%d：%s" % (m, "、".join("`%s`" % g for g in gs)) for m, gs in rows)
+                                  if rows else "- なし")
+
+
+def impact_listed(files, body, n, open_prs=None, files_of=None):
+    """A PR changing the gate's code lists, in its body under IMPACT_HEAD, every open PR whose gate outputs it makes
+    stale (so they are told before the merge, not after)."""
+    if not any(f["filename"] == GATE_CODE for f in files):
+        return []
+    if open_prs is None:
+        open_prs = _open_prs()
+    rows = gate_impact(n, open_prs, files_of or _files)
+    body = body or ""
+    i = body.find(IMPACT_HEAD)
+    if i < 0:
+        return ["門のコードを変える PR の本文に「%s」が無い（merge_check.py --impact %s で作る）" % (IMPACT_HEAD[3:], n)]
+    sec = body[i + len(IMPACT_HEAD):].split("\n## ", 1)[0]
+    miss = [m for m, _ in rows if not re.search(r"#%d(?!\d)" % m, sec)]
+    return ["「%s」に無い開いた PR：%s" % (IMPACT_HEAD[3:], ", ".join("#%d" % m for m in miss))] if miss else []
+
+
 def main(argv):
     if argv[0] == "--list":
         print(section(_files(argv[1])))
+        return 0
+    if argv[0] == "--impact":
+        opens = _open_prs()
+        print(impact_section(gate_impact(argv[1], opens, _files)))
         return 0
     n = argv[0]
     pr = json.loads(subprocess.check_output(["gh", "api", "%s/pulls/%s" % (REPO, n), "--jq", "{sha: .head.sha, body: .body}"]))
     head = pr["sha"]
     comments = json.loads(subprocess.check_output(["gh", "api", "--paginate", "%s/issues/%s/comments" % (REPO, n)]))
-    ok, reasons = decide(head, comments)
+    accepted = {}
+
+    def gate_only(h):                         # an OK naming an older head h: the gate's outputs only since?
+        full = _full_sha(h)
+        if full is None:
+            return ["head %s が読めない" % h]
+        r = gate_only_reasons(_compare_to(head)(full), _fetch_at(full), _fetch_at(head), _fetch_at("main"))
+        if not r:
+            accepted[h] = full
+        return r
+    ok, reasons = decide(head, comments, gate_only)
     files = _files(n)
     c_ok, e_ok = latest_ok(comments, "C"), latest_ok(comments, "E")
     if c_ok is not None:                      # C's OK exists: its identity line is checked against the head
+        first = c_ok["body"].lstrip().split("\n", 1)[0].lower()
+        old = next((accepted[h] for h in HEX.findall(first) if h in accepted), None)
         reasons += identity_reasons(c_ok["body"], _fetch_at(head), head, _fetch_at("main"),
-                                    [x["filename"] for x in files], (e_ok or {}).get("body", ""), _compare_to(head))
+                                    [x["filename"] for x in files], (e_ok or {}).get("body", ""), _compare_to(head),
+                                    _fetch_at(old) if old else None)
     reasons += deletions_listed(files, pr["body"])
+    reasons += impact_listed(files, pr["body"], n)
     ok = not reasons
     print(json.dumps({"pr": n, "head": head, "ok": ok, "reasons": reasons}, ensure_ascii=False))
     return 0 if ok else 1
