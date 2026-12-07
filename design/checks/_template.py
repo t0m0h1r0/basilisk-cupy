@@ -544,6 +544,50 @@ def _absence_bad(lines):
     return out
 
 
+def _ref_bad(k, v, tool_notes):
+    """entry11 の欄「参照」の確かめ。悪い所が在れば、その文。無ければ None。"""
+    r = v.get("参照", None) if isinstance(v, dict) else None
+    if isinstance(r, str):
+        return None if (r.startswith("無い：") and len(r.strip()) >= 8) else "%s の 参照 が、理由つきの「無い：…」でない" % k
+    if not (isinstance(r, dict) and isinstance(r.get("道具", None), str) and isinstance(r.get("範囲", None), dict)):
+        return ("%s に 参照 が無い（読む量が、参照の解・収束させた助変数〔小区間の数・細かい刻み・細かい格子〕との差なら、"
+                "それが足りる事を見た道具の行の鍵と、その行が流した軸の値を。参照を使わなければ「無い：理由」）" % k)
+    key = r["道具"]
+    if "参照" not in key or not (isinstance(tool_notes, dict) and key in tool_notes):
+        return "%s の 参照 の 道具「%s」が、TOOLS の鍵でないか、名に「参照」を含まない" % (k, key)
+    num = lambda x: isinstance(x, (int, float)) and not isinstance(x, bool)      # noqa: E731
+    for a, x in (v.get("軸", None) or {}).items():
+        if not (isinstance(x, (list, tuple)) and len(x) >= 1 and all(num(t) for t in x)):
+            continue
+        got = r["範囲"].get(a, None)
+        if not (isinstance(got, (list, tuple)) and all(num(t) for t in got)):
+            return "%s の 参照 の 範囲 に、軸「%s」が無い（参照が足りる事を見た道具の行が、その軸で流した値を）" % (k, a)
+        for end in (min(x), max(x)):
+            if not any(abs(float(t) - float(end)) <= 1e-12 * max(1.0, abs(float(end))) for t in got):
+                return ("%s：線は軸「%s」の %g まで覆うが、参照が足りる事を見た道具の行「%s」は、その値で流していない（流した値 %s）。"
+                        "道具の行を、線の端の値で流すか、線を狭める" % (k, a, end, key, list(got)))
+    return None
+
+
+def entry11(tools, reading, measures, predictions, tool_notes, script, pushed_check=_pushed, argv=None, stamp_dir=None):
+    """entry10 に、欄「参照」を足した物（#422 の D の記録〔12-07、順 133 の見込み Y1：参照の小区間 64 が足りる事を、密度比 100 だけで見て、線を密度比 1e4 まで当てた〕）。
+    PRED の各行に欄 "参照"：その読む量が、**参照の解・収束させた助変数**（細かい刻み・細かい格子・小区間の数など）との差なら、
+      `"参照": {"道具": "K3 参照", "範囲": {"密度比": [1e3, 1e4]}}`：道具の行の鍵（TOOLS に在り、名に「参照」を含む）と、**その行が流した、軸ごとの値**。
+      **線の数の軸（欄「軸」）のそれぞれについて、線の値の最小と最大が、「範囲」に入っていなければ、流さない**（参照が足りる事を、線の端で見ていない）。
+      参照を使わない読みは `"参照": "無い：理由"`。欄が無い・理由が無い時は、流さない。
+    門が見るのは、書いた事（鍵と値）まで：道具の行が、その値で本当に流したか・読む量そのもので見たかは、D の手順（道具の行の印字に、流した値を出す）。"""
+    bad = None
+    if isinstance(predictions, dict):
+        for k, v in predictions.items():
+            bad = _ref_bad(k, v, tool_notes)
+            if bad is not None:
+                break
+    if bad is not None:
+        print("流さない（%s）。" % bad)
+        sys.exit(1)
+    return entry10(tools, reading, measures, predictions, tool_notes, script, pushed_check, argv, stamp_dir)
+
+
 DOCPRED = ("式に入れただけ", "式に数を入れただけ")
 
 
@@ -837,6 +881,32 @@ def _selftest():
             ok = got == want and (code or 0) == wcode
             good = good and ok
             print("  entry10・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
+        # entry11：欄「参照」。既知の違反の行＝順 133 の見込み Y1 の形（`482_133_band_pressure_theory.py` の版 3851433：参照の小区間が足りる事を、密度比 100 だけで見て、線は密度比 1e4 まで）
+        def run11(pred, av, notes):
+            log.clear()
+            code = 0
+            try:
+                entry11(all_ok, rd, ms, pred, notes, "w.py", pushed_check=yes, argv=av, stamp_dir=td)
+            except SystemExit as e:
+                code = e.code
+            return list(log), code
+        r3 = dict(r2, 固定={"線の長さ": "4X（周期）"})
+        N11 = dict(N5, **{"K9 参照": {"長さ": "小区間 64 と 256"}})
+        full = {"上がる比": [1.2, 4.0], "区間の面の数": [4, 128]}
+        rows11 = (("既知の違反：順 133 の Y1（欄「参照」が無い）", {"Q1": r3}, N11, [], 1),
+                  ("既知の違反：参照の道具の行が、線の端の値で流していない", {"Q1": dict(r3, 参照={"道具": "K9 参照", "範囲": {"上がる比": [1.2, 2.0], "区間の面の数": [4, 128]}})}, N11, [], 1),
+                  ("参照の範囲に、軸が 1 つ欠ける", {"Q1": dict(r3, 参照={"道具": "K9 参照", "範囲": {"上がる比": [1.2, 4.0]}})}, N11, [], 1),
+                  ("参照の道具の鍵が TOOLS に無い", {"Q1": dict(r3, 参照={"道具": "K9 参照", "範囲": full})}, N5, [], 1),
+                  ("参照の道具の名に「参照」が無い", {"Q1": dict(r3, 参照={"道具": next(iter(N5)), "範囲": full})}, N5, [], 1),
+                  ("参照が「無い：」だけ（理由が無い）", {"Q1": dict(r3, 参照="無い：")}, N11, [], 1),
+                  ("参照の道具の行が、線の両端で流している", {"Q1": dict(r3, 参照={"道具": "K9 参照", "範囲": full})}, N11, ["read"], 0),
+                  ("理由つきの「無い」", {"Q1": dict(r3, 参照="無い：読む量は恒等式の残差で、参照の解を使わない")}, N11, ["read"], 0),
+                  ("参照は在るが、entry10 の欄が欠ける（固定が無い）", {"Q1": dict(r2, 参照={"道具": "K9 参照", "範囲": full})}, N11, [], 1))
+        for nm, pr, notes, want, wcode in rows11:
+            got, code = run11(pr, ["--read"], notes)
+            ok = got == want and (code or 0) == wcode
+            good = good and ok
+            print("  entry11・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
         # 「〜は無い」の行の確かめ。既知の違反の行＝#518 の 76.5 節の表の 2 行目（直す前の文）
         viol = "| 2 | 時間 2 次 | 運ぶ値を時間の中点で。切り替えの時刻が Δt の 1 次を作る | 58.1 節の (i)、#514 の 10.1 節 | 条件は在る。消す形は無い |"
         rowsA = (("既知の違反：76.5 節の「消す形は無い」", [viol], 1),
