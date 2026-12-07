@@ -100,6 +100,17 @@ def test_regen_line_holds_for_the_older_output():
     assert any("門の再生成" in x or "再生成した" in x for x in r)
     r2 = MC._gate_reasons(f, fe, fm, head, [], None, old_fetch=fetcher({PATH: raw_old}))
     assert not any("門の再生成" in x or "再生成した" in x for x in r2), r2
+    other_old = enc(dict(OLD, reason="another run"))           # the older output is not the one C regenerated
+    r3 = MC._gate_reasons(f, fe, fm, head, [], None, old_fetch=fetcher({PATH: other_old}))
+    assert any("再生成した" in x for x in r3)
+    f4 = dict(f, 門の再生成=f["門の再生成"].replace("1111111", "3333333"))   # C's line names another run's head
+    r4 = MC._gate_reasons(f4, fe, fm, head, [], None, old_fetch=fetcher({PATH: raw_old}))
+    assert any("門の再生成の head" in x for x in r4)
+    old_cls = enc(dict(OLD, space_operator_class="CCD", need="CCD"))   # the older output said another class
+    f5 = dict(f, 門の再生成=f["門の再生成"].replace(hashlib.sha256(raw_old).hexdigest()[:16],
+                                                     hashlib.sha256(old_cls).hexdigest()[:16]))
+    r5 = MC._gate_reasons(f5, fe, fm, head, [], None, old_fetch=fetcher({PATH: old_cls}))
+    assert any("再生成した" in x for x in r5)
 
 
 def test_impact_listed():
@@ -115,7 +126,8 @@ def test_impact_listed():
     assert MC.impact_listed(files, "本文", 9, [5, 6, 7], of)                       # no section
     r = MC.impact_listed(files, MC.IMPACT_HEAD + "\n- #5\n", 9, [5, 6, 7], of)
     assert r and "#7" in r[0]
-    assert MC.impact_listed(files, MC.IMPACT_HEAD + "\n- #57\n- #5\n", 9, [5, 7], of)   # #57 is not #7
+    r = MC.impact_listed(files, MC.IMPACT_HEAD + "\n- #57\n- #7\n", 9, [5, 7], of)    # #57 is not #5
+    assert r and "#5" in r[0]
     assert MC.impact_listed([{"filename": "prototypes/x.py"}], "", 9, [5], of) == []    # not a gate PR
     assert MC.impact_section([]) == MC.IMPACT_HEAD + "\n- なし"
 
