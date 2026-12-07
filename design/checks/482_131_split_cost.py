@@ -8,12 +8,12 @@
     1 回の反復 ＝ 掃き 1 回（帯の小さい系 `2q` 回）＋ 全体の圧力の解き 1 回。ステップの終わりに、全体の射影（全体の圧力の解き 1 回）。
   **1 ステップの全体の圧力の解きの回数 ＝ 反復の回数 + 1。** 形 P（帯が空・q = 1）も、同じ作りで数える（形 P の連立の式も、入る値と圧力の結びを反復で解く事になる）。
   〔p̄ の定数の分（`D_外ᵀ` の零空間）は、`D_外ᵀ` の像の正規直交の基底 U の上で解く：`f̄ = U z`、拘束は `Uᵀ⟨u⟩ = 0`。前処理は `−(UᵀXU)⁻¹`。〕
-読む物：反復の回数（残りの相対の線 1e-3・1e-6）、1 セル進む間の全体の圧力の解きの回数、同じ誤差に届く時の、形 P（刻みを細かくする）との比。密度比 100・1e3、擾乱 L、a = 0。小区間・帯は順 130 の規則 R（q = 8・16、w = 2）。
+読む物：反復の回数（**止める基準：その反復の解から作った 1 ステップの終わりの値と、直接の解の終わりの値の差〔質量のノルム・相対〕が、線 1e-3・1e-6 以下**）、1 セル進む間の全体の圧力の解きの回数、同じ誤差に届く時の、形 P（刻みを細かくする）との比。密度比 100・1e3、擾乱 L、a = 0。小区間・帯は順 130 の規則 R（q = 8・16、w = 2）。
 道具の行（`--tools`）
   (K1) この台本の部品（`pieces`）から直接解いた 1 ステップの写像 ＝ `482_c_band_book_spec.py` の `p_loc_g`（密度比 100・C = 1/4・q = 8・w = 2 と、帯が空・q = 1：差 ≤ 丸めの線 × q）。
   (K2) 形 P（帯が空・q = 1）では、p̄ の塊が `−UᵀXU` に厳密に等しい（前処理が、その塊の厳密な逆：差 ≤ 1e-10 相対）。
-  (K3) GMRES の数え方の既知の答え：恒等の式（前処理が厳密な逆）で、反復 1 回。対角の式（固有値が 3 種）で、3 回。
-  (K4) 反復の解の確かめ：残りの線 1e-10 で解いた c・p̄ から作った 1 ステップの終わりの値が、直接の解と一致（相対 ≤ 1e-7。密度比 100・C = 1/4・全てのステップ・乱数の u₀）。
+  (K3) GMRES の数え方の既知の答え（前処理した残りの線 1e-10 で）：恒等の式（前処理が厳密な逆）で、反復 1 回。対角の式（固有値が 3 種）で、3 回。
+  (K4) 反復の解の確かめ：前処理した残りの線 1e-10 で解いた c・p̄ から作った 1 ステップの終わりの値が、直接の解と一致（相対 ≤ 1e-7。密度比 100・C = 1/4・全てのステップ・乱数の u₀）。
   (M0) 最小の組（印字）：密度比 100。形 P と、形 Ploc(8, 2) の、C = 1/4〜1/32 の反復の回数（平均・最大。線 1e-3・1e-6）、定常の反復の収束の率（前処理した作用素の `I − P⁻¹M` のスペクトル半径）、1 セル進む間の全体の圧力の解きの回数。
 見込み：下の PRED。**段 1（dc7b8b4）は、作りの見込み S0 だけ。密度比 1e3 の見込みは、M0（密度比 100）の後に、段 2 で足して固定する。**
 
@@ -23,6 +23,9 @@
     （密度比 100・C = 1/4・k = 0 の 1 組で確かめた：線 1e-10 で 19 回、本当の残り 9.0e-11、直接の解との差 8.2e-11 なのに印は真、線 1e-8 では本当の残り 1.0e-08 で印は偽）。解そのものは合っている。
     直し（段 1b）：届いたかを、前処理しない本当の残り `‖M x − b‖ ÷ ‖b‖ ≤ 2 × 線` で判定する。反復の数え方（K3）は変えていない。**読む行は、まだ 1 度も流していない。**
     〔M0 の印字（段 1 の版。届いたかの判定の前の数え方は同じ）は、段 1b の流し直しの値を記録する。〕
+  2026-12-07 段 1b（ba02511）`--tools`：K1〜K4 は当たり（K4 8.0e-12）。**M0 の途中で止まった**（形 P の反復で、本当の残りが `2 × 線` を越えるステップが在る：scipy の GMRES は前処理した残りで止まり、
+    前処理しない残りは、それより大きく成り得る）。**「どの残りで止めるか」が、費用の読みの定義そのもの**：段 1c で、止める基準を「その反復の解から作った、1 ステップの終わりの値の誤差」に替えた
+    （自前の Arnoldi で、反復ごとの解を取り出す。数え方の既知の答え K3 は同じ）。見込み S0 の線の語も、この基準に合わせた（読む前）。
 """
 from __future__ import annotations
 
@@ -36,7 +39,6 @@ for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
 
 import numpy as np  # noqa: E402
 from scipy.linalg import null_space, svd  # noqa: E402
-from scipy.sparse.linalg import LinearOperator, gmres  # noqa: E402
 
 _here = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, _here)
@@ -69,14 +71,14 @@ TOOLS = {
 
 PRED = {
     "S0（作りから）分けて解いた解で進めた 1 セル分の解は、1 つの式として直接解いた解と同じ": {
-        "線": "N = 32・密度比 100・1e3・擾乱 L・a = 0、C = 1/4・1/16：形 Ploc（規則 R）と形 P を、残りの線 1e-10 の GMRES で進めた 1 セル分の解 − 直接解いた解（質量のノルム、÷ 始めのノルム）≤ 1e-7",
-        "見積もり": "分けて解く式は、直接解く式と同じ線形の式（未知数の取り方が違うだけ）。GMRES の残りが 1e-10 なら、解の差は、条件数 × 1e-10 の程度",
+        "線": "N = 32・密度比 100・1e3・擾乱 L・a = 0、C = 1/4・1/16：形 Ploc（規則 R）と形 P を、終わりの値の線 1e-9 の GMRES で進めた 1 セル分の解 − 直接解いた解（質量のノルム、÷ 始めのノルム）≤ 1e-7",
+        "見積もり": "分けて解く式は、直接解く式と同じ線形の式（未知数の取り方が違うだけ）。ステップごとの終わりの値の差が 1e-9 なら、1 セル分（4〜16 ステップ、ノルムは増えない）で、差は 1e-8 の程度",
         "感度": "K3",
         "時刻": "帯が 1 セル進んだ時刻",
         "退化": "GMRES が線に届かなかったステップが在れば、読まない（外れと数える）",
         "床": "該当しない：同じ式の 2 つの解き方の一致",
         "型": [TY],
-        "固定": dict(FIX, 形="Ploc(規則 R)・P", 残りの線="1e-10"),
+        "固定": dict(FIX, 形="Ploc(規則 R)・P", 終わりの値の線="1e-9"),
         "軸": {"密度比": [100.0, 1e3]},
         "最小": {TY: "該当しない：見積もりではなく、作り（同じ線形の式）"},
     },
@@ -142,17 +144,46 @@ def finish(pc, u0, x):
     return Z @ np.linalg.solve((Z.T * m1[None, :]) @ Z, Z.T @ (m1 * uq))
 
 
-def gm(M, b, Pi, rtol):
-    """前処理つきの GMRES（再始動なし・始めの推定 0）。返す：(解, 反復の回数, 届いたか)。"""
-    it = [0]
-
-    def cb(_):
-        it[0] += 1
+def gm(M, b, Pi, done):
+    """前処理つきの GMRES（左から前処理・再始動なし・始めの推定 0。自前の Arnoldi：反復ごとの解を取り出して、`done(x)` で止める）。
+    返す：(解, 反復の回数, 届いたか)。1 回の反復 ＝ M を 1 回（掃き）＋ 前処理を 1 回（全体の圧力の解き）。"""
     n = b.size
-    x, _info = gmres(LinearOperator((n, n), matvec=lambda v: M @ v), b, rtol=rtol, atol=0.0, restart=n, maxiter=1,
-                     M=LinearOperator((n, n), matvec=lambda v: Pi @ v), callback=cb, callback_type="pr_norm")
-    res = float(np.linalg.norm(M @ x - b) / np.linalg.norm(b))             # 届いたかは、前処理しない本当の残りで判定する（scipy の戻りの印は、前処理した残りの判定で、境で食い違う）
-    return x, it[0], res <= 2.0 * rtol
+    K, r0 = Pi @ M, Pi @ b
+    beta = float(np.linalg.norm(r0))
+    V = np.zeros((n, n + 1))
+    H = np.zeros((n + 1, n))
+    V[:, 0] = r0 / beta
+    x = np.zeros(n)
+    for m in range(1, n + 1):
+        w = K @ V[:, m - 1]
+        for i in range(m):
+            H[i, m - 1] = V[:, i] @ w
+            w = w - H[i, m - 1] * V[:, i]
+        H[m, m - 1] = float(np.linalg.norm(w))
+        e1 = np.zeros(m + 1)
+        e1[0] = beta
+        y = np.linalg.lstsq(H[:m + 1, :m], e1, rcond=None)[0]
+        x = V[:, :m] @ y
+        if done(x):
+            return x, m, True
+        if H[m, m - 1] <= 1e-14 * beta:
+            return x, m, done(x)
+        V[:, m] = w / H[m, m - 1]
+    return x, n, False
+
+
+def res_done(M, b, Pi, rtol):
+    """前処理した残りの相対の線（K3 の既知の答えの行で使う）。"""
+    nb = float(np.linalg.norm(Pi @ b))
+    return lambda x: float(np.linalg.norm(Pi @ (M @ x - b))) <= rtol * nb
+
+
+def end_done(pc, u0, xd, tol_):
+    """**止める基準（読む行・M0）**：その反復の解から作った 1 ステップの終わりの値と、直接の解から作った終わりの値の差（質量のノルム、相対）が、線以下。"""
+    s1 = np.sqrt(pc["m1"])
+    ud = finish(pc, u0, xd)
+    nd = float(np.linalg.norm(s1 * ud))
+    return lambda x: float(np.linalg.norm(s1 * (finish(pc, u0, x) - ud))) <= tol_ * nd
 
 
 _PC = {}
@@ -178,7 +209,8 @@ def march_split(ratio, C, q, w, rtol, a=0.0, ic="L"):
     for k in range(B.nc):
         pc = get_pc(ratio, C, k, q, w, a)
         M, Bm, Pi = pc["sys"]
-        x, it, okk = gm(M, Bm @ u, Pi, rtol)
+        b = Bm @ u
+        x, it, okk = gm(M, b, Pi, end_done(pc, u, np.linalg.solve(M, b), rtol))
         its.append(it)
         good = good and okk
         u = finish(pc, u, x)
@@ -245,9 +277,9 @@ def tools():
     rng = np.random.default_rng(1310)
     A1 = rng.standard_normal((30, 30)) + 30 * np.eye(30)
     b = rng.standard_normal(30)
-    _x, i1, g1 = gm(A1, b, np.linalg.inv(A1), 1e-10)
+    _x, i1, g1 = gm(A1, b, np.linalg.inv(A1), res_done(A1, b, np.linalg.inv(A1), 1e-10))
     A3 = np.diag(np.repeat([1.0, 2.0, 5.0], 10))
-    _x, i3, g3 = gm(A3, b, np.eye(30), 1e-10)
+    _x, i3, g3 = gm(A3, b, np.eye(30), res_done(A3, b, np.eye(30), 1e-10))
     ok["K3"] = g1 and g3 and i1 == 1 and i3 == 3
     print("(K3) GMRES の数え方：前処理が厳密な逆 → %d 回、固有値が 3 種の対角の式 → %d 回  %s" % (i1, i3, "当たり" if ok["K3"] else "外れ"))
     e4 = 0.0
@@ -256,8 +288,9 @@ def tools():
         M, Bm, Pi = pc["sys"]
         for _ in range(3):
             u0 = B.Z @ rng.standard_normal(B.Z.shape[1])
-            x, _it, okk = gm(M, Bm @ u0, Pi, 1e-10)
-            ud = finish(pc, u0, np.linalg.solve(M, Bm @ u0))
+            b_ = Bm @ u0
+            x, _it, okk = gm(M, b_, Pi, res_done(M, b_, Pi, 1e-10))
+            ud = finish(pc, u0, np.linalg.solve(M, b_))
             e4 = max(e4, float(np.linalg.norm(finish(pc, u0, x) - ud) / np.linalg.norm(ud)) if okk else 1.0)
     ok["K4"] = e4 <= 1e-7
     print("(K4) 残りの線 1e-10 の反復の解から作った終わりの値 − 直接の解（相対）：%.1e  %s" % (e4, "当たり" if ok["K4"] else "外れ"))
@@ -275,11 +308,11 @@ def main():
     for ratio in (100.0, 1e3):
         for C in (0.25, 0.0625):
             for (q, w) in ((q_rule(ratio), WR), (1, -1)):
-                xs, _its, okk = march_split(ratio, C, q, w, 1e-10)
+                xs, _its, okk = march_split(ratio, C, q, w, 1e-9)
                 good = good and okk
                 worst = max(worst, float(np.linalg.norm(xs - march_direct(ratio, C, q, w))))
     hit = good and worst <= 1e-7
-    print("S0：分けて解いた解（線 1e-10）− 直接解いた解（1 セル分。密度比 100・1e3、C = 1/4・1/16、形 Ploc・形 P）：差の最大 %.1e、GMRES は全て届いた：%s  %s" % (worst, good, "当たり" if hit else "外れ"))
+    print("S0：分けて解いた解（終わりの値の線 1e-9）− 直接解いた解（1 セル分。密度比 100・1e3、C = 1/4・1/16、形 Ploc・形 P）：差の最大 %.1e、GMRES は全て届いた：%s  %s" % (worst, good, "当たり" if hit else "外れ"))
     res[keys[0]] = hit
     return res
 
