@@ -196,3 +196,42 @@ def test_main_end_to_end_small(tmp_path, monkeypatch):
     assert rec["words"]["row"] in ("4", "5d", "1") and set(rec["records"]) == {"R-2", "R-3", "R-4", "R-5", "R-6"}
     assert len(rec["cases"]) == 12 and rec["grids"]["frac_6.25q"] == [0.25] * 4
 
+
+
+# ---------------------------------------------------------------- the tool rows use their lines (small grids)
+@pytest.mark.parametrize("fun,const,bad", [
+    ("tk1", "TK1_REC_TOL", 0.0), ("tk1", "TK1_SELF_TOL", 0.0), ("tk2", "TK2_JUMP", 0.0), ("tk2", "TK2_SRC", 0.0),
+    ("tk7", "TK7_BAND", (2.0, 2.4)), ("tk8", "TK8_TOL", -1.0), ("ta", "TA_TOL", 0.0)])
+def test_tool_rows_use_lines(monkeypatch, fun, const, bad):
+    assert getattr(C, fun)()["ok"]
+    monkeypatch.setattr(C, const, bad)
+    assert not getattr(C, fun)()["ok"]
+
+
+@pytest.mark.parametrize("const,bad", [("TK3_FRAC", (0.19, 0.21)), ("TK3_DTOL", 0.0)])
+def test_tk3_lines(monkeypatch, const, bad):
+    assert C.tk3(ns=(80,))["ok"]
+    monkeypatch.setattr(C, const, bad)
+    assert not C.tk3(ns=(80,))["ok"]
+
+
+@pytest.mark.parametrize("const,bad", [("TK4_C0", 0.0), ("TK4_MC1", 1.0), ("TK4_IDENT", 0.0)])
+def test_tk4_lines(monkeypatch, const, bad):
+    assert C.tk4(ns=(48,))["ok"]
+    monkeypatch.setattr(C, const, bad)
+    assert not C.tk4(ns=(48,))["ok"]
+
+
+def test_tk9_line(monkeypatch):
+    r = C.tk9(ns=(48,))
+    assert r["ok"] and set(r["48"]["rows"]) == {"R1a", "R1b", "R1c"}
+    monkeypatch.setattr(C, "TK9_FRAC", 0.0)
+    assert not C.tk9(ns=(48,))["ok"]
+
+
+def test_tk5_uses_new_problem(monkeypatch):
+    seen = []
+    real = C.geo_new
+    monkeypatch.setattr(C, "geo_new", lambda *a, **k: seen.append(1) or real(*a, **k))
+    s = C.structure("C1", n=16)
+    assert seen and set(s) == {"sym", "min_eig", "null", "colsum", "step"}
