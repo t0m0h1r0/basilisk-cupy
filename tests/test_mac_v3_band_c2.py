@@ -114,3 +114,48 @@ def test_main_stops(tmp_path, monkeypatch):
     o3 = tmp_path / "o3.json"
     assert B2.main([str(o3)]) == 1
     assert json.load(open(o3))["words"]["all"].startswith("読まない（土台の堅い行")
+
+
+# ---------------------------------------------------------------- E #590 7469168258
+def test_pre_is_the_most_severe_setting(monkeypatch):
+    assert B2.PRE_RATIO == max(B2.HARD_RATIOS) == 1e6 and B2.PRE_C == max(BC.CS) == 0.25 and B2.PRE_FRACTION == 0.1
+    seen = []
+    monkeypatch.setattr(B2, "hard", lambda form, a, ratios=None, C=None: seen.append((form, a, ratios, C)) or {})
+    out = B2.pre_rows()
+    assert sorted(out) == ["P_0", "P_2/3"]
+    assert sorted(seen) == [("P", 0.0, (1e6,), 0.25), ("P", BC.A23, (1e6,), 0.25)]
+
+
+def test_tool_lines_pinned():
+    assert B2.TOOL_LINES == {"K0": 1e-10, "K1": 1e-3, "K1_res": 1e-9, "K2": 0.01}
+    assert B2.K2_D == (10.0, "L", 2.0 / 3.0, 3.93) and B2.D_CELLS_PLOC[(10.0, "L", BC.A23)][0] == 3.93
+
+
+def test_hard_growth_sign(monkeypatch):
+    """A map that grows (norm 1.5) gives growth_minus_1 = +0.5 and fails the line."""
+    monkeypatch.setattr(BC, "N", 8)
+    monkeypatch.setattr(BC, "one_step_norm", lambda B, k, form: 1.5)
+    rows = B2.hard("P", 0.0, ratios=(10.0,))
+    assert rows[10.0]["growth_minus_1"] == pytest.approx(0.5) and not B2.hard_ok(rows)
+
+
+def test_cells_ratios(monkeypatch):
+    monkeypatch.setattr(B2, "seqd_ploc", lambda ratio, a, ic, Cs=BC.CS: ([8.0, 2.0, 0.5], 1e-12))
+    rows = B2.cells_ploc()
+    assert len(rows) == 12 and all(v["r"] == [4.0, 4.0] and v["word"] == "当たり" for v in rows.values())
+    monkeypatch.setattr(B2, "seqd_ploc", lambda ratio, a, ic, Cs=BC.CS: ([8.0, 4.0, 0.5], 1e-12))
+    assert B2.cells_ploc()[(10.0, "L", 0.0)]["r"] == [2.0, 8.0]
+
+
+def test_asym_ratio_count(monkeypatch):
+    monkeypatch.setattr(B2, "seqd_ploc", lambda ratio, a, ic, Cs=BC.CS: ([2.0 ** -j for j in range(len(Cs) - 1)], 0.0))
+    out = B2.asym_ploc()
+    assert set(out) == {"L", "S"} and all(len(v["r"]) == len(BC.ASYM_CS) - 2 == 5 for v in out.values())
+    assert all(r == pytest.approx(2.0) for v in out.values() for r in v["r"])
+
+
+def test_overall_word_with_unreadable():
+    cells = {k: {"word": "当たり"} for k in B2.D_CELLS_PLOC}
+    assert B2.words({"P_0": _hv()}, {"Ploc_0": _hv()}, cells, {})["summary"]["全体_Ploc"] == "成立"
+    cells[(10.0, "L", 0.0)]["word"] = "読めない（位相で散る）"
+    assert B2.words({"P_0": _hv()}, {"Ploc_0": _hv()}, cells, {})["summary"]["全体_Ploc"] == "成立しない"

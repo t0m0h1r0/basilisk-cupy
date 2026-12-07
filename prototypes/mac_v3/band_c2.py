@@ -171,6 +171,9 @@ D_COUNTS_PLOC = (11, 0, 1)
 K1_D = (1.581e-03, 3.975e-04, 9.952e-05)                   # D 94.3: Ploc, 1e3, S, a = 0
 HARD_RATIOS = BC.HARD_RATIOS
 PRE_FRACTION = 0.1                                          # F #589 7468389580: quantity / line <= 0.1 before the run
+PRE_RATIO, PRE_C = 1e6, 0.25                                # the most severe density ratio and the coarsest step of the run
+K2_D = (10.0, "L", 2.0 / 3.0, 3.93)                         # D 94.3: Ploc, ratio 10, L, a = 2/3, r1 (C = 1/4, 1/8, 1/16)
+TOOL_LINES = {"K0": 1e-10, "K1": 1e-3, "K1_res": 1e-9, "K2": 0.01}   # K2: D gave 2 digits
 
 
 def line(ratio, n=BC.N):
@@ -254,16 +257,25 @@ def tools():
     S = Sub(B, 1, -1)
     u = BC.init_pert(B, "S")
     d = float(np.abs(step_ploc(S, 0, u) - BC.step_P(B, 0, u)).max())
-    ok["K0"], info["K0"] = d <= 1e-10, d                  # q = 1, empty band = form P
+    ok["K0"], info["K0"] = d <= TOOL_LINES["K0"], d       # q = 1, empty band = form P
     dd, res = seqd_ploc(1e3, 0.0, "S")
     rel = [x / y - 1 for x, y in zip(dd, K1_D)]
-    ok["K1"], info["K1"] = bool(max(abs(r) for r in rel) <= 1e-3 and res <= 1e-9), {"d": dd, "rel": rel, "res": res}
-    # PRE (F #589 7468389580): the base (form P) hard rows at the most severe ratio (1e6) and the coarsest C (1/4),
-    # both band positions: every quantity <= 0.1 x line
-    pre = {("P", a): hard("P", a, ratios=(1e6,)) for a in (0.0, BC.A23)}
+    ok["K1"] = bool(max(abs(r) for r in rel) <= TOOL_LINES["K1"] and res <= TOOL_LINES["K1_res"])
+    info["K1"] = {"d": dd, "rel": rel, "res": res}
+    # K2 (E #590 7469168258 (a)): a = 2/3's known answer, ratio 10, L: r1 from C = 1/4, 1/8, 1/16
+    ratio, ic, a2, r1 = K2_D
+    d2, _ = seqd_ploc(ratio, a2, ic, BC.CS[:3])
+    ok["K2"], info["K2"] = bool(abs(d2[0] / d2[1] - r1) <= TOOL_LINES["K2"]), d2[0] / d2[1]
+    pre = pre_rows()
     ok["PRE"] = all(hard_ok(v, PRE_FRACTION) for v in pre.values())
-    info["PRE"] = {"%s_%s" % (f, "0" if a == 0 else "2/3"): v for (f, a), v in pre.items()}
+    info["PRE"] = pre
     return ok, info
+
+
+def pre_rows():
+    """PRE (F #589 7468389580): the base (form P) hard rows at the most severe ratio and the coarsest step of the run,
+    both band positions; read against PRE_FRACTION x line before anything else."""
+    return {"P_%s" % ("0" if a == 0 else "2/3"): hard("P", a, ratios=(PRE_RATIO,), C=PRE_C) for a in (0.0, BC.A23)}
 
 
 PRED_SOURCE = "D：#518 94 節（head beb4879。C の確かめ #482 7467071277）、E の升目の語 #145 7467077018、B #145 7468406361、F #589 7468389580。A：その読み"
