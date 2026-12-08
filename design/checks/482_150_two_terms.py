@@ -11,6 +11,7 @@
   (K2) 質量の行列の掛け算の確かめ：乱数 x について `M Φ(x) − Dᵀx`（相対）≤ 1e-10（斜め・N = 48、線・N = 80）。
   (S1 感度) 恒等式の物差しが、解でない物を見る：φ を 1e-3（相対）だけ乱すと、`|F_hᵀδ + f̄ᵀe| ÷ |T1|` が 1e-4 を超える。
   (M0) 最小の組（印字。斜め・N = 48）：T1・T2（÷ `F*ᵀMF*`）。
+  (K3)(K4)(M1) 道 ア の候補の型（123 節）：腕 (MK)＝(MI) + 界面の面の行に、既知の右辺の項 `r = (h²/12)[f/β]`。(K3) 線：流束の定数の誤差が、既知の項を入れた定理 149-1 の式に一致。(K4) 斜め：`F*ᵀr` が、121.2 節の式の値と ±3 %（r の向き・単位の確かめ）。(M1) 最小の組（印字）。
 見込み：下の PRED（**恒等式だけ**。Z0＝w = u の型の代数。X1＝線では、T2 がモーメントの積）。**次数の見込みは置かない**（115.2 節の `h³` は数え方で、式からの堅い行ではない：測るだけの行で見る）。
 """
 from __future__ import annotations
@@ -123,7 +124,105 @@ class Ln:
                 "c_rms": math.sqrt(float(E @ self.Mapply(E)) / m11), "c_th": abs(float(delta.sum())) / m11, "en": en}
 
 
+def lead_formula(n, p, q, xi0, xi1, r, c0, g2):
+    """121.2 節の式（道 X の順 155）：本来の読みの点で 1 次式に厳密な、対称な質量の行列なら、`F*(w)ᵀδ(u)` の主な項は、行列のほかの成分に依らず
+    `(h²/12) ∫_Γ (J_w·n) [f_u/β] ds`。w = u・製造解 `u = V(ψ)G(w)`（`βV′ = sin 2πψ + c0`）では、
+    `(h²/12)(p² + q²)² 2π ⟨G²⟩ (1 − 1/r) [cos(2πξ₀)(sin(2πξ₀) + c0) − cos(2πξ₁)(sin(2πξ₁) + c0)]`。"""
+    k = lambda xi: math.cos(2 * math.pi * xi) * (math.sin(2 * math.pi * xi) + c0)          # noqa: E731
+    return (1.0 / n) ** 2 / 12.0 * (p * p + q * q) ** 2 * 2 * math.pi * g2 * (1.0 - 1.0 / r) * (k(xi0) - k(xi1))
+
+
+class ObK:
+    """斜めの問題・腕 (MK)＝(MI) + 界面の面の行に、既知の右辺の項 `r = (h²/12)[f/β]`（123 節：道 ア の候補の型。行列・読みは (MI) のまま）。
+    `M F + Dᵀφ = r`、`D F = f̄` は、右辺を `f̄ − D M⁻¹ r` に替えた (MI) の解きと同じ。r は、界面の線分の中点での `f/β` の跳び（面の向きの出る側 − 入る側）。"""
+
+    def __init__(self, n):
+        import scipy.sparse.linalg as spl
+        self.o = o = ob(n)
+        cc, m = o.cc, o.cc.m
+        inc = {}
+        for P, c in enumerate(m.cells):
+            for (d, sg, _L, _nu, mid) in c["edges"]:
+                inc.setdefault(d, []).append((sg, c["beta"], mid))
+        r = np.zeros(m.nF)
+        self.gam = []
+        for d, lst in inc.items():
+            if len(lst) == 2 and lst[0][1] != lst[1][1]:
+                (s0, b0, mid), (_s1, b1, _m) = lst
+                bf, bt = (b0, b1) if s0 > 0 else (b1, b0)                      # 面の向きの出る側・入る側の係数
+                src = lambda b: float(P148.P137.source(cc.g, cc.ex, mid[0], mid[1], b)) / b    # noqa: E731
+                r[d] = m.h ** 2 / 12.0 * (src(bf) - src(bt))
+                self.gam.append(d)
+        self.r = r
+        Mr = np.zeros(m.nF)
+        Mr[o.rest] = spl.spsolve(o.Mrr.tocsc(), r[o.rest])
+        self.Mir = Mr                                                          # M⁻¹ r（塊の面では r = 0）
+        self.f = cc.f0 - o.fv.D @ Mr
+        self._phi = None
+
+    def phi(self):
+        if self._phi is None:
+            cc = self.o.cc
+            self._phi = SB._solve(cc.m, self.f, cc.ex, "M")[0][0]
+        return self._phi
+
+    def regs(self, known=True):
+        cc, fv = self.o.cc, self.o.fv
+        e = (self.phi() if known else fv.solve()) - fv.ubar
+        e = np.abs((e - e[cc.dist > P148.NEAR].mean()) / np.abs(cc.u).max())
+        mk = cc.masks()
+        return {k: float(e[mk[k]].max()) for k in ("近傍", "内部", "遠")}
+
+
+class LnK:
+    """線の問題・腕 (MK)：(MI) + 界面の面の行に `r = (h²/12)[f/β]`（f = F*′ = 2π cos 2πx。左 − 右）。"""
+
+    def __init__(self, n):
+        self.l = l = lnn(n, "MI")
+        ln = l.ln
+        r = np.zeros(len(ln.xf))
+        for xg in (P149.XI0, P149.XI1):
+            k = int(np.argmin(np.abs(ln.xf - xg)))
+            bl = P149.RATIO if P149.XI0 < (xg - 1e-9) < P149.XI1 else 1.0
+            br = P149.RATIO if P149.XI0 < (xg + 1e-9) < P149.XI1 else 1.0
+            r[k] = ln.h ** 2 / 12.0 * 2 * math.pi * math.cos(2 * math.pi * xg) * (1.0 / bl - 1.0 / br)
+        self.r = r
+        Mr = np.zeros_like(r)
+        Mr[ln.rest] = np.linalg.solve(l.Mrr, r[ln.rest])
+        nP = len(ln.cells)
+        vol = np.array([c[1] - c[0] for c in ln.cells])
+        A = np.zeros((nP + 1, nP + 1))
+        A[:nP, :nP] = ln.K()
+        A[:nP, -1] = 1.0
+        A[-1, :nP] = vol
+        self.phi = np.linalg.solve(A, np.r_[-(ln.f - ln.D @ Mr), 0.0])[:nP]
+        self.F = Mr - ln.flux(self.phi)
+
+    def c_pair(self):
+        """(解いた流束の定数の誤差 c、定理 149-1 に既知の項を入れた式 `−(Σδ − Σr) ÷ 1ᵀM1`)。"""
+        l, ln = self.l, self.l.ln
+        uhat = np.where(ln.cut, ln.upt, ln.ubar)
+        delta = l.Mapply(ln.Fs) + ln.D.T @ uhat
+        one = np.ones_like(ln.Fs)
+        return float((self.F - ln.Fs).mean()), -float(delta.sum() - self.r.sum()) / float(one @ l.Mapply(one))
+
+    def far(self, known=True):
+        ln = self.l.ln
+        e = (self.phi if known else ln.solve()) - np.where(ln.cut, ln.upt, ln.ubar)
+        e = (e - e[ln.dist > P149.NEAR].mean()) / np.abs(ln.upt).max()
+        return float(np.abs(e[ln.dist > P149.FAR]).max()), float(np.abs(e).max())
+
+
 _O, _N = {}, {}
+_OK = {}
+
+
+def obk(n):
+    if n not in _OK:
+        _OK[n] = ObK(n)
+    return _OK[n]
+
+
 
 
 def ob(n):
@@ -147,6 +246,9 @@ TOOLS = {
     "K2": {"長さ": "該当しない：静的（斜め N = 48・線 N = 80）"},
     "S1 感度": {"長さ": "該当しない：静的（N = 48）"},
     "M0": {"長さ": "該当しない：静的（N = 48。印字だけ）"},
+    "K3": {"長さ": "該当しない：静的（線 N = 144）"},
+    "K4": {"長さ": "該当しない：静的（斜め N = 48・80）"},
+    "M1": {"長さ": "該当しない：静的（斜め N = 48・80、線 N = 80・144。印字だけ）"},
 }
 
 PRED = {
@@ -211,6 +313,25 @@ def tools():
     print("(S1 感度) `|F_hᵀδ + f̄ᵀe| ÷ |T1|`：解 %.1e、φ を 1e-3 だけ乱した物 %.1e  %s" % (s0, s1, "当たり" if ok["S1 感度"] else "外れ"))
     print("(M0) 斜め・N = 48：T1 %+.4e、T2 %+.4e（÷ `F*ᵀMF*`）" % (p["T1"], p["T2"]))
     ok["M0"] = True
+    lk = LnK(144)
+    c1, c2 = lk.c_pair()
+    ok["K3"] = abs(c1 - c2) <= 1e-11
+    print("(K3) 線・(MK)・N = 144：解いた流束の定数の誤差 c %+.6e、式 `−(Σδ − Σr) ÷ 1ᵀM1` %+.6e、差 %.1e  %s" % (c1, c2, abs(c1 - c2), "当たり" if ok["K3"] else "外れ"))
+    rk = []
+    for n in (48, 80):
+        k_ = obk(n)
+        g, ex = k_.o.cc.g, k_.o.cc.ex
+        rk.append(float(k_.o.cc.F @ k_.r) / lead_formula(n, g.p, g.q, g.xi0, g.xi1, g.r, ex.c0, ex.cm ** 2 + 0.5))
+    ok["K4"] = all(0.97 <= v <= 1.03 for v in rk) and len(obk(48).gam) > 0
+    print("(K4) 斜め：`F*ᵀr` ÷ 式 `(h²/12)∫_Γ (J_u·n)[f_u/β] ds`（N = 48・80）%.4f・%.4f（界面の面 %d 個・%d 個）  %s"
+          % (rk[0], rk[1], len(obk(48).gam), len(obk(80).gam), "当たり" if ok["K4"] else "外れ"))
+    for n in (48, 80):
+        a_, b_ = obk(n).regs(False), obk(n).regs(True)
+        print("(M1) 斜め・N = %d：(MI) [近傍] %.3e・[内部] %.3e・[遠] %.3e｜(MK) [近傍] %.3e・[内部] %.3e・[遠] %.3e" % (n, a_["近傍"], a_["内部"], a_["遠"], b_["近傍"], b_["内部"], b_["遠"]))
+    for n in (80, 144):
+        lk = LnK(n)
+        print("(M1) 線・N = %d：(MI) [遠] %.3e・全て %.3e｜(MK) [遠] %.3e・全て %.3e" % ((n,) + lk.far(False) + lk.far(True)))
+    ok["M1"] = True
     return ok
 
 
@@ -256,14 +377,6 @@ def measure_line():
     ns = (80, 144, 208, 272, 528)
     for arm in ("MI", "MW"):
         _row("線 (%s)" % arm, ns, [lnn(n, arm).parts() for n in ns])
-
-
-def lead_formula(n, p, q, xi0, xi1, r, c0, g2):
-    """121.2 節の式（道 X の順 155）：本来の読みの点で 1 次式に厳密な、対称な質量の行列なら、`F*(w)ᵀδ(u)` の主な項は、行列のほかの成分に依らず
-    `(h²/12) ∫_Γ (J_w·n) [f_u/β] ds`。w = u・製造解 `u = V(ψ)G(w)`（`βV′ = sin 2πψ + c0`）では、
-    `(h²/12)(p² + q²)² 2π ⟨G²⟩ (1 − 1/r) [cos(2πξ₀)(sin(2πξ₀) + c0) − cos(2πξ₁)(sin(2πξ₁) + c0)]`。"""
-    k = lambda xi: math.cos(2 * math.pi * xi) * (math.sin(2 * math.pi * xi) + c0)          # noqa: E731
-    return (1.0 / n) ** 2 / 12.0 * (p * p + q * q) ** 2 * 2 * math.pi * g2 * (1.0 - 1.0 / r) * (k(xi0) - k(xi1))
 
 
 def measure_lead():
