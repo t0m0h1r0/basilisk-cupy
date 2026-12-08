@@ -9,6 +9,7 @@
   (K3) `b = 1/(Tᵀw)` で、塊の行の和が w になる：`‖(T diag(b) Tᵀ) w − 1‖` ≤ 1e-10（N = 80 の全ての塊）。
   (S1 感度) 次数の物差しが 2 次を見る：(MI) の [遠] の傾き（N = 80 → 144）が [1.6, 2.4]…ではなく、**既知の 2 次の腕 (C0)（T = I・積分の右辺）の [遠] の傾き（N = 80 → 144）が [1.6, 2.4]**。
   (M0) 最小の組（印字。N = 48・80）：(MI)・(MW) の [遠] の誤差。
+  (K5) ずらした読みの関数の、既知の答え。(N0) 最小の組の 2（印字。N = 80）：(MW) の、全てのセルの誤差の最大を、名目の読み・ずらした読みで（114.5 節：端の重みは、端のセルの読みの点をずらす事に当たる、の確かめの段 1）。
 見込み：下の PRED。**段 1（このコミット）**：Z0（定理 149-1 の恒等式）と、T1（端の重みで `b > 0`：114.2 節で「まだ確かめていない」と書いた前提。D の見込みは「正」）。次数の見込みは、M0 の後に、段 2 で固定する。
 """
 from __future__ import annotations
@@ -171,6 +172,41 @@ class Line:
         e = self.solve() - ref
         return (e - e[self.dist > NEAR].mean()) / np.abs(self.upt).max()
 
+    def shifts(self):
+        """(MW) の、塊の端のセルの読みの点のずれ（114.5 節の式）。端の面から 2 つ目のセル：界面の向きへ `(5/24 + α³/12)h`、3 つ目：界面と逆へ `(1/8 + α³/12)h`。ほかの腕は 0。"""
+        sft = np.zeros(len(self.cells))
+        if self.arm != "MW":
+            return sft
+        rc = {self.L[P]: P for P in range(len(self.cells))}
+        for r in self.blocks:
+            aL, aR = self._alpha(r[0], -1), self._alpha(r[-1], +1)
+            sft[rc[r[0]]] = -(5.0 / 24 + aL ** 3 / 12) * self.h                # 左の端（界面は左）
+            sft[rc[r[1]]] = +(1.0 / 8 + aL ** 3 / 12) * self.h
+            sft[rc[r[-2]]] = +(5.0 / 24 + aR ** 3 / 12) * self.h               # 右の端（界面は右）
+            sft[rc[r[-3]]] = -(1.0 / 8 + aR ** 3 / 12) * self.h
+        return sft
+
+    def ref_shift(self, sft):
+        """切られていないセル：ずらした区間の平均。切られた部分セル：重心の値（そのまま）。"""
+        out = np.where(self.cut, self.upt, self.ubar).astype(float)
+        for P in np.flatnonzero(sft != 0.0):
+            xl, xr = self.cells[P][0] + sft[P], self.cells[P][1] + sft[P]
+            out[P] = sum(0.5 * wq * float(self.ex.V(0.5 * (xl + xr) + 0.5 * (xr - xl) * q)) for q, wq in zip(GX, GW))
+        return out
+
+    def all_max(self, shifted):
+        """全てのセルの誤差の最大（÷ 解の最大）。定数は、[遠]（距離 > 1/8）の平均で引く。shifted：(MW) の端のセルを、ずらした読みと比べる。"""
+        ref = self.ref_shift(self.shifts() if shifted else np.zeros(len(self.cells)))
+        e = self.solve() - ref
+        return float(np.abs(e - e[self.dist > FAR].mean()).max() / np.abs(self.upt).max())
+
+    def shift_formula(self):
+        """名目の読みでの、端のセルの誤差の式の値：`|ずれ| × |u′|` の最大 ÷ 解の最大（u′ = F*/β を、セルの中点で）。"""
+        sft = self.shifts()
+        idx = np.flatnonzero(sft != 0.0)
+        du = np.array([(math.sin(2 * np.pi * self.xc[P]) + self.ex.c0) / self.cells[P][2] for P in idx])
+        return float(np.abs(sft[idx] * du).max() / np.abs(self.upt).max())
+
     def far(self):
         return float(np.abs(self.err()[self.dist > FAR]).max())
 
@@ -209,6 +245,8 @@ TOOLS = {
     "K3": {"長さ": "該当しない：静的（N = 80）"},
     "S1 感度": {"長さ": "該当しない：静的（N = 80・144）"},
     "M0": {"長さ": "該当しない：静的（N = 48・80。印字だけ）"},
+    "K5": {"長さ": "該当しない：静的（N = 80）"},
+    "N0": {"長さ": "該当しない：静的（N = 80。印字だけ）"},
 }
 
 PRED = {
@@ -309,6 +347,19 @@ def tools():
     print("(S1 感度) 既知の 2 次の腕（T = I・積分の右辺）の [遠] の傾き（N = 80 → 144）%.2f  %s" % (s1, "当たり" if ok["S1 感度"] else "外れ"))
     print("(M0) [遠] の誤差（N = 48・80）：(MI) %.3e・%.3e｜(MW) %.3e・%.3e" % (line(48, "MI").far(), line(80, "MI").far(), line(48, "MW").far(), line(80, "MW").far()))
     ok["M0"] = True
+    lm = line(80, "MW")
+    e5 = float(np.abs(lm.ref_shift(np.zeros(len(lm.cells))) - np.where(lm.cut, lm.upt, lm.ubar)).max())
+    z = np.zeros(len(lm.cells))
+    P0 = int(np.flatnonzero(~lm.cut)[5])
+    z[P0] = 0.3 * lm.h
+    xm = lm.xc[P0] + 0.3 * lm.h
+    e5b = abs(lm.ref_shift(z)[P0] - float(lm.ex.V(xm))) / lm.h ** 2          # ずらした区間の平均 − ずらした中点の値 = O(h²)
+    ok["K5"] = e5 == 0.0 and e5b < 5.0 and int((lm.shifts() != 0).sum()) == 4 * len(lm.blocks)
+    print("(K5) ずらした読みの関数：ずれ 0 でセルの平均との差 %.1e、ずれ 0.3h の時の（区間の平均 − 中点の値）÷ h² %.2f、(MW) でずらすセルの数 %d（塊 %d 個 × 4）  %s"
+          % (e5, e5b, int((lm.shifts() != 0).sum()), len(lm.blocks), "当たり" if ok["K5"] else "外れ"))
+    print("(N0) N = 80・全てのセルの誤差の最大（÷ 解の最大）：(MI) 名目の読み %.3e｜(MW) 名目の読み %.3e、式の値 %.3e、ずらした読み %.3e"
+          % (line(80, "MI").all_max(False), lm.all_max(False), lm.shift_formula(), lm.all_max(True)))
+    ok["N0"] = True
     return ok
 
 
