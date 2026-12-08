@@ -1,0 +1,13 @@
+{
+ "commit": "fbe3fb8eea151274839ec40062f8da3f18cee08a",
+ "script": "prototypes/g1/cost_cmp.py",
+ "command": "python -u -m prototypes.g1.cost_cmp <runs> <out>（OMP・OPENBLAS 4、CPU だけ、1 本ずつ、各組は新しい子の工程、CaseStore、--allow-64 なし＝N ≤ 48）",
+ "python": "3.13.5",
+ "numpy": "2.5.5",
+ "scipy": "1.18.1",
+ "approval": "#145 7528943579（F）",
+ "ok": {"C": "7528909533", "E": "#607 の E の OK（head fbe3fb8）"},
+ "memory_check": "available 49 GB",
+ "disclosure": "作りの確かめで N = 8・16 段の 1 組ずつの誤差（CD 3.5e-3、CCD から導いた作用素＋CCD の D₂ 4.8e-5）を流す前に見た（#607 本文）",
+ "purpose": "G1：CCD から導いた作用素＋CCD の D₂ と CD（Padé 4 次）の、同じ誤差の線（1e-4・1e-5・1e-6）に届く費用の比べ（比べの記録、合否の線ではない）"
+}
