@@ -379,5 +379,35 @@ def measure_where():
                      float(d2[:2 * n].sum()) / tot, float(d2[2 * n:].sum()) / tot), flush=True)
 
 
+def measure_far():
+    """測るだけ（見込みは置いていない。#482 の順 165：B の 7529992834 の 2 節の 1。133 節）：圧力の時刻の効き `d = x_形 P − x_形 Pπ(256)`（質量のノルムの座標）の、
+    帯の前の縁の近く（列 `3N/8 + 1` の ±2 個）と、離れた所（前の縁の列からも、後ろの縁の列 `N/8 + 1` からも 4 個以上。帯の外＝軽い側だけ）の、ノルムと、刻みを半分にした時の比。
+    あわせて、前の縁から軽い側へ k 個離れた列の、振幅（列の 2 乗の和の平方根）と、隣の列との比（並べる物：波数 m = 4 の離散の Poisson の倍率 r(4)）。場所の取り方は、行 `where` と同じ。"""
+    n = 32
+    jf, jb = 3 * n // 8 + 1, n // 8 + 1
+    dist = lambda j, j0: min((j - j0) % n, (j0 - j) % n)                          # noqa: E731
+    near = np.array([dist(j, jf) <= 2 for j in range(n)])
+    out = np.array([not (n // 8 <= j < 3 * n // 8 + 1) for j in range(n)])       # 帯（1 セル進んだ後）の外
+    far = np.array([dist(j, jf) >= 4 and dist(j, jb) >= 4 for j in range(n)]) & out
+    print("離れた所の列の数 %d（N = 32）。r(4) = %.4f" % (int(far.sum()), r_poisson(4)))
+    Cs = (0.25, 0.125, 0.0625, 0.03125)
+    for ratio in (1e3, 1e5):
+        nn, ff, prof = [], [], None
+        for C in Cs:
+            d2 = (P129.march(ratio, C, "P") - P129.march(ratio, C, "Ppi", 256)) ** 2
+            col = d2.reshape(d2.size // n, n).sum(axis=0)
+            nn.append(math.sqrt(float(col[near].sum())))
+            ff.append(math.sqrt(float(col[far].sum())))
+            if C == 0.125:
+                prof = [math.sqrt(float(col[(jf + k) % n])) for k in range(0, 11)]
+        print("密度比 %g（C = 1/4・1/8・1/16・1/32）" % ratio)
+        print("    前の縁の ±2 個：%s｜比 %s" % ("・".join("%.3e" % x for x in nn), "・".join("%.2f" % (nn[i] / nn[i + 1]) for i in range(3))))
+        print("    離れた所（軽い側）：%s｜比 %s｜離れた所 ÷ 前の縁 %s" % ("・".join("%.3e" % x for x in ff), "・".join("%.2f" % (ff[i] / ff[i + 1]) for i in range(3)),
+                                                         "・".join("%.4f" % (ff[i] / nn[i]) for i in range(4))))
+        print("    C = 1/8：前の縁から軽い側へ k 個（k = 0〜10）の列の振幅 %s" % "・".join("%.2e" % x for x in prof))
+        print("    隣の列との比（k → k + 1）%s" % "・".join("%.3f" % (prof[k + 1] / prof[k]) for k in range(10)), flush=True)
+
+
 if __name__ == "__main__":
-    entry10(tools, main, {"scan": measure_scan, "sub": measure_sub, "width": measure_width, "subref": measure_subref, "wneed": measure_wneed, "where": measure_where}, PRED, TOOLS, __file__)
+    entry10(tools, main, {"scan": measure_scan, "sub": measure_sub, "width": measure_width, "subref": measure_subref, "wneed": measure_wneed, "where": measure_where, "far": measure_far},
+            PRED, TOOLS, __file__)
