@@ -446,5 +446,29 @@ def measure_far():
                                                      "・".join("%+.3e" % v for v in xs)), flush=True)
 
 
+def measure_alpha():
+    """測るだけ：`Tᵀw ÷ (h/β)` の最小を、一般の α で。w は (α_左³, α_右³) の 1 次式なので、`Tᵀw` の各成分もそう：4 つの角（α = 0・1）で正なら、全ての α で正。
+    塊の長さ（面の数）は、短い物から長い物まで。h は、T の中で `h²D₂` の形でしか入らない（値は 1/80 を置く）。"""
+    h = 1.0 / 80
+    for nb in (TL.MIN_BLOCK, 8, 9, 12, 20, 59, 200):
+        T = TL.checked_system(nb, h, False)[2]
+        vals = {}
+        for aL in (0.0, 1.0):
+            for aR in (0.0, 1.0):
+                w = np.ones(nb)
+                w[:3] *= end_weights(aL)[::-1]
+                w[-3:] *= end_weights(aR)
+                vals[(aL, aR)] = float((T.T @ w).min())
+        scan = np.inf
+        for aL in np.linspace(0, 1, 21):
+            for aR in np.linspace(0, 1, 21):
+                w = np.ones(nb)
+                w[:3] *= end_weights(aL)[::-1]
+                w[-3:] *= end_weights(aR)
+                scan = min(scan, float((T.T @ w).min()))
+        print("    塊の面の数 %3d：角 (0,0)・(0,1)・(1,0)・(1,1) の最小 %.4f・%.4f・%.4f・%.4f｜α を 21 × 21 点で振った最小 %.4f"
+              % (nb, vals[(0.0, 0.0)], vals[(0.0, 1.0)], vals[(1.0, 0.0)], vals[(1.0, 1.0)], scan), flush=True)
+
+
 if __name__ == "__main__":
-    entry12(tools, main, {"far": measure_far}, PRED, TOOLS, __file__)
+    entry12(tools, main, {"far": measure_far, "alpha": measure_alpha}, PRED, TOOLS, __file__)
