@@ -324,13 +324,14 @@ def measure_thin():
     for ratio in (1e2, 1e3, 1e6):
         for C in (0.25, 0.9):
             B = P125.get(32, ratio, 4, C)
-            bm, am, em, om_, nm = 0.0, 0.0, 0.0, 0.0, 0.0
+            bm, am, em, om_, nm, gap = 0.0, 0.0, 0.0, 0.0, 0.0, np.inf
             for k in range(B.nc):
                 sb, W, X, idx = model_sys(B, k)
                 bm, am = max(bm, float((sb.F / sb.m[0]).max())), max(am, float((sb.Fin / sb.m[0]).max()))
+                gap = min(gap, float(((sb.m[0] - sb.F) / sb.m[0]).min()))                # 1 − b の最小（始めの質量 − 出る流束を、先に引く：桁落ちを避ける）
                 em, om_ = max(em, float((sb.F * X).max())), max(om_, float((1.0 - W).max()))
                 nm = max(nm, norms(*outer_map(B, k, 1))[0])
-            print("    密度比 %.0e・C = %-4g：b の最大 %.6f｜a の最大 %.4g｜η̄ %.4f｜ω̄ %.4f｜`√(η̄ω̄)` %.4f｜`‖𝒜‖_F` %.4f" % (ratio, C, bm, am, em, om_, math.sqrt(em * om_), nm), flush=True)
+            print("    密度比 %.0e・C = %-4g：b の最大 %.6f（`1 − b` の最小 %.3e）｜a の最大 %.4g｜η̄ %.4f｜ω̄ %.4f｜`√(η̄ω̄)` %.4f｜`‖𝒜‖_F` %.4f" % (ratio, C, bm, gap, am, em, om_, math.sqrt(em * om_), nm), flush=True)
 
 
 if __name__ == "__main__":
