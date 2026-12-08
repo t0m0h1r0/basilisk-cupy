@@ -9,6 +9,13 @@
   (K2) 既知の答え：`∫κ ÷ m₀` と W が、台本 `482_127` の係数の関数（`coef`）と ≤ 1e-9（Simpson の積分の誤差の分。初めに 1e-12 と置いて外れた：2.5e-12）。a・b → 0 で `κ̂ → 2(1 − σ)`（a = b = 1e-4 で、差の最大 ≤ 1e-3）。
   (S1 感度) 補題の物差しが、違う式を見る：`Π_X` を外した式は、測った d と 1e-2 以上（相対）違う。
 見込み：下の PRED（補題からの堅い行 2 本）。大きさ・次数の見込みは無い（測るだけの行）。
+〔足し：#482 の順 161（B の 7528718730 の 1・7528917485。#518 の 129 節）。見込みは足していない：道具の行 2 つと、測るだけの行 `tied`〕
+  式（129.1 節）：`G(a, b) := a/(1 − W(a, b))`（形 P の重み `X⁻¹ = F_in/(1 − W) = m₀ G`）。拘束が自由度を 1 つだけ残す系（`Z = z` の 1 列：「結ばれた組」）では、
+  形 P：`y_P − y₀ = (c̄ − y₀) a_e/Ḡ`、圧力を時刻ごとに解いた形：`⟨y⟩ − y₀ = (c̄ − y₀) a_e/G(a_e, b_e)`。`a_e = Σ w_i a_i`・`b_e = Σ w_i b_i`・`Ḡ = Σ w_i G(a_i, b_i)`・`w_i = z_i² m_i/Σ z_j² m_j`。
+  ＝ 代償は、関数 G の Jensen の差。`G = 2 + (4a − 2b)/3 − (a − 2b)(2a − b)/18 + O(3)`、`a = 2b` の上では `G = 2 + a`（1 次式）。
+  (K3) 結ばれた組（乱数 10 組）：台本の一般の式（`form_p`・`resolved`）と、上の閉じた式の差（相対）≤ 1e-8。
+  (K4) G の展開：3 次の余り（倍率 0.1 と 0.05 の比が [6.5, 9.5]）。`a = 2b` の上で `G − (2 + a)` ≤ 1e-11。
+  (S2 感度) Jensen の差を落とした式（`Ḡ` を `G(a_e, b_e)` に替える）は、形 P の値と 1e-4 以上（相対）違う。
 """
 from __future__ import annotations
 
@@ -60,6 +67,26 @@ SIG = np.linspace(0.0, 1.0, NQ + 1)
 def khat(a, b):
     k = kappa(a, b, SIG)
     return k / simpson(k, 1.0 / NQ), simpson(k, 1.0 / NQ)
+
+
+def W_fun(a, b):
+    """`W(a, b) = [1 − (1 + s)^{−b/s}]/b`（s = a − b。b → 0・s → 0 の極限を含む）。"""
+    s = a - b
+    if abs(s) < 1e-12:
+        return -math.expm1(-b) / b if b > 1e-300 else 1.0
+    if b < 1e-300:
+        return math.log1p(s) / s
+    return -math.expm1(-(b / s) * math.log1p(s)) / b
+
+
+def G_fun(a, b):
+    """`G(a, b) = a/(1 − W(a, b))`（a > 0）。形 P の重み：`F_in/(1 − W) = m₀ G`。"""
+    return a / (1.0 - W_fun(a, b))
+
+
+def G2_fun(a, b):
+    """G の 2 次までの展開。"""
+    return 2.0 + (4.0 * a - 2.0 * b) / 3.0 - (a - 2.0 * b) * (2.0 * a - b) / 18.0
 
 
 def scalar_avg(m0, a, b, u0, c, pi):
@@ -151,8 +178,35 @@ class Sys:
         return -Z @ np.linalg.solve((Z.T / self.X[None, :]) @ Z, Z.T @ (g / self.X))
 
 
+class Tied(Sys):
+    """拘束が、自由度を 1 つだけ残す系（`Z = z` の 1 列。z の成分は全て 0 でない）。"""
+
+    def __init__(self, seed, n=4, scale=1.0):
+        super().__init__(seed, scale=scale, n=n, nc=n - 1)
+        rng = np.random.default_rng(1000 + seed)
+        z = rng.uniform(0.3, 1.5, n) * rng.choice([-1.0, 1.0], n)
+        self.Z = (z / np.linalg.norm(z))[:, None]
+        self.u0 = self.Z[:, 0] * float(rng.standard_normal())
+
+    def closed(self, nogap=False):
+        """閉じた式：(形 P の渡す値, 圧力を時刻ごとに解いた形の時間平均)。nogap = True：Jensen の差を落とした式（感度の行）。"""
+        z = self.Z[:, 0]
+        w = z * z * self.m0
+        w = w / w.sum()
+        ae, be = float(w @ self.a), float(w @ self.b)
+        gbar = float(sum(w[i] * G_fun(self.a[i], self.b[i]) for i in range(self.n)))
+        fin = self.m0 * self.a
+        y0 = float(z @ self.u0)
+        cbar = float(z @ (fin * self.c)) / float((z * z) @ fin)
+        ge = G_fun(ae, be)
+        return z * (y0 + (cbar - y0) * ae / (ge if nogap else gbar)), z * (y0 + (cbar - y0) * ae / ge)
+
+
 TOOLS = {
     "K1": {"長さ": "該当しない：制御体積 1 つ"},
+    "K3": {"長さ": "該当しない：結ばれた組（制御体積 4・自由度 1）"},
+    "K4": {"長さ": "該当しない：関数の展開"},
+    "S2 感度": {"長さ": "該当しない：既知の違反"},
     "K2": {"長さ": "該当しない：係数の式"},
     "S1 感度": {"長さ": "該当しない：既知の違反"},
 }
@@ -215,6 +269,28 @@ def tools():
     e_bad = float(np.linalg.norm(d - sy.lemma(ps, proj=False)) / np.linalg.norm(d))
     ok["S1 感度"] = e_bad > 1e-2
     print("(S1 感度) 乱数の系（種 0）：補題の式との差（相対）%.1e、`Π_X` を外した式との差 %.1e（違う式を見る）  %s" % (e_ok, e_bad, "当たり" if ok["S1 感度"] else "外れ"))
+    eP, eR, eB = 0.0, 0.0, np.inf
+    for sd in range(10):
+        ty = Tied(sd)
+        vP, vR = ty.closed()
+        fp, rs = ty.form_p(), ty.resolved()[0]
+        eP = max(eP, float(np.linalg.norm(vP - fp) / np.linalg.norm(fp)))
+        eR = max(eR, float(np.linalg.norm(vR - rs) / np.linalg.norm(rs)))
+        eB = min(eB, float(np.linalg.norm(ty.closed(nogap=True)[0] - fp) / np.linalg.norm(fp)))
+    ok["K3"] = eP <= 1e-8 and eR <= 1e-8
+    print("(K3) 結ばれた組（乱数 10 組）：閉じた式 − 一般の式（相対の最大）：形 P %.1e、圧力を時刻ごとに解いた形 %.1e  %s" % (eP, eR, "当たり" if ok["K3"] else "外れ"))
+    rs_, lin = [], 0.0
+    for (a, b) in ((1.0, 0.0), (1.0, 1.0), (0.3, 1.0), (1.0, 0.25), (0.5, 1.0)):
+        r1 = G_fun(0.1 * a, 0.1 * b) - G2_fun(0.1 * a, 0.1 * b)
+        r2 = G_fun(0.05 * a, 0.05 * b) - G2_fun(0.05 * a, 0.05 * b)
+        rs_.append(r1 / r2)
+    for a in (0.1, 1.0, 10.0, 100.0):
+        lin = max(lin, abs(G_fun(a, a / 2.0) - (2.0 + a)) / (2.0 + a))
+    ok["K4"] = all(6.5 <= r <= 9.5 for r in rs_) and lin <= 1e-11
+    print("(K4) G の 2 次までの展開の余りの比（倍率 0.1 ÷ 0.05。5 つの向き）%s。`a = 2b` の上の `G − (2 + a)`（相対の最大）%.1e  %s"
+          % ("・".join("%.2f" % r for r in rs_), lin, "当たり" if ok["K4"] else "外れ"))
+    ok["S2 感度"] = eB > 1e-4
+    print("(S2 感度) 結ばれた組：Jensen の差を落とした式と、形 P の値の差（相対の最小）%.1e（違う式を見る）  %s" % (eB, "当たり" if ok["S2 感度"] else "外れ"))
     return ok
 
 
@@ -263,5 +339,85 @@ def measure_scale():
         print("    倍率 %-5g：`‖d‖ ÷ ‖⟨u⟩‖` の中央値 %.4e・最大 %.4e" % (sc, float(np.median(v)), float(np.max(v))), flush=True)
 
 
+def measure_tied():
+    """測るだけ（見込みは置いていない。#482 の順 161：129 節）：結ばれた組（自由度 1）の閉じた式の値。多倍長（30 桁）。
+    (1) 符号：G の 2 次の形 `−(a − 2b)(2a − b)/18` は不定：`b = 0` の線の上の 2 つと、`a = b` の線の上の 2 つで、Jensen の差の符号が逆。
+    (2) 軽い組（質量 1 の満ち始めの制御体積〔a = A・b = 0〕と、質量 μ の遅い制御体積〔a = b = 1/4〕）：`Ψ(A) = (⟨y⟩_P − ⟨y⟩)/(c̄ − y₀)`。
+    (3) 小区間 q：同じ組の 1 ステップを、形 P の小区間 q 個で進めた時の、渡す値（ステップの時間平均）と終わりの値の、厳密な値との差。
+    (4) 満ち始めの制御体積が、小区間 k で通る a の列 `a_k = ε/(1 + kε)`（ε = A/q）。"""
+    import mpmath as mp
+    mp.mp.dps = 30
+
+    def Wm(a, b):
+        a, b = mp.mpf(a), mp.mpf(b)
+        s = a - b
+        if abs(s) < mp.mpf("1e-25"):
+            return (1 - mp.e ** (-b)) / b if b != 0 else mp.mpf(1)
+        if b == 0:
+            return mp.log(1 + s) / s
+        return (1 - (1 + s) ** (-b / s)) / b
+
+    def Gm(a, b):
+        return mp.mpf(a) / (1 - Wm(a, b))
+
+    def psi(cells):
+        """cells：(重み, a, b) の並び。返す：`a_e (1/Ḡ − 1/G(a_e, b_e))`。"""
+        ws = sum(mp.mpf(c[0]) for c in cells)
+        ae = sum(mp.mpf(c[0]) * c[1] for c in cells) / ws
+        be = sum(mp.mpf(c[0]) * c[2] for c in cells) / ws
+        gb = sum(mp.mpf(c[0]) * Gm(c[1], c[2]) for c in cells) / ws
+        return ae * (1 / gb - 1 / Gm(ae, be))
+
+    print("(1) 符号（重みが同じ 2 つの制御体積。`Ψ = (⟨y⟩_P − ⟨y⟩)/(c̄ − y₀)`。2 次までの式：`(ā/72) Σ w (δa − 2δb)(2δa − δb)`）")
+    for e in (0.01, 0.1, 1.0):
+        for nm, cl in (("b = 0 の線：(e, 0)・(3e, 0)", [(1, e, 0.0), (1, 3 * e, 0.0)]), ("a = b の線：(e, e)・(3e, 3e)", [(1, e, e), (1, 3 * e, 3 * e)]),
+                       ("a = 2b の線：(e, e/2)・(3e, 3e/2)", [(1, e, e / 2), (1, 3 * e, 3 * e / 2)])):
+            ab = 2 * e
+            sec = (ab / 72) * sum(0.5 * ((c[1] - ab) - 2 * (c[2] - 0.5 * (cl[0][2] + cl[1][2]))) * (2 * (c[1] - ab) - (c[2] - 0.5 * (cl[0][2] + cl[1][2]))) for c in cl)
+            print("    e = %-5g %s：Ψ = %+.4e（2 次までの式 %+.4e）" % (e, nm, float(psi(cl)), float(sec)))
+    print("(2) 軽い組：満ち始めの制御体積（質量 1・a = A・b = 0）＋ 遅い制御体積（質量 μ・a = b = 1/4）。Ψ(A)")
+    for mu in (1.0, 1e3):
+        row = []
+        for A in (0.01, 0.1, 1.0, 3.0, 10.0, 30.0, 100.0, 1e3, 1e4):
+            row.append("%g：%+.3e" % (A, float(psi([(1, A, 0.0), (mu, 0.25, 0.25)]))))
+        print("    μ = %g｜%s" % (mu, "｜".join(row)))
+
+    def run(A, mu, q):
+        """1 ステップ（y₀ = 0・c̄ = 1）。返す：(形 P の小区間 q 個のステップの時間平均, 終わりの値, 厳密な時間平均, 厳密な終わりの値)。"""
+        m = [mp.mpf(1), mp.mpf(mu)]
+        F = [mp.mpf(A), mp.mpf(mu) / 4]
+        O = [mp.mpf(0), mp.mpf(mu) / 4]
+        M0, Fi, Oo = sum(m), sum(F), sum(O)
+        ae, be = Fi / M0, Oo / M0
+        vex = 1 - Wm(ae, be)
+        yex = 1 - (M0 / (M0 + Fi - Oo)) ** (Fi / (Fi - Oo))
+        y, tot = mp.mpf(0), mp.mpf(0)
+        for _k in range(q):
+            M = sum(m)
+            den = sum(mi * Gm(Fj / q / mi, Oj / q / mi) for mi, Fj, Oj in zip(m, F, O))
+            v = y + (1 - y) * (Fi / q) / den
+            y = (M * y + Fi / q - Oo / q * v) / (M + (Fi - Oo) / q)
+            m = [mi + (Fj - Oj) / q for mi, Fj, Oj in zip(m, F, O)]
+            tot += v
+        return tot / q, y, vex, yex
+
+    print("(3) 小区間 q（1 ステップ・y₀ = 0・c̄ = 1）：渡す値の差 `d_q`（形 P の小区間 q 個 − 厳密）｜q を倍にした時の比｜終わりの値の差")
+    for A, mu in ((250.0, 1.0), (2500.0, 1.0), (250.0, 1e3)):
+        qs = (1, 2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096)
+        ds, es = [], []
+        for q in qs:
+            v, y, vex, yex = run(A, mu, q)
+            ds.append(v - vex)
+            es.append(y - yex)
+        print("    A = %g・μ = %g：" % (A, mu))
+        print("      d_q %s" % "・".join("%.3e" % float(x) for x in ds))
+        print("      比 %s" % "・".join("%.2f" % float(ds[i] / ds[i + 1]) for i in range(len(ds) - 1)))
+        print("      終わりの値の差 %s" % "・".join("%.2e" % float(x) for x in es), flush=True)
+    print("(4) 満ち始めの制御体積（b = 0）が通る a の列 `a_k = ε/(1 + kε)`（k = 0〜5）")
+    for A, q in ((250.0, 1), (250.0, 16), (250.0, 64), (250.0, 1024)):
+        e = A / q
+        print("    A = %g・q = %d（ε = %g）：%s" % (A, q, e, "・".join("%.4f" % (e / (1 + k * e)) for k in range(6))))
+
+
 if __name__ == "__main__":
-    entry12(tools, main, {"shape": measure_shape, "scale": measure_scale}, PRED, TOOLS, __file__)
+    entry12(tools, main, {"shape": measure_shape, "scale": measure_scale, "tied": measure_tied}, PRED, TOOLS, __file__)

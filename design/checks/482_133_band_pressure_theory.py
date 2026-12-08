@@ -361,5 +361,23 @@ def measure_wneed():
         print("    %4d｜%.4f｜%.1f（切り上げ %d）｜%.1f（切り上げ %d）｜%.3f｜%s" % (lt, r * r, w5, math.ceil(w5), w20, math.ceil(w20), w5 / lt, "・".join(fr)))
 
 
+def measure_where():
+    """測るだけ（見込みは置いていない。#482 の順 161：B の 7528718730 の 1。129 節）：圧力の時刻の効き `x_形 P − x_形 Pπ(256)`（質量のノルムの座標）の 2 乗が、どの制御体積に在るか。
+    場所の取り方は、台本 `482_126` の測るだけの行 `where` と同じ：前の縁＝1 セル進んだ後の、帯の前の縁の列（`3N/8 + 1`）の ±2 個。後ろの縁＝同じく `N/8 + 1` の ±2 個。
+    ずれ j ごとの割合（j = −2〜+2）と、u の線・v の線の割合も出す。"""
+    n = 32
+    for ratio in (1e3, 1e5):
+        for C in (0.25, 0.0625):
+            d2 = (P129.march(ratio, C, "P") - P129.march(ratio, C, "Ppi", 256)) ** 2
+            tot = float(d2.sum())
+            nb = d2.size // n
+            col = d2.reshape(nb, n).sum(axis=0) / tot
+            fr = [float(col[(3 * n // 8 + 1 + j) % n]) for j in range(-2, 3)]
+            bk = [float(col[(n // 8 + 1 + j) % n]) for j in range(-2, 3)]
+            print("密度比 %g・C = 1/%d（`D_π` = %.3e）：前の縁の ±2 個 %.3f（j = −2〜+2：%s）｜後ろの縁の ±2 個 %.3f（%s）｜ほか %.3f｜u の線 %.3f・v の線 %.3f"
+                  % (ratio, int(round(1 / C)), math.sqrt(tot), sum(fr), "・".join("%.3f" % x for x in fr), sum(bk), "・".join("%.3f" % x for x in bk), 1.0 - sum(fr) - sum(bk),
+                     float(d2[:2 * n].sum()) / tot, float(d2[2 * n:].sum()) / tot), flush=True)
+
+
 if __name__ == "__main__":
-    entry10(tools, main, {"scan": measure_scan, "sub": measure_sub, "width": measure_width, "subref": measure_subref, "wneed": measure_wneed}, PRED, TOOLS, __file__)
+    entry10(tools, main, {"scan": measure_scan, "sub": measure_sub, "width": measure_width, "subref": measure_subref, "wneed": measure_wneed, "where": measure_where}, PRED, TOOLS, __file__)
