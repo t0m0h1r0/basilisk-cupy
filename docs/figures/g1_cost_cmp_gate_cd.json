@@ -1,0 +1,41 @@
+{
+ "gate_sha256": "092a1eeea5c195195acc48ce3dd2d212ba436e7f0b6a74b7dd12671781edbaa8",
+ "head": "be894966321379f16f02f0faa1901d63c0bf9a86",
+ "need": "CD",
+ "reason": "CD（周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない）。ただしライブラリの CCD の閉じ方つきの呼び出しは、内部の結合の式と CCD_WALL の端の行で照らす（界面・変係数は見ない）。壁の T₆（型 C）は作りで照らす（材料の CCD・内部の行・端の行が CCD の組の端の点で書ける事・対。係数の質と次数は見ない））",
+ "space_operator_class": "CD",
+ "space_ops": [
+  {
+   "args": [
+    32
+   ],
+   "match": "CD:staggered-pade4",
+   "module_sha": "fe7daf6255f869dc1a3116cb7ad0ab6448149bffa987652b1bcc3b75d81489cd",
+   "op": "prototypes.g1.cd_stagger:delta_vc",
+   "symbol": "CD",
+   "table": "OK"
+  },
+  {
+   "args": [
+    32
+   ],
+   "match": "CD:staggered-interp4",
+   "module_sha": "fe7daf6255f869dc1a3116cb7ad0ab6448149bffa987652b1bcc3b75d81489cd",
+   "op": "prototypes.g1.cd_stagger:iota_c",
+   "symbol": "CD",
+   "table": "OK"
+  },
+  {
+   "args": [
+    32
+   ],
+   "match": "CD:pade2-4",
+   "module_sha": "fe7daf6255f869dc1a3116cb7ad0ab6448149bffa987652b1bcc3b75d81489cd",
+   "op": "prototypes.g1.cd_stagger:d2",
+   "symbol": "CD",
+   "table": "OK"
+  }
+ ],
+ "space_scope": "周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない）。ただしライブラリの CCD の閉じ方つきの呼び出しは、内部の結合の式と CCD_WALL の端の行で照らす（界面・変係数は見ない）。壁の T₆（型 C）は作りで照らす（材料の CCD・内部の行・端の行が CCD の組の端の点で書ける事・対。係数の質と次数は見ない）",
+ "status": "OK"
+}
