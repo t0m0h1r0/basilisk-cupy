@@ -1,0 +1,174 @@
+"""prototypes/g2/model_ratio (#482 A 7529811620 ff.): the readers on constructed rows with known answers, the lines'
+edges, the tool rows' arithmetic, D's files' check, and Model.rows on a fake march (no D code needed here; the real
+D code is read by --tools at the design commit)."""
+
+import math
+import os
+import shutil
+import tempfile
+
+import numpy as np
+import pytest
+
+from prototypes.g2 import model_ratio as M
+
+
+def _row(rho, finf=4e-3, k2=2e-2, q_scale=True):
+    """Rows of the model's form: D_pi = f C on the 1st-order side (C rho >= 10), 3rd order below; E2 = 3/4 K2 C^2;
+    S^q(C) from e = K2 C^2 + (f/q) C (same sign); E^q(C) = e(C); dQ, ref tiny."""
+    r = {"rho": rho, "D_pi": {}, "E2": {}, "E": {}, "S": {}, "Dq": {}, "dQ": {}}
+    for C in M.CS + (M.CS[-1] / 2,):
+        r["D_pi"][C] = finf * C if C * rho >= 10 else finf * C * (C * rho / 10) ** 2
+        r["E2"][C] = 0.75 * k2 * C * C
+    e = lambda q, C: k2 * C * C + (finf / q) * C                                 # noqa: E731
+    for q in M.QS:
+        for C in M.CS:                                                           # as Model.rows: S at C in CS only
+            r["S"][(q, C)] = abs(e(q, C) - e(q, C / 2))
+    for C in M.CE:
+        for q in M.QS + (M.QREF,):
+            r["E"][(q, C)] = e(q, C)
+    for C in M.CF + (M.CF[-1] / 2,):
+        r["dQ"][C] = 1e-15
+    r["ref_dQ"] = r["ref_dC"] = 1e-15
+    r["t5"] = {0.25: 0.0, 0.03125: 1e-16}
+    r["E1_cost"] = {C: e(1, C) for C in M.CS if C >= M.LINES["cp_min"]}
+    return r
+
+
+def test_finf_k2_known():
+    r = _row(1e3)
+    f = M.read_finf(r)
+    assert f["min"] == pytest.approx(4e-3) and f["max"] == pytest.approx(4e-3)
+    assert all(C * 1e3 >= 10 for C in f["C"]) and 2.0 ** -7 not in f["C"]       # 2^-7 * 1e3 = 7.8 < 10
+    k = M.read_k2(r, f["max"])
+    assert k["min"] == pytest.approx(2e-2) and k["max"] == pytest.approx(2e-2)
+    r2 = _row(1e2)
+    assert M.read_finf(r2)["C"] == [0.25]                    # C = 1/8 (C rho 12.5) has D_pi(1/16) on the 3rd-order side
+    r3 = _row(10.0)
+    assert M.read_finf(r3) is None                                               # no C on the 1st-order side
+
+
+def test_k2_t3_drops():
+    r = _row(1e3)
+    k = M.read_k2(r, finf_max=1e6)                                               # a huge f_inf: every C fails T3
+    assert k is None
+    k2 = M.read_k2(r, finf_max=0.1 * 2e-2 * 0.75 * M.QREF * 0.25 * 0.99)         # just under the line at C = 1/4
+    assert 0.25 in k2["C"]
+
+
+def test_slope_b_words():
+    per = {rho: ((1e-3, 1e-3), (2e-2, 2e-2)) for rho in (1e2, 1e3, 1e4)}
+    assert M.slope_b(per)["word"] == M.WORDS["b_ok"] and abs(M.slope_b(per)["s_b"]) < 1e-12
+    per = {rho: ((1e-3 * rho ** 0.5, 1e-3 * rho ** 0.5), (2e-2, 2e-2)) for rho in (1e2, 1e3, 1e4, 1e5)}
+    b = M.slope_b(per)
+    assert b["word"] == M.WORDS["b_no"] % 0.5 and b["s_b"] == pytest.approx(0.5)
+    per = {rho: ((1e-3 * rho ** 0.05, 1e-3 * rho ** 0.15), (2e-2, 2e-2)) for rho in (1e2, 1e3, 1e4)}
+    assert M.slope_b(per)["word"] == M.WORDS["b_undecided"]                       # the ends straddle 0.1
+    assert M.slope_b({1e2: per[1e2], 1e3: per[1e3]})["word"] == M.WORDS["unread"]
+    edge = {rho: ((1e-3 * rho ** 0.1, 1e-3 * rho ** 0.1), (2e-2, 2e-2)) for rho in (1e2, 1e3, 1e4)}
+    assert M.slope_b(edge)["word"] == M.WORDS["b_ok"]                            # |s_b| = 0.1 is inside
+
+
+def test_order_fine_side():
+    r = _row(1e2)
+    o = M.read_order(r, 1)
+    assert set(o["ratios"]) == {C for C in M.CS if C * 1e2 <= 0.8 and C / 2 in M.CS}
+    assert M.read_order(_row(1e6), 1)["word"] == M.WORDS["unread_fine"]
+
+
+def test_3b_sides_and_opposite():
+    r = _row(1e3)
+    b = M.read_3b(r)
+    q1 = b["rows"][1]["fails"]
+    assert q1 and all(s == "i" for _, s, _ in q1)                                 # the 1st-order component at q = 1
+    assert b["need"] != 1
+    r["S"][(4, 0.25)] = 10 * r["S"][(4, 0.125)]                                  # ratio 10 > 4.4: marked, not used
+    assert 0.25 in M.read_3b(r)["rows"][4]["opposite"]
+    r = _row(1e3, finf=0.0)
+    assert M.read_3b(r)["need"] == 1                                             # no 1st-order part: q = 1 enough
+    assert M.side(0.25, 1e3, 1) == "i" and M.side(1 / 32, 1e3, 4) == "ii" and M.side(1 / 32, 10.0, 1) == "iii"
+    r = _row(1e3, finf=1e3)
+    assert M.read_3b(r)["need"] == "> 256"
+
+
+def test_3a_and_cost_cp():
+    r = _row(1e3)
+    a = M.read_3a(r)
+    for C in M.CE:
+        q = a[C]
+        lim = 1.1 * r["E"][(M.QREF, C)]
+        assert r["E"][(q, C)] <= lim and all(r["E"][(p, C)] > lim for p in M.QS if p < q)
+    e1 = {0.25: 5.0, 0.125: 1.0, 0.0625: 3.0, 0.03125: 1.0}                      # not monotone
+    assert M.cost_cp(e1, 2.0) == 0.03125                                         # 1/16 fails: the coarsest with all finer ok
+    assert M.cost_cp(e1, 0.5) is None
+    assert M.cost_cp({0.25: 1.0, 0.125: 0.5}, 2.0) == 0.25
+
+
+def test_qstar():
+    q = M.qstar(1e3, 4e-3, 2e-2)
+    assert q["q_star"] == pytest.approx(math.sqrt(1e3 * 4e-3 / (0.8 * 0.4 * 2e-2)))
+    assert q["floor"] == pytest.approx(32 * 4e-3 / (0.4 * 2e-2))
+
+
+def test_eps_b_line():
+    eps = M.LINES["eps_b"]
+    assert 4 * (3 + 2 * eps) / (3 + 4 * eps) >= 3.3 > 4 * (3 + 2 * 0.41) / (3 + 4 * 0.41)
+
+
+def test_t1_t2_t5():
+    r = _row(1e3)
+    t = M.t1(r)
+    assert t["E"] and t["f_inf"] and t["K2"]
+    r["ref_dQ"] = 0.2 * min(r["E"][(q, C)] for q in M.QS for C in M.CE)
+    assert not M.t1(r)["E"]
+    r = _row(1e3)
+    r["dQ"][M.CF[-1] / 2] = 1.0                                                  # 2^-9 counts for K2 (E2 uses C / 2)
+    assert M.t1(r)["f_inf"] and not M.t1(r)["K2"]
+    r = _row(1e3)
+    for C, v in zip(M.CE, M.T2_TABLE[1e3]):
+        r["D_pi"][C] = v * C * 1.004
+    assert M.t2(r)["ok"]
+    for C, v in zip(M.CE, M.T2_TABLE[1e3]):
+        r["D_pi"][C] = v * C * 1.006
+    assert not M.t2(r)["ok"] and M.t2(_row(1e4)) is None
+    r["t5"][0.25] = 2e-12
+    assert not M.t5(r)["ok"]
+
+
+def test_read_all_unread_ref():
+    rs = [_row(rho) for rho in (1e2, 1e3, 1e4)]
+    rs[1]["ref_dQ"] = 1.0
+    out = M.read_all(rs)
+    assert out["1000"]["E"] == M.WORDS["unread_ref"] and out["1000"]["cost_choice"] == M.WORDS["unread_ref"]
+    assert isinstance(out["100"]["f_inf"], dict) and out["b"]["n"] == 3
+
+
+def test_check_dcode():
+    d = tempfile.mkdtemp()
+    try:
+        for f in M.DFILES:
+            open(os.path.join(d, f), "w").write("x")
+        res = M.check_dcode(d)
+        assert not any(ok for ok, _ in res.values())
+        with pytest.raises(RuntimeError):
+            M.load_d(d)
+        os.remove(os.path.join(d, "_template.py"))
+        assert M.check_dcode(d)["_template.py"] == (False, None)
+    finally:
+        shutil.rmtree(d)
+
+
+def test_model_rows_fake_march():
+    calls = []
+
+    def march(rho, C, form, q=1):
+        calls.append((form, q))
+        base = np.array([1.0, 0.0])
+        if form == "P" or q == 1:
+            return base + np.array([0.0, 2e-2 * C * C + 4e-3 * C])
+        return base + np.array([0.0, 2e-2 * C * C + 4e-3 * C / q])
+    r = M.Model(march, 1e3).rows()
+    assert r["t5"][0.25] == 0.0 and ("Ppi", 1) in calls
+    assert r["D_pi"][0.25] == pytest.approx(4e-3 * 0.25 * (1 - 1 / 256))
+    assert set(r["E"]) == {(q, C) for q in M.QS + (M.QREF,) for C in M.CE}
+    assert set(r["dQ"]) == set(M.CF + (M.CF[-1] / 2,))
