@@ -8,6 +8,16 @@
   (K3) 拘束を外した鎖（圧力の無い時）の `‖𝒜‖_F` が、式 `max √(F_out/F_in)(1 − W)` に一致（128.1 節）。
   (S1 感度) 重みを外した（ふつうの 2 ノルムの）`‖𝒜‖` は、重みつきの値と違う（重みが効いている事）：密度比 1e3・q = 4 で、相対の差 > 1e-3。
 見込み：下の PRED（定理からの堅い行 1 本）。ノルムの値そのもの（1 にどれだけ近いか）の見込みは、置かない（測るだけの行）。
+〔足し：#482 の順 163（B の 7529394245 の 3 節の 1：薄い・小さい制御体積。#518 の 131 節）。見込みは足していない：道具の行 4 つと、測るだけの行 `thin`〕
+  記号：制御体積ごとに `ω = 1 − W = F_in X`、`η = F_out X = (F_out/F_in)(1 − W)`（η ≤ 1：入った運動量のうち、ステップの間に出る割合）、`ν = max(F_in, F_out)/m₀`。
+  定理 163-1（131.1 節。形 P〔q = 1〕・拘束つき）：`‖𝒜‖_F ≤ ‖H^{1/2} P Ω^{1/2}‖₂ ≤ √(η̄ ω̄) ≤ √(1 − 1/(2(1 + ν̄)))`（H・Ω：η・ω の対角。P：`X⁻¹` の内積で直交の射影を、`X^{−1/2}` の座標で書いた物）。
+  内の連立：`K₀^{−1/2} K K₀^{−1/2} = I − 𝒯`、`‖𝒯‖₂ ≤ √(η̄ ω̄)`：強制性 ≥ `max(min μ_i, 1 − √(η̄ ω̄))`、有界性 ≤ `1 + √(η̄ ω̄)`。
+  系（b ≤ 1 の時）：`μ ≥ ½`、鎖の率 `√(b/a)(1 − W) ≤ ½`。
+  (K4) 模型（密度比 1e3・C = 1/4・q = 1・全ての段）：`‖𝒜‖_F` と `‖H^{1/2} P Ω^{1/2}‖₂` の差 ≤ 1e-9（線ごとの輪では、上流が 1 つなので等号）。
+  (K5) 乱数の拘束つきの系（流束の網・制御体積 8・拘束 1 か 3。薄い制御体積を含む：質量は 1e-3 から）6000 組：定理の 3 つの不等式と、内の連立の 2 つの不等式の、破れの最大 ≤ 1e-9。
+       一様に通り抜ける系（全ての制御体積で a = b = ν）：`‖𝒜‖_F` と `1 − (1 − e^{−ν})/ν` の差 ≤ 1e-9。
+  (K6) 系：b ≤ 1 の乱数の (a, b) 20 万組で、μ の最小 ≥ ½、鎖の率の最大 ≤ ½。
+  (S2 感度) 成り立たない上界を、物差しが見る：拘束を外した鎖の式 `max √(η_k ω_k)` を、拘束つきの `‖𝒜‖_F` が超える組が在る（比の最大 > 1.05）。平方根を落とした `η̄ ω̄` も、超える組が在る。
 """
 from __future__ import annotations
 
@@ -81,7 +91,81 @@ def scan(ratio, q, C, n=32, m=4):
     return nm, sr, fr
 
 
+def w_fun(a, b):
+    """`W(a, b) = [1 − (1 + s)^{−b/s}]/b`（s = a − b。極限を含む）。89 節。"""
+    import math
+    s = a - b
+    if abs(s) < 1e-12:
+        return -math.expm1(-b) / b if b > 1e-300 else 1.0
+    if b < 1e-300:
+        return math.log1p(s) / s
+    return -math.expm1(-(b / s) * math.log1p(s)) / b
+
+
+def rand_sys(seed, lo=-3.0, n=8, nc=3, ring=False, uniform=None, ones=False):
+    """乱数の拘束つきの系：流束の網 `Fm[k, i]`（k → i。輪 1 本 + 乱数の枝。ring = True：輪だけ＝上流が 1 つ）、質量 `m₀ = max(F_out − F_in, 0) + 10^{U(lo, 1)}`（終わりの質量が正）。
+    uniform = ν：全ての制御体積で a = b = ν（輪・流束 1）。ones = True：拘束の空間に、一様な場を入れる。返す：辞書。"""
+    rng = np.random.default_rng(seed)
+    Fm = np.zeros((n, n))
+    perm = rng.permutation(n)
+    for k in range(n):
+        Fm[perm[k], perm[(k + 1) % n]] = 1.0 if uniform else 10.0 ** rng.uniform(-1, 1)
+    if not ring and not uniform:
+        for _ in range(n):
+            k, i = rng.integers(0, n, 2)
+            if k != i:
+                Fm[k, i] += 10.0 ** rng.uniform(-1, 1)
+    Fout, Fin = Fm.sum(1), Fm.sum(0)
+    m0 = np.full(n, 1.0 / uniform) if uniform else np.maximum(Fout - Fin, 0.0) + 10.0 ** rng.uniform(lo, 1, n)
+    a, b = Fin / m0, Fout / m0
+    W = np.array([w_fun(a[i], b[i]) for i in range(n)])
+    D = rng.standard_normal((nc, n))
+    if ones:
+        D = D - D.mean(axis=1, keepdims=True)
+    Z = np.linalg.svd(D)[2][nc:].T
+    return {"Fin": Fin, "Fout": Fout, "m0": m0, "a": a, "b": b, "W": W, "X": (1.0 - W) / Fin, "Z": Z, "R": (Fm / Fin[None, :]).T, "n": n}
+
+
+def thin_q(sy):
+    """定理 163-1 の量。返す：辞書（nA：`‖𝒜‖_F`、b1：`‖H^{1/2} P Ω^{1/2}‖₂`、b2：`√(η̄ ω̄)`、b3：`√(1 − 1/(2(1 + ν̄)))`、chain：`max √(η_k ω_k)`、
+    coer・bnd：`K₀^{−1/2} K K₀^{−1/2}` の対称な部分の最小の固有値・2 ノルム、mu：`min μ_i`、nu：ν̄）。"""
+    import math
+    Z, X, W, Fin, Fout, R, n = sy["Z"], sy["X"], sy["W"], sy["Fin"], sy["Fout"], sy["R"], sy["n"]
+    K0 = (Z.T / X[None, :]) @ Z
+    Ac = Z @ np.linalg.solve(K0, Z.T * Fin[None, :])                              # u₀ = 0 の形 P：v = Π_X (1 − W) c
+    om, eta = 1.0 - W, Fout * X
+    Zs = Z / np.sqrt(X)[:, None]
+    P = Zs @ np.linalg.solve(K0, Zs.T)
+    K = Z.T @ ((np.eye(n) - om[:, None] * R) / X[:, None]) @ Z
+    Li = np.linalg.inv(np.linalg.cholesky(K0))
+    S = Li @ K @ Li.T
+    nu = float(max(sy["a"].max(), sy["b"].max()))
+    return {"nA": norms(Ac, R, Fin)[0], "b1": float(np.linalg.norm(np.sqrt(eta)[:, None] * P * np.sqrt(om)[None, :], 2)), "b2": math.sqrt(float(eta.max() * om.max())),
+            "b3": math.sqrt(1.0 - 1.0 / (2.0 * (1.0 + nu))), "chain": float(np.sqrt(eta * om).max()), "coer": float(np.linalg.eigvalsh((S + S.T) / 2.0).min()),
+            "bnd": float(np.linalg.norm(S, 2)), "mu": float((1.0 - 0.5 * (Fin + Fout) * X).min()), "nu": nu, "eta": float(eta.max()), "om": float(om.max())}
+
+
+def model_sys(B, k):
+    """模型の段 k（q = 1）を、`thin_q` の辞書の形に。"""
+    sb = P128.Sub(B, k, 1)
+    W, _W2, X = P127.coef(sb.m[0], sb.m[1], sb.Fin, sb.F)
+    idx = np.flatnonzero(sb.Fin > 0)
+    return sb, W, X, idx
+
+
+def rand_all(nsd=3000):
+    out = []
+    for sd in range(nsd):
+        for ring in (False, True):
+            out.append((ring, thin_q(rand_sys(sd, ring=ring, nc=3 if sd % 3 else 1))))
+    return out
+
+
 TOOLS = {
+    "K4": {"長さ": "N = 32、密度比 1e3、q = 1、C = 1/4、全ての段"},
+    "K5": {"長さ": "該当しない：乱数の系（制御体積 8）6000 組と、一様に通り抜ける系 4 組"},
+    "K6": {"長さ": "該当しない：乱数の (a, b) 20 万組"},
+    "S2 感度": {"長さ": "該当しない：乱数の系 6000 組"},
     "K1": {"長さ": "N = 32、密度比 1e2、q = 4、C = 1/4、全ての段"},
     "K2": {"長さ": "該当しない：物差し"},
     "S1 感度": {"長さ": "N = 32、密度比 1e3、q = 4、C = 1/4、1 つの段"},
@@ -131,6 +215,47 @@ def tools():
     d3 = max(abs(f_ - m_) for f_, m_ in (free_rate(B3, k) for k in range(B3.nc)))
     ok["K3"] = d3 <= 1e-12
     print("(K3) 拘束を外した鎖：式 `max √(F_out/F_in)(1 − W)` と、行列から出した `‖𝒜‖_F` の差（密度比 1e3・全ての段の最大）%.1e  %s" % (d3, "当たり" if ok["K3"] else "外れ"))
+    import math
+    d4 = 0.0
+    for k in range(B3.nc):
+        sb, W, X, idx = model_sys(B3, k)
+        Z = sb.Z
+        K0 = (Z.T / X[None, :]) @ Z
+        Zs = Z / np.sqrt(X)[:, None]
+        P = Zs @ np.linalg.solve(K0, Zs.T)
+        b1 = float(np.linalg.norm(np.sqrt(sb.F * X)[:, None] * P * np.sqrt(np.maximum(1.0 - W, 0.0))[None, :], 2))
+        d4 = max(d4, abs(norms(*outer_map(B3, k, 1))[0] - b1))
+    ok["K4"] = d4 <= 1e-9
+    print("(K4) 模型（密度比 1e3・C = 1/4・q = 1）：`‖𝒜‖_F` と `‖H^{1/2} P Ω^{1/2}‖₂` の差（全ての段の最大）%.1e  %s" % (d4, "当たり" if ok["K4"] else "外れ"))
+    rs = rand_all()
+    v1 = max(r["nA"] - r["b1"] for _g, r in rs)
+    v2 = max(r["b1"] - r["b2"] for _g, r in rs)
+    v3 = max(r["b2"] - r["b3"] for _g, r in rs)
+    v4 = max(max(r["mu"], 1.0 - r["b2"]) - r["coer"] for _g, r in rs)
+    v5 = max(r["bnd"] - (1.0 + r["b2"]) for _g, r in rs)
+    du = 0.0
+    for nu in (0.25, 1.0, 10.0, 250.0):
+        du = max(du, abs(thin_q(rand_sys(1, uniform=nu))["nA"] - (1.0 - (-math.expm1(-nu)) / nu)))
+    ok["K5"] = max(v1, v2, v3, v4, v5) <= 1e-9 and du <= 1e-9
+    print("(K5) 乱数の系 %d 組（ν̄ は %.2g〜%.2g）：不等式の破れの最大：`‖𝒜‖_F − ‖H^{1/2}PΩ^{1/2}‖` %+.1e、`− √(η̄ω̄)` %+.1e、`√(η̄ω̄) − √(1 − 1/(2(1 + ν̄)))` %+.1e、"
+          "強制性 %+.1e、有界性 %+.1e。一様に通り抜ける系：式との差 %.1e  %s"
+          % (len(rs), min(r["nu"] for _g, r in rs), max(r["nu"] for _g, r in rs), v1, v2, v3, v4, v5, du, "当たり" if ok["K5"] else "外れ"))
+    rng = np.random.default_rng(7)
+    mmin, cmax = np.inf, 0.0
+    for _ in range(200000):
+        b_ = float(rng.uniform(0.0, 1.0)) if rng.uniform() < 0.9 else 1.0 - 10.0 ** rng.uniform(-9, -1)
+        a_ = 10.0 ** rng.uniform(-4, 6)
+        if 1.0 + a_ - b_ <= 1e-12:
+            continue
+        W_ = w_fun(a_, b_)
+        mmin = min(mmin, 1.0 - 0.5 * (1.0 + b_ / a_) * (1.0 - W_))
+        cmax = max(cmax, math.sqrt(b_ / a_) * (1.0 - W_))
+    ok["K6"] = mmin >= 0.5 - 1e-9 and cmax <= 0.5 + 1e-9
+    print("(K6) 系（b ≤ 1）：乱数の (a, b) 20 万組（a は 1e-4〜1e6）：μ の最小 %.6f、鎖の率 `√(b/a)(1 − W)` の最大 %.6f  %s" % (mmin, cmax, "当たり" if ok["K6"] else "外れ"))
+    rc = max(r["nA"] / r["chain"] for _g, r in rs)
+    nsq = sum(1 for _g, r in rs if r["nA"] > r["eta"] * r["om"] + 1e-9)
+    ok["S2 感度"] = rc > 1.05 and nsq > 0
+    print("(S2 感度) 成り立たない上界：`‖𝒜‖_F ÷ max √(η_k ω_k)`（鎖の式）の最大 %.3f（1 を超える）。`‖𝒜‖_F > η̄ ω̄`（平方根なし）の組 %d 個  %s" % (rc, nsq, "当たり" if ok["S2 感度"] else "外れ"))
     return ok
 
 
@@ -172,5 +297,41 @@ def measure_rate():
         print("    m = %d（C = 1/4・N = 32）：`‖𝒜‖_F` %.6f｜スペクトル半径 %.6f｜拘束を外した鎖の式 %.6f" % (m, nm, sr, fr), flush=True)
 
 
+def measure_thin():
+    """測るだけ（見込みは置いていない。#482 の順 163：131 節）。
+    (1) 乱数の拘束つきの系（道具の行 K5 と同じ 6000 組）を、ν̄ の幅ごとに：`‖𝒜‖_F`・鎖の式・`√(η̄ω̄)` の最大、内の連立の強制性（測り）の最小・`min μ_i` の最小・有界性の最大。
+    (2) 一様に通り抜ける系（全ての制御体積で a = b = ν）：`‖𝒜‖_F`、式 `1 − (1 − e^{−ν})/ν`、内の連立の強制性（拘束の空間に一様な場が在る時・無い時）、`μ = (1 − e^{−ν})/ν`、
+        許容 1e-6・1e-10 までの回数の上の見積り `⌈ln ε/ln ‖𝒜‖_F⌉`、重み `1/(X m₀) = G(ν, ν)` と、小区間 q = 16・256 の時の `G(ν/q, ν/q)`。
+    (3) 模型（N = 32・m = 4・a = 0）：b の最大・a の最大・η̄・ω̄・`√(η̄ω̄)` と `‖𝒜‖_F`（全ての段の最大）。"""
+    import math
+    rs = rand_all()
+    print("(1) 乱数の系（制御体積 8・拘束 1 か 3・質量 1e-3 から）：ν̄ の幅ごと")
+    for lo_, hi_ in ((0.0, 1.0), (1.0, 10.0), (10.0, 100.0), (100.0, 1e3), (1e3, 1e12)):
+        sel = [r for _g, r in rs if lo_ <= r["nu"] < hi_]
+        if sel:
+            print("    ν̄ ∈ [%g, %g)：%d 組｜`‖𝒜‖_F` の最大 %.4f｜鎖の式の最大 %.4f｜`√(η̄ω̄)` の最大 %.4f｜強制性（測り）の最小 %.4f｜`min μ_i` の最小 %.2e｜有界性の最大 %.3f"
+                  % (lo_, hi_, len(sel), max(r["nA"] for r in sel), max(r["chain"] for r in sel), max(r["b2"] for r in sel), min(r["coer"] for r in sel),
+                     min(r["mu"] for r in sel), max(r["bnd"] for r in sel)), flush=True)
+    print("(2) 一様に通り抜ける系（全ての制御体積で a = b = ν。輪・制御体積 8・拘束 3）")
+    for nu in (0.25, 1.0, 1.59, 4.0, 10.0, 25.0, 100.0, 250.0, 2500.0):
+        t0, t1 = thin_q(rand_sys(1, uniform=nu)), thin_q(rand_sys(1, uniform=nu, ones=True))
+        r_ = 1.0 - (-math.expm1(-nu)) / nu
+        g = lambda x: x / (1.0 - (-math.expm1(-x)) / x)                           # noqa: E731
+        print("    ν = %-6g：`‖𝒜‖_F` %.6f（式 %.6f）｜強制性：一様な場が在る %.4e・無い %.4e（`μ` %.4e）｜回数の上の見積り：1e-6 で %d・1e-10 で %d｜重み G：q = 1・16・256 で %.3f・%.3f・%.3f"
+              % (nu, t0["nA"], r_, t1["coer"], t0["coer"], (-math.expm1(-nu)) / nu, math.ceil(math.log(1e-6) / math.log(t0["nA"])), math.ceil(math.log(1e-10) / math.log(t0["nA"])),
+                 g(nu), g(nu / 16.0), g(nu / 256.0)), flush=True)
+    print("(3) 模型（N = 32・m = 4・a = 0・q = 1。全ての段の最大）")
+    for ratio in (1e2, 1e3, 1e6):
+        for C in (0.25, 0.9):
+            B = P125.get(32, ratio, 4, C)
+            bm, am, em, om_, nm = 0.0, 0.0, 0.0, 0.0, 0.0
+            for k in range(B.nc):
+                sb, W, X, idx = model_sys(B, k)
+                bm, am = max(bm, float((sb.F / sb.m[0]).max())), max(am, float((sb.Fin / sb.m[0]).max()))
+                em, om_ = max(em, float((sb.F * X).max())), max(om_, float((1.0 - W).max()))
+                nm = max(nm, norms(*outer_map(B, k, 1))[0])
+            print("    密度比 %.0e・C = %-4g：b の最大 %.6f｜a の最大 %.4g｜η̄ %.4f｜ω̄ %.4f｜`√(η̄ω̄)` %.4f｜`‖𝒜‖_F` %.4f" % (ratio, C, bm, am, em, om_, math.sqrt(em * om_), nm), flush=True)
+
+
 if __name__ == "__main__":
-    entry12(tools, main, {"steps": measure_steps, "rate": measure_rate}, PRED, TOOLS, __file__)
+    entry12(tools, main, {"steps": measure_steps, "rate": measure_rate, "thin": measure_thin}, PRED, TOOLS, __file__)
