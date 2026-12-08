@@ -258,5 +258,35 @@ def measure_line():
         _row("線 (%s)" % arm, ns, [lnn(n, arm).parts() for n in ns])
 
 
+def lead_formula(n, p, q, xi0, xi1, r, c0, g2):
+    """121.2 節の式（道 X の順 155）：本来の読みの点で 1 次式に厳密な、対称な質量の行列なら、`F*(w)ᵀδ(u)` の主な項は、行列のほかの成分に依らず
+    `(h²/12) ∫_Γ (J_w·n) [f_u/β] ds`。w = u・製造解 `u = V(ψ)G(w)`（`βV′ = sin 2πψ + c0`）では、
+    `(h²/12)(p² + q²)² 2π ⟨G²⟩ (1 − 1/r) [cos(2πξ₀)(sin(2πξ₀) + c0) − cos(2πξ₁)(sin(2πξ₁) + c0)]`。"""
+    k = lambda xi: math.cos(2 * math.pi * xi) * (math.sin(2 * math.pi * xi) + c0)          # noqa: E731
+    return (1.0 / n) ** 2 / 12.0 * (p * p + q * q) ** 2 * 2 * math.pi * g2 * (1.0 - 1.0 / r) * (k(xi0) - k(xi1))
+
+
+def measure_lead():
+    """測るだけ（道 X の順 155。121.2 節）：`T1 × F*ᵀMF*`（＝ `F*ᵀδ`）÷ 式の値。線 (MI)（N = 80〜528）と、斜め（N = 48〜144）。"""
+    ex1 = P149.line(80, "MI").ex
+    ns = (80, 144, 208, 272, 528)
+    rat = []
+    for n in ns:
+        pp = lnn(n, "MI").parts()
+        rat.append(pp["T1"] * pp["en"] / lead_formula(n, 1, 0, P149.XI0, P149.XI1, P149.RATIO, ex1.c0, 1.0))
+    print("    線 (MI)：`F*ᵀδ` ÷ 式の値 %s（N = %s）" % ("・".join("%.4f" % v for v in rat), "・".join(str(n) for n in ns)), flush=True)
+    ns = (48, 80, 112, 144)
+    rat, val = [], []
+    for n in ns:
+        o = ob(n)
+        g, ex = o.cc.g, o.cc.ex
+        pp = o.parts()
+        fm = lead_formula(n, g.p, g.q, g.xi0, g.xi1, g.r, ex.c0, ex.cm ** 2 + 0.5)
+        rat.append(pp["T1"] * pp["en"] / fm)
+        val.append((pp["T1"] * pp["en"], fm))
+    print("    斜め：`F*ᵀδ` %s｜式の値 %s｜比 %s（N = %s）" % ("・".join("%+.4e" % v[0] for v in val), "・".join("%+.4e" % v[1] for v in val),
+                                                 "・".join("%.4f" % v for v in rat), "・".join(str(n) for n in ns)), flush=True)
+
+
 if __name__ == "__main__":
-    entry12(tools, main, {"terms": measure_terms, "line": measure_line}, PRED, TOOLS, __file__)
+    entry12(tools, main, {"terms": measure_terms, "line": measure_line, "lead": measure_lead}, PRED, TOOLS, __file__)
