@@ -305,9 +305,23 @@ def test_not_finite_raises_at_once(monkeypatch):
             x[0] = np.nan
             return x
     monkeypatch.setattr(A.spla, "splu", Bad)
-    with pytest.raises(A.StageSolveError, match="not finite"):
+    with pytest.raises(A.StageSolveError, match="^not finite"):     # the iterate's own check, not the residual's
         S.solve(u, 0.5 * tau, 1.0, 1.0, u)
     assert S.its == 1
+
+
+def test_residual_not_finite_raises(monkeypatch):
+    """The iterate is finite but its residual is not (the advecting operator overflows after the update)."""
+    S, u, tau = _setup()
+    real, calls = A.adv_sp, [0]
+
+    def adv(O, F, form):
+        calls[0] += 1
+        m = real(O, F, form)
+        return m * np.inf if calls[0] == 2 else m
+    monkeypatch.setattr(A, "adv_sp", adv)
+    with pytest.raises(A.StageSolveError, match="^residual not finite"):
+        S.solve(u, 0.5 * tau, 1.0, 1.0, u)
 
 
 def test_small_update_is_not_enough(monkeypatch):
@@ -377,3 +391,8 @@ def test_solve_check():
     h3 = {"solve": {"x": dict(good, max_res=2e-11)}}
     assert not A.solve_check(h3, t, o, r)["ok"]
     assert not A.solve_check({}, {}, {}, {})["ok"]
+
+
+def test_space_row_records_the_solves():
+    rec = A.space_one(("s", 8, 2))
+    assert rec["solve"]["solves"] == 2 * 2 and 0 < rec["solve"]["max_res"] <= A.RES_TOL and rec["solve"]["max_its"] >= 1
