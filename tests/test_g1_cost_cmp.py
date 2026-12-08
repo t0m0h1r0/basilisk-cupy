@@ -133,3 +133,30 @@ def test_main_small(monkeypatch):
         assert CC.main([os.path.join(d, "runs"), out]) == 2                          # the output exists
     finally:
         shutil.rmtree(d)
+
+
+def test_n64_needs_leave(monkeypatch):
+    """E's 4th addition: N = 64 only with --allow-64 (the ladder's nmax), the default stops at 48."""
+    assert CC.NMAX_PLAIN == 48 and CC.settings(CC.NMAX_PLAIN)["NS"][-1] == 48 and CC.settings(64)["NS"][-1] == 64
+    got = []
+    monkeypatch.setattr(CC, "tools", lambda: ({"t": True}, {}))
+    monkeypatch.setattr(CC, "ladder", lambda runner, store, nmax, log=None: got.append(nmax) or {})
+    monkeypatch.setenv("COST_INLINE", "1")
+    d = tempfile.mkdtemp()
+    try:
+        assert CC.main([os.path.join(d, "r1"), os.path.join(d, "o1.json")]) == 0
+        assert CC.main([os.path.join(d, "r2"), os.path.join(d, "o2.json"), "--allow-64"]) == 0
+        assert got == [48, 64]
+        assert json.load(open(os.path.join(d, "o1.json")))["not_reached_smallest"] == {"ccdd": True, "cd": True}
+    finally:
+        shutil.rmtree(d)
+
+
+def test_tool_row_rec605_is_exact(monkeypatch):
+    """The tool row compares the ccdd arm's error with the record bit for bit (a near value fails)."""
+    u, _ = AN.run(6, 4, "S-a")
+    e = float(np.abs(u - AN.exact(6, AN.T_END)).max())
+    monkeypatch.setattr(CC, "REC_605", {"n": 6, "s": 4, "error": e})
+    assert CC.tools()[0]["rec605"] is True
+    monkeypatch.setattr(CC, "REC_605", {"n": 6, "s": 4, "error": e * (1 + 1e-12)})
+    assert CC.tools()[0]["rec605"] is False
