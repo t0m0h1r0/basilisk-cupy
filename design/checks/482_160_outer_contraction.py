@@ -5,6 +5,7 @@
 道具の行（`--tools`）
   (K1) 行列の作りの既知の答え：密度比 1e2・q = 4・C = 1/4 の `I − A_c R` の最小の特異値（全ての段の最小）が、112.2 節の記録 6.158e-01 と ±0.1 %。
   (K2) ノルムの物差し：`𝒜` を恒等写像に替えると 1.000（線の端）、2 倍の写像で 2.000。入る流束が 0 の制御体積は、c を持たない（数を印字）。
+  (K3) 拘束を外した鎖（圧力の無い時）の `‖𝒜‖_F` が、式 `max √(F_out/F_in)(1 − W)` に一致（128.1 節）。
   (S1 感度) 重みを外した（ふつうの 2 ノルムの）`‖𝒜‖` は、重みつきの値と違う（重みが効いている事）：密度比 1e3・q = 4 で、相対の差 > 1e-3。
 見込み：下の PRED（定理からの堅い行 1 本）。ノルムの値そのもの（1 にどれだけ近いか）の見込みは、置かない（測るだけの行）。
 """
@@ -60,20 +61,31 @@ def norms(Ac, R, Fin, weighted=True):
     return float(np.linalg.norm(A, 2)), float(np.abs(np.linalg.eigvals(A)).max()), len(idx)
 
 
-def scan(ratio, q, C):
-    """全ての段の最大：(重みつきのノルム, スペクトル半径)。"""
-    B = P125.get(32, ratio, 4, C)
-    nm, sr = 0.0, 0.0
+def free_rate(B, k):
+    """拘束を外した鎖（圧力の無い時）の `‖𝒜‖_F`：`⟨u_i⟩ = (1 − W_i) c_i` なので、ちょうど `max_i √(F_out,i/F_in,i) (1 − W_i)`（128.1 節）。返す：(式の値, 行列から出した値)。"""
+    sb = P128.Sub(B, k, 1)
+    W, _W2, _X = P127.coef(sb.m[0], sb.m[1], sb.Fin, sb.F)
+    idx = sb.Fin > 0
+    form = float((np.sqrt(sb.F[idx] / sb.Fin[idx]) * (1.0 - W[idx])).max())
+    mat = norms(np.diag(1.0 - W), sb.R, sb.Fin)[0]
+    return form, mat
+
+
+def scan(ratio, q, C, n=32, m=4):
+    """全ての段の最大：(重みつきのノルム, スペクトル半径, 拘束を外した鎖の式の値)。"""
+    B = P125.get(n, ratio, m, C)
+    nm, sr, fr = 0.0, 0.0, 0.0
     for k in range(B.nc):
         a, b, _n = norms(*outer_map(B, k, q))
-        nm, sr = max(nm, a), max(sr, b)
-    return nm, sr
+        nm, sr, fr = max(nm, a), max(sr, b), max(fr, free_rate(B, k)[0])
+    return nm, sr, fr
 
 
 TOOLS = {
     "K1": {"長さ": "N = 32、密度比 1e2、q = 4、C = 1/4、全ての段"},
     "K2": {"長さ": "該当しない：物差し"},
     "S1 感度": {"長さ": "N = 32、密度比 1e3、q = 4、C = 1/4、1 つの段"},
+    "K3": {"長さ": "N = 32、密度比 1e3、C = 1/4、全ての段"},
 }
 
 PRED = {
@@ -116,6 +128,9 @@ def tools():
     w_, u_ = norms(Ac, R, Fin)[0], norms(Ac, R, Fin, weighted=False)[0]
     ok["S1 感度"] = abs(u_ / w_ - 1.0) > 1e-3
     print("(S1 感度) 密度比 1e3・q = 4 の 1 つの段：重みつきのノルム %.4f、重みを外したノルム %.4f（違う：重みが効いている）  %s" % (w_, u_, "当たり" if ok["S1 感度"] else "外れ"))
+    d3 = max(abs(f_ - m_) for f_, m_ in (free_rate(B3, k) for k in range(B3.nc)))
+    ok["K3"] = d3 <= 1e-12
+    print("(K3) 拘束を外した鎖：式 `max √(F_out/F_in)(1 − W)` と、行列から出した `‖𝒜‖_F` の差（密度比 1e3・全ての段の最大）%.1e  %s" % (d3, "当たり" if ok["K3"] else "外れ"))
     return ok
 
 
@@ -126,7 +141,7 @@ def main():
     keys = list(PRED)
     worst = 0.0
     for (ratio, q, C) in COMBOS:
-        nm, sr = scan(ratio, q, C)
+        nm, sr, _fr = scan(ratio, q, C)
         worst = max(worst, nm)
         print("    密度比 %.0e・q = %-2d・C = %-4g：`‖𝒜‖_F` の最大（全ての段）%.6f｜スペクトル半径の最大 %.6f" % (ratio, q, C, nm, sr), flush=True)
     res = {keys[0]: worst <= 1.0 + 1e-9}
@@ -142,5 +157,20 @@ def measure_steps():
         print("    段 %d：`‖𝒜‖_F` %.6f、スペクトル半径 %.6f、c を持つ制御体積 %d 個" % (k, a, b, n), flush=True)
 
 
+def measure_rate():
+    """測るだけ（128 節）：`‖𝒜‖_F` の最大（全ての段）の、刻み C・格子 N・擾乱の波数 m への依り方。密度比 1e3・q = 1。並べる物：拘束を外した鎖の式の値と、
+    内部の制御体積（a = b = C）の式 `1 − (1 − e^{−C})/C`。"""
+    import math
+    for C in (1.0 / 32, 1.0 / 16, 0.125, 0.25, 0.5, 0.9):
+        nm, sr, fr = scan(1e3, 1, C)
+        print("    C = %-7.5g（N = 32・m = 4）：`‖𝒜‖_F` %.6f｜スペクトル半径 %.6f｜拘束を外した鎖の式 %.6f｜`1 − (1 − e^{−C})/C` %.6f" % (C, nm, sr, fr, 1.0 - (-math.expm1(-C)) / C), flush=True)
+    for n in (16, 32, 64):
+        nm, sr, fr = scan(1e3, 1, 0.25, n=n)
+        print("    N = %-3d（C = 1/4・m = 4）：`‖𝒜‖_F` %.6f｜スペクトル半径 %.6f｜拘束を外した鎖の式 %.6f" % (n, nm, sr, fr), flush=True)
+    for m in (2, 4, 8):
+        nm, sr, fr = scan(1e3, 1, 0.25, m=m)
+        print("    m = %d（C = 1/4・N = 32）：`‖𝒜‖_F` %.6f｜スペクトル半径 %.6f｜拘束を外した鎖の式 %.6f" % (m, nm, sr, fr), flush=True)
+
+
 if __name__ == "__main__":
-    entry12(tools, main, {"steps": measure_steps}, PRED, TOOLS, __file__)
+    entry12(tools, main, {"steps": measure_steps, "rate": measure_rate}, PRED, TOOLS, __file__)
