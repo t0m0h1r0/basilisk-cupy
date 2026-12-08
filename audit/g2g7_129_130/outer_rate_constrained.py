@@ -38,7 +38,7 @@ def trial(nc,r,scale,through=False):
     else: Z=rng.normal(size=(nc,r))
     K0=MM(Z.T,np.diag(1/X),Z)
     Pi=MM(Z,np.linalg.solve(K0,MM(Z.T,np.diag(1/X))))       # v = Pi b0
-    R=(np.transpose(F)/Fin[:,None]                              # (R v)_i = Σ_k F[k,i] v_k / Fin_i
+    R=np.transpose(F)/Fin[:,None]                              # (R v)_i = Σ_k F[k,i] v_k / Fin_i
     A=MM(R,Pi,np.diag(om))                               # c -> c'
     D=np.sqrt(Fin); nA=np.linalg.norm(MM(np.diag(D),A,np.diag(1/D)),2)
     # 内の連立
