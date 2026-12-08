@@ -1,0 +1,16 @@
+{
+ "commit": "5ad9645ae3cd60b297490f5c81e9e0965f386d19",
+ "script": "prototypes/g1/advect_nonlinear.py",
+ "command": "python -u -m prototypes.g1.advect_nonlinear <runs> <out>（OMP・OPENBLAS 4、WORKERS 2、spawn、CaseStore）",
+ "python": "3.13.5",
+ "numpy": "2.5.5",
+ "scipy": "1.18.1",
+ "approval": "#145 7518098084（F）",
+ "ok": {
+  "C": "7517983633",
+  "E": "7518054995"
+ },
+ "memory_check": "available 49 GB >= 8 GB",
+ "purpose": "#599 の最小の流し直し：直した判定で、語の行を作った段の解きの残差を記録に（評価の範囲は誤った収束を正しく落とす側だけ）",
+ "launched": 1796735688.6918128
+}
