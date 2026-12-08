@@ -17,7 +17,7 @@ for _ in range(200):
     u0,c=rng.normal(),rng.normal()
     W=W_closed(a,b)
     dm=max(dm,abs(avg_u(a,b,u0,c,0)-(W*u0+(1-W)*c)))
-    dx=max(dx,abs((avg_u(a,b,u0,c,1)-avg_u(a,b,u0,c,0))+(1-W)/a))
+    dx=max(dx,abs((avg_u(a,b,u0,c,1)-avg_u(a,b,u0,c,0))-(1-W)/a))
 print("(1) <u> の式との差 %.2e ，力への応答 -(1-W)/a との差 %.2e"%(dm,dx))
 # (2) 結ばれた組：u_i = z_i y。時刻ごとに解いた形 vs 形 P を、D の閉じた式と比べる
 def G(a,b): return a/(1-W_closed(a,b))
@@ -47,11 +47,4 @@ for _ in range(100):
     dmax[0]=max(dmax[0],abs(resolved_ode(z,m0,a,b,c,y0)-(y0+(cbar-y0)*ae/G(ae,be))))
     dmax[1]=max(dmax[1],abs(formP(z,m0,a,b,c,y0)-(y0+(cbar-y0)*ae/Gbar)))
 print("(2) 結ばれた組（乱数 100 組）：時刻ごと −D の式 %.2e ，形 P −D の式 %.2e"%tuple(dmax))
-# (3) G の展開（記号計算）と 2 本の線
-a,b,e=sy.symbols('a b e',positive=True)
-al,be_=sy.symbols('alpha beta',positive=True)
-s=al-be_
-Wexp=(1-(1+e*s)**(-be_/s))/(e*be_)   # a=e*alpha,b=e*beta :  W(a,b)
-Gs=sy.series(e*al/(1-Wexp),e,0,3).removeO()
-D_claim=2+(4*e*al-2*e*be_)/3-(e*al-2*e*be_)*(2*e*al-e*be_)/18
-print("(3) G の 2 次までの展開と D の式の差:",sy.simplify(sy.expand(Gs-D_claim)))
+# (3) G の展開は G_expansion_mp.py（多倍長）で確かめた。記号計算の試みは級数の扱いの誤りで外れたので、ここには置かない
