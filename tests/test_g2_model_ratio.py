@@ -172,3 +172,20 @@ def test_model_rows_fake_march():
     assert r["D_pi"][0.25] == pytest.approx(4e-3 * 0.25 * (1 - 1 / 256))
     assert set(r["E"]) == {(q, C) for q in M.QS + (M.QREF,) for C in M.CE}
     assert set(r["dQ"]) == set(M.CF + (M.CF[-1] / 2,))
+
+
+def test_load_d_restores_sys_path():
+    """D's scripts insert the design checkout first on sys.path; load_d restores it (a failing load too)."""
+    import sys
+    before = list(sys.path)
+    d = tempfile.mkdtemp()
+    try:
+        with pytest.raises(RuntimeError):
+            M.load_d(d)
+        assert sys.path == before
+    finally:
+        shutil.rmtree(d)
+    real = os.environ.get("G2_DCODE", "")                                        # D's checks at the design commit, if given
+    if real and os.path.isdir(real):
+        M.load_d(real)
+        assert sys.path == before

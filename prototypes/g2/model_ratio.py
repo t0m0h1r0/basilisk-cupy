@@ -75,12 +75,16 @@ def load_d(d):
     bad = [f for f, (ok, _) in check_dcode(d).items() if not ok]
     if bad:
         raise RuntimeError("D の台本のファイルが commit %s の物と違う：%s" % (DCOMMIT[:7], bad))
-    for p in (d, os.path.dirname(os.path.dirname(d))):
-        if p not in sys.path:
-            sys.path.insert(0, p)
-    spec = importlib.util.spec_from_file_location("d482_133", os.path.join(d, "482_133_band_pressure_theory.py"))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
+    saved = list(sys.path)                        # D's scripts put the design checkout first on sys.path: restored
+    try:                                           # after loading (else this package's own `prototypes` is shadowed,
+        for p in (d, os.path.dirname(os.path.dirname(d))):          # e.g. in spawned workers)
+            if p not in sys.path:
+                sys.path.insert(0, p)
+        spec = importlib.util.spec_from_file_location("d482_133", os.path.join(d, "482_133_band_pressure_theory.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    finally:
+        sys.path[:] = saved
     return mod, mod.P129
 
 
