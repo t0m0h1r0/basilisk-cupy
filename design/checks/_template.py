@@ -564,6 +564,23 @@ def _cite_bad(lines):
     return out
 
 
+PLACE_SIDE = ("重い", "軽い", "満ち")
+
+
+def _place_bad(lines):
+    """場所の読み（添字・列のずれ `j = …` が、重い側か・軽い側か・満ちる列か）を言う行のうち、**台本の配置の印字**を名指していない物
+    （#422 の F 7535008971・D の #482 7534995908：#518 の 129.5 節で、`march` の戻り値が 1 セル戻した座標である事を、その台本を開かずに、別の台本の注の行から読み、列の読みが 1 つずれた。
+    「台本の行を引く」決まりは、引いた行が、その量を返す関数の行かどうかまでは見ない）。その行に「印字」（測るだけの行・道具の行が出した、配置の印字）が無ければ、数える。
+    取り消し線（~~）の中だけに在る行は数えない。**見ない事**：印字の中身が、その読みと合っているか（合わせるのは、書く側と、監修の照らし）。"""
+    import re
+    out = []
+    for ln in lines:
+        bare = re.sub(r"~~.*?~~", "", ln)
+        if re.search(r"(j\s*=\s*[−\-+]?\s*\d|添字)", bare) and any(w in bare for w in PLACE_SIDE) and "印字" not in bare:
+            out.append(ln)
+    return out
+
+
 def _ref_bad(k, v, tool_notes):
     """entry11 の欄「参照」の確かめ。悪い所が在れば、その文。無ければ None。"""
     r = v.get("参照", None) if isinstance(v, dict) else None
@@ -699,6 +716,13 @@ def _push(branch, pr, window=120.0):
     if bad:
         print("push しない（足した行に、設定を当てていない「立たない・できない・両立しない・消せない・無い（命題・補題・定理・系 N）」が %d 行）。その行に「設定：<引いた命題の設定の全ての項>」と、"
               "いまの対象がそれを満たすか（「当たる」「当たらない」）を書く：" % len(bad))
+        for ln in bad[:5]:
+            print("  " + ln[:160])
+        sys.exit(1)
+    bad = _place_bad(added)
+    if bad:
+        print("push しない（足した行に、配置の印字を名指していない、場所の読み〔添字・`j = …` と、重い・軽い・満ちる〕が %d 行）。その量を返す台本に、配置の印字（どの添字が重いか、など）を出させ、"
+              "行に「印字」として名指す：" % len(bad))
         for ln in bad[:5]:
             print("  " + ln[:160])
         sys.exit(1)
@@ -1122,6 +1146,22 @@ def _selftest():
         wired = "_cite_bad(added)" in inspect.getsource(_push)                # E の変異の生き残り 2：規則が push に繋がっている事
         good = good and wired
         print("  命題を引く行・規則が `_push` に繋がっている：%s  %s" % (wired, "当たり" if wired else "外れ"))
+        v129 = ("場所の取り方は、台本 `482_126_fast_variable.py` の測るだけの行 `where`（431〜445 行）と同じ：前の縁 ＝ 列 `3N/8 + 1` の ±2 個（j = −2〜+2）。v の線では、列 `3N/8` が"
+                "「始めの帯の前の縁の 1 つ先」（同じ台本の 249 行の注）：**j = −2 ＝ 始めの帯の前の縁の列（重い）、j = −1 ＝ この 1 セルの間に満ちる列**")
+        rowsP = (("既知の違反：129.5 節の、直す前の行", [v129], 1),
+                 ("配置の印字を名指した行", ["- 戻り値の座標での質量は、始めの質量（行 `where` の印字：v の線の重い添字 4〜11）。⇒ j = −2（添字 11）＝ この 1 セルの間に満ちた制御体積"], 0),
+                 ("添字と「軽い」で、印字が無い", ["- 添字 12 は、帯の前の 1 つ先の軽いセル。"], 1),
+                 ("場所の語の無い「j = 」（面の番号の置き方）", ["- 内部の面 j = 0〜n − 2（制御体積 j と j + 1 の間）。"], 0),
+                 ("「重い」だけ（添字・j が無い）", ["- 重い制御体積から重い流体が出る時は、μ ≥ ½。"], 0),
+                 ("取り消し線の中だけ", ["- ~~j = −2 ＝ 始めの帯の前の縁の列（重い）~~（直し：129.5 節）"], 0))
+        for nm, lines, want in rowsP:
+            got = len(_place_bad(lines))
+            ok = got == want
+            good = good and ok
+            print("  場所の読みの行・%s：止まる行 = %d  %s" % (nm, got, "当たり" if ok else "外れ"))
+        wired = "_place_bad(added)" in inspect.getsource(_push)
+        good = good and wired
+        print("  場所の読みの行・規則が `_push` に繋がっている：%s  %s" % (wired, "当たり" if wired else "外れ"))
         got = rlab((0.5, 0.25, 0.125, 0.0625), [8.0, 2.0, 1.0])
         ok = got == "(1/2→1/4→1/8) 4.00・(1/4→1/8→1/16) 2.00"
         good = good and ok
