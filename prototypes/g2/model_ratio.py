@@ -18,8 +18,9 @@ E^q(C)         |x(C, q) - x_ref|                 (C in CE only: the reference's 
 S^q(C)         |x(C, q) - x(C/2, q)|
 D^q(C)         |x(C, q) - x(C, QREF)|
 Lines fixed before the run: see LINES and the readers below (each names the spec row).
-Usage: python -m prototypes.g2.model_ratio --tools --dcode <dir>          (T1 .. T5, one process per density ratio)
-       python -m prototypes.g2.model_ratio <runs dir> <out.json> --dcode <dir>
+Usage: python -m prototypes.g2.model_ratio --tools --dcode <dir> [--store <dir>]   (T1 .. T7, one process per config)
+       python -m prototypes.g2.model_ratio <runs dir> <out.json> --dcode <dir> [--store <dir>]
+       (--store: the configurations' results kept under the code key; the run reads back what --tools computed)
 """
 
 from __future__ import annotations
@@ -34,7 +35,11 @@ import time
 
 import numpy as np
 
+from prototypes import roundline as RL
+
 DCOMMIT = "afc378d74341adbc4065b0568e7201b0b8740272"
+MARCH_M_SOURCE = {"commit": "92feead1e08cfff021499af0b4201152c1df3ffb", "file": "482_133_band_pressure_theory.py",
+                  "sha256": "c75095917a7881e527e2be7ba974d31ad7d88f5ed9cf28db38bc5e955f792259"}   # march_m written as there
 DFILES = {
     "_template.py": "e885796e0f9e0beb001e69e663b11dd271ae6b98cee206650e0cdeb44a386bce",
     "482_125_source.py": "56d29313c443191251fab8d822a2417ce8c5d58e9d0a2f39dbfa738d43d0e13e",
@@ -45,15 +50,20 @@ DFILES = {
     "482_133_band_pressure_theory.py": "41ae05bbeeee1eb61f10d84560fe0d2b44c233433c587df031be6aeb3e8de629",
 }
 RHOS = (1e2, 1e3, 1e4, 1e5, 1e6)
+NGRID = 32
+CONFIGS = tuple((rho, 4) for rho in RHOS) + ((1e3, 2), (1e5, 2))   # (rho, m): m = 2 added (A 7534798983 2)
+REGIONS = ("front", "back", "far")
 QS = (1, 4, 16, 64, 256)
-QREF, QCHK = 256, 1024
+QREF, QCHK = 1024, 4096                               # F 7534844208: (b) the reference raised from 256
 CS = tuple(2.0 ** -k for k in range(2, 11))          # 2^-2 .. 2^-10 (S, E2 use C/2 down to 2^-11)
 CE = (0.25, 0.125, 0.0625, 0.03125)                   # the columns using x_ref (2, 3a, 4) and T1 for them
 CF = tuple(2.0 ** -k for k in range(2, 9))            # f_inf / K2 readings and T1 for them: 2^-2 .. 2^-8
+CK = CF                                               # K2's C range (F 7534844208 (c): narrowed only if E and D agree)
 CREF = 2.0 ** -10
 LINES = {"f_side": 10.0, "f_ratio": (1.8, 2.3), "k_ratio": (3.6, 4.4), "theta": 0.8, "eps_a": 0.1, "eps_b": 0.40,
-         "g2": 3.3, "opposite": 4.4, "s_b": 0.1, "t1": 0.1, "t2": 0.005, "t3": 0.1, "t5": 1e-12, "estar": 1.1,
-         "c_cost": 0.125, "cp_min": 2.0 ** -8}
+         "g2": 3.3, "opposite": 4.4, "s_b": 0.1, "t1": 0.1, "t2": 0.005, "t3": 0.1, "estar": 1.1, "far_spread": 0.1,
+         "t7_differ": 1e-3,
+         "c_cost": 0.125, "cp_min": 2.0 ** -8, "t6": 0.02}
 T2_TABLE = {1e3: (4.37e-03, 4.21e-03, 4.57e-03, 5.12e-03), 1e5: (1.11e-03, 1.01e-03, 9.13e-04, 8.42e-04)}  # 99.2, C in CE
 WORDS = {"b_ok": "模型（この配置）の中で、√密度比の型と合う", "b_no": "合わない（傾き %.3f）", "b_undecided": "決められない（幅が線をまたぐ）",
          "unread": "読めない", "unread_ref": "読めない（参照）", "unread_fine": "読めない（細かい側に届かない）"}
@@ -88,11 +98,58 @@ def load_d(d):
     return mod, mod.P129
 
 
-class Model:
-    """The quantities of one density ratio over D's march (cached by D's own _SOL)."""
+def region_masks(n=NGRID):
+    """D 7534515595 (as 482_133 measure_far at 92feead): columns j of the 4 blocks of N; the front edge column 3N/8 + 1
+    and the back edge column N/8 + 1 after one cell; near = distance <= 2; far = distance >= 4 from both, outside the
+    band (columns N/8 .. 3N/8)."""
+    jf, jb = 3 * n // 8 + 1, n // 8 + 1
+    dist = lambda j, j0: min((j - j0) % n, (j0 - j) % n)                         # noqa: E731
+    out = np.array([not (n // 8 <= j < 3 * n // 8 + 1) for j in range(n)])
+    return {"front": np.array([dist(j, jf) <= 2 for j in range(n)]),
+            "back": np.array([dist(j, jb) <= 2 for j in range(n)]),
+            "far": np.array([dist(j, jf) >= 4 and dist(j, jb) >= 4 for j in range(n)]) & out}
 
-    def __init__(self, march, rho):
-        self.march, self.rho = march, rho
+
+def regional(v, n=NGRID):
+    """{region: {"all", "u", "v"}}: the root of the sum of squares over the region's columns (u: the first 2N, v: the
+    last 2N of the vector of length 4N)."""
+    mk = region_masks(n)
+    sq = (np.asarray(v) ** 2).reshape(4, n)
+    out = {}
+    for name, m in mk.items():
+        out[name] = {"all": math.sqrt(float(sq[:, m].sum())), "u": math.sqrt(float(sq[:2, m].sum())),
+                     "v": math.sqrt(float(sq[2:, m].sum()))}
+    return out
+
+
+def r_poisson(m, n=NGRID):
+    """The discrete Poisson factor per cell for the wave number m: the smaller root of r + 1/r = 4 - 2 cos(2 pi m / n)."""
+    return math.exp(-math.acosh(2.0 - math.cos(2.0 * math.pi * m / n)))
+
+
+def march_m(P129, m, n=NGRID, ic="L"):
+    """As D's 482_133 march_m (92feead): P129.march with the wave number m, its own cache keyed with m (D's P129.march
+    caches without m)."""
+    cache = {}
+
+    def march(rho, C, form, q=1):
+        key = (rho, C, form, q)
+        if key not in cache:
+            B = P129.P125.get(n, rho, m, C)
+            g = np.sqrt(B.mass(0)) * B.x0(ic)
+            n0 = float(np.linalg.norm(g))
+            for k in range(B.nc):
+                g = P129.gmap(B, k, form, q, None) @ g
+            cache[key] = B.Sb @ g / n0
+        return cache[key]
+    return march
+
+
+class Model:
+    """The quantities of one configuration (rho, m) over a march (rho, C, form, q)."""
+
+    def __init__(self, march, rho, m=4):
+        self.march, self.rho, self.m = march, rho, m
 
     def x(self, C, q):
         return self.march(self.rho, C, "P") if q == 1 else self.march(self.rho, C, "Ppi", q)
@@ -101,24 +158,35 @@ class Model:
         return float(np.linalg.norm(a - b))
 
     def rows(self):
-        """Every quantity the readings use (the ladder of one density ratio)."""
-        r = {"rho": self.rho, "D_pi": {}, "E2": {}, "E": {}, "S": {}, "Dq": {}, "dQ": {}}
-        xr = self.x(CREF, QREF)
+        """Every quantity the readings use (the ladder of one configuration), with the regional parts."""
+        r = {"rho": self.rho, "m": self.m, "D_pi": {}, "E2": {}, "E": {}, "S": {}, "Dq": {}, "dQ": {},
+             "reg": {"E": {}, "E2": {}, "S": {}, "Dq": {}}}
+        xr, xr2 = self.x(CREF, QREF), self.x(CREF, QCHK)
         for C in CS:
             r["D_pi"][C] = self.n(self.x(C, 1), self.x(C, QREF))
             r["E2"][C] = self.n(self.x(C, QREF), self.x(C / 2, QREF))
             for q in QS:
                 r["S"][(q, C)] = self.n(self.x(C, q), self.x(C / 2, q))
                 r["Dq"][(q, C)] = self.n(self.x(C, q), self.x(C, QREF))
+                r["reg"]["S"][(q, C)] = regional(self.x(C, q) - self.x(C / 2, q))
+                r["reg"]["Dq"][(q, C)] = regional(self.x(C, q) - self.x(C, QREF))
         for C in CE:
             for q in QS + (QREF,):
                 r["E"][(q, C)] = self.n(self.x(C, q), xr)
+                r["reg"]["E"][(q, C)] = regional(self.x(C, q) - xr)
+                r["reg"]["E2"][(q, C)] = regional(self.x(C, q) - xr2)
         for C in CF + (CF[-1] / 2,):                    # T1 for D_pi (C in CF) and E2 (C and C/2 in CF + 2^-9)
             r["dQ"][C] = self.n(self.x(C, QREF), self.x(C, QCHK))
-        r["ref_dQ"] = self.n(xr, self.x(CREF, QCHK))
+        r["ref_dQ"] = self.n(xr, xr2)
         r["ref_dC"] = self.n(xr, self.x(CREF / 2, QREF))
         r["t5"] = {C: self.n(self.x(C, 1), self.march(self.rho, C, "Ppi", 1)) / float(np.linalg.norm(self.x(C, 1)))
                    for C in (0.25, 0.03125)}
+        r["t5s"] = self.n(self.x(0.25, 1), self.x(0.25, 2)) / float(np.linalg.norm(self.x(0.25, 1)))  # E: T5 must see this
+        d = self.x(0.125, 1) - self.x(0.125, QREF)
+        col = np.sqrt((d ** 2).reshape(4, NGRID).sum(axis=0))
+        jf = 3 * NGRID // 8 + 1
+        prof = [float(col[(jf + k) % NGRID]) for k in range(4, 9)]
+        r["t6"] = {"ratios": [prof[i + 1] / prof[i] if prof[i] else None for i in range(4)], "r": r_poisson(self.m)}
         return r
 
 
@@ -128,9 +196,9 @@ def t1(r):
     L = LINES["t1"]
     e_min = min(r["E"][(q, C)] for q in QS for C in CE)
     d_min = min(r["D_pi"][C] for C in CF)
-    k_min = min(r["E2"][C] for C in CF)
+    k_min = min(r["E2"][C] for C in CK)
     dq_f = max(r["dQ"][C] for C in CF)
-    dq_k = max(max(r["dQ"][C], r["dQ"][C / 2]) for C in CF)
+    dq_k = max(max(r["dQ"][C], r["dQ"][C / 2]) for C in CK)
     return {"E": max(r["ref_dQ"], r["ref_dC"]) <= L * e_min, "f_inf": dq_f <= L * d_min, "K2": dq_k <= L * k_min,
             "values": {"ref_dQ": r["ref_dQ"], "ref_dC": r["ref_dC"], "E_min": e_min, "dQ_f": dq_f, "D_pi_min": d_min,
                        "dQ_k": dq_k, "E2_min": k_min}}
@@ -145,8 +213,21 @@ def t2(r):
     return {"ok": max(rel) <= LINES["t2"], "rel": rel}
 
 
+def t6(r):
+    """T6 (A 7534798983 3): the light-side column amplitude ratios (k = 4 .. 8 from the front edge) within +-2 % of r(m)."""
+    t = r["t6"]
+    return {"ok": all(x is not None and abs(x / t["r"] - 1.0) <= LINES["t6"] for x in t["ratios"]), **t}
+
+
 def t5(r):
-    return {"ok": max(r["t5"].values()) <= LINES["t5"], "values": r["t5"]}
+    """T5: P(1) vs P, the roundoff line from roundline (F 7534844208; #593), Line("matrix", ratio = rho, n = N), and the
+    quantity / line <= 0.1 (roundline.precheck)."""
+    line = RL.Line("matrix", ratio=r["rho"], n=NGRID)
+    v = max(r["t5"].values())
+    pre_ok, table = RL.precheck({"T5": (line, v)})
+    sens = r.get("t5s")
+    return {"ok": RL.ok(line, v) and pre_ok and sens is not None and not RL.ok(line, sens), "values": r["t5"],
+            "line": line.to_json(), "over_line": v / line.value, "sensitivity": {"P_vs_Ppi2": sens}}
 
 
 # ---------------------------------------------------------------- readings (the spec's rows)
@@ -164,7 +245,7 @@ def read_k2(r, finf_max):
     """K2: E2 / (3/4 C^2) at C in CF with E2(C) / E2(C/2) in [3.6, 4.4] and T3 (f_inf C / Q <= 0.1 E2)."""
     lo, hi = LINES["k_ratio"]
     cs, drop = [], []
-    for C in CF:
+    for C in CK:
         if not lo <= r["E2"][C] / r["E2"][C / 2] <= hi:
             continue
         if finf_max is not None and finf_max * C / QREF > LINES["t3"] * r["E2"][C]:
@@ -260,16 +341,39 @@ def cost_cp(e1, estar):
 
 
 # ---------------------------------------------------------------- jobs
+def code_key(dcode):
+    """The SHA-256 over this script and D's seven files (the store's key: a record of other code is never read)."""
+    h = hashlib.sha256(open(os.path.abspath(__file__), "rb").read())
+    for f in sorted(DFILES):
+        h.update(open(os.path.join(dcode, f), "rb").read())
+    return h.hexdigest()
+
+
 def ratio_job(args):
-    """One density ratio in its own process (1 thread): the ladder's quantities and the per-ratio tool rows."""
-    dcode, rho = args
+    """One configuration (rho, m) in its own process (1 thread): the ladder's quantities and the per-configuration
+    tool rows. With a store (a directory), the result is kept as <key>_<rho>_m<m>.pkl and read back by a later call of
+    the same code (the heavy reference Pi(4096) is computed once for --tools and the run)."""
+    import pickle
+    dcode, rho, m = args[:3]
+    store = args[3] if len(args) > 3 else None
+    path = os.path.join(store, "%s_%g_m%d.pkl" % (code_key(dcode)[:16], rho, m)) if store else None
+    if path and os.path.exists(path):
+        r = pickle.load(open(path, "rb"))
+        r["read_back"] = True
+        return r
     _, P129 = load_d(dcode)
     t0, c0 = time.perf_counter(), time.process_time()
-    r = Model(P129.march, rho).rows()
-    xr = P129.march(rho, CREF, "Ppi", QREF)
-    e1 = {C: float(np.linalg.norm(P129.march(rho, C, "P") - xr)) for C in CS if C >= LINES["cp_min"]}
+    mar = P129.march if m == 4 else march_m(P129, m)          # m = 4: D's own march (T2 reproduces D's table)
+    r = Model(mar, rho, m).rows()
+    xr = mar(rho, CREF, "Ppi", QREF)
+    e1 = {C: float(np.linalg.norm(mar(rho, C, "P") - xr)) for C in CS if C >= LINES["cp_min"]}
     r["E1_cost"] = e1
     r["wall_s"], r["cpu_s"] = time.perf_counter() - t0, time.process_time() - c0
+    r["read_back"] = False
+    if path:
+        tmp = path + ".tmp"
+        pickle.dump(r, open(tmp, "wb"))
+        os.replace(tmp, path)
     return r
 
 
@@ -284,7 +388,7 @@ def _jsonable(r):
     return conv(r)
 
 
-def tools(dcode, workers=5):
+def tools(dcode, workers=len(CONFIGS), store=None):
     """T1 .. T5 (one process per density ratio for T1 / T2 / T5; T4 in this process)."""
     from concurrent.futures import ProcessPoolExecutor
     import multiprocessing
@@ -296,17 +400,68 @@ def tools(dcode, workers=5):
         res = mod.tools()
         d_ok[name] = {k_: bool(v) for k_, v in res.items()}
     ok["T4"] = all(v for v, _ in sh.values()) and all(all(v.values()) for v in d_ok.values())
-    info["T4"] = {"sha": {f: s for f, (_, s) in sh.items()}, "d_tools": d_ok, "commit": DCOMMIT}
+    info["T4"] = {"sha": {f: s for f, (_, s) in sh.items()}, "d_tools": d_ok, "commit": DCOMMIT, "march_m_source": MARCH_M_SOURCE}
+    info["T7"] = t7(P129)
+    ok["T7"] = info["T7"]["ok"]
     with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn")) as ex:
-        rs = list(ex.map(ratio_job, [(dcode, rho) for rho in RHOS]))
-    info["T1"] = {"%g" % r["rho"]: t1(r) for r in rs}
-    info["T2"] = {"%g" % r["rho"]: t2(r) for r in rs if t2(r) is not None}
-    info["T5"] = {"%g" % r["rho"]: t5(r) for r in rs}
+        rs = list(ex.map(ratio_job, [(dcode, rho, m, store) for rho, m in CONFIGS]))
+    info["T1"] = {ckey(r): t1(r) for r in rs}
+    info["T2"] = {ckey(r): t2(r) for r in rs if r["m"] == 4 and t2(r) is not None}
+    info["T5"] = {ckey(r): t5(r) for r in rs}
+    info["T6"] = {ckey(r): t6(r) for r in rs}
+    ok["T6"] = all(v["ok"] for v in info["T6"].values())
     ok["T1"] = all(v["E"] and v["f_inf"] and v["K2"] for v in info["T1"].values())
     ok["T2"] = all(v["ok"] for v in info["T2"].values())
     ok["T5"] = all(v["ok"] for v in info["T5"].values())
     ok["T3"] = True                                   # T3 is applied per C inside read_k2 (dropped C recorded)
     return ok, info, rs
+
+
+def t7(P129):
+    """T7 (A 7534852125 3): A's march_m at m = 4 is bit for bit D's march (rho 1e3, C = 1/4, 1/32, q = 1, 16), and m = 2
+    differs from m = 4 (|x2 - x4| / |x4| >= 1e-3): the cache is keyed with m."""
+    m4, m2 = march_m(P129, 4), march_m(P129, 2)
+    same, differ = True, []
+    for C in (0.25, 0.03125):
+        for q in (1, 16):
+            form = "P" if q == 1 else "Ppi"
+            a, b = m4(1e3, C, form, q), (P129.march(1e3, C, "P") if q == 1 else P129.march(1e3, C, "Ppi", q))
+            same = same and bool(np.array_equal(a, b))
+            differ.append(float(np.linalg.norm(m2(1e3, C, form, q) - a) / np.linalg.norm(a)))
+    return {"ok": same and min(differ) >= LINES["t7_differ"], "same_bits": same, "differ": differ}
+
+
+def ckey(r):
+    return "%g_m%d" % (r["rho"], r["m"])
+
+
+def read_regions(r):
+    """The regional columns (D 7534515595): per (q, C) the region's E (two references), D^q, S and the halving ratio
+    of S per region; the far region's spread between the two references (|E_QREF - E_QCHK| / E_QREF); the column-1 rule per region."""
+    out = {"E": {}, "S": {}, "Dq": {}}
+    for (q, C), v in r["reg"]["E"].items():
+        w = r["reg"]["E2"][(q, C)]
+        row = {}
+        for g in REGIONS:
+            sp = abs(v[g]["all"] - w[g]["all"]) / v[g]["all"] if v[g]["all"] else None
+            row[g] = {"ref%d" % QREF: v[g], "ref%d" % QCHK: w[g], "spread": sp}
+            if g == "far" and not (sp is not None and sp <= LINES["far_spread"]):
+                row[g]["word"] = "読めない（基準に依る）"
+        out["E"]["%d_%g" % (q, C)] = row
+    for (q, C), v in r["reg"]["S"].items():
+        nxt = r["reg"]["S"].get((q, C / 2))
+        out["S"]["%d_%g" % (q, C)] = {g: {"value": v[g], "ratio": v[g]["all"] / nxt[g]["all"] if nxt and nxt[g]["all"] else None}
+                                      for g in REGIONS}
+    for (q, C), v in r["reg"]["Dq"].items():
+        out["Dq"]["%d_%g" % (q, C)] = v
+    out["order"] = {}
+    for q in QS:                                     # column 1's rule, region by region (A 7534852125 1)
+        for g in REGIONS:
+            cs = [C for C in CS if C * r["rho"] / q <= LINES["theta"] and (q, C / 2) in r["reg"]["S"]]
+            rat = {"%g" % C: r["reg"]["S"][(q, C)][g]["all"] / r["reg"]["S"][(q, C / 2)][g]["all"] for C in cs
+                   if r["reg"]["S"][(q, C / 2)][g]["all"]}
+            out["order"]["%d_%s" % (q, g)] = rat if len(rat) >= 2 else WORDS["unread_fine"]
+    return out
 
 
 def read_all(rs):
@@ -317,7 +472,9 @@ def read_all(rs):
         k = read_k2(r, f["max"] if f else None) if t["K2"] else None
         row = {"T1": t, "f_inf": f if f else WORDS["unread_ref"] if not t["f_inf"] else WORDS["unread"],
                "K2": k if k else WORDS["unread_ref"] if not t["K2"] else WORDS["unread"],
-               "order": {q: read_order(r, q) for q in QS}, "3b": read_3b(r)}
+               "order": {q: read_order(r, q) for q in QS}, "3b": read_3b(r),
+               "regions": read_regions(r) if t6(r)["ok"] else "読めない（場の形）",
+               "scope": "この配置（N = %d・a = 0・m = %d）・この基準（Pπ(Q)、Q = %d〔場所の欄は 1024 も〕、C_参 = 2⁻¹⁰）での観測" % (NGRID, r["m"], QREF)}
         if t["E"]:
             row["E"] = {"%d_%g" % qc: v for qc, v in r["E"].items()}
             row["3a"] = read_3a(r)
@@ -327,36 +484,39 @@ def read_all(rs):
         else:
             row["E"] = row["3a"] = row["cost_choice"] = WORDS["unread_ref"]
         if f and k:
-            per[r["rho"]] = ((f["min"], f["max"]), (k["min"], k["max"]))
+            if r["m"] == 4:
+                per[r["rho"]] = ((f["min"], f["max"]), (k["min"], k["max"]))
             row["q_star"] = qstar(r["rho"], f["max"], k["min"])
-        out["%g" % r["rho"]] = row
-    out["b"] = slope_b(per)
+        out[ckey(r)] = row
+    out["b"] = slope_b(per)                            # m = 4 (5 ratios); m = 2 has 2 ratios: no slope
     return out
 
 
 def cost_rows(P129, choices):
-    """Column 4's times (7529895810 6): after the ladder, one process, (i) and (ro) alternating, 3 times each; D's
-    cache cleared before every run so each run is computed; perf_counter / process_time; loadavg before / after."""
+    """Column 4's times (7529895810 6): after the ladder, one process, (i) and (ro) alternating, 3 times each; a fresh
+    cache before every run so each run is computed; perf_counter / process_time; loadavg before / after. choices: keyed
+    by ckey ("<rho>_m<m>")."""
     out = {}
-    for rho, ch in choices.items():
+    for key, ch in choices.items():
         if not isinstance(ch, dict) or ch["C_P"] is None or not isinstance(ch["q_eps_1_8"], int):
-            out[rho] = {"word": "届かない（比を作らない）", "choice": ch}
+            out[key] = {"word": "届かない（比を作らない）", "choice": ch}
             continue
+        rho, m = float(key.split("_m")[0]), int(key.split("_m")[1])
         runs = {"i": [], "ro": []}
         for _ in range(3):
             for arm, (C, form, q) in (("i", (ch["C_P"], "P", 1)), ("ro", (LINES["c_cost"], "Ppi", ch["q_eps_1_8"]))):
                 P129._SOL.clear()
+                mar = march_m(P129, m)                       # a fresh cache (same values as D's march at m = 4: T7)
                 l0 = open("/proc/loadavg").read().split()[:3]
                 t0, c0 = time.perf_counter(), time.process_time()
-                if form == "Ppi":
-                    P129.march(float(rho), C, "Ppi", q)
-                else:
-                    P129.march(float(rho), C, "P")
-                runs[arm].append({"wall": time.perf_counter() - t0, "cpu": time.process_time() - c0, "load": [l0, open("/proc/loadavg").read().split()[:3]]})
+                mar(rho, C, form, q)
+                runs[arm].append({"wall": time.perf_counter() - t0, "cpu": time.process_time() - c0,
+                                  "load": [l0, open("/proc/loadavg").read().split()[:3]]})
         steps = {"i": round(1 / ch["C_P"]), "ro": round(1 / LINES["c_cost"])}
-        out[rho] = {"choice": ch, "runs": runs, "steps": steps, "sub_solves": {"i": steps["i"], "ro": steps["ro"] * ch["q_eps_1_8"]},
+        out[key] = {"choice": ch, "runs": runs, "steps": steps, "sub_solves": {"i": steps["i"], "ro": steps["ro"] * ch["q_eps_1_8"]},
                     "wall_min": {a: min(x["wall"] for x in v) for a, v in runs.items()},
-                    "cpu_min": {a: min(x["cpu"] for x in v) for a, v in runs.items()}}
+                    "cpu_min": {a: min(x["cpu"] for x in v) for a, v in runs.items()},
+                    "spread": {a: max(x["wall"] for x in v) / min(x["wall"] for x in v) for a, v in runs.items()}}
     return out
 
 
@@ -365,8 +525,11 @@ def main(argv=None):
     dcode = argv[argv.index("--dcode") + 1]
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
+    store = argv[argv.index("--store") + 1] if "--store" in argv else None
+    if store:
+        os.makedirs(store, exist_ok=True)
     if argv[:1] == ["--tools"]:
-        ok, info, _ = tools(dcode)
+        ok, info, _ = tools(dcode, store=store)
         print("TOOLS " + " ".join("%s=%s" % kv for kv in ok.items()), flush=True)
         print("TOOLS-INFO " + json.dumps(_jsonable(info), ensure_ascii=False, default=str), flush=True)
         return 0 if all(ok.values()) else 1
@@ -376,11 +539,13 @@ def main(argv=None):
         return 2
     os.makedirs(outdir, exist_ok=True)
     t0 = time.time()
-    ok, info, rs = tools(dcode)
+    ok, info, rs = tools(dcode, store=store)
     print("TOOLS " + " ".join("%s=%s" % kv for kv in ok.items()), flush=True)
+    print("READ_BACK %d of %d" % (sum(bool(r.get("read_back")) for r in rs), len(rs)), flush=True)
     for r in rs:
-        json.dump(_jsonable(r), open(os.path.join(outdir, "rho_%g.json" % r["rho"]), "w"), default=float)
-    rec = {"tools": ok, "tools_info": _jsonable(info), "lines": LINES, "dcommit": DCOMMIT, "parallel": len(RHOS),
+        json.dump(_jsonable(r), open(os.path.join(outdir, "rho_%s.json" % ckey(r)), "w"), default=float)
+    rec = {"tools": ok, "tools_info": _jsonable(info), "lines": LINES, "dcommit": DCOMMIT, "parallel": len(CONFIGS),
+           "code_key": code_key(dcode), "read_back": sum(bool(r.get("read_back")) for r in rs),
            "spec": "#482 A 7529811620・7529817115・7529895810（D 7529429152・7529743154・7529837883、E 7529878087・7529955911）",
            "note": "G2 の模型（D の 89〜99 節の時間の形 P・Pπ(q)。CCD ではなく、CCD から導いた作用素でもない）。1 つの配置"
                    "（平らで格子にそろう帯・波数 4・a = 0・N = 32）。模型の結果は、実際の二相流の性質ではない。T2 は D の台本の自己再現"}

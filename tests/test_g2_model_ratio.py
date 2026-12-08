@@ -31,6 +31,13 @@ def _row(rho, finf=4e-3, k2=2e-2, q_scale=True):
         r["dQ"][C] = 1e-15
     r["ref_dQ"] = r["ref_dC"] = 1e-15
     r["t5"] = {0.25: 0.0, 0.03125: 1e-16}
+    r["t5s"] = 1e-4                                                              # P vs Ppi(2): a real difference
+    r["m"] = 4
+    r["t6"] = {"ratios": [M.r_poisson(4)] * 4, "r": M.r_poisson(4)}
+    reg = lambda: {g: {"all": 1.0, "u": 0.6, "v": 0.8} for g in M.REGIONS}      # noqa: E731
+    r["reg"] = {"E": {(q, C): reg() for q in M.QS + (M.QREF,) for C in M.CE},
+                "E2": {(q, C): reg() for q in M.QS + (M.QREF,) for C in M.CE},
+                "S": {(q, C): reg() for q in M.QS for C in M.CS}, "Dq": {(q, C): reg() for q in M.QS for C in M.CS}}
     r["E1_cost"] = {C: e(1, C) for C in M.CS if C >= M.LINES["cp_min"]}
     return r
 
@@ -132,15 +139,23 @@ def test_t1_t2_t5():
         r["D_pi"][C] = v * C * 1.006
     assert not M.t2(r)["ok"] and M.t2(_row(1e4)) is None
     r["t5"][0.25] = 2e-12
-    assert not M.t5(r)["ok"]
+    assert M.t5(r)["ok"]                                                          # roundline: 1e3 -> line 1e-9
+    r["t5"][0.25] = 0.11 * M.RL.Line("matrix", ratio=1e3, n=32).value
+    assert not M.t5(r)["ok"]                                                      # over 0.1 x the line (precheck)
+    r6 = _row(1e6)
+    r6["t5"] = {0.25: 1.8e-11, 0.03125: 1.3e-11}                                  # the measured roundoff at 1e6
+    assert M.t5(r6)["ok"] and M.t5(r6)["over_line"] < 0.1
+    r6["t5s"] = 1e-12                                                              # T5 blind to Ppi(2): not ok
+    assert not M.t5(r6)["ok"]
 
 
 def test_read_all_unread_ref():
     rs = [_row(rho) for rho in (1e2, 1e3, 1e4)]
     rs[1]["ref_dQ"] = 1.0
     out = M.read_all(rs)
-    assert out["1000"]["E"] == M.WORDS["unread_ref"] and out["1000"]["cost_choice"] == M.WORDS["unread_ref"]
-    assert isinstance(out["100"]["f_inf"], dict) and out["b"]["n"] == 3
+    assert out["1000_m4"]["E"] == M.WORDS["unread_ref"] and out["1000_m4"]["cost_choice"] == M.WORDS["unread_ref"]
+    assert isinstance(out["100_m4"]["f_inf"], dict) and out["b"]["n"] == 3
+    assert "この配置（N = 32・a = 0・m = 4）" in out["100_m4"]["scope"]
 
 
 def test_check_dcode():
@@ -163,13 +178,17 @@ def test_model_rows_fake_march():
 
     def march(rho, C, form, q=1):
         calls.append((form, q))
-        base = np.array([1.0, 0.0])
+        base = np.zeros(128)
+        base[0] = 1.0
+        e = np.zeros(128)
+        e[20] = 1.0
         if form == "P" or q == 1:
-            return base + np.array([0.0, 2e-2 * C * C + 4e-3 * C])
-        return base + np.array([0.0, 2e-2 * C * C + 4e-3 * C / q])
+            return base + (2e-2 * C * C + 4e-3 * C) * e
+        return base + (2e-2 * C * C + 4e-3 * C / q) * e
     r = M.Model(march, 1e3).rows()
     assert r["t5"][0.25] == 0.0 and ("Ppi", 1) in calls
-    assert r["D_pi"][0.25] == pytest.approx(4e-3 * 0.25 * (1 - 1 / 256))
+    assert None in r["t6"]["ratios"] and not M.t6(r)["ok"]                        # zero columns: T6 cannot pass
+    assert r["D_pi"][0.25] == pytest.approx(4e-3 * 0.25 * (1 - 1 / M.QREF))
     assert set(r["E"]) == {(q, C) for q in M.QS + (M.QREF,) for C in M.CE}
     assert set(r["dQ"]) == set(M.CF + (M.CF[-1] / 2,))
 
@@ -189,3 +208,90 @@ def test_load_d_restores_sys_path():
     if real and os.path.isdir(real):
         M.load_d(real)
         assert sys.path == before
+
+
+def test_regions_masks_and_far_word():
+    mk = M.region_masks(32)
+    assert [int(mk[g].sum()) for g in ("front", "back", "far")] == [5, 5, 17]
+    assert list(np.where(mk["front"])[0]) == [11, 12, 13, 14, 15] and list(np.where(mk["back"])[0]) == [3, 4, 5, 6, 7]
+    assert not any(mk["far"][4:13])                                              # the band (0-based 4 .. 12) is not far
+    v = np.zeros(128)
+    v[13] = 3.0                                                                  # u, block 0, column 13 (front)
+    v[64 + 20] = 4.0                                                             # v, block 2, column 20 (far)
+    g = M.regional(v)
+    assert g["front"] == {"all": 3.0, "u": 3.0, "v": 0.0} and g["far"]["all"] == 4.0 and g["far"]["v"] == 4.0
+    r = _row(1e3)
+    k = (1, 0.25)
+    r["reg"]["E2"][k] = {gg: {"all": 1.2, "u": 0.0, "v": 0.0} for gg in M.REGIONS}  # 20 % apart from E (1.0)
+    out = M.read_regions(r)
+    assert out["E"]["1_0.25"]["far"]["word"] == "読めない（基準に依る）" and "word" not in out["E"]["1_0.25"]["front"]
+    assert out["E"]["4_0.25"]["far"]["spread"] == 0.0 and "word" not in out["E"]["4_0.25"]["far"]
+
+
+def test_t6_t7():
+    r = _row(1e3)
+    assert M.t6(r)["ok"]
+    r["t6"]["ratios"][2] = 1.03 * M.r_poisson(4)
+    assert not M.t6(r)["ok"]
+    assert abs(M.r_poisson(4) - 0.4734) < 1e-4 and abs(M.r_poisson(2) - 0.6786) < 1e-4
+
+    class B:
+        nc = 2
+
+        def __init__(self, m):
+            self.m = m
+
+        def mass(self, k):
+            return np.ones(4)
+
+        def x0(self, ic):
+            return np.arange(1.0, 5.0)
+        Sb = np.eye(4)
+
+    class Get:
+        @staticmethod
+        def get(n, rho, m, C):
+            return B(m)
+
+    class P129:
+        P125 = Get
+        _cache = {}
+
+        @staticmethod
+        def gmap(Bx, k, form, q, w):
+            return np.eye(4) * (1.0 + 0.01 * Bx.m)
+
+        @staticmethod
+        def march(rho, C, form, q=1):                                            # D's: m = 4 only, the same loop
+            Bx = Get.get(32, rho, 4, C)
+            g = np.sqrt(Bx.mass(0)) * Bx.x0("L")
+            n0 = float(np.linalg.norm(g))
+            for k in range(Bx.nc):
+                g = P129.gmap(Bx, k, form, q, None) @ g
+            return Bx.Sb @ g / n0
+    t = M.t7(P129)
+    assert t["ok"] and t["same_bits"] and min(t["differ"]) > 1e-3
+
+
+def test_store_reads_back(monkeypatch):
+    """ratio_job keeps its result under the code key and a later call of the same code reads it back."""
+    def march(rho, C, form, q=1):
+        v = np.zeros(128)
+        v[0], v[20] = 1.0, 2e-2 * C * C + 4e-3 * C / q
+        return v
+
+    class P129:
+        pass
+    P129.march = staticmethod(march)
+    monkeypatch.setattr(M, "load_d", lambda d: (None, P129))
+    monkeypatch.setattr(M, "code_key", lambda d: "k" * 64)
+    d = tempfile.mkdtemp()
+    try:
+        r1 = M.ratio_job(("dcode", 1e3, 4, d))
+        r2 = M.ratio_job(("dcode", 1e3, 4, d))
+        assert r1["read_back"] is False and r2["read_back"] is True and r2["E"] == r1["E"]
+        assert os.listdir(d) == ["kkkkkkkkkkkkkkkk_1000_m4.pkl"]
+        monkeypatch.setattr(M, "code_key", lambda d_: "j" * 64)                   # other code: not read
+        assert M.ratio_job(("dcode", 1e3, 4, d))["read_back"] is False
+    finally:
+        shutil.rmtree(d)
