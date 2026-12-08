@@ -396,3 +396,66 @@ def test_solve_check():
 def test_space_row_records_the_solves():
     rec = A.space_one(("s", 8, 2))
     assert rec["solve"]["solves"] == 2 * 2 and 0 < rec["solve"]["max_res"] <= A.RES_TOL and rec["solve"]["max_its"] >= 1
+
+
+# ---------------------------------------------------------------- E #603 7517842677 Major 1: the scale, h, the wiring
+@pytest.mark.parametrize("k", [1e-6, 1e3])
+def test_residual_scale_is_relative(k):
+    """A linear stage (st = 0): field and right side times k give the same rho_m, rho_d and iterations (the scale s
+    divides the residuals; an absolute measure would move them by k)."""
+    def one(kk):
+        S, u, tau = _setup(12)
+        S.solve(kk * u, 0.5 * tau, 1.0, 0.0, kk * u)
+        return S.stats
+    a, b = one(1.0), one(k)
+    assert b["max_its"] == a["max_its"]
+    for key in ("max_res", "max_div"):                     # both at roundoff: equal within the rounding (x 10),
+        assert 0.1 <= b[key] / a[key] <= 10.0, (key, a[key], b[key])     # an absolute measure moves them by k
+
+
+@pytest.mark.parametrize("n", [12, 24])
+def test_constraint_residual_uses_h_and_is_kept(n):
+    """stats["max_div"] of one solve = h |D U|_inf / max(|r|_inf, |U|_inf) of the returned U, measured here."""
+    S, u, tau = _setup(n)
+    r = u.copy()
+    U = S.solve(r, 0.5 * tau, 1.0, 1.0, u)
+    want = (1.0 / n) * float(np.abs(S.O["D"] @ U).max()) / max(float(np.abs(r).max()), float(np.abs(U).max()))
+    assert S.stats["solves"] == 1 and S.stats["max_div"] > 0.0
+    assert S.stats["max_div"] == pytest.approx(want, rel=1e-12, abs=0.0)
+
+
+def _small_rows(monkeypatch):
+    monkeypatch.setattr(A, "HARD_N", 8)
+    monkeypatch.setattr(A, "HARD_STEPS", 1)
+    monkeypatch.setattr(A, "HARD_CFLS", (2.0,))
+    monkeypatch.setattr(A, "T_N", 8)
+    monkeypatch.setattr(A, "T_STEPS", (1, 2, 4, 8))
+
+
+def test_rows_carry_solve_stats(monkeypatch):
+    _small_rows(monkeypatch)
+    h, t, o = A.hard_rows(), A.time_rows(), A.obs_rows()
+    assert h["solve"] and all(v["solves"] > 0 for v in h["solve"].values())
+    want = {"s_%s_nu%g_cfl%g" % (f, nu, c) for f in ("S-b", "A1m", "A3") for nu in A.HARD_NUS for c in A.HARD_CFLS}
+    want |= {"%s_%s_nu%g_cfl%g" % (tr, f, A.NU, c) for tr in ("s", "c") for f in A.FORMS for c in (0.5, 2.0)}
+    assert set(h["solve"]) == want                                                   # every free() call has a row
+    assert all(v["solve"]["solves"] > 0 for v in t.values()) and len(t) == 8
+    assert all(v["solve"]["solves"] > 0 for v in o.values())
+    c = A.solve_check(h, t, o, {("s", 8, 2): A.space_one(("s", 8, 2))})
+    assert c["ok"] and c["missing"] == [] and c["max_div"] > 0.0
+
+
+def test_main_record_has_solve_check(tmp_path, monkeypatch):
+    """The real main through the record write (small rows, one small space run, in this process)."""
+    _small_rows(monkeypatch)
+    monkeypatch.setattr(A, "tools", lambda: ({"x": True}, {}))
+    monkeypatch.setattr(A, "precheck_rows", lambda: (True, {}))
+    monkeypatch.setattr(A, "SPACE", {8: 4})
+    monkeypatch.setattr(A, "space_words", lambda r, tr: {"word": "（試験）"})
+    monkeypatch.setenv("WORKERS", "1")
+    out = tmp_path / "o.json"
+    assert A.main([str(tmp_path / "runs"), str(out)]) == 0
+    rec = json.load(open(out))
+    sc = rec["solve_check"]
+    assert sc["ok"] and sc["missing"] == [] and sc["rows"] == len(rec["hard"]["solve"]) + len(rec["time"]) + len(rec["obs"]) + len(rec["space"])
+    assert all("solve" in v for v in rec["space"].values())

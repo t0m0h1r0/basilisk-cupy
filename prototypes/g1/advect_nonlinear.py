@@ -35,6 +35,8 @@ NEWTON_TOL = 1e-13                                  # the update size (2-norm, r
 RES_TOL = 1e-11                                     # user 77 / F #482: the stage equation's residual (see NL.solve)
 DIV_TOL = 1e-11                                     # the constraint's residual h |D U| (see NL.solve)
 STALL_ITS = 12                                      # no new best residual in this many iterations: stagnation
+#   (longer than the Jacobian refresh interval CHORD_REFRESH = 8; measured: every solve of the N = 12 rows converged
+#   in <= 13 iterations with no stagnation raised)
 MAX_ITS = 80
 CHORD_REFRESH = 8                                   # a new Jacobian every 8 iterations of a stage (A's way; D: Newton)
 
@@ -523,9 +525,15 @@ def main(argv=None):
     o = obs_rows()
     print("stage=obs %.0fs" % (time.time() - t0), flush=True)
     keys = sorted(space_keys(), key=lambda k: -k[1] ** 2 * k[2])
-    with ProcessPoolExecutor(int(os.environ.get("WORKERS", "2")), mp_context=multiprocessing.get_context("spawn")) as ex:
-        for name in ex.map(_space_job, [(outdir, code, k) for k in keys]):
-            print("run=%s %.0fs" % (name, time.time() - t0), flush=True)
+    jobs = [(outdir, code, k) for k in keys]
+    workers = int(os.environ.get("WORKERS", "2"))
+    if workers <= 1:                                         # in this process (the small end-to-end test)
+        for j in jobs:
+            print("run=%s %.0fs" % (_space_job(j), time.time() - t0), flush=True)
+    else:
+        with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn")) as ex:
+            for name in ex.map(_space_job, jobs):
+                print("run=%s %.0fs" % (name, time.time() - t0), flush=True)
     store = CaseStore(outdir, code, resume=True, settings={"SPACE": {str(k): v for k, v in SPACE.items()}})
     names = {"%s_n%d_s%d" % k: k for k in space_keys()}
     got = store.load_all(list(names))
