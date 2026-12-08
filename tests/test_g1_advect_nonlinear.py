@@ -247,3 +247,133 @@ def test_main_pool_is_spawn(tmp_path, monkeypatch):
     monkeypatch.setattr(NL, "obs_rows", lambda: {})
     assert NL.main([str(tmp_path / "r"), str(tmp_path / "o.json")]) == 0
     assert seen["ctx"] == "spawn"
+
+
+# ---------------------------------------------------------------- the stage solve's convergence (user 77 1, C #482 7490938453)
+A = NL
+
+
+def test_solve_lines_pinned():
+    assert (A.NEWTON_TOL, A.RES_TOL, A.DIV_TOL, A.STALL_ITS, A.MAX_ITS) == (1e-13, 1e-11, 1e-11, 12, 80)
+    assert issubclass(A.StageSolveError, RuntimeError)
+
+
+def _indep_res(O, u, ub, c):
+    """The midpoint stage's residual with the pressure projected out (not NL.solve's own measure)."""
+    r = A.project(O, ub + c * (A.adv_sp(O, ub, "s") @ ub) - u)
+    return float(np.abs(r).max()) / max(float(np.abs(u).max()), float(np.abs(ub).max()))
+
+
+def test_rough_field_never_returns_unconverged():
+    """C's set: N = 12, nu = 0, midpoint, skew, rough projected fields (max 1.9), CFL 5, one step (= the last
+    step): every seed either raises StageSolveError or returns a finite state whose independent residual is small."""
+    n, raised, returned = 12, 0, 0
+    for seed in range(8):
+        S = A.NL(n, 0.0, "s")
+        rng = np.random.default_rng(seed)
+        u = A.project(S.O, rng.standard_normal(2 * n * n))
+        u *= 1.9 / np.abs(u).max()
+        tau = 5.0 / (n * np.abs(u).max())
+        try:
+            un = S.step(u, 0.0, tau, "A1m")
+        except A.StageSolveError:
+            raised += 1
+            continue
+        returned += 1
+        assert np.all(np.isfinite(un))
+        assert _indep_res(S.O, u, 0.5 * (un + u), 0.5 * tau) <= 10 * A.RES_TOL
+        assert S.stats["max_res"] <= A.RES_TOL and S.stats["solves"] == 1
+    assert raised >= 6 and raised + returned == 8          # C: 7 of 8 returned diverged values before
+
+
+def _setup(n=8, cfl=2.0):
+    S = A.NL(n, A.NU, "s")
+    u = A.project(S.O, A.exact(n, 0.0))
+    return S, u, cfl / (n * float(np.abs(u).max()))
+
+
+def test_not_finite_raises_at_once(monkeypatch):
+    S, u, tau = _setup()
+    real = A.spla.splu
+
+    class Bad:
+        def __init__(self, K):
+            self.lu = real(K)
+
+        def solve(self, b):
+            x = self.lu.solve(b)
+            x[0] = np.nan
+            return x
+    monkeypatch.setattr(A.spla, "splu", Bad)
+    with pytest.raises(A.StageSolveError, match="not finite"):
+        S.solve(u, 0.5 * tau, 1.0, 1.0, u)
+    assert S.its == 1
+
+
+def test_small_update_is_not_enough(monkeypatch):
+    """A residual line no solve can reach: the small update alone does not return -- it stagnates."""
+    S, u, tau = _setup()
+    monkeypatch.setattr(A, "RES_TOL", 1e-30)
+    with pytest.raises(A.StageSolveError, match="stagnated"):
+        S.solve(u, 0.5 * tau, 1.0, 1.0, u)
+    S2, u2, tau2 = _setup()
+    monkeypatch.setattr(A, "RES_TOL", 1e-11)
+    monkeypatch.setattr(A, "DIV_TOL", 1e-30)
+    with pytest.raises(A.StageSolveError, match="stagnated"):
+        S2.solve(u2, 0.5 * tau2, 1.0, 1.0, u2)
+
+
+def test_iteration_cap_raises(monkeypatch):
+    S, u, tau = _setup()
+    monkeypatch.setattr(A, "MAX_ITS", 1)
+    with pytest.raises(A.StageSolveError, match="did not converge"):
+        S.solve(u, 0.5 * tau, 1.0, 1.0, u)
+
+
+def test_constraint_residual_is_measured(monkeypatch):
+    """A solve whose update leaves D U != 0 (the constraint row dropped from the right side) is not returned."""
+    S, u, tau = _setup()
+    real = A.spla.splu
+
+    class Drift:
+        def __init__(self, K):
+            self.lu = real(K)
+
+        def solve(self, b):
+            b = b.copy()
+            b[S.m2:S.m2 + S.mp] = 0.0                           # ignore the constraint's residual
+            x = self.lu.solve(b)
+            x[:S.m2] += 1e-6 * (S.O["G"] @ np.arange(S.mp, dtype=float))   # a gradient: D (G q) != 0
+            return x
+    monkeypatch.setattr(A.spla, "splu", Drift)
+    with pytest.raises(A.StageSolveError):
+        S.solve(u, 0.5 * tau, 1.0, 1.0, u)
+
+
+def test_stats_and_rows_record_residuals():
+    S, u, tau = _setup()
+    S.step(u, 0.0, tau, "S-b")
+    st = S.stats
+    assert st["solves"] == 2 and 0 < st["max_res"] <= A.RES_TOL and 0 <= st["max_div"] <= A.DIV_TOL and st["max_its"] >= 1
+    rs = {}
+    A.run(8, 2, "A3", "c", stats=rs)
+    assert rs["solves"] == 2 * (2 + 1 + 2) and rs["max_res"] <= A.RES_TOL
+    fs = {}
+    A.free(8, "S-a", "s", A.NU, 2.0, 2, stats=fs)
+    assert fs["solves"] == 4
+
+
+def test_solve_check():
+    good = {"solves": 3, "max_res": 1e-14, "max_div": 1e-15, "max_its": 5}
+    h = {"solve": {"s_A1m_nu0_cfl2": dict(good)}}
+    t = {("s", "S-a"): {"solve": dict(good)}}
+    o = {"c_A3_nu0_cfl5": {"solve": dict(good)}}
+    r = {("s", 12, 256): {"solve": dict(good)}}
+    c = A.solve_check(h, t, o, r)
+    assert c["ok"] and c["rows"] == 4 and c["solves"] == 12 and c["missing"] == [] and c["lines"] == {"res": 1e-11, "div": 1e-11}
+    r2 = {("s", 12, 256): {}}
+    c2 = A.solve_check(h, t, o, r2)
+    assert not c2["ok"] and c2["missing"] == ["space_('s', 12, 256)"]
+    h3 = {"solve": {"x": dict(good, max_res=2e-11)}}
+    assert not A.solve_check(h3, t, o, r)["ok"]
+    assert not A.solve_check({}, {}, {}, {})["ok"]

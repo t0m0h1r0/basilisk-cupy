@@ -181,7 +181,7 @@ def read_case(cfg, a, r, form, qs=SPEC_QS):
     for key, v in rows.items():
         k0, reg, nm = key.split("|")
         ni = 0 if nm == "Linf" else 1
-        v["res_unread"] = bool(any(per[i]["res"] > RES_FRAC * v["err"][i] for i in range(len(ns) - 3, len(ns))))
+        v["res_unread"] = bool(any(not (per[i]["res"] <= RES_FRAC * v["err"][i]) for i in range(len(ns) - 3, len(ns))))   # NaN: not read (C #145 7492583608)
         v["iter_unread"] = bool(capped)
         if alt is not None and k0 == "Q1" and reg in ("内部", "遠"):
             av = [v["err"][-3], alt[0][(k0, reg)][ni], alt[1][(k0, reg)][ni]]

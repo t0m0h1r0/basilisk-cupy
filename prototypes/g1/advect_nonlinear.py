@@ -31,7 +31,11 @@ from prototypes.g1 import advect_steady as AS
 KW, NU, T_END, GAM = AS.KW, AS.NU, AS.T_END, AS.GAM
 U0, V0, A1, A2, B2, OM, PB = 1.0, 0.5, 0.6, 0.3, 0.3, 3.0, 0.5
 FORMS = ("S-a", "S-b", "A1m", "A3")
-NEWTON_TOL = 1e-13
+NEWTON_TOL = 1e-13                                  # the update size (2-norm, relative to 1 + |U|): needed, not enough
+RES_TOL = 1e-11                                     # user 77 / F #482: the stage equation's residual (see NL.solve)
+DIV_TOL = 1e-11                                     # the constraint's residual h |D U| (see NL.solve)
+STALL_ITS = 12                                      # no new best residual in this many iterations: stagnation
+MAX_ITS = 80
 CHORD_REFRESH = 8                                   # a new Jacobian every 8 iterations of a stage (A's way; D: Newton)
 
 
@@ -123,21 +127,40 @@ def project(O, q):
 
 
 # ---------------------------------------------------------------- the stage and the time forms
+class StageSolveError(RuntimeError):
+    """A stage solve that is not converged: not finite, stagnated, or out of iterations."""
+
+
 class NL:
     def __init__(self, n, nu=NU, tr="s"):
         self.O, self.n, self.nu, self.tr = sops(n), n, nu, tr
         self.m2, self.mp = 2 * n * n, n * n
         self.its = self.factors = 0
+        self.stats = {"solves": 0, "max_res": 0.0, "max_div": 0.0, "max_its": 0}
         one = sp.csr_matrix(np.ones((1, self.mp)))
         self._D, self._one = self.O["D"], one
 
     def solve(self, r, c, sv, st, U0):
-        """U + c [st N(U)U - sv nu L U] + c G p = r, D U = 0 (Newton)."""
+        """U + c [st N(U)U - sv nu L U] + c G p = r, D U = 0 (the chord method; Newton with CHORD_REFRESH = 1).
+
+        Convergence (user's instruction 77 1, F #482 7490938453 -- the update size alone is not a reason):
+          every iterate, update and pressure finite (else StageSolveError at once);
+          the update small: |dU|_2 <= NEWTON_TOL (1 + |U|_2);
+          the stage equation's residual  rho_m = |U + c (st N(U)U - sv nu L U) + c G p - r|_inf / s  <= RES_TOL,
+            with p the pressure of the last linear solve and s = max(|r|_inf, |U|_inf) (a velocity scale: rho_m is
+            dimensionless; the equation is in velocity units, so rho_m does not scale with tau or h by itself);
+          the constraint's residual  rho_d = h |D U|_inf / s  <= DIV_TOL (D ~ 1/h, so h D U is in velocity units).
+        Stagnation is told from convergence: a small update with a residual over its line is not convergence; no new
+        best residual in STALL_ITS iterations, or MAX_ITS iterations, raises StageSolveError. The same test runs on
+        every stage of every step (the last step included). The largest rho_m / rho_d / iterations are kept
+        (self.stats) for the records."""
         O, m2, mp = self.O, self.m2, self.mp
-        U = U0.copy()
+        U = np.array(U0, dtype=float, copy=True)
         Lv = (sv * self.nu) * O["L"]
+        h = 1.0 / self.n
         lu = None
-        for k in range(80):
+        best, since = np.inf, 0
+        for k in range(MAX_ITS):
             Nm = st * adv_sp(O, U, self.tr) if st else sp.csr_matrix((m2, m2))
             res = U + c * (Nm @ U - Lv @ U) - r
             if lu is None or (k and k % CHORD_REFRESH == 0):   # the chord method: the Jacobian of the start (refreshed)
@@ -150,9 +173,31 @@ class NL:
             x = lu.solve(np.concatenate([-res, -(self._D @ U), [0.0]]))
             U = U + x[:m2]
             self.its += 1
-            if float(np.linalg.norm(x[:m2])) <= NEWTON_TOL * (1.0 + float(np.linalg.norm(U))):
+            if not (np.all(np.isfinite(x)) and np.all(np.isfinite(U))):
+                raise StageSolveError("not finite (c = %g, iteration %d)" % (c, k + 1))
+            p = x[m2:m2 + mp]
+            Nn = st * adv_sp(O, U, self.tr) if st else sp.csr_matrix((m2, m2))
+            scale = max(float(np.abs(r).max()), float(np.abs(U).max()), 1e-300)
+            rho_m = float(np.abs(U + c * (Nn @ U - Lv @ U) + c * (O["G"] @ p) - r).max()) / scale
+            rho_d = h * float(np.abs(self._D @ U).max()) / scale
+            if not (np.isfinite(rho_m) and np.isfinite(rho_d)):
+                raise StageSolveError("residual not finite (c = %g, iteration %d)" % (c, k + 1))
+            small = float(np.linalg.norm(x[:m2])) <= NEWTON_TOL * (1.0 + float(np.linalg.norm(U)))
+            if small and rho_m <= RES_TOL and rho_d <= DIV_TOL:
+                st_ = self.stats
+                st_["solves"] += 1
+                st_["max_res"] = max(st_["max_res"], rho_m)
+                st_["max_div"] = max(st_["max_div"], rho_d)
+                st_["max_its"] = max(st_["max_its"], k + 1)
                 return U
-        raise RuntimeError("the stage solve did not converge (c = %g)" % c)
+            r_now = max(rho_m / RES_TOL, rho_d / DIV_TOL)
+            if r_now < best:
+                best, since = r_now, 0
+            else:
+                since += 1
+                if since >= STALL_ITS:
+                    raise StageSolveError("stagnated (c = %g, iteration %d, residual %.2e x its line)" % (c, k + 1, r_now))
+        raise StageSolveError("the stage solve did not converge in %d iterations (c = %g)" % (MAX_ITS, c))
 
     def sdirk(self, u, t, tau, f, a21, final, sv=1.0, st=1.0, t2=None):
         gt = GAM * tau
@@ -182,18 +227,28 @@ class NL:
         raise ValueError(form)
 
 
-def run(n, steps, form, tr="s", nu=NU):
-    """With the manufactured force to T: (u(T), Newton solves per step)."""
+def merge_stats(into, s):
+    """The largest residuals / iterations over several solvers' stats (the records' "solve")."""
+    into["solves"] = into.get("solves", 0) + s["solves"]
+    for k in ("max_res", "max_div", "max_its"):
+        into[k] = max(into.get(k, 0), s[k])
+    return into
+
+
+def run(n, steps, form, tr="s", nu=NU, stats=None):
+    """With the manufactured force to T: (u(T), Newton solves per step). stats: a dict the solver's stats go into."""
     S = NL(n, nu, tr)
     u = project(S.O, exact(n, 0.0))
     tau = T_END / steps
     f = lambda s: force(n, s, nu)                           # noqa: E731
     for k in range(steps):
         u = S.step(u, k * tau, tau, form, f)
+    if stats is not None:
+        merge_stats(stats, S.stats)
     return u, S.its / steps
 
 
-def free(n, form, tr, nu, cfl, nsteps=16):
+def free(n, form, tr, nu, cfl, nsteps=16, stats=None):
     """No force: (max ratio - 1, min ratio - 1, max momentum change x h^2, max divergence) over nsteps."""
     S = NL(n, nu, tr)
     O = S.O
@@ -209,6 +264,8 @@ def free(n, form, tr, nu, cfl, nsteps=16):
         hi, lo = max(hi, r), min(lo, r)
         mom = max(mom, float(np.abs(np.array([u[:m].sum(), u[m:].sum()]) - s0).max()) * h2)
         div = max(div, float(np.abs(O["D"] @ u).max()))
+    if stats is not None:
+        merge_stats(stats, S.stats)
     return hi, lo, mom, div
 
 
@@ -240,18 +297,20 @@ def hard_line():
 def hard_rows():
     """N-1 (skew x S-b, A1m, A3: max ratio - 1), N-2 (skew x A1m, A3, nu = 0: |ratio - 1|), N-3 (8 arms, nu = 0.05,
     CFL 0.5, 2: momentum x h^2, divergence)."""
-    out = {"N-1": {}, "N-2": {}, "N-3": {}}
+    out = {"N-1": {}, "N-2": {}, "N-3": {}, "solve": {}}
     for form in ("S-b", "A1m", "A3"):
         for nu in HARD_NUS:
             for cfl in HARD_CFLS:
-                hi, lo, mom, div = free(HARD_N, form, "s", nu, cfl, HARD_STEPS)
+                st = out["solve"].setdefault("s_%s_nu%g_cfl%g" % (form, nu, cfl), {})
+                hi, lo, mom, div = free(HARD_N, form, "s", nu, cfl, HARD_STEPS, stats=st)
                 out["N-1"]["%s_nu%g_cfl%g" % (form, nu, cfl)] = hi
                 if nu == 0.0 and form in ("A1m", "A3"):
                     out["N-2"]["%s_cfl%g" % (form, cfl)] = max(abs(hi), abs(lo))
     for tr in ("s", "c"):
         for form in FORMS:
             for cfl in (0.5, 2.0):
-                hi, lo, mom, div = free(HARD_N, form, tr, NU, cfl, HARD_STEPS)
+                st = out["solve"].setdefault("%s_%s_nu%g_cfl%g" % (tr, form, NU, cfl), {})
+                hi, lo, mom, div = free(HARD_N, form, tr, NU, cfl, HARD_STEPS, stats=st)
                 out["N-3"]["%s_%s_cfl%g" % (tr, form, cfl)] = {"momentum": mom, "divergence": div}
     return out
 
@@ -269,9 +328,10 @@ def time_rows():
     out = {}
     for tr in ("s", "c"):
         for form in FORMS:
-            us = [run(T_N, s, form, tr)[0] for s in T_STEPS]
+            st = {}
+            us = [run(T_N, s, form, tr, stats=st)[0] for s in T_STEPS]
             d = [float(np.abs(us[j] - us[j + 1]).max()) for j in range(3)]
-            out[(tr, form)] = {"d": d, "ratios": [d[0] / d[1], d[1] / d[2]]}
+            out[(tr, form)] = {"d": d, "ratios": [d[0] / d[1], d[1] / d[2]], "solve": st}
     return out
 
 
@@ -292,8 +352,10 @@ def space_keys():
 def space_one(key):
     tr, n, s = key
     t0 = time.time()
-    u, its = run(n, s, "S-a", tr)
-    return {"error": float(np.abs(u - exact(n, T_END)).max()), "its_per_step": its, "seconds": time.time() - t0}
+    st = {}
+    u, its = run(n, s, "S-a", tr, stats=st)
+    return {"error": float(np.abs(u - exact(n, T_END)).max()), "its_per_step": its, "seconds": time.time() - t0,
+            "solve": st}
 
 
 def space_words(r, tr):
@@ -330,8 +392,9 @@ def obs_rows():
     for tr, form in (("s", "S-a"), ("c", "S-a"), ("c", "S-b"), ("c", "A1m"), ("c", "A3")):
         for nu in HARD_NUS:
             for cfl in HARD_CFLS:
-                hi, lo, _, _ = free(HARD_N, form, tr, nu, cfl, HARD_STEPS)
-                out["%s_%s_nu%g_cfl%g" % (tr, form, nu, cfl)] = {"max": hi, "min": lo}
+                st = {}
+                hi, lo, _, _ = free(HARD_N, form, tr, nu, cfl, HARD_STEPS, stats=st)
+                out["%s_%s_nu%g_cfl%g" % (tr, form, nu, cfl)] = {"max": hi, "min": lo, "solve": st}
     return out
 
 
@@ -399,6 +462,22 @@ def precheck_rows():
 
 
 # ---------------------------------------------------------------- main
+def solve_check(h, t, o, r):
+    """The records' stage solves (user 77, B 7492085963 1: every word row from solves with a residual record):
+    over every row, the number of solves and the largest residuals / iterations; rows without a record are listed."""
+    rows = {}
+    rows.update({"hard_" + k: v for k, v in h.get("solve", {}).items()})
+    rows.update({"time_%s_%s" % k if isinstance(k, tuple) else "time_" + k: v.get("solve") for k, v in t.items()})
+    rows.update({"obs_" + k: v.get("solve") for k, v in o.items()})
+    rows.update({"space_" + str(k): v.get("solve") for k, v in r.items()})
+    missing = sorted(k for k, v in rows.items() if not v or not v.get("solves"))
+    have = [v for v in rows.values() if v and v.get("solves")]
+    return {"rows": len(rows), "missing": missing, "solves": sum(v["solves"] for v in have),
+            "max_res": max((v["max_res"] for v in have), default=None), "max_div": max((v["max_div"] for v in have), default=None),
+            "max_its": max((v["max_its"] for v in have), default=None), "lines": {"res": RES_TOL, "div": DIV_TOL},
+            "ok": bool(have) and not missing and all(v["max_res"] <= RES_TOL and v["max_div"] <= DIV_TOL for v in have)}
+
+
 def _space_job(args):
     outdir, code, key = args
     from prototypes.runkit import CaseStore
@@ -453,6 +532,7 @@ def main(argv=None):
     r = {names[k]: v for k, v in got.items()}
     words = {"堅い": hard_words(h), "時間": time_words(t), "空間 主（歪対称）": space_words(r, "s"),
              "空間 対照（保存）": space_words(r, "c")}
+    rec["solve_check"] = solve_check(h, t, o, r)
     rec.update(words=words, hard=h, time={"%s_%s" % k: v for k, v in t.items()}, obs=o,
                space={"%s_n%d_s%d" % k: v for k, v in r.items()}, read_back=store.read_back, seconds=time.time() - t0)
     json.dump(rec, open(out, "w"), ensure_ascii=False, default=float, indent=1, sort_keys=True)
