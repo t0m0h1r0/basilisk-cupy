@@ -72,6 +72,9 @@ def check_read_case_flags(monkeypatch):
         assert B.read_case((1, 2), 0.25, 10.0, "M", qs)["rows"]["Q1|内部|Linf"]["res_unread"] is bad, n
     monkeypatch.setitem(B.read_case.__globals__, "one_grid", _fake_one_grid(res=lambda m: 0.09 * err(m)))   # under 1/10: read
     assert B.read_case((1, 2), 0.25, 10.0, "M", qs)["rows"]["Q1|内部|Linf"]["res_unread"] is False
+    for bad in (float("nan"), float("inf")):                                         # C #145 7492583608: not read
+        monkeypatch.setitem(B.read_case.__globals__, "one_grid", _fake_one_grid(res=lambda m, b=bad: b if m == 400 else 1e-14))
+        assert B.read_case((1, 2), 0.25, 10.0, "M", qs)["rows"]["Q1|内部|Linf"]["res_unread"] is True, bad
     k = (528 / 400) ** 0.25                                                              # slope 0.25 lower at the end
     monkeypatch.setitem(B.read_case.__globals__, "one_grid", _fake_one_grid(alt_mult={528: k}))
     c = B.read_case((1, 2), 0.25, 10.0, "M", qs)
@@ -182,7 +185,8 @@ def test_main_cap_rule(monkeypatch, tmp_path):
 
 MUTANTS = [
     ("res grids", "for i in range(len(ns) - 3, len(ns)))", "for i in range(len(ns) - 1, len(ns)))"),
-    ("res direction", "per[i][\"res\"] > RES_FRAC * v[\"err\"][i]", "per[i][\"res\"] < RES_FRAC * v[\"err\"][i]"),
+    ("res direction", "not (per[i][\"res\"] <= RES_FRAC * v[\"err\"][i])", "not (per[i][\"res\"] >= RES_FRAC * v[\"err\"][i])"),
+    ("res NaN passes", "not (per[i][\"res\"] <= RES_FRAC * v[\"err\"][i])", "per[i][\"res\"] > RES_FRAC * v[\"err\"][i]"),
     ("alt tol", "abs(x - y) > ALT_SLOPE_TOL for", "abs(x - y) > 0.5 for"),
     ("alt for C1 too", "if form == \"M\" else None\n", "if True else None\n"),
     ("capped off", "    capped = form == \"M\" and any(", "    capped = False and any("),
