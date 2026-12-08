@@ -12,6 +12,7 @@
   (S1 感度) 恒等式の物差しが、解でない物を見る：φ を 1e-3（相対）だけ乱すと、`|F_hᵀδ + f̄ᵀe| ÷ |T1|` が 1e-4 を超える。
   (M0) 最小の組（印字。斜め・N = 48）：T1・T2（÷ `F*ᵀMF*`）。
   (K3)(K4)(M1) 道 ア の候補の型（123 節）：腕 (MK)＝(MI) + 界面の面の行に、既知の右辺の項 `r = (h²/12)[f/β]`。(K3) 線：流束の定数の誤差が、既知の項を入れた定理 149-1 の式に一致。(K4) 斜め：`F*ᵀr` が、121.2 節の式の値と ±3 %（r の向き・単位の確かめ）。(M1) 最小の組（印字）。
+  (K6) 頂点を回る和の物差し（124 節）：1 次式では 0、1 つの面にだけ 1 を置くと 1。
   (S2 感度) 既知の項の符号を逆にすると、離れた所の誤差が増える。(K5 切り方) [遠] の境（1/8・5/32）に、比が依らない。
 見込み：下の PRED（**Z0・X1 は恒等式。L1・O1 は、段 2：最小の組 M1 の後に固定した、道 ア の候補の型の見込み**。Z0＝w = u の型の代数。X1＝線では、T2 がモーメントの積）。**次数の見込みは置かない**（115.2 節の `h³` は数え方で、式からの堅い行ではない：測るだけの行で見る）。
 """
@@ -217,6 +218,62 @@ class LnK:
         return float(np.abs(e[ln.dist > (P149.FAR if thr is None else thr)]).max()), float(np.abs(e).max())
 
 
+# ---------------------------------------------------------------- 頂点を回る和（道 カ の 1 項目目：124 節）
+def loop_points(m, lo=0.25, hi=0.75):
+    """界面の線分の端（界面が格子の線を切る点）で、4 つの部分セルが出会う点。返す：[(点, [(セル, 次のセルとの間の面, 次のセルでのその面の符号), ...])]。
+    窓 [lo, hi]² の中の点だけ（周期の折り返しを避ける）。"""
+    Mo = P148.Mo
+    inc, betas = {}, {}
+    for P, c in enumerate(m.cells):
+        for (d, sg, _L, _nu, _mid), (a, b) in zip(c["edges"], Mo._edge_segments(c)):
+            betas.setdefault(d, set()).add(c["beta"])
+            for end in (a, b):
+                inc.setdefault((round(float(end[0]), 9), round(float(end[1]), 9)), []).append((P, d, sg))
+    inter = {d for d, bs in betas.items() if len(bs) == 2}
+    out = []
+    for y, lst in inc.items():
+        cells = sorted({P for P, _d, _s in lst})
+        dofs = {d for _P, d, _s in lst}
+        if len(cells) != 4 or len(dofs) != 4 or not (dofs & inter) or not (lo < y[0] < hi and lo < y[1] < hi):
+            continue
+        cells.sort(key=lambda P: math.atan2(m.cells[P]["xc"][1] - y[1], m.cells[P]["xc"][0] - y[0]))
+        ring = []
+        for i in range(4):
+            Pa, Pb = cells[i], cells[(i + 1) % 4]
+            da = {d for P, d, _s in lst if P == Pa}
+            sh = [(d, sg) for P, d, sg in lst if P == Pb and d in da]
+            if len(sh) != 1:
+                ring = None
+                break
+            ring.append((Pa, sh[0][0], sh[0][1]))
+        if ring:
+            out.append((y, ring))
+    return out
+
+
+def loop_sums(m, g, Msp, mode):
+    """`Σ (回る向きの符号) × (M F*)_面 ÷ h²`：流束の関係の食い違いが、セルの値の差に吸えるなら 0（読みの値の差は、回ると消える）。
+    mode：'n'＝u = n/β（J = n̂）、't'＝u = t（J = β t̂）：1 次式。'T'＝u = ½(t² − n²)（J = β(t t̂ − n n̂)）、'N'＝u = n t/β（J = t n̂ + n t̂）：区分的に調和な 2 次式（f = 0）。
+    n・t は、その点を原点にした、界面の法線・沿う向きの座標。"""
+    Mo = P148.Mo
+    nx, ny = g.p / g.gn, g.q / g.gn
+    tx, ty = -ny, nx
+    res = []
+    for y, ring in loop_points(m):
+        F = np.zeros(m.nF)
+        for P, _d, _s in ring:
+            c = m.cells[P]
+            for (d, sg, Ln, nu, mid) in c["edges"]:
+                n_ = (mid[0] - y[0]) * nx + (mid[1] - y[1]) * ny
+                t_ = (mid[0] - y[0]) * tx + (mid[1] - y[1]) * ty
+                b = c["beta"]
+                J = {"n": (nx, ny), "t": (b * tx, b * ty), "T": (b * (t_ * tx - n_ * nx), b * (t_ * ty - n_ * ny)), "N": (t_ * nx + n_ * tx, t_ * ny + n_ * ty)}[mode]
+                F[d] = sg * Ln * (J[0] * nu[0] + J[1] * nu[1])
+        MF = Msp @ F
+        res.append(sum(sg * MF[d] for _P, d, sg in ring) / m.h ** 2)
+    return np.array(res)
+
+
 _O, _N = {}, {}
 _OK = {}
 
@@ -255,6 +312,7 @@ TOOLS = {
     "M1": {"長さ": "該当しない：静的（斜め N = 48・80、線 N = 80・144。印字だけ）"},
     "S2 感度": {"長さ": "該当しない：静的（線 N = 144）"},
     "K5 切り方": {"長さ": "該当しない：静的（斜め N = 80・線 N = 144。[遠] の境 1/8 と 5/32。斜めの問題の「−」の相の幅は 0.335 で、3/16 より遠いセルは無い）"},
+    "K6": {"長さ": "該当しない：静的（斜め N = 48）"},
 }
 
 PRED = {
@@ -371,6 +429,16 @@ def tools():
     print("(S2 感度) 線・N = 144 の [遠]：(MI) %.3e、既知の項の符号を逆にした物 %.3e（増える）、正しい符号 %.3e（減る）  %s" % (fi, fm, fp, "当たり" if ok["S2 感度"] else "外れ"))
     q1 = [obk(80).regs(True, t)["遠"] / obk(80).regs(False, t)["遠"] for t in (1.0 / 8, 5.0 / 32)]
     q2 = [LnK(144).far(True, t)[0] / LnK(144).far(False, t)[0] for t in (1.0 / 8, 5.0 / 32)]
+    o48 = ob(48)
+    ln_ = loop_sums(o48.cc.m, o48.cc.g, o48.fv.Msp, "n")
+    lt_ = loop_sums(o48.cc.m, o48.cc.g, o48.fv.Msp, "t")
+    ring0 = loop_points(o48.cc.m)[0][1]
+    v = np.zeros(o48.cc.m.nF)
+    v[ring0[0][1]] = 1.0
+    sens = abs(sum(sg * v[d] for _P, d, sg in ring0))
+    ok["K6"] = len(ln_) > 0 and float(np.abs(ln_).max()) <= 1e-9 and float(np.abs(lt_).max()) <= 1e-9 and sens == 1.0
+    print("(K6) 頂点を回る和の物差し（斜め・N = 48・点 %d 個）：1 次式 2 つ（u = n/β・u = t）で `|和| ÷ h²` の最大 %.1e・%.1e（1 次式に厳密）。1 つの面にだけ 1 を置くと、和 %.1f（吸えない物を見る）  %s"
+          % (len(ln_), float(np.abs(ln_).max()), float(np.abs(lt_).max()), sens, "当たり" if ok["K6"] else "外れ"))
     ok["K5 切り方"] = max(q1) / min(q1) <= 1.5 and max(q2) / min(q2) <= 1.5
     print("(K5 切り方) [遠] の境を 1/8 → 5/32 にした時の、(MK) ÷ (MI)：斜め・N = 80 %.3f → %.3f、線・N = 144 %.4f → %.4f（境に依らない：比 1.5 倍以内）  %s"
           % (q1[0], q1[1], q2[0], q2[1], "当たり" if ok["K5 切り方"] else "外れ"))
@@ -462,5 +530,24 @@ def measure_lead():
                                                  "・".join("%.4f" % v for v in rat), "・".join(str(n) for n in ns)), flush=True)
 
 
+def measure_loops():
+    """測るだけ（道 カ の 1 項目目。124 節）：区分的に調和な 2 次式 2 つ（T・N：f = 0。既知の右辺の項は、これらには何も足さない）について、界面が格子の線を切る点を回る
+    `Σ ± (M F*)_面 ÷ h²`。0 でなければ、その食い違いは、セルの値の差に吸えない（流束の誤差が相対 1 次のまま残る）。斜め（(1, 2)）と、格子にそろう界面（(1, 0)）。行列は段 1b の (M) のまま。"""
+    import scipy.sparse as sp
+    Mo = P148.Mo
+    for n in (48, 80):
+        o = ob(n)
+        for md in ("T", "N"):
+            r = loop_sums(o.cc.m, o.cc.g, o.fv.Msp, md)
+            print("    斜め (1, 2)・N = %d・モード %s：点 %d 個、`|和| ÷ h²` の最大 %.4e・最小 %.4e・平均の大きさ %.4e" % (n, md, len(r), float(np.abs(r).max()), float(np.abs(r).min()), float(np.abs(r).mean())), flush=True)
+    for n in (48, 80):
+        g = Mo.Geo(1, 0, P149.XI0, P149.XI1, P149.RATIO)
+        m = Mo.Mesh(n, g)
+        Msp = sp.csr_matrix(m.operators()[1])
+        for md in ("n", "T", "N"):
+            r = loop_sums(m, g, Msp, md)
+            print("    格子にそろう (1, 0)・N = %d・モード %s：点 %d 個、`|和| ÷ h²` の最大 %.4e" % (n, md, len(r), float(np.abs(r).max()) if len(r) else float("nan")), flush=True)
+
+
 if __name__ == "__main__":
-    entry12(tools, main, {"terms": measure_terms, "line": measure_line, "lead": measure_lead}, PRED, TOOLS, __file__)
+    entry12(tools, main, {"terms": measure_terms, "line": measure_line, "lead": measure_lead, "loops": measure_loops}, PRED, TOOLS, __file__)
