@@ -678,7 +678,13 @@ def test_table_pinned():
         "prototypes.g1.wall_t6:wall_pair_c10": ("CCD から導いた作用素", "4fb0a83fae6231b8a57bf7910143ec53d673c623ddc920046e0faddc6d579c37"),
         "prototypes.g1.ccd_stagger:delta_vc": ("CCD から導いた作用素", "fce7f6859d660fb259b70571794306639f7ee3f82c792ae5f919edb07b13879e"),
         "prototypes.g1.ccd_stagger:iota_c": ("CCD から導いた作用素", "fce7f6859d660fb259b70571794306639f7ee3f82c792ae5f919edb07b13879e"),
+        "prototypes.g1.cd_stagger:delta_vc": ("CD", "fe7daf6255f869dc1a3116cb7ad0ab6448149bffa987652b1bcc3b75d81489cd"),
+        "prototypes.g1.cd_stagger:iota_c": ("CD", "fe7daf6255f869dc1a3116cb7ad0ab6448149bffa987652b1bcc3b75d81489cd"),
+        "prototypes.g1.cd_stagger:d2": ("CD", "fe7daf6255f869dc1a3116cb7ad0ab6448149bffa987652b1bcc3b75d81489cd"),
     }
+    assert O.TABLE["prototypes.g1.cd_stagger:delta_vc"][2] is O._matrix_adapter
+    assert O.TABLE["prototypes.g1.cd_stagger:iota_c"][2] is O._interp_adapter
+    assert O.TABLE["prototypes.g1.cd_stagger:d2"][2] is O._matrix_d2_adapter
     assert O.TABLE["prototypes.g1.ccd_stagger:delta_vc"][2] is O._matrix_adapter
     assert O.TABLE["prototypes.g1.ccd_stagger:iota_c"][2] is O._interp_adapter
     assert O.TABLE["prototypes.g1.ccd_periodic:symbols_t6"][2] is O._g1_adapter
@@ -1147,3 +1153,44 @@ def check_one_at_a_time():
 
 def test_one_at_a_time():
     check_one_at_a_time()
+
+
+def check_cd_stagger():
+    """#145 A 7527606203 sec. 5 (D 7527647957): the CD arm's three operators -- the tridiagonal rows hold for the
+    matrices (known answer, no FFT), the transpose pairs, the gate's class through call(), and counterexamples."""
+    from prototypes.g1 import cd_stagger as S
+    for n in (8, 16, 33):
+        h, a = 1.0 / n, np.arange(n)
+        E = lambda k: np.eye(n)[:, (a + k) % n].T                                       # noqa: E731  (E(k) f)_j = f_{j+k}
+        I = np.eye(n)
+        dl, il, d2 = S.delta_vc(n), S.iota_c(n), S.d2(n)
+        assert np.abs((E(-1) + 22 * I + E(1)) / 24 @ dl - (E(1) - I) / h).max() <= 1e-10 * n
+        assert np.abs((E(-1) + 6 * I + E(1)) / 6 @ il - (2.0 / 3.0) * (I + E(1))).max() <= 1e-12
+        assert np.abs((E(-1) + 10 * I + E(1)) / 10 @ d2 - 1.2 * (E(1) - 2 * I + E(-1)) / h ** 2).max() <= 1e-9 * n * n
+        x = (a + 0.5) * h                                                                 # centres; vertices a h
+        f = np.sin(2 * np.pi * a * h + 0.3)
+        assert np.abs(dl @ f - 2 * np.pi * np.cos(2 * np.pi * x + 0.3)).max() <= 0.05 * (8.0 / n) ** 4 + 1e-12
+        assert np.abs(il @ f - np.sin(2 * np.pi * x + 0.3)).max() <= 0.01 * (8.0 / n) ** 4 + 1e-12
+    t = 2 * np.pi * np.fft.fftfreq(N)
+    assert O.classify(*O._interp_adapter(_interp_op(lambda t: (4 / 3) * np.cos(t / 2) / (1 + np.cos(t) / 3)))) == \
+        ("CD", "CD:staggered-interp4")
+    assert O.classify(*O._interp_adapter(_interp_op(lambda t: np.cos(t / 2))))[0] == "未知"           # the plain average
+    assert O.classify(*O._interp_adapter(_interp_op(lambda t: (9 * np.cos(t / 2) - np.cos(1.5 * t)) / 8)))[0] == "未知"
+    assert O.classify(*O._matrix_adapter(S.iota_c(N)))[0] == "未知"           # an interpolation read as a derivative
+    assert O.classify(*O._matrix_d2_adapter(S.d2(N))) == ("CD", "CD:pade2-4")
+    assert O.classify(*O._matrix_d2_adapter(N * N * (np.roll(np.eye(N), 1, 0) - 2 * np.eye(N) + np.roll(np.eye(N), -1, 0))))[0] == "基準"
+    for f, m in ((S.delta_vc, "CD:staggered-pade4"), (S.iota_c, "CD:staggered-interp4"), (S.d2, "CD:pade2-4")):
+        with O.trace() as tr:
+            O.call(f, N)
+        rec = O.space_record(tr)
+        assert rec["space_operator_class"] == "CD", (f, rec)
+        assert [(o["match"], o["table"]) for o in rec["space_ops"]] == [(m, "OK")]
+    with O.trace() as tr:                                     # both arms in one record: mixed, not CD
+        O.call(S.delta_vc, N)
+        from prototypes.g1 import ccd_stagger as C
+        O.call(C.iota_c, N)
+    assert O.space_record(tr)["space_operator_class"].startswith("混成")
+
+
+def test_cd_stagger():
+    check_cd_stagger()
