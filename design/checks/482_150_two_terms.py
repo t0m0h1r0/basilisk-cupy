@@ -12,7 +12,8 @@
   (S1 感度) 恒等式の物差しが、解でない物を見る：φ を 1e-3（相対）だけ乱すと、`|F_hᵀδ + f̄ᵀe| ÷ |T1|` が 1e-4 を超える。
   (M0) 最小の組（印字。斜め・N = 48）：T1・T2（÷ `F*ᵀMF*`）。
   (K3)(K4)(M1) 道 ア の候補の型（123 節）：腕 (MK)＝(MI) + 界面の面の行に、既知の右辺の項 `r = (h²/12)[f/β]`。(K3) 線：流束の定数の誤差が、既知の項を入れた定理 149-1 の式に一致。(K4) 斜め：`F*ᵀr` が、121.2 節の式の値と ±3 %（r の向き・単位の確かめ）。(M1) 最小の組（印字）。
-見込み：下の PRED（**恒等式だけ**。Z0＝w = u の型の代数。X1＝線では、T2 がモーメントの積）。**次数の見込みは置かない**（115.2 節の `h³` は数え方で、式からの堅い行ではない：測るだけの行で見る）。
+  (S2 感度) 既知の項の符号を逆にすると、離れた所の誤差が増える。(K5 切り方) [遠] の境（1/8・3/16）に、比が依らない。
+見込み：下の PRED（**Z0・X1 は恒等式。L1・O1 は、段 2：最小の組 M1 の後に固定した、道 ア の候補の型の見込み**。Z0＝w = u の型の代数。X1＝線では、T2 がモーメントの積）。**次数の見込みは置かない**（115.2 節の `h³` は数え方で、式からの堅い行ではない：測るだけの行で見る）。
 """
 from __future__ import annotations
 
@@ -166,18 +167,21 @@ class ObK:
             self._phi = SB._solve(cc.m, self.f, cc.ex, "M")[0][0]
         return self._phi
 
-    def regs(self, known=True):
+    def regs(self, known=True, thr=None):
         cc, fv = self.o.cc, self.o.fv
         e = (self.phi() if known else fv.solve()) - fv.ubar
         e = np.abs((e - e[cc.dist > P148.NEAR].mean()) / np.abs(cc.u).max())
         mk = cc.masks()
-        return {k: float(e[mk[k]].max()) for k in ("近傍", "内部", "遠")}
+        out = {k: float(e[mk[k]].max()) for k in ("近傍", "内部", "遠")}
+        if thr is not None:
+            out["遠"] = float(e[cc.dist > thr].max())
+        return out
 
 
 class LnK:
     """線の問題・腕 (MK)：(MI) + 界面の面の行に `r = (h²/12)[f/β]`（f = F*′ = 2π cos 2πx。左 − 右）。"""
 
-    def __init__(self, n):
+    def __init__(self, n, sign=1.0):
         self.l = l = lnn(n, "MI")
         ln = l.ln
         r = np.zeros(len(ln.xf))
@@ -185,7 +189,7 @@ class LnK:
             k = int(np.argmin(np.abs(ln.xf - xg)))
             bl = P149.RATIO if P149.XI0 < (xg - 1e-9) < P149.XI1 else 1.0
             br = P149.RATIO if P149.XI0 < (xg + 1e-9) < P149.XI1 else 1.0
-            r[k] = ln.h ** 2 / 12.0 * 2 * math.pi * math.cos(2 * math.pi * xg) * (1.0 / bl - 1.0 / br)
+            r[k] = sign * ln.h ** 2 / 12.0 * 2 * math.pi * math.cos(2 * math.pi * xg) * (1.0 / bl - 1.0 / br)
         self.r = r
         Mr = np.zeros_like(r)
         Mr[ln.rest] = np.linalg.solve(l.Mrr, r[ln.rest])
@@ -206,11 +210,11 @@ class LnK:
         one = np.ones_like(ln.Fs)
         return float((self.F - ln.Fs).mean()), -float(delta.sum() - self.r.sum()) / float(one @ l.Mapply(one))
 
-    def far(self, known=True):
+    def far(self, known=True, thr=None):
         ln = self.l.ln
         e = (self.phi if known else ln.solve()) - np.where(ln.cut, ln.upt, ln.ubar)
         e = (e - e[ln.dist > P149.NEAR].mean()) / np.abs(ln.upt).max()
-        return float(np.abs(e[ln.dist > P149.FAR]).max()), float(np.abs(e).max())
+        return float(np.abs(e[ln.dist > (P149.FAR if thr is None else thr)]).max()), float(np.abs(e).max())
 
 
 _O, _N = {}, {}
@@ -249,6 +253,8 @@ TOOLS = {
     "K3": {"長さ": "該当しない：静的（線 N = 144）"},
     "K4": {"長さ": "該当しない：静的（斜め N = 48・80）"},
     "M1": {"長さ": "該当しない：静的（斜め N = 48・80、線 N = 80・144。印字だけ）"},
+    "S2 感度": {"長さ": "該当しない：静的（線 N = 144）"},
+    "K5 切り方": {"長さ": "該当しない：静的（斜め N = 80・線 N = 144。[遠] の境 1/8 と 3/16）"},
 }
 
 PRED = {
@@ -279,6 +285,34 @@ PRED = {
         "最小": {TY1: "該当しない：恒等式"},
         "参照": "無い：恒等式の残差（参照の解を使わない）",
         "切り方": "無い：全ての面で足す（切らない）",
+    },
+    "L1（段 2。最小の組 M1〔線 N = 80・144〕の後に固定。123 節）線：既知の右辺の項 `r = (h²/12)[f/β]` を足すと、離れた所は 3 次以上になり、本来の読みでの全てのセルの誤差は 2 次のまま": {
+        "線": "線・(MK)：[遠] の傾き（N = 144 → 208、208 → 272、272 → 528）が、どれも 2.6 以上。全てのセルの誤差の最大（本来の読み：セルの平均・部分セルは重心の値）の傾きが、同じ対で、どれも 1.6 以上",
+        "見積もり": "定理 149-1 に既知の項を入れると、`c = −(Σδ − Σr) ÷ 1ᵀM1`。`Σδ` の `h²` の項は `(h²/12)[1/β]F*′` で、`F*′ = f`：r がそれを消す。残りは `h³` 以下（次数の下界：3）。行列・読みは変えないので、界面の近くは今の 2 次のまま",
+        "感度": "S2 感度",
+        "時刻": "該当しない：静的",
+        "退化": "無い",
+        "床": 1e2,
+        "型": [TY1],
+        "固定": FIX,
+        "軸": {"格子": [144, 208, 272, 528]},
+        "最小": {TY1: {"組": "線・(MK)・N = 80 → 144 の [遠] の傾き（2.939e-06 → 2.627e-07）", "値": 4.11, "式": 3.0, "軸の値": {"格子": [80, 144]}}},
+        "参照": "無い：厳密解と比べる（参照の解を使わない）",
+        "切り方": {"境": "[遠]＝界面から 1/8 より遠いセル", "道具": "K5 切り方"},
+    },
+    "O1（段 2。最小の組 M1〔斜め N = 48・80〕の後に固定。123 節）斜め：既知の右辺の項を足すと、離れた所の誤差が下がり、界面の近くは悪くならない": {
+        "線": "斜め（102 節の問題）：(MK) の [遠] ÷ (MI) の [遠] が、N = 112・144 で、どちらも 0.6 以下。(MK) の [近傍] ÷ (MI) の [近傍] が、N = 112・144 で、どちらも 1.3 以下",
+        "見積もり": "121.2 節の命題 X-2（形式の導出）：離れた所の `h²` の主な項は `(h²/12)∫_Γ (J_g·n)[f_u/β] ds` で、r がそれを消す。残りが主な項に対して `64/N` の程度（測るだけの行 `lead` の比から）なら、比は `(64/N)/(1 + 64/N)` ＝ 0.36・0.31（N = 112・144）。最小の組の N = 80 では 0.354（式 0.44）。**形式の導出の上の見積もりで、外れうる**",
+        "感度": "S2 感度",
+        "時刻": "該当しない：静的",
+        "退化": "無い",
+        "床": 1e2,
+        "型": [TY2],
+        "固定": FIX,
+        "軸": {"格子": [112, 144]},
+        "最小": {TY2: {"組": "斜め・N = 48・80 の、(MK) の [遠] ÷ (MI) の [遠]（0.909・0.354）", "値": 0.354, "式": 0.444, "軸の値": {"格子": [48, 80]}}},
+        "参照": "無い：厳密解と比べる（参照の解を使わない）",
+        "切り方": {"境": "[遠]＝界面から 1/8 より遠いセル、[近傍]＝界面から 1/16 以内の切られていないセル", "道具": "K5 切り方"},
     },
 }
 
@@ -332,6 +366,14 @@ def tools():
         lk = LnK(n)
         print("(M1) 線・N = %d：(MI) [遠] %.3e・全て %.3e｜(MK) [遠] %.3e・全て %.3e" % ((n,) + lk.far(False) + lk.far(True)))
     ok["M1"] = True
+    fm, fp, fi = LnK(144, -1.0).far(True)[0], LnK(144).far(True)[0], LnK(144).far(False)[0]
+    ok["S2 感度"] = fm > 1.5 * fi and fp < 0.5 * fi
+    print("(S2 感度) 線・N = 144 の [遠]：(MI) %.3e、既知の項の符号を逆にした物 %.3e（増える）、正しい符号 %.3e（減る）  %s" % (fi, fm, fp, "当たり" if ok["S2 感度"] else "外れ"))
+    q1 = [obk(80).regs(True, t)["遠"] / obk(80).regs(False, t)["遠"] for t in (1.0 / 8, 3.0 / 16)]
+    q2 = [LnK(144).far(True, t)[0] / LnK(144).far(False, t)[0] for t in (1.0 / 8, 3.0 / 16)]
+    ok["K5 切り方"] = max(q1) / min(q1) <= 1.5 and max(q2) / min(q2) <= 1.5
+    print("(K5 切り方) [遠] の境を 1/8 → 3/16 にした時の、(MK) ÷ (MI)：斜め・N = 80 %.3f → %.3f、線・N = 144 %.4f → %.4f（境に依らない：比 1.5 倍以内）  %s"
+          % (q1[0], q1[1], q2[0], q2[1], "当たり" if ok["K5 切り方"] else "外れ"))
     return ok
 
 
@@ -355,6 +397,25 @@ def main():
         print("    線・(%s)・N = 144：`√(EᵀME ÷ 1ᵀM1)` %.6e、`|Σδ| ÷ 1ᵀM1` %.6e、差 %.1e" % (arm, p["c_rms"], p["c_th"], d))
     res[keys[1]] = worst <= 1e-11
     print("X1：線では、T2 ＝ モーメントの積  %s" % ("当たり" if res[keys[1]] else "外れ"))
+    ns = (144, 208, 272, 528)
+    fk = [LnK(n).far(True) for n in ns]
+    fi = [LnK(n).far(False) for n in ns]
+    s_far = [slope(fk[i][0], fk[i + 1][0], ns[i], ns[i + 1]) for i in range(3)]
+    s_all = [slope(fk[i][1], fk[i + 1][1], ns[i], ns[i + 1]) for i in range(3)]
+    print("    線 (MK) [遠] %s｜傾き %s｜全てのセル（本来の読み）%s｜傾き %s" % ("・".join("%.3e" % v[0] for v in fk), "・".join("%.2f" % v for v in s_far),
+                                                       "・".join("%.3e" % v[1] for v in fk), "・".join("%.2f" % v for v in s_all)))
+    print("    線 (MI) [遠] %s｜全てのセル %s" % ("・".join("%.3e" % v[0] for v in fi), "・".join("%.3e" % v[1] for v in fi)))
+    res[keys[2]] = all(v >= 2.6 for v in s_far) and all(v >= 1.6 for v in s_all)
+    print("L1：線・既知の項で、離れた所 3 次以上・本来の読みで 2 次のまま  %s" % ("当たり" if res[keys[2]] else "外れ"))
+    okk = True
+    for n in (112, 144):
+        a_, b_ = obk(n).regs(False), obk(n).regs(True)
+        qf, qn = b_["遠"] / a_["遠"], b_["近傍"] / a_["近傍"]
+        okk = okk and qf <= 0.6 and qn <= 1.3
+        print("    斜め・N = %d：(MI) [近傍] %.3e・[内部] %.3e・[遠] %.3e｜(MK) [近傍] %.3e・[内部] %.3e・[遠] %.3e｜[遠] の比 %.3f、[近傍] の比 %.3f"
+              % (n, a_["近傍"], a_["内部"], a_["遠"], b_["近傍"], b_["内部"], b_["遠"], qf, qn))
+    res[keys[3]] = okk
+    print("O1：斜め・既知の項で、離れた所が下がり、近くは悪くならない  %s" % ("当たり" if res[keys[3]] else "外れ"))
     return res
 
 
