@@ -18,8 +18,8 @@ E^q(C)         |x(C, q) - x_ref|                 (C in CE only: the reference's 
 S^q(C)         |x(C, q) - x(C/2, q)|
 D^q(C)         |x(C, q) - x(C, QREF)|
 Lines fixed before the run: see LINES and the readers below (each names the spec row).
-Usage: python -m prototypes.g2.model_ratio --tools --dcode <dir> [--store <dir>]   (T1 .. T7, one process per config)
-       python -m prototypes.g2.model_ratio <runs dir> <out.json> --dcode <dir> [--store <dir>]
+Usage: python -m prototypes.g2.model_ratio --tools --dcode <dir> --dmarch <dir at 92feead> [--store <dir>]
+       python -m prototypes.g2.model_ratio <runs dir> <out.json> --dcode <dir> --dmarch <dir> [--store <dir>]
        (--store: the configurations' results kept under the code key; the run reads back what --tools computed)
 """
 
@@ -181,7 +181,7 @@ class Model:
         r["ref_dC"] = self.n(xr, self.x(CREF / 2, QREF))
         r["t5"] = {C: self.n(self.x(C, 1), self.march(self.rho, C, "Ppi", 1)) / float(np.linalg.norm(self.x(C, 1)))
                    for C in (0.25, 0.03125)}
-        r["t5s"] = self.n(self.x(0.25, 1), self.x(0.25, 2)) / float(np.linalg.norm(self.x(0.25, 1)))  # E: T5 must see this
+        r["t5s"] = {C: 0.5 * r["D_pi"][C] / float(np.linalg.norm(self.x(C, 1))) for C in (0.25, 0.03125)}  # E 7534883908
         d = self.x(0.125, 1) - self.x(0.125, QREF)
         col = np.sqrt((d ** 2).reshape(4, NGRID).sum(axis=0))
         jf = 3 * NGRID // 8 + 1
@@ -225,9 +225,12 @@ def t5(r):
     line = RL.Line("matrix", ratio=r["rho"], n=NGRID)
     v = max(r["t5"].values())
     pre_ok, table = RL.precheck({"T5": (line, v)})
-    sens = r.get("t5s")
-    return {"ok": RL.ok(line, v) and pre_ok and sens is not None and not RL.ok(line, sens), "values": r["t5"],
-            "line": line.to_json(), "over_line": v / line.value, "sensitivity": {"P_vs_Ppi2": sens}}
+    sens = r.get("t5s") or {}
+    seen = {"%g" % C: not RL.ok(line, d) for C, d in sens.items()}   # an artificial 0.5 D_pi difference is detected
+    word = None if sens and all(seen.values()) else "同一の証拠にならない（%s）" % [c for c, s_ in seen.items() if not s_]
+    return {"ok": RL.ok(line, v) and pre_ok and bool(sens) and all(seen.values()), "values": r["t5"],
+            "line": line.to_json(), "over_line": v / line.value, "sensitivity": {"half_D_pi": sens, "detected": seen},
+            "word": word}
 
 
 # ---------------------------------------------------------------- readings (the spec's rows)
@@ -319,7 +322,7 @@ def read_3b(r):
 def read_3a(r):
     out = {}
     for C in CE:
-        lim = (1.0 + LINES["eps_a"]) * r["E"][(QREF, C)]
+        lim = (1.0 + LINES["eps_a"]) * r["E"][(QS[-1], C)]        # E 7534883908: E^(Q) = the ladder's last, E^(256)
         q = next((q for q in QS if r["E"][(q, C)] <= lim), None)
         out[C] = q if q is not None else "> %d" % QS[-1]
     return out
@@ -388,7 +391,7 @@ def _jsonable(r):
     return conv(r)
 
 
-def tools(dcode, workers=len(CONFIGS), store=None):
+def tools(dcode, workers=len(CONFIGS), store=None, dmarch=None):
     """T1 .. T5 (one process per density ratio for T1 / T2 / T5; T4 in this process)."""
     from concurrent.futures import ProcessPoolExecutor
     import multiprocessing
@@ -402,7 +405,8 @@ def tools(dcode, workers=len(CONFIGS), store=None):
     ok["T4"] = all(v for v, _ in sh.values()) and all(all(v.values()) for v in d_ok.values())
     info["T4"] = {"sha": {f: s for f, (_, s) in sh.items()}, "d_tools": d_ok, "commit": DCOMMIT, "march_m_source": MARCH_M_SOURCE}
     info["T7"] = t7(P129)
-    ok["T7"] = info["T7"]["ok"]
+    info["T7"]["m2_vs_D"] = t7_m2(P129, dmarch) if dmarch else {"ok": False, "why": "--dmarch が無い"}
+    ok["T7"] = info["T7"]["ok"] and info["T7"]["m2_vs_D"]["ok"]
     with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn")) as ex:
         rs = list(ex.map(ratio_job, [(dcode, rho, m, store) for rho, m in CONFIGS]))
     info["T1"] = {ckey(r): t1(r) for r in rs}
@@ -415,6 +419,30 @@ def tools(dcode, workers=len(CONFIGS), store=None):
     ok["T5"] = all(v["ok"] for v in info["T5"].values())
     ok["T3"] = True                                   # T3 is applied per C inside read_k2 (dropped C recorded)
     return ok, info, rs
+
+
+def t7_m2(P129, dmarch):
+    """T7 (E 7534883908): A's march_m at m = 2 is bit for bit D's march_m of 482_133 at MARCH_M_SOURCE (read here only,
+    its SHA-256 checked; the script's body does not import it)."""
+    f = os.path.join(dmarch, MARCH_M_SOURCE["file"])
+    if hashlib.sha256(open(f, "rb").read()).hexdigest() != MARCH_M_SOURCE["sha256"]:
+        return {"ok": False, "why": "SHA-256 が違う"}
+    saved = list(sys.path)
+    try:
+        for p in (dmarch, os.path.dirname(os.path.dirname(dmarch))):
+            sys.path.insert(0, p)
+        spec = importlib.util.spec_from_file_location("d482_133b", f)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    finally:
+        sys.path[:] = saved
+    mine = march_m(P129, 2)
+    same = True
+    for C in (0.25, 0.03125):
+        for q in (1, 16):
+            form = "P" if q == 1 else "Ppi"
+            same = same and bool(np.array_equal(mine(1e3, C, form, q), mod.march_m(1e3, C, form, q, None, 2)))
+    return {"ok": same, "same_bits": same}
 
 
 def t7(P129):
@@ -478,7 +506,7 @@ def read_all(rs):
         if t["E"]:
             row["E"] = {"%d_%g" % qc: v for qc, v in r["E"].items()}
             row["3a"] = read_3a(r)
-            estar = LINES["estar"] * r["E"][(QREF, LINES["c_cost"])]
+            estar = LINES["estar"] * r["E"][(QS[-1], LINES["c_cost"])]
             row["cost_choice"] = {"E_star": estar, "C_P": cost_cp(r["E1_cost"], estar),
                                   "q_eps_1_8": row["3a"][LINES["c_cost"]]}
         else:
@@ -526,10 +554,11 @@ def main(argv=None):
     os.environ.setdefault("OMP_NUM_THREADS", "1")
     os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
     store = argv[argv.index("--store") + 1] if "--store" in argv else None
+    dmarch = argv[argv.index("--dmarch") + 1] if "--dmarch" in argv else None
     if store:
         os.makedirs(store, exist_ok=True)
     if argv[:1] == ["--tools"]:
-        ok, info, _ = tools(dcode, store=store)
+        ok, info, _ = tools(dcode, store=store, dmarch=dmarch)
         print("TOOLS " + " ".join("%s=%s" % kv for kv in ok.items()), flush=True)
         print("TOOLS-INFO " + json.dumps(_jsonable(info), ensure_ascii=False, default=str), flush=True)
         return 0 if all(ok.values()) else 1
@@ -539,7 +568,7 @@ def main(argv=None):
         return 2
     os.makedirs(outdir, exist_ok=True)
     t0 = time.time()
-    ok, info, rs = tools(dcode, store=store)
+    ok, info, rs = tools(dcode, store=store, dmarch=dmarch)
     print("TOOLS " + " ".join("%s=%s" % kv for kv in ok.items()), flush=True)
     print("READ_BACK %d of %d" % (sum(bool(r.get("read_back")) for r in rs), len(rs)), flush=True)
     for r in rs:
@@ -547,6 +576,7 @@ def main(argv=None):
     rec = {"tools": ok, "tools_info": _jsonable(info), "lines": LINES, "dcommit": DCOMMIT, "parallel": len(CONFIGS),
            "code_key": code_key(dcode), "read_back": sum(bool(r.get("read_back")) for r in rs),
            "spec": "#482 A 7529811620・7529817115・7529895810（D 7529429152・7529743154・7529837883、E 7529878087・7529955911）",
+           "disclosure": "流す前の --tools の出力（道具の行）で、E・D_π・E₂ の最小の桁を見た（数の欄は読んでいない。E 7534855232）",
            "note": "G2 の模型（D の 89〜99 節の時間の形 P・Pπ(q)。CCD ではなく、CCD から導いた作用素でもない）。1 つの配置"
                    "（平らで格子にそろう帯・波数 4・a = 0・N = 32）。模型の結果は、実際の二相流の性質ではない。T2 は D の台本の自己再現"}
     reads = read_all(rs)

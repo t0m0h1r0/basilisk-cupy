@@ -31,7 +31,7 @@ def _row(rho, finf=4e-3, k2=2e-2, q_scale=True):
         r["dQ"][C] = 1e-15
     r["ref_dQ"] = r["ref_dC"] = 1e-15
     r["t5"] = {0.25: 0.0, 0.03125: 1e-16}
-    r["t5s"] = 1e-4                                                              # P vs Ppi(2): a real difference
+    r["t5s"] = {0.25: 0.5 * r["D_pi"][0.25], 0.03125: 0.5 * r["D_pi"][0.03125]}   # 0.5 D_pi (norm 1)
     r["m"] = 4
     r["t6"] = {"ratios": [M.r_poisson(4)] * 4, "r": M.r_poisson(4)}
     reg = lambda: {g: {"all": 1.0, "u": 0.6, "v": 0.8} for g in M.REGIONS}      # noqa: E731
@@ -103,7 +103,7 @@ def test_3a_and_cost_cp():
     a = M.read_3a(r)
     for C in M.CE:
         q = a[C]
-        lim = 1.1 * r["E"][(M.QREF, C)]
+        lim = 1.1 * r["E"][(M.QS[-1], C)]                                       # E^(Q) = E^(256) (E 7534883908)
         assert r["E"][(q, C)] <= lim and all(r["E"][(p, C)] > lim for p in M.QS if p < q)
     e1 = {0.25: 5.0, 0.125: 1.0, 0.0625: 3.0, 0.03125: 1.0}                      # not monotone
     assert M.cost_cp(e1, 2.0) == 0.03125                                         # 1/16 fails: the coarsest with all finer ok
@@ -145,8 +145,9 @@ def test_t1_t2_t5():
     r6 = _row(1e6)
     r6["t5"] = {0.25: 1.8e-11, 0.03125: 1.3e-11}                                  # the measured roundoff at 1e6
     assert M.t5(r6)["ok"] and M.t5(r6)["over_line"] < 0.1
-    r6["t5s"] = 1e-12                                                              # T5 blind to Ppi(2): not ok
-    assert not M.t5(r6)["ok"]
+    r6["t5s"] = {0.25: 1e-4, 0.03125: 1e-12}                                     # blind at 1/32: not ok, the word says so
+    t = M.t5(r6)
+    assert not t["ok"] and t["word"].startswith("同一の証拠にならない") and "0.03125" in t["word"]
 
 
 def test_read_all_unread_ref():
@@ -295,3 +296,14 @@ def test_store_reads_back(monkeypatch):
         assert M.ratio_job(("dcode", 1e3, 4, d))["read_back"] is False
     finally:
         shutil.rmtree(d)
+
+
+def test_roundoff_lines_only_through_roundline():
+    """6.1a (#482): the script compares no roundoff quantity with a hand-written number: LINES has no roundoff line,
+    and t5 reads through roundline (a bare number as the line is refused by roundline.ok)."""
+    assert not any(k.startswith("t5") for k in M.LINES)
+    import inspect
+    src = inspect.getsource(M.t5)
+    assert "RL.Line(" in src and "RL.precheck(" in src and "RL.ok(" in src
+    with pytest.raises(TypeError):
+        M.RL.ok(1e-12, 1e-13)
