@@ -53,6 +53,8 @@ RHOS = (1e2, 1e3, 1e4, 1e5, 1e6)
 NGRID = 32
 CONFIGS = tuple((rho, 4) for rho in RHOS) + ((1e3, 2), (1e5, 2))   # (rho, m): m = 2 added (A 7534798983 2)
 REGIONS = ("front", "back", "far")
+T6_K = tuple(range(6, 11))                            # E 7534952753 1: k = 6 .. 10 (0-based columns 19 .. 23), all configs
+UNIT_COLS = (4, 11, 0, 31)                            # T9: shift_back on unit vectors (E 7534952753 4)
 QS = (1, 4, 16, 64, 256)
 QREF, QCHK = 1024, 4096                               # F 7534844208: (b) the reference raised from 256
 CS = tuple(2.0 ** -k for k in range(2, 11))          # 2^-2 .. 2^-10 (S, E2 use C/2 down to 2^-11)
@@ -145,11 +147,42 @@ def march_m(P129, m, n=NGRID, ic="L"):
     return march
 
 
+def march_p_perturbed(P129, m, n=NGRID, ic="L", seed=0):
+    """Form P with its start vector moved by about 1 ulp (relative, random sign) -- E 7534952753 2 (i')."""
+    def run(rho, C):
+        B = P129.P125.get(n, rho, m, C)
+        g = np.sqrt(B.mass(0)) * B.x0(ic)
+        n0 = float(np.linalg.norm(g))
+        rng = np.random.default_rng(seed)
+        g = g * (1.0 + np.finfo(float).eps * rng.choice((-1.0, 1.0), g.size))
+        for k in range(B.nc):
+            g = P129.gmap(B, k, "P", 1, None) @ g
+        return B.Sb @ g / n0
+    return run
+
+
+def t9(P129, n=NGRID):
+    """T9 (E 7534952753 4): the march's output is Sb g (482_74 shift_back): a unit vector at index j goes to j - 1
+    (periodic), in every block of N -- so the output index i is the start column i. Returns ok and the map."""
+    Sb = P129.P125.get(n, 1e3, 4, 0.25).Sb
+    got = {}
+    ok = Sb.shape == (4 * n, 4 * n)
+    for b in range(4):
+        for j in UNIT_COLS:
+            e = np.zeros(4 * n)
+            e[b * n + j] = 1.0
+            out = np.nonzero(Sb @ e)[0]
+            want = b * n + (j - 1) % n
+            got["%d_%d" % (b, j)] = [int(x) for x in out]
+            ok = ok and list(out) == [want]
+    return {"ok": bool(ok), "map": got, "reading": "戻り値の添字 i ＝ 始めの時刻の列 i ＝ 終わりの時刻の物理の列 i + 1（各塊で同じ）"}
+
+
 class Model:
     """The quantities of one configuration (rho, m) over a march (rho, C, form, q)."""
 
-    def __init__(self, march, rho, m=4):
-        self.march, self.rho, self.m = march, rho, m
+    def __init__(self, march, rho, m=4, perturbed=None):
+        self.march, self.rho, self.m, self.perturbed = march, rho, m, perturbed
 
     def x(self, C, q):
         return self.march(self.rho, C, "P") if q == 1 else self.march(self.rho, C, "Ppi", q)
@@ -182,10 +215,15 @@ class Model:
         r["t5"] = {C: self.n(self.x(C, 1), self.march(self.rho, C, "Ppi", 1)) / float(np.linalg.norm(self.x(C, 1)))
                    for C in (0.25, 0.03125)}
         r["t5s"] = {C: 0.5 * r["D_pi"][C] / float(np.linalg.norm(self.x(C, 1))) for C in (0.25, 0.03125)}  # E 7534883908
+        r["t5s_pi2"] = {C: self.n(self.x(C, 1), self.x(C, 2)) / float(np.linalg.norm(self.x(C, 1))) for C in (0.25, 0.03125)}
+        if self.perturbed is not None:                  # E 7534952753 2 (i'): P's output moved by 1 ulp of its input
+            r["t5_ulp"] = {C: self.n(self.x(C, 1), self.perturbed(self.rho, C)) / float(np.linalg.norm(self.x(C, 1)))
+                           for C in (0.25, 0.03125)}
+        r["probe"] = {(0.25, 1): self.x(0.25, 1), (0.25, 4): self.x(0.25, 4)}   # T8: two small points kept raw
         d = self.x(0.125, 1) - self.x(0.125, QREF)
         col = np.sqrt((d ** 2).reshape(4, NGRID).sum(axis=0))
         jf = 3 * NGRID // 8 + 1
-        prof = [float(col[(jf + k) % NGRID]) for k in range(4, 9)]
+        prof = [float(col[(jf + k) % NGRID]) for k in T6_K]
         r["t6"] = {"ratios": [prof[i + 1] / prof[i] if prof[i] else None for i in range(4)], "r": r_poisson(self.m)}
         return r
 
@@ -227,10 +265,21 @@ def t5(r):
     pre_ok, table = RL.precheck({"T5": (line, v)})
     sens = r.get("t5s") or {}
     seen = {"%g" % C: not RL.ok(line, d) for C, d in sens.items()}   # an artificial 0.5 D_pi difference is detected
-    word = None if sens and all(seen.values()) else "同一の証拠にならない（%s）" % [c for c, s_ in seen.items() if not s_]
-    return {"ok": RL.ok(line, v) and pre_ok and bool(sens) and all(seen.values()), "values": r["t5"],
-            "line": line.to_json(), "over_line": v / line.value, "sensitivity": {"half_D_pi": sens, "detected": seen},
-            "word": word}
+    over = {"%g" % C: d / line.value for C, d in (r.get("t5s_pi2") or {}).items()}   # E 7534952753 3: P vs Ppi(2) / line
+    ulp = r.get("t5_ulp") or {}
+    in_ulp = {"%g" % C: r["t5"][C] <= 10.0 * ulp[C] for C in ulp if C in r["t5"]}   # (i'): within the 1-ulp motion's digit
+    words = []
+    if not (sens and all(seen.values())):
+        words.append("同一の証拠にならない（0.5 D_π を見ない：%s）" % [c for c, s_ in seen.items() if not s_])
+    if not (ulp and all(in_ulp.values())):
+        words.append("同一の証拠にならない（1 ulp の動きの桁の外：%s）" % [c for c, s_ in in_ulp.items() if not s_])
+    weak = [c for c, x in over.items() if x < 10.0]
+    if weak:
+        words.append("同一の証拠として弱い（Pπ(2) との差 ÷ 線 < 10：%s）" % weak)
+    return {"ok": RL.ok(line, v) and pre_ok and bool(sens) and all(seen.values()) and bool(ulp) and all(in_ulp.values()),
+            "values": r["t5"], "line": line.to_json(), "over_line": v / line.value,
+            "sensitivity": {"half_D_pi": sens, "detected": seen, "Ppi2_over_line": over}, "ulp_motion": ulp,
+            "in_ulp_digit": in_ulp, "words": words}
 
 
 # ---------------------------------------------------------------- readings (the spec's rows)
@@ -345,7 +394,9 @@ def cost_cp(e1, estar):
 
 # ---------------------------------------------------------------- jobs
 def code_key(dcode):
-    """The SHA-256 over this script and D's seven files (the store's key: a record of other code is never read)."""
+    """The SHA-256 over this script and D's seven files: the store's key (T8, E 7534952753 5). The script's bytes carry
+    Q / QCHK, the C and q ladders, the configurations and the regions' definition; the file name adds rho and m. A record
+    of other code is never read."""
     h = hashlib.sha256(open(os.path.abspath(__file__), "rb").read())
     for f in sorted(DFILES):
         h.update(open(os.path.join(dcode, f), "rb").read())
@@ -362,12 +413,18 @@ def ratio_job(args):
     path = os.path.join(store, "%s_%g_m%d.pkl" % (code_key(dcode)[:16], rho, m)) if store else None
     if path and os.path.exists(path):
         r = pickle.load(open(path, "rb"))
-        r["read_back"] = True
-        return r
+        _, P129 = load_d(dcode)                       # T8 (E 7534952753 5): two small points computed anew, bit for bit
+        mar = P129.march if m == 4 else march_m(P129, m)
+        fresh = {k: (mar(rho, k[0], "P") if k[1] == 1 else mar(rho, k[0], "Ppi", k[1])) for k in r.get("probe", {})}
+        if r.get("probe") and all(np.array_equal(fresh[k], v) for k, v in r["probe"].items()):
+            r["read_back"] = True
+            r["t8"] = {"ok": True, "points": [list(k) for k in r["probe"]]}
+            return r
+        os.remove(path)                               # the store is not used (recomputed below)
     _, P129 = load_d(dcode)
     t0, c0 = time.perf_counter(), time.process_time()
     mar = P129.march if m == 4 else march_m(P129, m)          # m = 4: D's own march (T2 reproduces D's table)
-    r = Model(mar, rho, m).rows()
+    r = Model(mar, rho, m, perturbed=march_p_perturbed(P129, m)).rows()
     xr = mar(rho, CREF, "Ppi", QREF)
     e1 = {C: float(np.linalg.norm(mar(rho, C, "P") - xr)) for C in CS if C >= LINES["cp_min"]}
     r["E1_cost"] = e1
@@ -404,6 +461,8 @@ def tools(dcode, workers=len(CONFIGS), store=None, dmarch=None):
         d_ok[name] = {k_: bool(v) for k_, v in res.items()}
     ok["T4"] = all(v for v, _ in sh.values()) and all(all(v.values()) for v in d_ok.values())
     info["T4"] = {"sha": {f: s for f, (_, s) in sh.items()}, "d_tools": d_ok, "commit": DCOMMIT, "march_m_source": MARCH_M_SOURCE}
+    info["T9"] = t9(P129)
+    ok["T9"] = info["T9"]["ok"]
     info["T7"] = t7(P129)
     info["T7"]["m2_vs_D"] = t7_m2(P129, dmarch) if dmarch else {"ok": False, "why": "--dmarch が無い"}
     ok["T7"] = info["T7"]["ok"] and info["T7"]["m2_vs_D"]["ok"]
@@ -413,6 +472,8 @@ def tools(dcode, workers=len(CONFIGS), store=None, dmarch=None):
     info["T2"] = {ckey(r): t2(r) for r in rs if r["m"] == 4 and t2(r) is not None}
     info["T5"] = {ckey(r): t5(r) for r in rs}
     info["T6"] = {ckey(r): t6(r) for r in rs}
+    info["T8"] = {ckey(r): r.get("t8", {"ok": True, "points": None, "note": "読み直していない（新しく計算した）"}) for r in rs}
+    ok["T8"] = all(v["ok"] for v in info["T8"].values())
     ok["T6"] = all(v["ok"] for v in info["T6"].values())
     ok["T1"] = all(v["E"] and v["f_inf"] and v["K2"] for v in info["T1"].values())
     ok["T2"] = all(v["ok"] for v in info["T2"].values())
@@ -576,7 +637,9 @@ def main(argv=None):
     rec = {"tools": ok, "tools_info": _jsonable(info), "lines": LINES, "dcommit": DCOMMIT, "parallel": len(CONFIGS),
            "code_key": code_key(dcode), "read_back": sum(bool(r.get("read_back")) for r in rs),
            "spec": "#482 A 7529811620・7529817115・7529895810（D 7529429152・7529743154・7529837883、E 7529878087・7529955911）",
-           "disclosure": "流す前の --tools の出力（道具の行）で、E・D_π・E₂ の最小の桁を見た（数の欄は読んでいない。E 7534855232）",
+           "disclosure": "流す前の --tools の出力（道具の行）で、E・D_π・E₂ の最小の桁を見た（数の欄は読んでいない。E 7534855232）。"
+                         "T6 の窓は、小さな設定（Q = 8・C = 1/8・密度比 1e3）の通しを見てから k = 4〜8 を k = 6〜10 に替えた（本の値は見ていない。E 7534952753 1）。"
+                         "T5 の線は手の 1e-12 から roundline に替え、1 ulp の動きと感度の行を足した（E 7534952753 2・3、#482 の改善 7534956152）",
            "note": "G2 の模型（D の 89〜99 節の時間の形 P・Pπ(q)。CCD ではなく、CCD から導いた作用素でもない）。1 つの配置"
                    "（平らで格子にそろう帯・波数 4・a = 0・N = 32）。模型の結果は、実際の二相流の性質ではない。T2 は D の台本の自己再現"}
     reads = read_all(rs)

@@ -32,6 +32,8 @@ def _row(rho, finf=4e-3, k2=2e-2, q_scale=True):
     r["ref_dQ"] = r["ref_dC"] = 1e-15
     r["t5"] = {0.25: 0.0, 0.03125: 1e-16}
     r["t5s"] = {0.25: 0.5 * r["D_pi"][0.25], 0.03125: 0.5 * r["D_pi"][0.03125]}   # 0.5 D_pi (norm 1)
+    r["t5s_pi2"] = {0.25: 1e-3, 0.03125: 1e-4}
+    r["t5_ulp"] = {0.25: 1e-15, 0.03125: 1e-15}
     r["m"] = 4
     r["t6"] = {"ratios": [M.r_poisson(4)] * 4, "r": M.r_poisson(4)}
     reg = lambda: {g: {"all": 1.0, "u": 0.6, "v": 0.8} for g in M.REGIONS}      # noqa: E731
@@ -139,15 +141,27 @@ def test_t1_t2_t5():
         r["D_pi"][C] = v * C * 1.006
     assert not M.t2(r)["ok"] and M.t2(_row(1e4)) is None
     r["t5"][0.25] = 2e-12
+    r["t5_ulp"] = {0.25: 1e-12, 0.03125: 1e-12}
     assert M.t5(r)["ok"]                                                          # roundline: 1e3 -> line 1e-9
     r["t5"][0.25] = 0.11 * M.RL.Line("matrix", ratio=1e3, n=32).value
     assert not M.t5(r)["ok"]                                                      # over 0.1 x the line (precheck)
     r6 = _row(1e6)
     r6["t5"] = {0.25: 1.8e-11, 0.03125: 1.3e-11}                                  # the measured roundoff at 1e6
+    r6["t5_ulp"] = {0.25: 1e-11, 0.03125: 1e-11}
     assert M.t5(r6)["ok"] and M.t5(r6)["over_line"] < 0.1
+    r6["t5_ulp"] = {0.25: 1e-11, 0.03125: 1e-11}                                 # the 1-ulp motion at 1e6
+    assert M.t5(r6)["ok"]
+    r6["t5_ulp"] = {0.25: 1e-13, 0.03125: 1e-11}                                 # 1.8e-11 > 10 x 1e-13 at 1/4
+    t = M.t5(r6)
+    assert not t["ok"] and any("1 ulp" in w and "0.25" in w for w in t["words"])
+    r6["t5_ulp"] = {0.25: 1e-11, 0.03125: 1e-11}
     r6["t5s"] = {0.25: 1e-4, 0.03125: 1e-12}                                     # blind at 1/32: not ok, the word says so
     t = M.t5(r6)
-    assert not t["ok"] and t["word"].startswith("同一の証拠にならない") and "0.03125" in t["word"]
+    assert not t["ok"] and any(w.startswith("同一の証拠にならない（0.5") and "0.03125" in w for w in t["words"])
+    r6["t5s"] = {0.25: 1e-4, 0.03125: 1e-4}
+    r6["t5s_pi2"] = {0.25: 1e-3, 0.03125: 5 * M.RL.Line("matrix", ratio=1e6, n=32).value}
+    t = M.t5(r6)
+    assert t["ok"] and any("弱い" in w and "0.03125" in w for w in t["words"])   # weak is a word, not a failure
 
 
 def test_read_all_unread_ref():
@@ -285,15 +299,19 @@ def test_store_reads_back(monkeypatch):
         pass
     P129.march = staticmethod(march)
     monkeypatch.setattr(M, "load_d", lambda d: (None, P129))
+    monkeypatch.setattr(M, "march_p_perturbed", lambda P, m: (lambda rho, C: march(rho, C, "P") * (1 + 1e-16)))
     monkeypatch.setattr(M, "code_key", lambda d: "k" * 64)
     d = tempfile.mkdtemp()
     try:
         r1 = M.ratio_job(("dcode", 1e3, 4, d))
         r2 = M.ratio_job(("dcode", 1e3, 4, d))
-        assert r1["read_back"] is False and r2["read_back"] is True and r2["E"] == r1["E"]
+        assert r1["read_back"] is False and r2["read_back"] is True and r2["E"] == r1["E"] and r2["t8"]["ok"]
         assert os.listdir(d) == ["kkkkkkkkkkkkkkkk_1000_m4.pkl"]
         monkeypatch.setattr(M, "code_key", lambda d_: "j" * 64)                   # other code: not read
         assert M.ratio_job(("dcode", 1e3, 4, d))["read_back"] is False
+        P129.march = staticmethod(lambda rho, C, form, q=1: march(rho, C, form, q) * (1 + 1e-15))   # T8: bits differ
+        r4 = M.ratio_job(("dcode", 1e3, 4, d))
+        assert r4["read_back"] is False                                          # the store was not used
     finally:
         shutil.rmtree(d)
 
@@ -307,3 +325,26 @@ def test_roundoff_lines_only_through_roundline():
     assert "RL.Line(" in src and "RL.precheck(" in src and "RL.ok(" in src
     with pytest.raises(TypeError):
         M.RL.ok(1e-12, 1e-13)
+
+
+def test_t9_shift_back_map():
+    n = 32
+    S = np.zeros((4 * n, 4 * n))
+    for b in range(4):
+        for i in range(n):
+            S[b * n + i, b * n + (i + 1) % n] = 1.0                               # 482_74 shift_back, written as there
+
+    class B:
+        Sb = S
+
+    class Get:
+        @staticmethod
+        def get(n_, rho, m, C):
+            return B
+
+    class P129:
+        P125 = Get
+    t = M.t9(P129)
+    assert t["ok"] and t["map"]["0_0"] == [31] and t["map"]["2_4"] == [67]
+    B.Sb = np.roll(np.eye(4 * n), 1, axis=0)                                     # the other way: not ok
+    assert not M.t9(P129)["ok"]
