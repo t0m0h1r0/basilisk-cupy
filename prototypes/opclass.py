@@ -98,6 +98,15 @@ def _matrix_adapter(result):
     return apply, M.shape[0]
 
 
+def _matrix_d2_adapter(result):
+    """A second derivative returned as an n x n matrix (no f' output: its symbol carries 1/h^2)."""
+    M = np.asarray(result)
+
+    def apply(f):
+        return None, M @ f
+    return apply, M.shape[0]
+
+
 def _interp_adapter(result):
     """An interpolation returned as an n x n matrix: probed as n M (no 1/h of its own), so |symbol| h = |iota|."""
     M = np.asarray(result)
@@ -134,6 +143,10 @@ TABLE = {
     # #145 F (the steady advecting-field run, D's #518 79.5: "ι の行は門に無い：足す事になる"): D0 T6 and iota6 as matrices
     "prototypes.g1.ccd_stagger:delta_vc": ("CCD から導いた作用素", "fce7f6859d660fb259b70571794306639f7ee3f82c792ae5f919edb07b13879e", _matrix_adapter),
     "prototypes.g1.ccd_stagger:iota_c": ("CCD から導いた作用素", "fce7f6859d660fb259b70571794306639f7ee3f82c792ae5f919edb07b13879e", _interp_adapter),
+    # #145 A 7527606203 sec. 5 (the user's 91 3, the cost comparison's CD arm; D 7527647957): the three CD operators
+    "prototypes.g1.cd_stagger:delta_vc": ("CD", "fe7daf6255f869dc1a3116cb7ad0ab6448149bffa987652b1bcc3b75d81489cd", _matrix_adapter),
+    "prototypes.g1.cd_stagger:iota_c": ("CD", "fe7daf6255f869dc1a3116cb7ad0ab6448149bffa987652b1bcc3b75d81489cd", _interp_adapter),
+    "prototypes.g1.cd_stagger:d2": ("CD", "fe7daf6255f869dc1a3116cb7ad0ab6448149bffa987652b1bcc3b75d81489cd", _matrix_d2_adapter),
 }
 
 
@@ -169,6 +182,7 @@ def references(t):
                    "CCD から導いた作用素:staggered-T6": 2 * np.sin(t / 2) * _t6_ref(t),
                    "CCD から導いた作用素:staggered-iota6": _iota6_ref(t),
                    "CD:staggered-pade4": 2 * np.sin(t / 2) / (1 - np.sin(t / 2) ** 2 / 6),
+                   "CD:staggered-interp4": (4.0 / 3.0) * np.cos(t / 2) / (1 + np.cos(t) / 3),
                    "CD:collocated-pade4": 1.5 * np.sin(t) / (1 + 0.5 * np.cos(t)),
                    "基準:central2": np.abs(np.sin(t)),
                    "基準:mac2": 2 * np.sin(t / 2)},
