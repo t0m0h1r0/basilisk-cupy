@@ -1,0 +1,24 @@
+{
+ "commit": "81d0cb4d0616b340821e83c9ae06812d49991df2",
+ "scripts": [
+  "prototypes/cutcell2d/cond10.py"
+ ],
+ "command": "python -u -m prototypes.cutcell2d.cond10 <runs> <out>（OMP・OPENBLAS 4、WORKERS 2、spawn、CaseStore）",
+ "python_versions": {
+  "python": "3.13.5",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1"
+ },
+ "approval": "#145 7493734300（F。前の 7487397620 を置き換え）",
+ "ok": {
+  "C": "7493577834",
+  "E": "7493713722"
+ },
+ "launched_by": "つなぎのジョブ（段 1b の終わり→メモリ→起こす。#145 7499624097）",
+ "launched_utc": "2026-12-07T23:39:21Z",
+ "memory_check": "MemAvailable 51436821 kB（線 25 GB）",
+ "exit": 0,
+ "seconds": 446.87783432006836,
+ "read_back": "12 = 2 並列の子が書いた 12 本を親が読んだ数（再開ではない）",
+ "disclosure": "流す前に見た値：TA の D の最小の組（N = 48・80、E の表と同じ）、[遠] の割合（N = 48〜144、幾何）。TK4・TK9・TK9b・時間の見込みの測りは当たり外れと時間だけを見た（#598 本文）"
+}
