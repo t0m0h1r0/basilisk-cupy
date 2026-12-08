@@ -64,7 +64,7 @@ CK = CF                                               # K2's C range (F 75348442
 CREF = 2.0 ** -10
 LINES = {"f_side": 10.0, "f_ratio": (1.8, 2.3), "k_ratio": (3.6, 4.4), "theta": 0.8, "eps_a": 0.1, "eps_b": 0.40,
          "g2": 3.3, "opposite": 4.4, "s_b": 0.1, "t1": 0.1, "t2": 0.005, "t3": 0.1, "estar": 1.1, "far_spread": 0.1,
-         "t7_differ": 1e-3,
+         "t7_differ": 1e-3, "ulp_factor": 100.0,
          "c_cost": 0.125, "cp_min": 2.0 ** -8, "t6": 0.02}
 T2_TABLE = {1e3: (4.37e-03, 4.21e-03, 4.57e-03, 5.12e-03), 1e5: (1.11e-03, 1.01e-03, 9.13e-04, 8.42e-04)}  # 99.2, C in CE
 WORDS = {"b_ok": "模型（この配置）の中で、√密度比の型と合う", "b_no": "合わない（傾き %.3f）", "b_undecided": "決められない（幅が線をまたぐ）",
@@ -147,17 +147,26 @@ def march_m(P129, m, n=NGRID, ic="L"):
     return march
 
 
-def march_p_perturbed(P129, m, n=NGRID, ic="L", seed=0):
-    """Form P with its start vector moved by about 1 ulp (relative, random sign) -- E 7534952753 2 (i')."""
+def march_p_mass_ulp(P129, m, n=NGRID, ic="L", seeds=(0, 1, 2, 3, 4)):
+    """(i'') E 7535012223: form P with every mass (D's BandF._m, all k) moved by +-1 ulp (relative, random signs), five
+    seeds; returns a function (rho, C) -> the five outputs. D's files are not changed: a shallow copy of D's band object
+    gets its own perturbed mass table (flux and the step read the mass through B.mass)."""
+    import copy
+
     def run(rho, C):
-        B = P129.P125.get(n, rho, m, C)
-        g = np.sqrt(B.mass(0)) * B.x0(ic)
-        n0 = float(np.linalg.norm(g))
-        rng = np.random.default_rng(seed)
-        g = g * (1.0 + np.finfo(float).eps * rng.choice((-1.0, 1.0), g.size))
-        for k in range(B.nc):
-            g = P129.gmap(B, k, "P", 1, None) @ g
-        return B.Sb @ g / n0
+        B0 = P129.P125.get(n, rho, m, C)
+        outs = []
+        for sd in seeds:
+            rng = np.random.default_rng(sd)
+            B = copy.copy(B0)
+            B._m = {k: B0.mass(k) * (1.0 + np.finfo(float).eps * rng.choice((-1.0, 1.0), B0.mass(k).size))
+                    for k in range(B0.nc + 1)}
+            g = np.sqrt(B.mass(0)) * B.x0(ic)
+            n0 = float(np.linalg.norm(g))
+            for k in range(B.nc):
+                g = P129.gmap(B, k, "P", 1, None) @ g
+            outs.append(B.Sb @ g / n0)
+        return outs
     return run
 
 
@@ -216,8 +225,8 @@ class Model:
                    for C in (0.25, 0.03125)}
         r["t5s"] = {C: 0.5 * r["D_pi"][C] / float(np.linalg.norm(self.x(C, 1))) for C in (0.25, 0.03125)}  # E 7534883908
         r["t5s_pi2"] = {C: self.n(self.x(C, 1), self.x(C, 2)) / float(np.linalg.norm(self.x(C, 1))) for C in (0.25, 0.03125)}
-        if self.perturbed is not None:                  # E 7534952753 2 (i'): P's output moved by 1 ulp of its input
-            r["t5_ulp"] = {C: self.n(self.x(C, 1), self.perturbed(self.rho, C)) / float(np.linalg.norm(self.x(C, 1)))
+        if self.perturbed is not None:                  # E (i''): P's output moved by +-1 ulp of the masses (5 seeds)
+            r["t5_ulp"] = {C: max(self.n(self.x(C, 1), y) for y in self.perturbed(self.rho, C)) / float(np.linalg.norm(self.x(C, 1)))
                            for C in (0.25, 0.03125)}
         r["probe"] = {(0.25, 1): self.x(0.25, 1), (0.25, 4): self.x(0.25, 4)}   # T8: two small points kept raw
         d = self.x(0.125, 1) - self.x(0.125, QREF)
@@ -267,12 +276,12 @@ def t5(r):
     seen = {"%g" % C: not RL.ok(line, d) for C, d in sens.items()}   # an artificial 0.5 D_pi difference is detected
     over = {"%g" % C: d / line.value for C, d in (r.get("t5s_pi2") or {}).items()}   # E 7534952753 3: P vs Ppi(2) / line
     ulp = r.get("t5_ulp") or {}
-    in_ulp = {"%g" % C: r["t5"][C] <= 10.0 * ulp[C] for C in ulp if C in r["t5"]}   # (i'): within the 1-ulp motion's digit
+    in_ulp = {"%g" % C: r["t5"][C] <= LINES["ulp_factor"] * ulp[C] for C in ulp if C in r["t5"]}   # (i''): <= 100 x the motion
     words = []
     if not (sens and all(seen.values())):
         words.append("同一の証拠にならない（0.5 D_π を見ない：%s）" % [c for c, s_ in seen.items() if not s_])
     if not (ulp and all(in_ulp.values())):
-        words.append("同一の証拠にならない（1 ulp の動きの桁の外：%s）" % [c for c, s_ in in_ulp.items() if not s_])
+        words.append("同一の証拠にならない（質量の 1 ulp の動きの 100 倍の外：%s）。「q = 1 は形 P」とは書かない" % [c for c, s_ in in_ulp.items() if not s_])
     weak = [c for c, x in over.items() if x < 10.0]
     if weak:
         words.append("同一の証拠として弱い（Pπ(2) との差 ÷ 線 < 10：%s）" % weak)
@@ -424,7 +433,7 @@ def ratio_job(args):
     _, P129 = load_d(dcode)
     t0, c0 = time.perf_counter(), time.process_time()
     mar = P129.march if m == 4 else march_m(P129, m)          # m = 4: D's own march (T2 reproduces D's table)
-    r = Model(mar, rho, m, perturbed=march_p_perturbed(P129, m)).rows()
+    r = Model(mar, rho, m, perturbed=march_p_mass_ulp(P129, m)).rows()
     xr = mar(rho, CREF, "Ppi", QREF)
     e1 = {C: float(np.linalg.norm(mar(rho, C, "P") - xr)) for C in CS if C >= LINES["cp_min"]}
     r["E1_cost"] = e1
@@ -639,7 +648,7 @@ def main(argv=None):
            "spec": "#482 A 7529811620・7529817115・7529895810（D 7529429152・7529743154・7529837883、E 7529878087・7529955911）",
            "disclosure": "流す前の --tools の出力（道具の行）で、E・D_π・E₂ の最小の桁を見た（数の欄は読んでいない。E 7534855232）。"
                          "T6 の窓は、小さな設定（Q = 8・C = 1/8・密度比 1e3）の通しを見てから k = 4〜8 を k = 6〜10 に替えた（本の値は見ていない。E 7534952753 1）。"
-                         "T5 の線は手の 1e-12 から roundline に替え、1 ulp の動きと感度の行を足した（E 7534952753 2・3、#482 の改善 7534956152）",
+                         "T5 の線は手の 1e-12 から roundline に替え、質量の ±1 ulp（5 通り）の動きの 100 倍と感度の行を足した（E 7534952753 2・3 と、(i') が小さな設定で外れた後の E の (i'')、#482 の改善 7534956152）",
            "note": "G2 の模型（D の 89〜99 節の時間の形 P・Pπ(q)。CCD ではなく、CCD から導いた作用素でもない）。1 つの配置"
                    "（平らで格子にそろう帯・波数 4・a = 0・N = 32）。模型の結果は、実際の二相流の性質ではない。T2 は D の台本の自己再現"}
     reads = read_all(rs)

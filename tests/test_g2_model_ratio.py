@@ -146,14 +146,14 @@ def test_t1_t2_t5():
     r["t5"][0.25] = 0.11 * M.RL.Line("matrix", ratio=1e3, n=32).value
     assert not M.t5(r)["ok"]                                                      # over 0.1 x the line (precheck)
     r6 = _row(1e6)
-    r6["t5"] = {0.25: 1.8e-11, 0.03125: 1.3e-11}                                  # the measured roundoff at 1e6
+    r6["t5"] = {0.25: 1.3e-11, 0.03125: 1.8e-11}                                  # the measured roundoff at 1e6
     r6["t5_ulp"] = {0.25: 1e-11, 0.03125: 1e-11}
     assert M.t5(r6)["ok"] and M.t5(r6)["over_line"] < 0.1
     r6["t5_ulp"] = {0.25: 1e-11, 0.03125: 1e-11}                                 # the 1-ulp motion at 1e6
     assert M.t5(r6)["ok"]
-    r6["t5_ulp"] = {0.25: 1e-13, 0.03125: 1e-11}                                 # 1.8e-11 > 10 x 1e-13 at 1/4
+    r6["t5_ulp"] = {0.25: 1e-14, 0.03125: 1e-11}                                 # 1.3e-11 > 100 x 1e-14 at 1/4
     t = M.t5(r6)
-    assert not t["ok"] and any("1 ulp" in w and "0.25" in w for w in t["words"])
+    assert not t["ok"] and any("1 ulp" in w and "0.25" in w and "q = 1 は形 P" in w for w in t["words"])
     r6["t5_ulp"] = {0.25: 1e-11, 0.03125: 1e-11}
     r6["t5s"] = {0.25: 1e-4, 0.03125: 1e-12}                                     # blind at 1/32: not ok, the word says so
     t = M.t5(r6)
@@ -299,7 +299,7 @@ def test_store_reads_back(monkeypatch):
         pass
     P129.march = staticmethod(march)
     monkeypatch.setattr(M, "load_d", lambda d: (None, P129))
-    monkeypatch.setattr(M, "march_p_perturbed", lambda P, m: (lambda rho, C: march(rho, C, "P") * (1 + 1e-16)))
+    monkeypatch.setattr(M, "march_p_mass_ulp", lambda P, m: (lambda rho, C: [march(rho, C, "P") * (1 + 1e-16)] * 5))
     monkeypatch.setattr(M, "code_key", lambda d: "k" * 64)
     d = tempfile.mkdtemp()
     try:
