@@ -17,6 +17,8 @@
   (K5) 乱数の拘束つきの系（流束の網・制御体積 8・拘束 1 か 3。薄い制御体積を含む：質量は 1e-3 から）6000 組：定理の 3 つの不等式と、内の連立の 2 つの不等式の、破れの最大 ≤ 1e-9。
        一様に通り抜ける系（全ての制御体積で a = b = ν）：`‖𝒜‖_F` と `1 − (1 − e^{−ν})/ν` の差 ≤ 1e-9。
   (K6) 系：b ≤ 1 の乱数の (a, b) 20 万組で、μ の最小 ≥ ½、鎖の率の最大 ≤ ½。
+  (K7)〔足し：#482 の順 169（B の 7535694493 の 2：内の連立〔圧力〕。#518 の 137 節）〕圧力の連立 `S = D X Dᵀ` の条件数の物差しの、既知の答え：密度比 1（一様）では、
+       `S` は波数 m の 1 つの波の上の離散の Laplace の作用素で、条件数はちょうど `(4 + s_m)/s_m`、`s_m = 2 − 2cos(2πm/N)`：(N, m) = (32, 4)・(16, 4)・(32, 2) で、相対の差 ≤ 1e-9。
   (S2 感度) 成り立たない上界を、物差しが見る：拘束を外した鎖の式 `max √(η_k ω_k)` を、拘束つきの `‖𝒜‖_F` が超える組が在る（比の最大 > 1.05）。平方根を落とした `η̄ ω̄` も、超える組が在る。
 """
 from __future__ import annotations
@@ -153,6 +155,37 @@ def model_sys(B, k):
     return sb, W, X, idx
 
 
+def press(B, k, q, j, which="P"):
+    """段 k・小区間 j（q 個のうち）の、圧力の連立 `S = D w Dᵀ`。which："P"＝形 P・Pπ の重み `X = (1 − W)/F_in`、"proj"＝終わりの射影の重み `1/m₁`。
+    返す：(条件数, 対角で尺度を取った `S` の条件数, 共役勾配の回数, 対角を前処理にした共役勾配の回数)。回数は、残りを 1e-8 倍にするまで（右辺は、種を決めた乱数）。"""
+    sb = P128.Sub(B, k, q)
+    if which == "P":
+        w = P127.coef(sb.m[j], sb.m[j + 1], sb.Fin, sb.F)[2]
+    else:
+        w = 1.0 / sb.m[j + 1]
+    S = (B.D * w[None, :]) @ B.D.T
+    dg = np.diag(S)
+    ev = np.linalg.eigvalsh(S)
+    evh = np.linalg.eigvalsh(S / np.sqrt(np.outer(dg, dg)))
+    rhs = S @ np.random.default_rng(5).standard_normal(S.shape[0])
+
+    def cg(M):
+        x, r = np.zeros_like(rhs), rhs.copy()
+        z = r / M if M is not None else r
+        pv, rz, n0 = z.copy(), float(r @ z), float(np.linalg.norm(rhs))
+        for it in range(1, 2001):
+            Sp = S @ pv
+            al = rz / float(pv @ Sp)
+            x, r = x + al * pv, r - al * Sp
+            if float(np.linalg.norm(r)) <= 1e-8 * n0:
+                return it
+            z = r / M if M is not None else r
+            rz2 = float(r @ z)
+            pv, rz = z + (rz2 / rz) * pv, rz2
+        return 2001
+    return float(ev[-1] / ev[0]), float(evh[-1] / evh[0]), cg(None), cg(dg)
+
+
 def rand_all(nsd=3000):
     out = []
     for sd in range(nsd):
@@ -166,6 +199,7 @@ TOOLS = {
     "K5": {"長さ": "該当しない：乱数の系（制御体積 8）6000 組と、一様に通り抜ける系 4 組"},
     "K6": {"長さ": "該当しない：乱数の (a, b) 20 万組"},
     "S2 感度": {"長さ": "該当しない：乱数の系 6000 組"},
+    "K7": {"長さ": "N = 16・32、m = 2・4、密度比 1、C = 1/4、1 つの段"},
     "K1": {"長さ": "N = 32、密度比 1e2、q = 4、C = 1/4、全ての段"},
     "K2": {"長さ": "該当しない：物差し"},
     "S1 感度": {"長さ": "N = 32、密度比 1e3、q = 4、C = 1/4、1 つの段"},
@@ -252,6 +286,12 @@ def tools():
         cmax = max(cmax, math.sqrt(b_ / a_) * (1.0 - W_))
     ok["K6"] = mmin >= 0.5 - 1e-9 and cmax <= 0.5 + 1e-9
     print("(K6) 系（b ≤ 1）：乱数の (a, b) 20 万組（a は 1e-4〜1e6）：μ の最小 %.6f、鎖の率 `√(b/a)(1 − W)` の最大 %.6f  %s" % (mmin, cmax, "当たり" if ok["K6"] else "外れ"))
+    d7 = 0.0
+    for (n_, m_) in ((32, 4), (16, 4), (32, 2)):
+        sm = 2.0 - 2.0 * math.cos(2.0 * math.pi * m_ / n_)
+        d7 = max(d7, abs(press(P125.get(n_, 1.0, m_, 0.25), 0, 1, 0, "proj")[0] / ((4.0 + sm) / sm) - 1.0))
+    ok["K7"] = d7 <= 1e-9
+    print("(K7) 圧力の連立の条件数（密度比 1）と、式 `(4 + s_m)/s_m` の相対の差の最大（(N, m) = (32, 4)・(16, 4)・(32, 2)）%.1e  %s" % (d7, "当たり" if ok["K7"] else "外れ"))
     rc = max(r["nA"] / r["chain"] for _g, r in rs)
     nsq = sum(1 for _g, r in rs if r["nA"] > r["eta"] * r["om"] + 1e-9)
     ok["S2 感度"] = rc > 1.05 and nsq > 0
@@ -334,5 +374,27 @@ def measure_thin():
             print("    密度比 %.0e・C = %-4g：b の最大 %.6f（`1 − b` の最小 %.3e）｜a の最大 %.4g｜η̄ %.4f｜ω̄ %.4f｜`√(η̄ω̄)` %.4f｜`‖𝒜‖_F` %.4f" % (ratio, C, bm, gap, am, em, om_, math.sqrt(em * om_), nm), flush=True)
 
 
+def measure_inner():
+    """測るだけ（見込みは置いていない。#482 の順 169：137 節）：内の連立（圧力）`S = D X Dᵀ` の条件数と、反復の回数の、密度比・刻み・小区間の数・格子への依り方。
+    模型：N = 32・m = 4・a = 0・提供側。全ての段（と、小区間 q 個の全て）の最大。並べる物：一様な密度の値 `(4 + s_m)/s_m`。回数は、残りを 1e-8 倍にするまで（連立の大きさは 2N）。"""
+    import math
+    sm = 2.0 - 2.0 * math.cos(2.0 * math.pi * 4 / 32)
+    print("一様な密度の条件数 `(4 + s_m)/s_m`（N = 32・m = 4）= %.6f。連立の大きさ 64" % ((4.0 + sm) / sm))
+    for ratio in (1e2, 1e3, 1e4, 1e6):
+        for C in (0.25, 0.9):
+            B = P125.get(32, ratio, 4, C)
+            for which, q in (("P", 1), ("P", 16), ("proj", 1)):
+                rows = [press(B, k, q, j, which) for k in range(B.nc) for j in range(q)]
+                print("    密度比 %.0e・C = %-4g・%s：条件数の最大 %.3e｜対角で尺度を取った後 %.4f｜共役勾配の回数の最大 %d｜対角を前処理にした回数の最大 %d"
+                      % (ratio, C, {"P": "形 P の重み（q = %d）" % q, "proj": "終わりの射影の重み"}[which], max(r[0] for r in rows), max(r[1] for r in rows),
+                         max(r[2] for r in rows), max(r[3] for r in rows)), flush=True)
+    for n_ in (16, 32, 64):
+        B = P125.get(n_, 1e3, 4, 0.25)
+        rows = [press(B, k, 1, 0, "P") for k in range(B.nc)]
+        s_ = 2.0 - 2.0 * math.cos(2.0 * math.pi * 4 / n_)
+        print("    N = %-3d（密度比 1e3・C = 1/4・形 P・q = 1）：条件数の最大 %.3e｜対角で尺度を取った後 %.4f（一様な密度の式 %.4f）｜対角を前処理にした回数の最大 %d"
+              % (n_, max(r[0] for r in rows), max(r[1] for r in rows), (4.0 + s_) / s_, max(r[3] for r in rows)), flush=True)
+
+
 if __name__ == "__main__":
-    entry12(tools, main, {"steps": measure_steps, "rate": measure_rate, "thin": measure_thin}, PRED, TOOLS, __file__)
+    entry12(tools, main, {"steps": measure_steps, "rate": measure_rate, "thin": measure_thin, "inner": measure_inner}, PRED, TOOLS, __file__)
