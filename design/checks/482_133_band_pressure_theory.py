@@ -70,6 +70,7 @@ TOOLS = {
     "K2": {"長さ": "該当しない：式と数値の積分"},
     "K3": {"長さ": "N = 32、密度比 100、C = 1/4・1/16、1 セル"},
     "K4": {"長さ": "該当しない：未知数 7 の乱数の系（1 ステップ）"},
+    "K5": {"長さ": "N = 32、密度比 1（単位の場を 1 セル分 流す）と密度比 1e3（質量の配置）、C = 1/4"},
     "S1 感度": {"長さ": "N = 32、C = 1/8・1/16・1/32、1 セル"},
     "S2 感度": {"長さ": "N = 32、密度比 100、C = 1/4、全てのステップ"},
     "M0": {"長さ": "N = 32、密度比 30・100、C = 1/4〜1/32（印字だけ）"},
@@ -181,6 +182,34 @@ def lemma_case(seed, wrong=False):
     return float(np.linalg.norm(Z @ st[:n - mc] - proj) / np.linalg.norm(proj))
 
 
+def place_check(n=32):
+    """座標・添字・物理の位置の対応の、既知の正解（B の #482 7535694493 の 4。測るだけの行 `where`・`far` が、戻り値の添字を場所として読む為の土台）。
+    (i) 単位の場を流す：密度比 1（質量は一様）・拘束なし・提供側の値で、1 つの列（v の線）・1 つの面（u の線）にだけ 1 を置いた場を、帯が 1 セル進む間（`nc` ステップ）流す。
+        保存の形の輸送は、重心を、1 ステップにクーラン数だけ進める（流れは、添字の増える向き：`482_123c_band.py` の `ring_L` の注）：**既知の正解＝流した後の重心は `i₀ + 1`、
+        `Sb` を掛けた戻り値の座標では `i₀`**（戻り値の添字 i ＝ 始めの配置の列 i）。
+    (ii) 質量の配置：配置の定義「帯 [N/8, 3N/8)」（`482_125_source.py` の頭の注）から、**既知の正解＝始めの質量の重い添字は、v の線で N/8〜3N/8 − 1、u の線で N/8〜3N/8**
+        （u の添字 j は、v の列 j − 1 と j の間の面：両端の N/8・3N/8 は、半分 重い＝質量の比 (1 + 密度比)/(2 密度比)）。終わりの時刻の質量（流した座標）は、1 つ先へずれる。
+    返す：(重心のずれの最大, 重い添字の組が正解と合うか, 端の面の質量の比 − 正解)。"""
+    Bu = P129.P125.get(n, 1.0, 4, 0.25)
+    idx = np.arange(n)
+    i0, dev = n // 2, 0.0
+    for blk in (0, 2):
+        g = np.zeros(4 * n)
+        g[blk * n + i0] = 1.0
+        for k in range(Bu.nc):
+            g = Bu.step(k, 1.0, "A1m", constrained=False) @ g
+        lab, ret = g[blk * n:(blk + 1) * n], (Bu.Sb @ g)[blk * n:(blk + 1) * n]
+        dev = max(dev, abs(float(lab @ idx / lab.sum()) - (i0 + 1)), abs(float(ret @ idx / ret.sum()) - i0))
+    ratio = 1e3
+    Bm = P129.P125.get(n, ratio, 4, 0.25)
+    m0, m1 = Bm.mass(0), Bm.mass(Bm.nc)
+    hv = lambda mm, blk: [j for j in range(n) if mm[blk * n + j] > 0.25 * float(mm.max())]                                  # noqa: E731
+    sets = (hv(m0, 2) == list(range(n // 8, 3 * n // 8)) and hv(m0, 0) == list(range(n // 8, 3 * n // 8 + 1))
+            and hv(m1, 2) == list(range(n // 8 + 1, 3 * n // 8 + 1)) and hv(Bm.Sb @ m1, 2) == list(range(n // 8, 3 * n // 8)))
+    half = max(abs(float(m0[j] / m0[n // 4]) - (1.0 + ratio) / (2.0 * ratio)) for j in (n // 8, 3 * n // 8))
+    return dev, sets, half
+
+
 def tools():
     ok = {}
     rec = {0.25: 2.146e-03, 0.125: 7.511e-04, 0.0625: 2.481e-04}
@@ -219,6 +248,10 @@ def tools():
     for ratio in (30.0, 100.0):
         d_row(ratio, CP, "(M0) ")
     ok["M0"] = True
+    dev, sets, half = place_check()
+    ok["K5"] = dev <= 1e-9 and sets and half <= 1e-9
+    print("(K5) 座標の対応：単位の場を 1 セル分 流した後の重心 − 既知の正解（流した座標 `i₀ + 1`・戻り値の座標 `i₀`。u・v の線の最大）%.1e。質量の重い添字の組が正解と合う：%s。"
+          "端の面の質量の比 − `(1 + 密度比)/(2 密度比)` %.1e  %s" % (dev, sets, half, "当たり" if ok["K5"] else "外れ"))
     return ok
 
 
