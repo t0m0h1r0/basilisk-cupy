@@ -1,0 +1,462 @@
+"""D の自己検証の台本の雛形（1 つのファイル）。#422 の F の対策を、機械で強いる形にまとめた物：
+7355901870 の 3（道具の行が通らなければ読む行を流さない）、7356524317（感度の行）、7358206177（試作の配置・設定の出所の併記）、
+7358777743（見込みと線を道具の結果より前に push、線の大きさの見積もり）、7359458967（読みごとの感度の行、比べる時刻が特別でない確かめ、push の直前に別の命令で PR の状態）。
+
+使い方（次の順からの新しい台本は、この形で書く）
+    from _template import entry3
+    PRED = {"名前": {"線": "…",                       # 当たり外れを決める線
+                    "見積もり": "…",                  # 線の大きさの見積もり（式か、既にある記録のファイルと鍵）
+                    "感度": "S1 感度",                # **この読みを覆う感度の行の鍵**（tools() が返す辞書の鍵。効果を入れた時に、この読む量が変わる事を見る行）
+                    "時刻": "…"}}                     # **比べる時刻が特別でない確かめ**（下の「比べる時刻」）。時間発展でない読みは「該当しない：理由」
+    def tools():  ...  return ok                      # {"T1": True, ..., "S1 感度": True}
+    def main():   ...                                 # 読む行
+    if __name__ == "__main__":
+        entry3(tools, main, PRED, __file__)           # `--tools`：道具の行だけ。引数なし：読む行
+  entry3 が流す条件（1 つでも欠ければ、道具の行も読む行も流さず、終了の値 1）：
+    (a) 台本のファイルが、コミット済みで、遠隔の枝に在る（見込みと線を、道具の行の結果より前に push）。
+    (b) PRED の全ての線に「見積もり」「感度」「時刻」が書かれている。
+    (c) 道具の行が全て当たり。(d) PRED の「感度」が指す鍵が、道具の行の辞書に在り、名に「感度」を含み、当たり。
+**1 回の起動に、1 種類の行（#422 の F の対策 7366611650〔12-03、順 42・64・76 の再発〕。次の台本からは `entry4`）**
+    entry4(tools, main, {"local": main_local, ...}, PRED, __file__)     # main は {見込みの名: 当たり外れ} を返す
+    python 台本.py --tools            # 道具の行だけ
+    python 台本.py --read             # 読む行だけ（道具の行が通った時）。終わると、外れの数を手元の印に書く
+    python design/checks/_template.py --ack 台本.py <外れの数>   # 読む行の結果を読んだ後に、別の命令で。数が印と合わなければ終了の値 1
+    python 台本.py --measure local    # 測るだけの行を 1 つ。読む行の後は、上の --ack が無ければ流さない
+  行の種類（--tools・--read・--measure）を 2 つ以上渡す・1 つも渡さない時は、何も流さず、終了の値 2。**読む行と測るだけの行を、1 つの命令につながない**（つないでも、--ack が無いので流れない）。
+**退化の場合の語と、道具の行の長さの根拠（#422 の F の対策 7367227572〔12-03、順 79 の線・順 81 の道具の行〕。次の台本からは `entry5`）**
+    PRED の各行に 5 つ目の欄 "退化"：線が比・差・符号で書かれている時、**分母が 0・両方が 0・無限・符号の反転の場合に、当たり・外れのどちらと読むか**（無ければ「該当しない：理由」）。空なら流さない。
+    TOOLS = {"T1": {"長さ": "…"}, "S1 感度": {"長さ": "…"}}：道具の行ごとに、**答えに届くまでの長さ（ステップの数・反復の数・刻み）の根拠を 1 句**（時間発展でない行は「該当しない：理由」）。
+    tools() が返す鍵の全てに、空でない "長さ" が無ければ、読む行も測るだけの行も流さない。
+    entry5(tools, main, {"名前": 測るだけの関数}, PRED, TOOLS, __file__)   # 起動の引数は entry4 と同じ
+**丸めの床（#422 の F の対策〔12-06、順 91 の次数の線の件〕。次の台本からは `entry6`）**
+    PRED の各行に 6 つ目の欄 "床"：その線で読む量のうち、**最も小さくなる物の大きさ ÷ 最も厳しい組（最も細かい格子・最も高い次数・最も大きい密度比）での丸めの大きさ**を、数で書く
+    （例：6 次の誤差 7e-14 ÷ 丸め 1e-16 = 700 → `"床": 700`）。丸めに掛からない読み（代数の等式・数え上げ）は `"床": "該当しない：理由"`。
+    数が 10 未満なら、流さない（読む量が丸めに埋もれる：格子・刻み・読む点を選び直す）。「退化」の欄に「〜以下なら読めない」と書く時は、その閾も、この見積もりから決める。
+    entry6(tools, main, {"名前": 測るだけの関数}, PRED, TOOLS, __file__)   # 起動の引数は entry4・entry5 と同じ
+push の手順（別の命令 2 つ。2 つ目は、1 つ目から 120 秒以内でなければ push しない）
+    python design/checks/_template.py --pr-state <PR の番号>            # PR の状態を取って、手元の印に書く（OPEN でなければ終了の値 1）
+    python design/checks/_template.py --push <枝の名前> <PR の番号>     # 印が新しく OPEN の時だけ git push する
+決まり（機械で強いていない分。台本を書く時に守る）
+  - 読む行の入口を、entry3（古い台本は entry2・entry・run_gated）の外に置かない。
+  - 道具の行は 3 種類：(i) 答えの分かっている行、(ii) 感度の行（**読む量ごとに 1 つ**。確かめたい効果を、わざと入れた場合に、その配置・その読む量で、読みが測りうる大きさで変わる事）、
+    (iii) 読む行の全ての組を最も小さい正しい大きさで流す「通し」。
+  - **比べる時刻**：時間発展の読みは、(1) 終わりの時刻が全ての本で同じ、(2) 界面の切れ始め（面・中心を通る時刻）がステップの境に合うか・合わないか（位置 ÷ クーラン数が整数か）、
+    (3) **終わりの時刻に、界面がセルの面の上に在るか**、を本ごとに表にし、面の上の例と、面からずれた例の両方を入れる（下の `time_phase_table`）。どちらの値を引いたかを、文に書く。
+  - **判定・許容の大きさを、丸めと比べる**（#422 の F の対策〔12-02、順 57 の道具の行の件〕。順 57 の道具の行で、順 53〜55 の模型の「帯の集合」の判定 `|Δρ| ≤ 1e-12 |ρ|` が、密度比 1000 で丸め〔1e-13〕に負けていたのを見つけた）：
+    台本の中の「等しい・一様・0」の判定は、(1) 比べる量の丸めの大きさ（量の大きさ × 1e-16 × 割る数。格子・密度比の最も厳しい組で）を、許容の 1/100 以下に、(2) 見分けたい最小の変化を、許容の 100 倍以上に、の 2 つを式で書き、
+    道具の行に「判定が替わる回数 = 幾何から数えた回数」の形の行を 1 つ入れる。許容は、小さい側の量（軽い相の密度など）に比例させない（無次元の量〔体積率など〕で比べる）。
+  - **上界・下界を言う時は、前提を外した組で反例を 1 つ探す**（#422 の F の対策〔12-03、#518 の 29 節への C の指摘の件〕。2 項の模型から出した値 `(4 − R)/R` を、一般の「上界」と書いた）：
+    「〜以下・〜以上・必ず・上界・下界」と書く前に、(1) その式を出した時の前提（項の数・次数・符号・配置）を、語の隣に書く、(2) 前提を 1 つずつ外した組（同じ節に在るほかの例を含む）に式を当てて、破れる例を探す、
+    (3) 破れたら、破れない形（前提つきの値と、前提なしで言える限りの 2 つ）に書き直す。台本では、反例を探した組を道具の行か表に 1 行残す。
+  - 界面の近くの次数は、相ごと・領域ごとの相対の誤差で、界面のセルの中の位置を 3 通り以上、格子 4 つ以上で読む。
+  - **出所の併記（値・配置・作用素の形）**：値を文書に引く時は、記録のファイルと鍵を併記する。**試作の配置・設定だけでなく、作用素の形についての主張**（どの段が、どの量を、どの時刻・どの界面の状態で受け持つか。例：力がどの段に、古い・新しいどちらの界面で入るか／ある波・ある項が、どの段の固有値に当たるか）**も、台本・コードのファイルと行（式）を併記する**。
+    開いて読んでいないなら「未確認」と書き、模型の行に、物理の現象の名（毛管波・重力波など）を付けない（#422 の F の対策〔12-03、順 72 の 31.6 節の件〕：連成の段の固有値が虚の行を、力の入り方のコードを読まずに「毛管波・重力波の型」と書いた）。
+  - **対応の表に、読んだ関数の条件の分岐を 1 行ずつ**（#422 の F の対策 7366611650 の 1・3〔順 73 の F1、順 76 の事象の位相〕）：模型と実装の対応の表には、読んだ関数の
+    場合分け（成分を 0 にする・値が無い時の代わりの値・新しい値だけを使う、など）を、行の番号つきで 1 行ずつ載せ、各行に「式に入れた」か「前提（外れる配置）」かを書く。
+    模型の事象（セルが切れる時刻など）の位相は、置く前に、コードで確かめる。
+  - 欠けを持つと分かっている形は、見込みの表に入れない。入れる時は、対照と明記する。
+  - 外れたら、先に事実を記録してコミットし、その後で切り分ける。3 本続けて外れたら、その順を止める。
+  - `entry2`・`entry`・`run_gated` は、前の台本（順 40〜56）のために残す。新しい台本では使わない。
+確かめ：`python _template.py --selftest`（欠けの在る例で読む行が呼ばれず、終了の値が 1 になる事。全てそろった時だけ呼ばれる事）。
+"""
+
+from __future__ import annotations
+
+import sys
+
+SENS = "感度"
+
+
+def _verdict(ok, need_sensitivity):
+    if not (isinstance(ok, dict) and len(ok) > 0):
+        return False, "道具の行が辞書を返していない（か、空）"
+    if not all(v is True or v == 1 for v in ok.values()):
+        return False, "外れ：%s" % "・".join(str(k) for k, v in ok.items() if not (v is True or v == 1))
+    if need_sensitivity and not any(SENS in str(k) for k in ok):
+        return False, "感度の行（鍵の名に「感度」）が無い"
+    return True, ""
+
+
+def run_gated(tools, reading):
+    """古い台本の口。道具の行（tools）が全て当たりの時だけ、読む行（reading）を流す。そうでなければ、終了の値 1 で止まる。"""
+    good, why = _verdict(tools(), need_sensitivity=False)
+    if not good:
+        print("道具の行が通っていないので、読む行は流さない（%s）" % why)
+        sys.exit(1)
+    return reading()
+
+
+def entry(tools, reading):
+    """新しい台本の口。`--tools`：道具の行だけ。引数なし：道具の行が全て当たりで、感度の行が在る時だけ、読む行を流す。"""
+    good, why = _verdict(tools(), need_sensitivity=True)
+    if not good:
+        print("道具の行が通っていない（%s）%s" % (why, "" if "--tools" in sys.argv else "ので、読む行は流さない"))
+        sys.exit(1)
+    if "--tools" in sys.argv:
+        sys.exit(0)
+    return reading()
+
+
+def _pushed(path):
+    """台本のファイルが、作業の木で変わっておらず、その最後のコミットが遠隔の枝に在るか。戻り値：(真偽, 理由)。"""
+    import os
+    import subprocess
+    d = os.path.dirname(os.path.abspath(path))
+
+    def git(*a):
+        return subprocess.run(("git",) + a, cwd=d, capture_output=True, text=True)
+    r = git("status", "--porcelain", "--", os.path.basename(path))
+    if r.returncode != 0:
+        return False, "git で確かめられない"
+    if r.stdout.strip():
+        return False, "台本が、コミットされていない変更を持つ"
+    c = git("log", "-1", "--format=%H", "--", os.path.basename(path)).stdout.strip()
+    if not c:
+        return False, "台本が、コミットされていない"
+    if not git("branch", "-r", "--contains", c).stdout.strip():
+        return False, "台本の最後のコミットが、遠隔の枝に無い（push していない）"
+    return True, ""
+
+
+def entry2(tools, reading, predictions, script, pushed_check=_pushed):
+    """順 54 からの口。見込み（線 + 見積もり）が台本に書かれ、台本が push 済みの時だけ、道具の行・読む行を流す。その後は `entry` と同じ。"""
+    bad = None
+    if not (isinstance(predictions, dict) and len(predictions) > 0):
+        bad = "見込みの表（PRED）が無い"
+    else:
+        for k, v in predictions.items():
+            if not (isinstance(v, dict) and str(v.get("線", "")).strip() and str(v.get("見積もり", "")).strip()):
+                bad = "線か、大きさの見積もりが無い：%s" % k
+                break
+    if bad is None:
+        okp, why = pushed_check(script)
+        if not okp:
+            bad = why
+    if bad is not None:
+        print("流さない（%s）。見込みと線を固定して push してから。" % bad)
+        sys.exit(1)
+    return entry(tools, reading)
+
+
+def entry3(tools, reading, predictions, script, pushed_check=_pushed):
+    """次の順からの口。entry2 の条件に、読みごとの感度の行と、比べる時刻の欄を足した物。"""
+    bad = None
+    if not (isinstance(predictions, dict) and len(predictions) > 0):
+        bad = "見込みの表（PRED）が無い"
+    else:
+        for k, v in predictions.items():
+            miss = [f for f in ("線", "見積もり", "感度", "時刻") if not (isinstance(v, dict) and str(v.get(f, "")).strip())]
+            if miss:
+                bad = "%s に %s が無い" % (k, "・".join(miss))
+                break
+    if bad is None:
+        okp, why = pushed_check(script)
+        if not okp:
+            bad = why
+    if bad is not None:
+        print("流さない（%s）。見込みと線を固定して push してから。" % bad)
+        sys.exit(1)
+    ok = tools()
+    good, why = _verdict(ok, need_sensitivity=True)
+    if good:
+        for k, v in predictions.items():
+            key = v["感度"]
+            if not (SENS in key and key in ok and (ok[key] is True or ok[key] == 1)):
+                good, why = False, "%s の感度の行「%s」が、道具の行に無いか、外れ" % (k, key)
+                break
+    if not good:
+        print("道具の行が通っていない（%s）%s" % (why, "" if "--tools" in sys.argv else "ので、読む行は流さない"))
+        sys.exit(1)
+    if "--tools" in sys.argv:
+        sys.exit(0)
+    return reading()
+
+
+KINDS = ("--tools", "--read", "--measure")
+
+
+def _read_stamp(script, stamp_dir=None):
+    import os
+    d = stamp_dir or os.path.dirname(_stamp_path("x"))
+    b = os.path.basename(script)
+    return os.path.join(d, "d_read_%s" % b), os.path.join(d, "d_ack_%s" % b)
+
+
+def _ack(script, n, stamp_dir=None):
+    """読む行の結果を読んだ印。外れの数が、読む行が書いた印と合う時だけ書く。"""
+    import os
+    rs, ak = _read_stamp(script, stamp_dir)
+    if not os.path.exists(rs):
+        print("印を書かない（%s の読む行の印が無い）" % os.path.basename(script))
+        sys.exit(1)
+    miss = open(rs).read().split()[0]
+    if str(n) != miss:
+        print("印を書かない（外れの数が、読む行の記録と合わない）。読む行の結果を読んでから。")
+        sys.exit(1)
+    with open(ak, "w") as f:
+        f.write(miss)
+    print("読む行の結果を読んだ印を書いた（外れ %s 本）。止める決まり（続けて外れた数）に当たらない事を確かめてから、測るだけの行へ。" % miss)
+
+
+def entry4(tools, reading, measures, predictions, script, pushed_check=_pushed, argv=None, stamp_dir=None):
+    """1 回の起動に、1 種類の行。reading は {見込みの名: 当たり外れ} を返す。measures：{名前: 関数}（測るだけの行）。"""
+    import os
+    argv = sys.argv[1:] if argv is None else list(argv)
+    kinds = [a for a in argv if a in KINDS]
+    if len(kinds) != 1:
+        print("流さない（行の種類を、--tools・--read・--measure <名前> のうち 1 つだけ渡す。渡された数：%d）" % len(kinds))
+        sys.exit(2)
+    kind = kinds[0]
+    rs, ak = _read_stamp(script, stamp_dir)
+    name = None
+    if kind == "--measure":
+        i = argv.index("--measure")
+        name = argv[i + 1] if i + 1 < len(argv) else None
+        if name not in (measures or {}):
+            print("流さない（測るだけの行の名前が無い：%s）" % name)
+            sys.exit(2)
+        if os.path.exists(rs) and not (os.path.exists(ak) and os.path.getmtime(ak) >= os.path.getmtime(rs)):
+            print("流さない（読む行の後に、結果を読んだ印が無い：別の命令で `_template.py --ack %s <外れの数>`）" % os.path.basename(script))
+            sys.exit(1)
+    saved = sys.argv
+    sys.argv = [saved[0]] + (["--tools"] if kind == "--tools" else [])
+    try:
+        if kind == "--tools":
+            entry3(tools, lambda: None, predictions, script, pushed_check)
+        elif kind == "--read":
+            out = entry3(tools, reading, predictions, script, pushed_check)
+            if not (isinstance(out, dict) and set(out) == set(predictions)):
+                print("読む行が、見込みごとの当たり外れの辞書を返していない（印を書かない）")
+                sys.exit(1)
+            miss = sum(1 for v in out.values() if not (v is True or v == 1))
+            with open(rs, "w") as f:
+                f.write("%d\n" % miss)
+            if os.path.exists(ak):
+                os.remove(ak)
+            print("読む行：見込み %d 本、外れ %d 本。" % (len(out), miss))
+            return out
+        else:
+            return entry3(tools, measures[name], predictions, script, pushed_check)
+    finally:
+        sys.argv = saved
+
+
+def entry5(tools, reading, measures, predictions, tool_notes, script, pushed_check=_pushed, argv=None, stamp_dir=None):
+    """entry4 に、見込みの「退化」の欄と、道具の行ごとの「長さ」の根拠の欄を足した物。"""
+    bad = None
+    if isinstance(predictions, dict):
+        for k, v in predictions.items():
+            if not (isinstance(v, dict) and str(v.get("退化", "")).strip()):
+                bad = "%s に 退化 が無い（分母 0・両方 0 などの時の読み方。無ければ「該当しない：理由」）" % k
+                break
+    if bad is None and not isinstance(tool_notes, dict):
+        bad = "道具の行の長さの根拠の表（TOOLS）が無い"
+    if bad is not None:
+        print("流さない（%s）。" % bad)
+        sys.exit(1)
+
+    def tools_checked():
+        ok = tools()
+        if isinstance(ok, dict):
+            miss = [str(k) for k in ok if not (isinstance(tool_notes.get(k), dict) and str(tool_notes[k].get("長さ", "")).strip())]
+            if miss:
+                print("道具の行に、長さの根拠が無い：%s" % "・".join(miss))
+                return dict(ok, **{"長さの根拠": False})
+        return ok
+    return entry4(tools_checked, reading, measures, predictions, script, pushed_check, argv, stamp_dir)
+
+
+def entry6(tools, reading, measures, predictions, tool_notes, script, pushed_check=_pushed, argv=None, stamp_dir=None):
+    """entry5 に、見込みの「床」の欄（読む量の最小 ÷ 最も厳しい組の丸め。10 未満なら流さない）を足した物。"""
+    bad = None
+    if isinstance(predictions, dict):
+        for k, v in predictions.items():
+            fl = v.get("床", "") if isinstance(v, dict) else ""
+            if isinstance(fl, (int, float)) and not isinstance(fl, bool):
+                if not (fl >= 10):
+                    bad = "%s の 床 が 10 未満（%g）：読む量が丸めに埋もれる" % (k, fl)
+                    break
+            elif not (isinstance(fl, str) and fl.strip().startswith("該当しない") and len(fl.strip()) > len("該当しない：")):
+                bad = "%s に 床 が無い（読む量の最小 ÷ 最も厳しい組の丸め を数で。無ければ「該当しない：理由」）" % k
+                break
+    if bad is not None:
+        print("流さない（%s）。" % bad)
+        sys.exit(1)
+    return entry5(tools, reading, measures, predictions, tool_notes, script, pushed_check, argv, stamp_dir)
+
+
+def time_phase_table(rows, tol=1e-9):
+    """比べる時刻の表。rows：(名前, 界面の始めの位置〔セルの単位〕, 1 ステップに進む距離〔セルの単位 = クーラン数〕, ステップの数) の並び。
+    戻り値：{名前: {"切れ始めがステップの境": 真偽, "終わりが面の上": 真偽, "終わりの位置の端数": 値}}。印字もする。"""
+    import math
+    out = {}
+    for name, a, c, n in rows:
+        r = (math.ceil(a - tol) - a) / c if c > 0 else float("nan")       # 次の面までのステップの数
+        on_step = abs(r - round(r)) <= 1e-6
+        end = a + c * n
+        frac = end - math.floor(end + tol)
+        on_face = frac <= 1e-6 or frac >= 1.0 - 1e-6
+        out[name] = {"切れ始めがステップの境": bool(on_step), "終わりが面の上": bool(on_face), "終わりの位置の端数": float(frac)}
+        print("  比べる時刻 %s：切れ始めがステップの境 = %s、終わりが面の上 = %s（端数 %.3f）" % (name, on_step, on_face, frac))
+    return out
+
+
+def _stamp_path(pr):
+    import os
+    import subprocess
+    g = subprocess.run(("git", "rev-parse", "--absolute-git-dir"), cwd=os.path.dirname(os.path.abspath(__file__)), capture_output=True, text=True).stdout.strip()
+    return os.path.join(g, "d_pr_state_%s" % pr)
+
+
+def _pr_state(pr):
+    import subprocess
+    import time
+    r = subprocess.run(("gh", "pr", "view", str(pr), "--json", "state", "--jq", ".state"), capture_output=True, text=True)
+    state = r.stdout.strip()
+    with open(_stamp_path(pr), "w") as f:
+        f.write("%s %f\n" % (state, time.time()))
+    print("PR #%s の状態：%s" % (pr, state or "取れない"))
+    sys.exit(0 if state == "OPEN" else 1)
+
+
+def _push(branch, pr, window=120.0):
+    import os
+    import subprocess
+    import time
+    try:
+        state, t = open(_stamp_path(pr)).read().split()
+        age = time.time() - float(t)
+    except (OSError, ValueError):
+        state, age = "", 1e9
+    if state != "OPEN" or age > window:
+        print("push しない（PR #%s の状態の確かめが、無いか・古いか・OPEN でない：状態 %s、%.0f 秒前）。先に --pr-state を、別の命令で。" % (pr, state or "無し", age))
+        sys.exit(1)
+    os.remove(_stamp_path(pr))                                           # 1 回の確かめで、push は 1 回だけ
+    r = subprocess.run(("git", "push", "origin", branch), cwd=os.path.dirname(os.path.abspath(__file__)))
+    sys.exit(r.returncode)
+
+
+def _selftest():
+    called = []
+    cases = (("古い口・外れが 1 つ", run_gated, lambda: {"T1": True, "T2": False}, False), ("古い口・空", run_gated, lambda: {}, False),
+             ("古い口・辞書でない", run_gated, lambda: None, False), ("古い口・全て当たり", run_gated, lambda: {"T1": True, "T2": True}, True),
+             ("新しい口・外れが 1 つ", entry, lambda: {"T1": True, "S1 感度": False}, False), ("新しい口・感度の行が無い", entry, lambda: {"T1": True, "T2": True}, False),
+             ("新しい口・空", entry, lambda: {}, False), ("新しい口・全て当たり（感度の行つき）", entry, lambda: {"T1": True, "S1 感度": True}, True))
+    P_ok = {"Q1": {"線": "[1.8, 2.2]", "見積もり": "対の次数 2"}}
+    yes, no = (lambda p: (True, "")), (lambda p: (False, "push していない"))
+    all_ok = lambda: {"T1": True, "S1 感度": True}                      # noqa: E731
+    e2 = lambda pred, chk: (lambda tl, rd: entry2(tl, rd, pred, "x.py", pushed_check=chk))   # noqa: E731
+    cases = cases + (("順 54 からの口・見込みの表が無い", e2(None, yes), all_ok, False), ("順 54 からの口・見積もりが無い", e2({"Q1": {"線": "[1.8, 2.2]"}}, yes), all_ok, False),
+                     ("順 54 からの口・push していない", e2(P_ok, no), all_ok, False), ("順 54 からの口・そろっている", e2(P_ok, yes), all_ok, True))
+    P3 = {"Q1": {"線": "[1.8, 2.2]", "見積もり": "対の次数 2", "感度": "S1 感度", "時刻": "該当しない：定常の問題"}}
+    e3 = lambda pred, chk: (lambda tl, rd: entry3(tl, rd, pred, "x.py", pushed_check=chk))   # noqa: E731
+    P3_no_time = {"Q1": {k: v for k, v in P3["Q1"].items() if k != "時刻"}}
+    P3_bad_key = {"Q1": dict(P3["Q1"], 感度="S9 感度")}
+    cases = cases + (("次の順からの口・時刻の欄が無い", e3(P3_no_time, yes), all_ok, False), ("次の順からの口・感度の行の鍵が道具の行に無い", e3(P3_bad_key, yes), all_ok, False),
+                     ("次の順からの口・感度の行が外れ", e3(P3, yes), lambda: {"T1": True, "S1 感度": False}, False),
+                     ("次の順からの口・push していない", e3(P3, no), all_ok, False), ("次の順からの口・そろっている", e3(P3, yes), all_ok, True))
+    tp = time_phase_table((("a", 0.3, 0.1, 37), ("b", 0.0, 0.1, 37), ("c", 0.13, 0.1, 37)))
+    good = (tp["a"]["終わりが面の上"] and tp["a"]["切れ始めがステップの境"] and not tp["b"]["終わりが面の上"] and not tp["c"]["切れ始めがステップの境"])
+    print("  比べる時刻の表（順 55 の 3 例）：%s" % ("当たり" if good else "外れ"))
+    for name, fn, tl, expect in cases:
+        called.clear()
+        code = 0
+        try:
+            fn(tl, lambda: called.append(1))
+        except SystemExit as e:
+            code = e.code
+        ran = bool(called)
+        ok = (ran == expect) and ((code == 0) == expect)
+        good = good and ok
+        print("  %s：読む行が流れた = %s、終了の値 = %s  %s" % (name, ran, code, "当たり" if ok else "外れ"))
+    # entry4：1 回の起動に 1 種類の行
+    import shutil
+    import tempfile
+    td = tempfile.mkdtemp()
+    try:
+        log = []
+        rd = lambda: (log.append("read"), {"Q1": False})[1]              # noqa: E731
+        ms = {"m": lambda: log.append("measure")}
+
+        def run4(av):
+            log.clear()
+            code = 0
+            try:
+                entry4(all_ok, rd, ms, P3, "x.py", pushed_check=yes, argv=av, stamp_dir=td)
+            except SystemExit as e:
+                code = e.code
+            return list(log), code
+        rows4 = (("種類を渡さない", [], [], 2), ("種類を 2 つ", ["--read", "--measure", "m"], [], 2), ("道具の行だけ", ["--tools"], [], 0),
+                 ("読む行の前の、測るだけの行", ["--measure", "m"], ["measure"], 0), ("読む行", ["--read"], ["read"], 0),
+                 ("読む行の後、印なしの測るだけの行", ["--measure", "m"], [], 1))
+        for nm, av, want, wcode in rows4:
+            got, code = run4(av)
+            ok = got == want and (code or 0) == wcode
+            good = good and ok
+            print("  entry4・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
+        c1 = 0
+        try:
+            _ack("x.py", 0, td)                                           # 外れの数が合わない（記録は 1）
+        except SystemExit as e:
+            c1 = e.code
+        got1, code1 = run4(["--measure", "m"])
+        _ack("x.py", 1, td)
+        got2, code2 = run4(["--measure", "m"])
+        ok = c1 == 1 and got1 == [] and code1 == 1 and got2 == ["measure"] and (code2 or 0) == 0
+        good = good and ok
+        print("  entry4・印：数が合わない時は書かない（終了の値 %s）、合う時だけ測るだけの行が流れる（%s）  %s" % (c1, got2, "当たり" if ok else "外れ"))
+        # entry5：退化の欄と、道具の行の長さの根拠
+        P5 = {"Q1": dict(P3["Q1"], 退化="両方 0 の時は当たり（比を作らない）")}
+        N5 = {"T1": {"長さ": "該当しない：代数"}, "S1 感度": {"長さ": "200 ステップ：減る側の成分が 1e-17 になる長さ"}}
+
+        def run5(pred, notes, av):
+            log.clear()
+            code = 0
+            try:
+                entry5(all_ok, rd, ms, pred, notes, "y.py", pushed_check=yes, argv=av, stamp_dir=td)
+            except SystemExit as e:
+                code = e.code
+            return list(log), code
+        rows5 = (("退化の欄が無い", P3, N5, ["--read"], [], 1), ("道具の行の長さの根拠が 1 つ無い", P5, {"T1": {"長さ": "該当しない：代数"}}, ["--read"], [], 1),
+                 ("長さの根拠の表が無い", P5, None, ["--read"], [], 1), ("そろっている", P5, N5, ["--read"], ["read"], 0))
+        for nm, pr, nt, av, want, wcode in rows5:
+            got, code = run5(pr, nt, av)
+            ok = got == want and (code or 0) == wcode
+            good = good and ok
+            print("  entry5・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
+        # entry6：丸めの床
+        def run6(pred, av):
+            log.clear()
+            code = 0
+            try:
+                entry6(all_ok, rd, ms, pred, N5, "z.py", pushed_check=yes, argv=av, stamp_dir=td)
+            except SystemExit as e:
+                code = e.code
+            return list(log), code
+        P6a = {"Q1": dict(P5["Q1"], 床=700)}
+        P6b = {"Q1": dict(P5["Q1"], 床=3)}
+        P6c = {"Q1": dict(P5["Q1"], 床="該当しない：代数の等式")}
+        rows6 = (("床の欄が無い", P5, [], 1), ("床が 10 未満", P6b, [], 1), ("床が 10 以上", P6a, ["read"], 0), ("床は該当しない（理由つき）", P6c, ["read"], 0),
+                 ("床が「該当しない」だけ（理由なし）", {"Q1": dict(P5["Q1"], 床="該当しない：")}, [], 1))
+        for nm, pr, want, wcode in rows6:
+            got, code = run6(pr, ["--read"])
+            ok = got == want and (code or 0) == wcode
+            good = good and ok
+            print("  entry6・%s：流れた行 = %s、終了の値 = %s  %s" % (nm, got, code, "当たり" if ok else "外れ"))
+    finally:
+        shutil.rmtree(td, ignore_errors=True)
+    print("門の確かめ：%s" % ("当たり" if good else "外れ"))
+    sys.exit(0 if good else 1)
+
+
+if __name__ == "__main__":
+    if "--selftest" in sys.argv:
+        _selftest()
+    elif "--pr-state" in sys.argv:
+        _pr_state(sys.argv[sys.argv.index("--pr-state") + 1])
+    elif "--ack" in sys.argv:
+        i = sys.argv.index("--ack")
+        _ack(sys.argv[i + 1], sys.argv[i + 2])
+    elif "--push" in sys.argv:
+        i = sys.argv.index("--push")
+        _push(sys.argv[i + 1], sys.argv[i + 2])
