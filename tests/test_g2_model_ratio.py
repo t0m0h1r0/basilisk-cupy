@@ -134,11 +134,11 @@ def test_t1_t2_t5():
     r["dQ"][M.CF[-1] / 2] = 1.0                                                  # 2^-9 counts for K2 (E2 uses C / 2)
     assert M.t1(r)["f_inf"] and not M.t1(r)["K2"]
     r = _row(1e3)
-    for C, v in zip(M.CE, M.T2_TABLE[1e3]):
-        r["D_pi"][C] = v * C * 1.004
+    assert not M.t2(r)["ok"]                                                     # no D_pi at the table's Q = 256
+    r["t2_dpi"] = {C: v * C * 1.004 for C, v in zip(M.CE, M.T2_TABLE[1e3])}
+    r["D_pi"] = {C: 1.0 for C in r["D_pi"]}                                      # the QREF values are not used by T2
     assert M.t2(r)["ok"]
-    for C, v in zip(M.CE, M.T2_TABLE[1e3]):
-        r["D_pi"][C] = v * C * 1.006
+    r["t2_dpi"] = {C: v * C * 1.006 for C, v in zip(M.CE, M.T2_TABLE[1e3])}
     assert not M.t2(r)["ok"] and M.t2(_row(1e4)) is None
     r["t5"][0.25] = 2e-12
     r["t5_ulp"] = {0.25: 1e-12, 0.03125: 1e-12}

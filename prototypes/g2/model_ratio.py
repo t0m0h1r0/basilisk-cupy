@@ -66,6 +66,7 @@ LINES = {"f_side": 10.0, "f_ratio": (1.8, 2.3), "k_ratio": (3.6, 4.4), "theta": 
          "g2": 3.3, "opposite": 4.4, "s_b": 0.1, "t1": 0.1, "t2": 0.005, "t3": 0.1, "estar": 1.1, "far_spread": 0.1,
          "t7_differ": 1e-3, "ulp_factor": 100.0,
          "c_cost": 0.125, "cp_min": 2.0 ** -8, "t6": 0.02}
+T2_Q = 256                                            # the Q of D's 99.2 table (scan rows; 300 and above)
 T2_TABLE = {1e3: (4.37e-03, 4.21e-03, 4.57e-03, 5.12e-03), 1e5: (1.11e-03, 1.01e-03, 9.13e-04, 8.42e-04)}  # 99.2, C in CE
 WORDS = {"b_ok": "模型（この配置）の中で、√密度比の型と合う", "b_no": "合わない（傾き %.3f）", "b_undecided": "決められない（幅が線をまたぐ）",
          "unread": "読めない", "unread_ref": "読めない（参照）", "unread_fine": "読めない（細かい側に届かない）"}
@@ -229,6 +230,8 @@ class Model:
             r["t5_ulp"] = {C: max(self.n(self.x(C, 1), y) for y in self.perturbed(self.rho, C)) / float(np.linalg.norm(self.x(C, 1)))
                            for C in (0.25, 0.03125)}
         r["probe"] = {(0.25, 1): self.x(0.25, 1), (0.25, 4): self.x(0.25, 4)}   # T8: two small points kept raw
+        if self.rho in T2_TABLE and self.m == 4:          # T2 at the table's own Q = 256 (D's 99.2), not the new QREF
+            r["t2_dpi"] = {C: self.n(self.x(C, 1), self.x(C, T2_Q)) for C in CE}
         d = self.x(0.125, 1) - self.x(0.125, QREF)
         col = np.sqrt((d ** 2).reshape(4, NGRID).sum(axis=0))
         jf = 3 * NGRID // 8 + 1
@@ -256,7 +259,10 @@ def t2(r):
     tab = T2_TABLE.get(r["rho"])
     if tab is None:
         return None
-    rel = [abs(r["D_pi"][C] / C / v - 1.0) for C, v in zip(CE, tab)]
+    dp = r.get("t2_dpi")
+    if dp is None:
+        return {"ok": False, "why": "Q = 256 の D_π が無い"}
+    rel = [abs(dp[C] / C / v - 1.0) for C, v in zip(CE, tab)]
     return {"ok": max(rel) <= LINES["t2"], "rel": rel}
 
 
@@ -478,7 +484,7 @@ def tools(dcode, workers=len(CONFIGS), store=None, dmarch=None):
     with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn")) as ex:
         rs = list(ex.map(ratio_job, [(dcode, rho, m, store) for rho, m in CONFIGS]))
     info["T1"] = {ckey(r): t1(r) for r in rs}
-    info["T2"] = {ckey(r): t2(r) for r in rs if r["m"] == 4 and t2(r) is not None}
+    info["T2"] = {ckey(r): t2(r) for r in rs if r["m"] == 4 and t2(r) is not None}   # at Q = T2_Q (the table's Q)
     info["T5"] = {ckey(r): t5(r) for r in rs}
     info["T6"] = {ckey(r): t6(r) for r in rs}
     info["T8"] = {ckey(r): r.get("t8", {"ok": True, "points": None, "note": "読み直していない（新しく計算した）"}) for r in rs}
