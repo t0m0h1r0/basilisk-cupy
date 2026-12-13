@@ -18,7 +18,9 @@ Interface length / surface energy: not measured (no tool in the prototype: "未�
 7669899725): guard (ii) is f_change_max <= 0.05; the RMS shape error is recorded beside it.
 Cases (E 3, fixed before the run; diagnostic lines, not the formal lines): see classify().
 Usage: python -m prototypes.mac_v3.k1_drop --tools
-       python -m prototypes.mac_v3.k1_drop <out.json> [--t-end T]     (T < 48 only for the reduced end-to-end check)
+       python -m prototypes.mac_v3.k1_drop <out.json> [--t-end T] [--dt-scale s] [--k1 <K-1 record>]
+       (K-1: T = 48, s = 1. K-3 (B #482 7672947532): the same setting with the time step halved, s = 1/2, and the end
+       time E fixes before the run; T < 48 also for the reduced end-to-end check)
 """
 
 from __future__ import annotations
@@ -40,6 +42,27 @@ KAPPA_EXACT = 1.0 / R_DROP                       # 5
 WINDOWS = ((0.5, 1.0), (4.0, 5.0), (9.0, 10.0), (19.0, 20.0), (29.0, 30.0), (47.0, 48.0))
 LINES = {"relax": 1e-3, "persist": 0.1, "flat": (0.8, 1.25), "grow": 1.25, "volume": 1e-4, "f_change": 0.05,
          "drift": 0.01, "kstd": 0.5}
+# K-3 (B #482 7672947532, E's lines 7672995256 2, fixed before the run): the same setting, dt halved, T_end = 20
+K3_T_END, K3_DT_SCALE = 20.0, 0.5
+K3_LINES = {"time": 0.5, "space": 0.7, "first": (0.5, 1.5)}
+K1_RECORD = "docs/figures/mac_v3_k1_drop.json"          # K-1's record (#615): P1 per window, dt
+
+
+def k3_case(P1, P3, dt1, dt3, finite_ok):
+    """E 7672995256 2: P1 / P3 the windows' max speed of K-1 / K-3 over the same four windows; g = P(last) / P(first).
+    Premise: dt3 = dt1 / 2 exactly, the run finite, P3(first) / P1(first) in [0.5, 1.5]; else "どちらとも言えない（始めの状態が違う）"."""
+    L = K3_LINES
+    if not (finite_ok and dt3 == 0.5 * dt1 and P1[0] and P3[0] is not None
+            and L["first"][0] <= P3[0] / P1[0] <= L["first"][1]):
+        return "どちらとも言えない（始めの状態が違う）"
+    g1, g3 = P1[-1] / P1[0], P3[-1] / P3[0]
+    if P3[-1] <= L["time"] * P1[-1] and g3 <= L["time"] * g1:
+        return "時間の側（消える・大きく弱まる）"
+    if P3[-1] >= L["space"] * P1[-1] and g3 >= L["space"] * g1:
+        return "空間の側（変わらない）"
+    return "どちらとも言えない"
+
+
 # tool row K1: stage 1's rerun record (docs/figures/mac_v3_stage1_rerun.json, runs/Y3s_drop_exact_seeded/U): the exact
 # curvature's parasitic max over [0.5, 1] with eps = 0 (E 5 (1): "P = 8.75e-12")
 Y3_RECORD = 8.747886435438978e-12
@@ -160,10 +183,10 @@ def classify(P, K, guard_ok):
     return "決まらない"
 
 
-def run(t_end=T_END):
+def run(t_end=T_END, dt_scale=1.0):
     windows = tuple(w for w in WINDOWS if w[1] <= t_end + 1e-12) or ((0.5 * t_end, t_end),)
     pr = K1Probe(windows)
-    rec, _ = drop_run(N, curvature="hf", t_end=t_end, probe=pr)
+    rec, _ = drop_run(N, curvature="hf", t_end=t_end, probe=pr, dt_scale=dt_scale)   # K-3: dt_scale = 1/2
     q, t = pr.p.q, pr.p.t
     P = window_max(t, q.get("speed", []), windows)
     K = window_max(t, pr.ke, windows)
@@ -185,11 +208,11 @@ def run(t_end=T_END):
     return {"run": {k: v for k, v in rec.items() if k != "transport_series"}, "windows": [list(w) for w in windows],
             "window_speed_max": P, "window_kinetic_max": K, "states": pr.states, "guards": gd, "case": word,
             "speed_series": {"t": t[::10], "speed": q.get("speed", [])[::10], "kinetic": pr.ke[::10]},
-            "f_change_max": float(pr.p.df), "t_end": t_end, "t_end_over": {"tau_r": t_end / TAU_R, "tau_D": t_end / TAU_D}}
+            "f_change_max": float(pr.p.df), "t_end": t_end, "dt_scale": dt_scale, "t_end_over": {"tau_r": t_end / TAU_R, "tau_D": t_end / TAU_D}}
 
 
 # ---------------------------------------------------------------- tool rows
-def tools():
+def tools(k1_record=None):
     ok, info = {}, {}
     fc = circle_fraction(N, 0.31, 0.62, 0.15)                 # K0: the centroid's axes (f[i, j] at (x_i, y_j))
     c = centroid(fc)
@@ -206,23 +229,43 @@ def tools():
     got = {w: classify(P, K, g) for w, (P, K, g) in cases.items()}
     info["K2"] = got
     ok["K2"] = all(w == g for w, g in got.items()) and classify(cases["緩和"][0], cases["緩和"][1], False).startswith("速度は小さく")
+    if k1_record:                                             # K-3's tool rows (E 7672995256 2, the PR's conditions)
+        k1 = json.load(open(k1_record))
+        r1 = run(1.0, 1.0)                                    # K3a: dt_scale 1, t_end 1: K-1's first window / state, bit for bit
+        same = (r1["window_speed_max"][0] == k1["window_speed_max"][0] and r1["run"]["dt"] == k1["run"]["dt"]
+                and all(r1["states"]["1"][q] == k1["states"]["1"][q] for q in ("volume", "kappa_mean", "kappa_std", "centroid")))
+        info["K3a"] = {"P_first": r1["window_speed_max"][0], "record": k1["window_speed_max"][0]}
+        ok["K3a"] = bool(same)
+        P1 = [0.0465, 0.0535, 0.0802, 0.229]                  # K3c: the three cases and the premise on artificial pairs
+        dt = 1.0
+        got3 = {"time": k3_case(P1, [0.0465, 0.04, 0.05, 0.05], dt, dt / 2, True),
+                "space": k3_case(P1, [0.0465, 0.06, 0.09, 0.22], dt, dt / 2, True),
+                "neither": k3_case(P1, [0.0465, 0.05, 0.07, 0.14], dt, dt / 2, True),
+                "premise_dt": k3_case(P1, [0.0465, 0.04, 0.05, 0.05], dt, 0.6 * dt, True),
+                "premise_first": k3_case(P1, [0.1, 0.04, 0.05, 0.05], dt, dt / 2, True)}
+        info["K3c"] = got3
+        ok["K3c"] = (got3["time"].startswith("時間の側") and got3["space"].startswith("空間の側")
+                     and got3["neither"] == "どちらとも言えない" and got3["premise_dt"].endswith("（始めの状態が違う）")
+                     and got3["premise_first"].endswith("（始めの状態が違う）"))
     return ok, info
 
 
 def main(argv=None):
     argv = sys.argv[1:] if argv is None else argv
     if argv[:1] == ["--tools"]:
-        ok, info = tools()
+        ok, info = tools(argv[argv.index("--k1") + 1] if "--k1" in argv else None)
         print("TOOLS " + " ".join("%s=%s" % kv for kv in ok.items()), flush=True)
         print("TOOLS-INFO " + json.dumps(info, ensure_ascii=False, default=str), flush=True)
         return 0 if all(ok.values()) else 1
     out = argv[0]
     t_end = float(argv[argv.index("--t-end") + 1]) if "--t-end" in argv else T_END
+    dt_scale = float(argv[argv.index("--dt-scale") + 1]) if "--dt-scale" in argv else 1.0   # K-3 (B #482 7672947532)
     if os.path.exists(out):
         print("stage=stopped (output exists)", flush=True)
         return 2
     t0 = time.time()
-    ok, info = tools() if "--no-tools" not in argv else ({}, {})
+    k1_path = argv[argv.index("--k1") + 1] if "--k1" in argv else None
+    ok, info = tools(k1_path) if "--no-tools" not in argv else ({}, {})
     print("TOOLS " + " ".join("%s=%s" % kv for kv in ok.items()), flush=True)
     rec = {"tools": ok, "tools_info": info, "lines": LINES, "spec": "#482 E 7669889179・7669968663（D 7669382425 の K-1・7669899725）",
            "note": "固定 MAC・VOF の試作の静止液滴（CSF・高さ関数の曲率）。CCD ではなく、CCD から導いた作用素でもない。1 つの配置・N = 32・1 つの版での観測。"
@@ -231,7 +274,19 @@ def main(argv=None):
         json.dump(rec, open(out, "w"), ensure_ascii=False, indent=1, default=float)
         print("stage=stopped (tools)", flush=True)
         return 1
-    rec.update(run(t_end))
+    rec.update(run(t_end, dt_scale))
+    if k1_path and dt_scale != 1.0:                          # K-3: the case against K-1's record (E 7672995256 2)
+        k1 = json.load(open(k1_path))
+        n_w = len(rec["window_speed_max"])
+        P1 = k1["window_speed_max"][:n_w]
+        rec["k3"] = {"P1": P1, "P3": rec["window_speed_max"], "dt1": k1["run"]["dt"], "dt3": rec["run"]["dt"],
+                     "P3_over_P1": [b / a if a else None for a, b in zip(P1, rec["window_speed_max"])],
+                     "g1": P1[-1] / P1[0], "g3": rec["window_speed_max"][-1] / rec["window_speed_max"][0],
+                     "case": k3_case(P1, rec["window_speed_max"], k1["run"]["dt"], rec["run"]["dt"],
+                                     rec["run"]["status"] == "DONE"),
+                     "lines": K3_LINES, "k1_record": k1_path,
+                     "note": "K-1 の守りの条件 (v) は使わない（E 7672995256 の訂正）。全運動量・曲率・a_⊥ は並べるだけ"}
+        print("K3 %s" % rec["k3"]["case"], flush=True)
     rec["seconds"] = time.time() - t0
     json.dump(rec, open(out, "w"), ensure_ascii=False, indent=1, sort_keys=True, default=float)
     print("CASE %s" % rec["case"], flush=True)

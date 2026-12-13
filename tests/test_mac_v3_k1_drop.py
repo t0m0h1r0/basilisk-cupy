@@ -144,3 +144,78 @@ def test_window_states_are_their_own_times():
     s0, s1, s2 = pr.states["0"], pr.states["0.1"], pr.states["0.2"]
     assert abs(s1["centroid"][0] - 0.52) < 2e-3 and abs(s2["centroid"][1] - 0.55) < 2e-3
     assert s2["volume"] < s1["volume"] and s0["centroid"] != s1["centroid"]
+
+
+def test_dt_scale_halves_the_step():
+    """K-3 (B #482 7672947532): --dt-scale 0.5 runs the same setting with the time step halved (twice the steps) and
+    records it; the default keeps K-1's step (the K-1 record's commit is unchanged by this option)."""
+    import json
+    import os
+    import shutil
+    import tempfile
+    d = tempfile.mkdtemp()
+    try:
+        a, b = os.path.join(d, "a.json"), os.path.join(d, "b.json")
+        assert K.main([a, "--no-tools", "--t-end", "0.05"]) == 0
+        assert K.main([b, "--no-tools", "--t-end", "0.05", "--dt-scale", "0.5"]) == 0
+        ra, rb = json.load(open(a)), json.load(open(b))
+        assert ra["dt_scale"] == 1.0 and rb["dt_scale"] == 0.5
+        assert rb["run"]["dt"] == pytest.approx(0.5 * ra["run"]["dt"])
+        assert rb["run"]["steps"] == round(0.05 / rb["run"]["dt"]) and rb["run"]["status"] == "DONE"   # drop_run's round
+        assert rb["run"]["steps"] >= 2 * ra["run"]["steps"] - 1
+    finally:
+        shutil.rmtree(d)
+
+
+def test_k3_cases_and_premise():
+    """E 7672995256 2: K-3's three cases on artificial pairs, the edges, and the premise."""
+    P1 = [0.0465, 0.0535, 0.0802, 0.229]
+    assert K.k3_case(P1, [0.0465, 0.04, 0.05, 0.05], 1.0, 0.5, True).startswith("時間の側")
+    assert K.k3_case(P1, [0.0465, 0.06, 0.09, 0.22], 1.0, 0.5, True).startswith("空間の側")
+    assert K.k3_case(P1, [0.0465, 0.05, 0.07, 0.14], 1.0, 0.5, True) == "どちらとも言えない"
+    assert K.k3_case(P1, [0.0465, 0, 0, 0.5 * 0.229], 1.0, 0.5, True).startswith("時間の側")      # P3 = 0.5 P1 is inside
+    assert K.k3_case(P1, [0.0465, 0, 0, 0.7 * 0.229], 1.0, 0.5, True).startswith("空間の側")      # 0.7 is inside
+    for args in ((1.0, 0.6, True), (1.0, 0.5, False)):
+        assert K.k3_case(P1, [0.0465, 0.04, 0.05, 0.05], *args).endswith("（始めの状態が違う）")
+    assert K.k3_case(P1, [0.1, 0.04, 0.05, 0.05], 1.0, 0.5, True).endswith("（始めの状態が違う）")  # first ratio 2.15
+    assert (K.K3_T_END, K.K3_DT_SCALE) == (20.0, 0.5) and K.K3_LINES == {"time": 0.5, "space": 0.7, "first": (0.5, 1.5)}
+
+
+def test_main_k3_with_a_k1_record():
+    """K-3's main writes the comparison against a K-1 record (a fake record with the same dt; reduced t_end)."""
+    import json
+    import os
+    import shutil
+    import tempfile
+    d = tempfile.mkdtemp()
+    try:
+        a = os.path.join(d, "k1.json")
+        assert K.main([a, "--no-tools", "--t-end", "0.05"]) == 0
+        k1 = json.load(open(a))
+        b = os.path.join(d, "k3.json")
+        assert K.main([b, "--no-tools", "--t-end", "0.05", "--dt-scale", "0.5", "--k1", a]) == 0
+        r = json.load(open(b))["k3"]
+        assert r["dt3"] == 0.5 * r["dt1"] == 0.5 * k1["run"]["dt"] and r["case"] and len(r["P3_over_P1"]) == len(r["P1"])
+    finally:
+        shutil.rmtree(d)
+
+
+def test_k3_needs_both_p_and_g():
+    """E #616 Minor: each side needs BOTH lines ("かつ g"): P3 at the line alone is not enough when g fails, and the
+    other way round."""
+    P1 = [0.0465, 0.0535, 0.0802, 0.229]                                  # g1 = 4.92
+    # P3(last) <= 0.5 P1(last) but g3 > 0.5 g1 (the first window smaller): not "時間の側"
+    assert K.k3_case(P1, [0.0240, 0.03, 0.05, 0.11], 1.0, 0.5, True) == "どちらとも言えない"
+    # g3 <= 0.5 g1 but P3(last) > 0.5 P1(last): not "時間の側"
+    assert K.k3_case(P1, [0.0690, 0.05, 0.08, 0.15], 1.0, 0.5, True) == "どちらとも言えない"
+    # P3(last) >= 0.7 P1(last) but g3 < 0.7 g1 (the first window larger): not "空間の側"
+    assert K.k3_case(P1, [0.0690, 0.06, 0.09, 0.17], 1.0, 0.5, True) == "どちらとも言えない"
+    # g3 >= 0.7 g1 but P3(last) < 0.7 P1(last): not "空間の側"
+    assert K.k3_case(P1, [0.0240, 0.03, 0.06, 0.15], 1.0, 0.5, True) == "どちらとも言えない"
+
+
+def test_run_default_keeps_k1_step():
+    """E #616 Minor: run()'s default dt_scale is 1.0 (K-1's step); main without --dt-scale passes 1.0."""
+    import inspect
+    assert inspect.signature(K.run).parameters["dt_scale"].default == 1.0
+    assert inspect.signature(K.run).parameters["t_end"].default == K.T_END == 48.0
