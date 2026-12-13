@@ -1,0 +1,175 @@
+class	branch	head	pr_or_issue	reason	resume
+K2	design/319-v1-method	6fa21979fafaf65c228d4c952be0efc6891fec02	#345 #344	PR はマージ済み。枝にその後の commit がある：head を保全	-
+K2	design/319-v2-design	d8bcd193f3076d0dba17165bcf1d19b959c111d2	#361	PR はマージ済み。枝にその後の commit がある：head を保全	-
+K2	mac-v1-results	2b6ef13223bdcd8516424379733da4be4f423824	#358	PR はマージ済み。枝にその後の commit がある：head を保全	-
+K2	proto-mac-v1	880948681ab61342125e6e02d2d24eea5f7c396c	#355 #352	PR はマージ済み。枝にその後の commit がある：head を保全	-
+K2	r0-v2i	3515ea4731d84098f271319a3b542c3417fd2fe7	#227	PR はマージ済み。枝にその後の commit がある：head を保全	-
+K2	r0t-v1b	0debf2c40494205f96bd37f59d49f4368512ceba	#300	PR はマージ済み。枝にその後の commit がある：head を保全	-
+K3	design/180-r2	02f5ad218f6ff372e9f8a08b335aa2fcbaf51101	#203	PR は閉じた（マージなし）：head を保全	-
+K3	design/482-11-cost-model	0bd4e06a6fa78cc9defb4db4399d286925a5ea5f	#491	PR は閉じた（マージなし）：head を保全	-
+K3	design/482-17-energy-closing	28ff8704944fcf8e4fa52f870824dd44544721e9	#507	PR は閉じた（マージなし）：head を保全	-
+K3	design/482-2-h2-closing-table	bc0bfc5a98b0936a11323e06eac5a089cad244eb	#483	PR は閉じた（マージなし）：head を保全	-
+K3	design/482-21-consistency	1cbd7dc9fc1de6efc542ae0e358c65010de934f1	#515	PR は閉じた（マージなし）：head を保全	-
+K3	design/482-22-switching-propagation	e20a3d97a5eae95d642b96d8980b33b8dd56aaaa	#516	PR は閉じた（マージなし）：head を保全	-
+K3	ops-waits-line	21f03d2b957da05eb086043064fceaf657cad011	#595	PR は閉じた（マージなし）：head を保全	-
+K5	a-keep-mac-v1-main-3934b59	3934b596264685f98ff47e05e07b26583cc128b2	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	a-keep-r0-eval-minor-74558ea	74558ead2e1646de73bc8cf629c541ca3c01b393	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-aligned	44cc8841b0e40299e799414c59931e2c63b56b1f	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-c3	c0d1621f694c5e0e453cd5545f8bbf2894e836ed	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-c6b	0cb0bb614322bb32607de1e732c7c5cc1f964255	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-c9	60c348cf08e983d2ffa0a75ab8f56a54c57816f4	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-d178	b67c9ac41f77c87fe87ec997f682d8fae8dede4a	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-d178b	5835e56b3183d2aaac14a52fcc238c3970fbe039	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-d179	ad8398c08421f7e3b0beb9e49fed3d19937e22a8	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-d179b	51baa494b11e85a38409d7f68496ac48195d4894	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-d179c	f87916d76ddf2abf59ca58bc4761cf9f18bd401a	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-d198	60a2ddbec55c336e49d344d45f57a353f534af58	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-d214	99fb5cd0f0dc0c4c6e6074f53c7ef56cb56c27b0	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-d220	b096962f3422ee0c515526436b11530ad34e906e	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-gpu206	0ab4f2c480c069655371aaa2956f5a6ad497be19	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-i199	5ee90dc64e57219be5c2934f84e6e4f853fe6e3b	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-note77	7443649edddf40217509f78efa624dc4de870698	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr152-add	c809facb10e51280ac1c7b63e0344da671404c3c	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr154	adf1ce552a6ee890be66258df143420f0c4c40d9	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr155	0dda42fc763a7dbef5454f05ab10d3002dab4c75	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr157	7bb9de0d84e35e3cfb457557b5a15d543c438c47	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr160	20854ab08792dd42dfec9375bff3ecc71cd12699	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr163	cedae4531aefcf2f524d823eb80977ba24b72b70	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr164	9fe7fb4c223216d88837c433132b435b02a1ddef	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr177	d3427d4838322c1e8053b48da471f3ec4b39fadd	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr177b	ccf50a40d069b18bf2b03b14b473153344e834ad	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr188	11b7fb64ae27d89ea010c9126621b45172256703	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr192	020723ba3c99576ef0d564bf19a8a6cc45f84367	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr197	2f0dd22c85b002556354a098af0b298e122e6579	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr200	a4f31c4f936490995af62fc6c2e6141ebe2bdc7f	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr211	e302768e6e1fbda359f6f7a37d06e592ce68e7d1	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr213	d5475ddbe41a1d98721d3235da875c99e9f7f7b4	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr215	bb7f1cdc156056b6a5dfef4f98a2f73c806b7be1	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr224	2c85c456df19911492d073c10a73f5ff664e07d1	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr227	1de721ea2ebda406096b7d983258bf44c9898ac9	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-pr232	6b36f76e31be79012584c731c9db52651c41826f	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-r0p1	dd8acf5cc0f5ebdd20a777b5be55aebc2f232218	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-r0p1-n113	8cd9ca176166cb60e456ed9ca8e4b8220eee4c6b	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261128-suite	ffce0dd20973925f75897fc843388baef7c533f2	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-d180b	3d3003f3792e0800e43ab710b8e615ca63792a45	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-d180c	e2d5c795bc6ddc57f439c020de568877946b669c	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-d198a2	fab50d3b832cc639bbf9a32dee57f6d7ff1c6a95	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-d198a2v2	afef26b8a0abee9c29c2114e93131e550bb65549	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-d198b	bd213dfa12415c347b411c2b98c34e03be7af877	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-d198c	0e6e1533c8b2c8e0e678314c7d4f321890d71cbc	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-d198s	11cc3b17379fb7bf2dd747b5eaa0c2835e0e1e4e	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-d233	fce94164f53c6d182b6373b9ed162d04775c1121	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-d238	d4bde193ad86648872fdb1643d28929d45641316	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-d240	589446c0ee3c0e67819b94f8a59899f888904c62	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-d240v3	6f5642796bfe9e5e7e7bb0fe24eb5000215e7fb3	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-d240v4	2b402c214fbab1cfeba02fd24209430fa9ff2d2d	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-e2	dc8bbc6da63fddce8f013a3b85b79221ab9b958f	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-e2lin	3d9f275abe39938634433bba3a24afe3941801b4	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-e2t	8023c3320d954bb5ab8d4e8dfb25989d042bd2e1	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-eval-fuzz	2237d41abafcf5272c55712cbdb656acd120a336	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-i252	28c593fbed0745376c583a15a5e725fba6bea7c1	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-i252b	2f3cb8db77673a25788a73ffdd4788481058bc1e	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-i252c	0fb477b776d75887ce2afe9bd14e01df38b1afa9	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-i252d	4c36f12b00aec102a648d604f1fd20af321a9a84	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-leftover-pr164	3da309025be3b8ed644c7b697bab6c59a76bdd51	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-p274	34f307bca843586af9798bdce5103445c766c5ea	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-p276	abf6cddaab04b0f5192d3e5977e9b165549b5d11	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-p290	28cfe71ce08dedf69236c974a35d86033529dbca	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-p292	2c1ef6a087aa52ff878aeac20970916420f33d3d	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-pr234	8900e96184ccd7713899d4e4673707f0192cb4cc	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-pr234b	69067c5084319e23090826e6eea9c8a7137f0c1f	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-pr235	743fd1f40d16ee8033849fcad688a067872f340a	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-pr235b	c09652cd53be6e3c2eef3c85de062f418698e119	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-pr248	526a05a142d7adb844c001d6e6db5c500a92064d	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-r10-visc1	ce3d47ac9dac5d00dde6a6a1f19bee9125790d16	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-v0	5936d87c06df4df988ed56dd51b6078c625bc4ae	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261129-v0b	b8ec896dd8809096a60016b59dcc54091adc61a9	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261130-p295	f8e96e72059789921c788b3d31ed53e5a380fc0f	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261130-pr361	5b63928bf735e0afdb97704a0c4d3d2542346d57	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261201-i372	95e77c05ae14385d2dce3ff6aa7ec5c7fdba6324	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261201-pr383	9ed09e01d177d316be1c9adc08a95f23eb565af6	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261208-g2g7-128	7423dab2056dea13c2ab53e02ec7be46f4371785	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/20261208-g2g7-129	fba017ebef97458d6a4bbd70a468b03391a807be	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	audit/410-oblique-viscosity	66865f31d6dcab91bf042fbce9e1c8da1b02668f	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	design/319-16-6-current-cut-row	2adc2b7dbd33a1d2155d75292a523d03e2dd55ac	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	hold-curved-poly-thin	45b0d177d538e7508c75b9173fab86a2f698bb81	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261129-i261	f1f341d06e51804bd381e806f3f420def54d2c56	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261129-pr235	b401262a211ba6c88f176fd94f601ddbd7dd02ad	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261129-pr235b	fe671ededb8b45738e5d6c8dfbb6d63fb61353fc	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261129-pr235c	d098185aca5639fc51b020adb10ba1576209c112	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261129-pr235d	609509ede8d46f3246bcb7368697e90049fdc2dd	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261129-pr235e	d74b2475f1ebfaa21f48b856bba9f38b97613e02	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261129-pr235f	8db27be77b70a243fb11f72c67c4020cb4301cc1	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261129-pr248	8e744939cdaebf73e1748f57a8c7e7b27c4efb83	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261129-pr274	56a9718d850e12767eb7f5d8e375b45174bb40e0	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261129-pr276	ed43784ff9108a44b3ff25e43fee647151e74eb4	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261129-pr276b	70a4903a277c36a8b342b23e04f60e911c6df96b	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261129-pr281	5ad3142521cdd95e226cb3441237dd9e9930b647	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261129-pr285	48eb54435f7618ca1f9b266bccb9626779b9f5bf	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261129-pr288	8636f53aa01340de3344e79367b375a400a6c6e1	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261129-pr288b	7450e5c1c98eac4f0e0bf998994d51cb69bb1fd6	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261129-pr293	ff46d69a9de7fe37173567b185c6c52891654ddb	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr296	8245bc585d9ba1e04c154deb98ce9ee61aeb5bef	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr296b	9aada6f138a0b6643bab872e8da023523ac59c65	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr296c	1d03a52e5da81797c08646676d5b6d3741847884	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr297	02fdbf02fba988a59fecad334ad0b3f3e0a53e86	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr297b	b7180e80ac35f79391b8772f1eb2c79e8d0f8d1e	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr297c	1cd0aad8a657ab1ea512a1e82faf87d7bace7678	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr298	c8e135e979fd23e11af08fa639b7aee303ab5e7f	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr298b	5b1a54281284b11d1b8212df91fa2ae0a079bc90	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr303	1fff0a1bce391fcb9896d53f0f143bb666b0a5ad	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr303b	831b13cf57db9bd2012cf1f210c84a1bea4e3c7c	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr305	367f43c2858e6a37767aa2995f3adba62509d33c	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr305b	5d5bdac1439f839228806003b7858244af23c076	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr306	5e3fd4bc0483d4d7b7c04050df6b1285303de9d3	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr308	9a4a75926c406ba23ea5bfe8cbe37c7bfdfb76f8	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr309	24878e56c64a732af747a43272c2e4b940cb29cc	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr309b	ee9171b8742e7c18e24be3bc03b7ea29d056ae91	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr309c	46862d6c8ccbad0e031294d656ddf5ea7fe4d316	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr311	70398311b24877ebd5cdf50c31626369f7c3f7ab	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr313	50df5266b09e5732d5e60955d43b8c532cc8b1ef	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr352	351cf33016fec7acd419ca6fa3a53e4ee1fbbe92	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr353	685eb3c7d814af636db4aefc724f1821b5c1b104	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr355	5abc5311c216e5fa1f606926165d6a1fb7bf7f0a	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr356	0ede1fc7f8c15fee1a30c8d7c67f82d4da3daa4a	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr357	dfe2a7efd210007126ec25d25e5fe7c0785ed2dd	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr358	a11be430ea1353939647b17dd2cdbdfe186bc1a4	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr359	5594316b7ee12b62dfaf171feee458cbcbe920d7	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr361	9f1aaa97092cdcc301d7722599cfdc50f9c96073	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261130-pr364	5695fb884dc110ba09fc1a1704243c3a3c131d73	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-247-v3	1e5fe0dc300d9370ff55ae2e542a840bedf2b397	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr314	8cfbbb971b8d29315316819856ddee19ef041163	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr323	56f30cdc3fba78f0dff7eec01afd52449429b284	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr323b	a36d665d7361ba8297f4d249f04de2f053a49e52	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr323c	3d4e036510cd872cf434678e4d9563412f22cdea	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr325	2eec7fbb880319832a0b6f86bea16f06fc559232	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr325b	809bf2d0adaf4adaee73c7f03ed92e5995deda4c	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr331	27ebba17dfd112c2a60442c4ff3fa0c7509779c5	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr335	36510886111b2bd6d487b782f30310ffbc8af2d3	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr335b	b9f7f7ba10e5cfd2578a13de012991baa6c649e8	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr340	9231b944abea6935b646acaf1b5bf0dea8c40d3a	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr340b	fa5c59628752206c84becf263c1d6df0d08481d8	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr340c	947294cdc9053736ebeb52b6874d61ad1b88c4cd	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr340d	2825c39c32ba47e0881f2cf37bcb48be6371934d	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr344	64a93dd38ec974d6e4b5b0bd21aefcf3ee425610	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr344b	7065374b028746768b082a82382c2dcaaa74beed	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr369	43c980788d09979ca5a4bcea086e9a38cbad8add	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr370	24da24f3b24d6e1a34c90de0bc04e8eb42ea6d3f	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr374	c643c4420f7d169ad8b11c669f31886a81d03866	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-pr421-c1	e3a1ed27613b01870f4e732a64fe478cfebfb19f	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261201-v2judge	03be0eea397a74d73686c86ccc100882ea80e6cb	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	qa/20261202-time-tap	ade8db670f1e3b3283a6c5b47ea68907f2c47648	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	r0-264-table	b6abc6f714896bd740b377249244473bdc89311f	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+K5	step24-vof-gfm	5e7a21c49c10a7e6b4bcb7db05d327428aa0ce91	-	PR なし・main に入っていない（独立の検証・試作の枝）：head を保全	-
+HOLD	design/482-19-propagation	ec7ebbfd6b0f927ac218a064d074177e94a0cc04	#513	長期保留の PR を閉じた：head を保全（資産・保留の理由は #422 7676579517 の表）	再開の条件：#422 7676579517 の表・#145 の G6 の行
+HOLD	design/482-18-compact-solve	8ea238ffacb3d100c21b534ad17e41a41b5ddf53	#510	長期保留の PR を閉じた：head を保全（資産・保留の理由は #422 7676579517 の表）	再開の条件：#422 7676579517 の表・#145 の G6 の行
+HOLD	design/482-9-interior-transport	6102206120e94968c38977cd69eacc2ae1c41a7c	#509	長期保留の PR を閉じた：head を保全（資産・保留の理由は #422 7676579517 の表）	再開の条件：#422 7676579517 の表・#145 の G6 の行
+HOLD	design/482-16-validation-suite	f9de33824669d507f8021d48a7ba4fc1a09cee99	#505	長期保留の PR を閉じた：head を保全（資産・保留の理由は #422 7676579517 の表）	再開の条件：#422 7676579517 の表・#145 の G6 の行
+HOLD	design/482-15-pair-blocks	7c5869cfaa07861692f99b034deec257cad22f49	#504	長期保留の PR を閉じた：head を保全（資産・保留の理由は #422 7676579517 の表）	再開の条件：#422 7676579517 の表・#145 の G6 の行
+HOLD	design/482-14-switching	dbccc5b59301e90002f406b86723f0843bb387c6	#503	長期保留の PR を閉じた：head を保全（資産・保留の理由は #422 7676579517 の表）	再開の条件：#422 7676579517 の表・#145 の G6 の行
+HOLD	design/482-13-junction	5375d2c9a500444fb2db614682534e843f629333	#494	長期保留の PR を閉じた：head を保全（資産・保留の理由は #422 7676579517 の表）	再開の条件：#422 7676579517 の表・#145 の G6 の行
+HOLD	design/482-8-interface-viscous	6cf5fca9b3b73debfc0c396418ef4d60ca581aba	#490	長期保留の PR を閉じた：head を保全（資産・保留の理由は #422 7676579517 の表）	再開の条件：#422 7676579517 の表・#145 の G6 の行
+HOLD	design/482-5-ppe-solver	aed6f8d2e11cae8c9b8560a3e086c9c62b1076ec	#486	長期保留の PR を閉じた：head を保全（資産・保留の理由は #422 7676579517 の表）	再開の条件：#422 7676579517 の表・#145 の G6 の行
+K1same	design/180-v5b-stage-mass	1d74162185c3e74dcc335eb30b54e3e3f6a4482a	-	main に中身が入っている（祖先でない）：head を保全（既に消した）	-
+K1same	step62-vof-imex	ff249bbaf6de64d5cbc452a6d44adb580f2a4a3b	-	main に中身が入っている（祖先でない）：head を保全（既に消した）	-
+K1same	step63-vof-gfm-cell	cab3f887f77ab9487fd7eaf2d5e5e5debb43d747	-	main に中身が入っている（祖先でない）：head を保全（既に消した）	-
