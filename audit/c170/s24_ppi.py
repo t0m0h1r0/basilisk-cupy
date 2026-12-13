@@ -62,6 +62,7 @@ def pi_step(u0,rho,bps,wt='flux'):
     return np.matmul(A[q],u0)+sum(np.matmul(B[q][k],vs[k]) for k in range(q))
 def run_pi(rho,ic,C,mk,a=0.0,wt='flux'):
     g,m0=G.init_g(ic,rho); u=g/np.sqrt(m0);   # 速度の場 x0（発散 0）を固定（D の 3 節 1(a) の指摘：g=√m(a)·x0）
+    assert np.abs(np.matmul(M.DD,u)).max()<1e-9, '始めの速度が発散 0 でない'   # 再発の止め（#482 7672360926）
     K=int(round(1/C)); n=0
     for k in range(K):
         bps=mk(a+k*C,a+(k+1)*C); u=pi_step(u,rho,bps,wt); n+=len(bps)-1
@@ -69,4 +70,5 @@ def run_pi(rho,ic,C,mk,a=0.0,wt='flux'):
 
 def init_a(ic,rho,a):
     """帯の位置 a の始めの g：速度の場 x0（発散 0）を固定して g=√m(a)·x0。"""
-    g,m0=G.init_g(ic,rho); return np.sqrt(G.mass4(rho,a))*(g/np.sqrt(m0))
+    g,m0=G.init_g(ic,rho); x0=g/np.sqrt(m0); assert np.abs(np.matmul(M.DD,x0)).max()<1e-9
+    return np.sqrt(G.mass4(rho,a))*x0
