@@ -37,6 +37,22 @@
        「その形は、斜めでも、密度比とともに小区間を増やす必要が在る」と書く。「読めない（参照）」は、そのまま書く。
   (ヌ) `count`：案 A（δ = 1）の、1 ステップの小区間の数の平均（解きは無い：質量の式からの数え上げ）。斜め・そろった配置、密度比 1e2・1e3・1e4・1e6、C = 1/4〜1/32。178.1 節の見積もり
        （斜め：硬さ ＝ `C × √(密度比 × a ÷ 4b)`、そろった配置：`C × 密度比 ÷ 2`）と並べる。密度比を 1e3 → 1e6 にした時、斜めの数（C = 1/4）が、そろった配置の数の増え方より速く増えたら：見積もりの外れ、と書く。
+**段 2 の結果（開示。段 3 を流す前に書いた）**：取り直しの対照 `ctrl2`（head aa8b266）で、(チ′) も外れた：案 A（δ = 1・定義どおり）の次数 0.63（擾乱 L）。擾乱 S では 1.98。斜めの行 `obl2`・`obl6` は、流していない。
+  読み方 (ヌ) は外れ（斜め 3.1 倍・そろった配置 2.0 倍）：置き方の誤り（硬さは、案 A の数〔対数〕を決める量ではない。線に見積もりを書かずに向きを置いた）。報告 #482 7671274277。
+**段 3（B の判断 #482 7671287327：(β) を 1 回だけ。線と打ち切りは同じ。対照が通った時だけ、斜めの数を読む。もう 1 度 外れたら、結論を出さずに閉じる）。流す前に固定**
+  替える物は 2 つだけ（時間の形・切り方・参照・線は、段 2 と同じ）：
+  (i) **擾乱を、既に在る帯の模型と同じ型に**（`482_74_p1c_specific_term.py` の `y7_init` の式を移した。y の波数は 1 つ：`M_Y = 2`〔9 セルで 1 波。帯の模型は 8 セルで 1 波〕）：
+      `L1`：流れ関数 ＝ 帯の前の縁の 1 つ先の節点の列（行ごとに、その行の縁の先の最初の節点の、もう 1 つ先）に `cos(2π M_Y j ÷ N)`。`S1`：流れ関数 ＝ `cos(2π·2 i ÷ N) cos(2π M_Y j ÷ N)`。
+  (ii) **事象の位相の平均**：帯の始めの位置を、`k ÷ 20` セル（k = 0…4）ずらした 5 本を流し、誤差は、5 本の 2 乗平均の平方根。〔5 本の理由：C = 1/4・1/8・1/16・1/32 のどれでも、事象がステップの中に在る位相が、
+      等間隔の 5 つになる（`k ÷ 20 ÷ C` の小数部分 ＝ `k/5`・`2k/5`・`4k/5`・`8k/5`）。〕 `d_ref` も、5 本の 2 乗平均の平方根。次数 ＝ `log₂(誤差(1/4) ÷ 誤差(1/16)) ÷ 2`（平均した誤差で）。
+  (チ″) 対照 `ctrl3`：そろった配置・密度比 1e3・擾乱 L1 で、案 A（δ = 1・定義どおり）の次数 1.7 以上、かつ、形 P の次数 1.5 以下。**外れたら：結論を出さずに閉じる（「この模型では決まらない」）。`obl3`・`obl6` は読まない。**
+  (ツ″) 対照が通った時だけ：斜め `obl3`（密度比 1e3）を、(ツ) の線で読む（形ごとに、次数が L1・S1 の両方で 1.7 以上なら「保つ」、片方でも 1.7 未満なら「保たない」、次数に使う誤差が `3 × d_ref` より小さければ
+       「読めない（参照）」）。形 P・等分 4・事象だけ にも、同じ語を付ける。(テ)：案 A（δ = 1）の小区間の数の平均（5 本の平均）が 8・16 を超えるか。(ニ)：`obl6`（密度比 1e4・1e6）を、同じ線で。
+  (ノ) できあがりの語（対照が通った時）：斜め・密度比 1e3・1e4・1e6 の全てで「保つ」形が、等分（数が一定）か案 A（数が対数）に在れば「斜めでも、その形が、密度比に比例しない数で次数を保つ」。
+       1e3 で、どの形も「保たない」なら「保たない」。1e3 で保ち、1e4 か 1e6 で保たない・読めないなら、その密度比までの事として書く。
+  (ハ) 道具の行 K10（案 A の定義：5 本 × 全てのステップで、端の並びが、そのステップの中の全ての事象の時刻を含む。どの小区間でも、質量の比の最大 ≤ 1 + δ + 1e-9。順 177 の `step_points` と同じ定義）、
+       K11（擾乱 L1・S1：離散の発散 0〔≤ 1e-12〕。L1 の節点の左のセルは、帯の外〔体積率 0〕、その 1 つ左のセルは、帯に掛かる〔体積率 > 0〕：5 本 × 全ての行 × 2 つの配置）、
+       K12（参照の列が収束：L1・S1・ずらし 0 と 3/20 で、K5 と同じ線 0.6）。
 道具の行（`--tools`）
   (K1) 面積の式：半平面とセルの重なりの面積の式が、細かい格子の数え上げ（400 × 400）と一致（差 ≤ 2e-3：数え上げの粗さ）。帯の体積率の和が、位置に依らず一定（N² ÷ 2。差 ≤ 1e-12）。
   (K2) 保存：セルの質量の変化 ＝ 面の流束の差（差 ≤ 1e-12：満・空のセルは丸めなし、切られたセルは面積の式の丸め）。面の制御体積（u・v）でも同じ。1 セル進むと、質量の配置が、1 セルずれた同じ物（差 ≤ 1e-12）。
@@ -315,15 +331,15 @@ def step_mid(G, u0, p0, p1):
     return Z @ np.linalg.solve(A, b)
 
 
-def march(mx, my, ratio, C, ic, form, par, n=NGRID, bad_proj=False):
-    """帯が 1 セル進むまで。返す：dict（終わりの値・エネルギーの列・小区間の数）。"""
+def march(mx, my, ratio, C, ic, form, par, off=0.0, n=NGRID, bad_proj=False):
+    """帯が 1 セル進むまで（始めの位置は off セル）。返す：dict（終わりの値・エネルギーの列・小区間の数）。"""
     G = Geo(mx, my, ratio, n)
     nst = int(round(1.0 / C))
-    u = init(G, ic)
-    E0 = 0.5 * float(u @ (G.cv_mass(0.0) * u))
+    u = init(G, ic, off * G.h)
+    E0 = 0.5 * float(u @ (G.cv_mass(off * G.h) * u))
     cnt, dE, inf = [], [], {}
     for k in range(nst):
-        p0, p1 = k * C * G.h, (k + 1) * C * G.h
+        p0, p1 = (off + k * C) * G.h, (off + (k + 1) * C) * G.h
         if form == "M":
             u = step_mid(G, u, p0, p1)
             continue
@@ -332,18 +348,44 @@ def march(mx, my, ratio, C, ic, form, par, n=NGRID, bad_proj=False):
         Ea = 0.5 * float(u @ (G.cv_mass(p0) * u))
         u = step(G, u, p0, p1, ths, bad_proj, inf)
         dE.append((0.5 * float(u @ (inf["m1"] * u)) - Ea) / E0)               # ステップの中の増え（終わりの質量は、そのステップの流束から）
-    return {"u": u, "dE": dE, "cnt": cnt, "norm0": math.sqrt(2.0 * E0), "m1": G.cv_mass(nst * C * G.h)}
+    return {"u": u, "dE": dE, "cnt": cnt, "norm0": math.sqrt(2.0 * E0), "m1": G.cv_mass((off + nst * C) * G.h)}
 
 
-def init(G, ic):
-    """始めの擾乱（離散の流れ関数から：発散 0）。S：滑らか。L：帯の前の縁の 1 つ先の節点の渦。"""
+M_Y = 2
+OFFS = (0.0, 0.05, 0.10, 0.15, 0.20)
+
+
+def front_node(G, pos, j):
+    """行 j（節点の行 y = j h）で、帯の前の縁の先の、最初の節点の番号（縁の位置 ≤ 節点）。"""
+    xf = pos + (S0 + WID - G.my * j * G.h) / G.mx
+    return int(math.ceil(xf / G.h - 1e-9)) % G.n
+
+
+def psi_band(G, ic, pos):
+    """帯の模型（`482_74` の `y7_init`）と同じ型の擾乱の、流れ関数（節点）。"""
     n, h = G.n, G.h
+    I, J = np.meshgrid(np.arange(n), np.arange(n), indexing="ij")
+    cy = np.cos(2 * math.pi * M_Y * J / n)
+    if ic == "S1":
+        return np.cos(2 * math.pi * 2 * I / n) * cy * h
+    psi = np.zeros((n, n))
+    for j in range(n):
+        psi[(front_node(G, pos, j) + 1) % n, j] = cy[0, j] * h
+    return psi
+
+
+def init(G, ic, pos=0.0):
+    """始めの擾乱（離散の流れ関数から：発散 0）。S：滑らか。L：帯の前の縁の 1 つ先の節点の渦。L1・S1：帯の模型と同じ型（段 3）。"""
+    n, h = G.n, G.h
+    if ic in ("L1", "S1"):
+        psi = psi_band(G, ic, pos)
+        return np.concatenate([((np.roll(psi, -1, 1) - psi) / h).ravel(), (-(np.roll(psi, -1, 0) - psi) / h).ravel()])
     i = np.arange(n)
     X, Y = np.meshgrid(i * h, i * h, indexing="ij")                           # 節点 (i, j)
     if ic == "S":
         psi = np.sin(2 * math.pi * X) * np.cos(2 * math.pi * Y) / (2 * math.pi)
     else:
-        f = G.frac(0.0)
+        f = G.frac(pos)
         j0 = n // 2
         row = f[:, j0]
         ii = [k for k in range(n) if row[k] > 1e-9 and row[(k + 1) % n] < 1e-9][0]     # 行 j0 の、帯の前の縁のセル
@@ -405,6 +447,57 @@ def table(mx, my, ratio, ics=("L", "S"), forms=FORMS):
     return out, worstE
 
 
+def rms(v):
+    return float(np.sqrt(np.mean(np.square(v))))
+
+
+def table3(mx, my, ratio, ics=("L1", "S1"), forms=FORMS2, offs=OFFS):
+    """段 3 の表：帯の模型と同じ型の擾乱、始めの位置を 5 つずらした 5 本の、2 乗平均の平方根の誤差。"""
+    jobs = []
+    for ic in ics:
+        for off in offs:
+            jobs += [(mx, my, ratio, CREF, ic, "M", None, off), (mx, my, ratio, 2 * CREF, ic, "M", None, off)]
+            for _nm, fm in forms:
+                jobs += [(mx, my, ratio, C, ic) + fm + (off,) for C in CS]
+    res = run_many(jobs)
+    worstE, out = -1.0, {}
+    for ic in ics:
+        refs = [res[(mx, my, ratio, CREF, ic, "M", None, off)] for off in offs]
+        dr = rms([werr(res[(mx, my, ratio, 2 * CREF, ic, "M", None, off)], rf) for off, rf in zip(offs, refs)])
+        print("（%g, %g）・密度比 %g・擾乱 %s・ずらし %d 本の 2 乗平均（d_ref = %.2e：誤差が %.2e より小さい値には *）" % (mx, my, ratio, ic, len(offs), dr, 3.0 * dr))
+        for nm, fm in forms:
+            per = [[werr(res[(mx, my, ratio, C, ic) + fm + (off,)], rf) for C in CS] for off, rf in zip(offs, refs)]
+            e = [rms([pp[c] for pp in per]) for c in range(len(CS))]
+            cn = [float(np.mean([np.mean(res[(mx, my, ratio, C, ic) + fm + (off,)]["cnt"]) for off in offs])) for C in CS]
+            for C in CS:
+                for off in offs:
+                    worstE = max(worstE, max(res[(mx, my, ratio, C, ic) + fm + (off,)]["dE"]))
+            od = float("nan") if min(e[0], e[2]) < 3.0 * dr else order(e)
+            out[(ic, nm)] = (e, od, cn)
+            print("    %-12s｜誤差 %s｜次数 %s｜小区間の数（平均）%s｜ずらしごとの次数 %s" % (
+                nm, "・".join("%.3e%s" % (x, "*" if x < 3.0 * dr else "") for x in e), "読めない（参照）" if od != od else "%.2f" % od,
+                "・".join("%.2f" % x for x in cn), "・".join("%.2f" % order(pp) for pp in per)), flush=True)
+    print("    ステップごとのエネルギーの増え（÷ 始めのエネルギー）の最大：%+.2e" % worstE)
+    return out, worstE
+
+
+def measure_ctrl3():
+    """測るだけ（段 3。読み方 (チ″)）：対照（そろった配置 (3, 0)）。擾乱 L1・S1（帯の模型と同じ型）、ずらし 5 本の平均。密度比 1e3。"""
+    table3(3, 0, 1e3)
+
+
+def measure_obl3():
+    """測るだけ（段 3。読み方 (ツ″)(テ)。**対照 `ctrl3` が通った時だけ読む**）：斜め (3, 1)。擾乱 L1・S1、ずらし 5 本の平均。密度比 1e3・1e2。"""
+    for ratio in (1e3, 1e2):
+        table3(3, 1, ratio)
+
+
+def measure_obl6():
+    """測るだけ（段 3。読み方 (ニ)。**対照 `ctrl3` が通った時だけ読む**）：斜め (3, 1)。擾乱 L1・S1、ずらし 5 本の平均。密度比 1e4・1e6。"""
+    for ratio in (1e4, 1e6):
+        table3(3, 1, ratio)
+
+
 TOOLS = {
     "K1": {"長さ": "該当しない：面積の式と数え上げ"},
     "K2": {"長さ": "N = 18、斜め・そろった配置、密度比 1e3、C = 1/4、全てのステップ"},
@@ -415,6 +508,9 @@ TOOLS = {
     "K6": {"長さ": "N = 18、斜め・そろった配置、1 セル（位置を 600 等分して数え上げ）"},
     "K8 満ち始め": {"長さ": "N = 18、斜め・そろった配置、密度比 1e3、ξ = 0.05・0.1・0.2・0.3（セル 1 つ）"},
     "K9 事象": {"長さ": "N = 18、斜め・そろった配置、密度比 1e3、1 セル進む間の全ての事象"},
+    "K10 案 A の定義": {"長さ": "N = 18、斜め・そろった配置、密度比 1e3、C = 1/4・1/16、ずらし 5 本、全てのステップ、δ = 1・1/2"},
+    "K11 擾乱": {"長さ": "N = 18、斜め・そろった配置、ずらし 5 本、全ての行"},
+    "K12 参照（段 3）": {"長さ": "N = 18、斜め・そろった配置、密度比 1e3、擾乱 L1・S1、ずらし 0・3/20、C = 1/2048・1/4096・1/8192（中点則）"},
     "S1 感度": {"長さ": "N = 18、そろった配置、密度比 1e3、C = 1/16、1 セル"},
     "S2 感度": {"長さ": "N = 18、斜め、密度比 1e3、C = 1/4、全てのステップ"},
 }
@@ -423,7 +519,7 @@ TY = "斜めの平らな帯の並進の、小さい 2 次元の模型（N = 18�
 
 PRED = {
     "P1（順 176 の補題 176-1：小区間の端は何でもよい。小区間の中の質量が 1 次式でなくても、式は、端の質量と流束だけで決まる）どの形も、ステップごとに、運動エネルギー `½Σ m u²` を増やさない": {
-        "線": "斜め (3, 1)・そろった配置 (3, 0)、密度比 1e2・1e3・1e6、C = 1/4・1/16、形 P・等分 8・段 1 の形 A0（δ = 1・1/2）・事象だけ・案 A（δ = 1・1/2）、擾乱 L・S：全てのステップで、ステップの中のエネルギーの増え（終わりの質量は、そのステップの流束から）÷ 始めのエネルギー ≤ 1e-8",
+        "線": "斜め (3, 1)・そろった配置 (3, 0)、密度比 1e2・1e3・1e6、C = 1/4・1/16、形 P・等分 8・段 1 の形 A0（δ = 1・1/2）・事象だけ・案 A（δ = 1・1/2）、擾乱 L・S（と、密度比 1e3・擾乱 L1・ずらし 3/20 の、形 P・事象だけ・案 A）：全てのステップで、ステップの中のエネルギーの増え（終わりの質量は、そのステップの流束から）÷ 始めのエネルギー ≤ 1e-8",
         "見積もり": "補題 127-1・128-1・176-1 の収支（小区間ごとに圧力の仕事 0・射影は直交・入る値は流束の重みの時間平均で Jensen）。丸めは、密度比（1e6）× ε（2e-16）＝ 2e-10 の程度、外の反復の打ち切り（入る値の修正 1e-13）は、それより小さい。線 1e-8（既知の違反 S2 は、試しで 0.76）",
         "感度": "S2 感度",
         "時刻": "該当しない（ステップごとの量）",
@@ -554,6 +650,48 @@ def tools():
     ok["K9 事象"] = w_in <= 1e-12 and w_x >= 1e-6 and nph == [3, 1]
     print("(K9 事象) 事象の間の、質量の 3 階の差分の最大 %.1e（2 次式なら 0）、事象をまたぐ 3 階の差分の最小 %.1e（0 でない）、位相の数：斜め %d・そろった配置 %d  %s" % (
         w_in, w_x, nph[0], nph[1], "当たり" if ok["K9 事象"] else "外れ"))
+    okA, wr, nchk = True, 0.0, 0
+    for mx, my in ((3, 1), (3, 0)):
+        Gk = Geo(mx, my, 1e3)
+        for C in (0.25, 0.0625):
+            for off in OFFS:
+                for k in range(int(round(1.0 / C))):
+                    p0, p1 = (off + k * C) * Gk.h, (off + (k + 1) * C) * Gk.h
+                    ev = [(x - p0) / (p1 - p0) for x in events_between(Gk, p0, p1)]
+                    for dl in (1.0, 0.5):
+                        ths = part_mass(Gk, p0, p1, dl)
+                        okA = okA and all(float(np.min(np.abs(ths - t))) <= 1e-9 for t in ev) and bool(np.all(np.diff(ths) > 0))
+                        ms = [Gk.cv_mass(p0 + t * (p1 - p0)) for t in ths]
+                        wr = max(wr, max(float(np.max(np.maximum(b_ / a_, a_ / b_))) - (1.0 + dl) for a_, b_ in zip(ms[:-1], ms[1:])))
+                        nchk += 1
+    ok["K10 案 A の定義"] = bool(okA) and wr <= 1e-9
+    print("(K10 案 A の定義) %d 個のステップ：端の並びが、全ての事象の時刻を含む %s、質量の比 − (1 + δ) の最大 %+.1e  %s" % (nchk, "はい" if okA else "いいえ", wr, "当たり" if ok["K10 案 A の定義"] else "外れ"))
+    wdv, okL, nrow = 0.0, True, 0
+    Dm = ops()[0]
+    for mx, my in ((3, 1), (3, 0)):
+        Gk = Geo(mx, my, 1e3)
+        for off in OFFS:
+            for ic in ("L1", "S1"):
+                wdv = max(wdv, float(np.abs(Dm @ init(Gk, ic, off * Gk.h)).max()))
+            fr = Gk.frac(off * Gk.h)
+            for j in range(Gk.n):
+                i_f = front_node(Gk, off * Gk.h, j)
+                okL = okL and fr[i_f, j] == 0.0 and fr[(i_f - 1) % Gk.n, j] > 0.0
+                nrow += 1
+    ok["K11 擾乱"] = wdv <= 1e-12 and bool(okL)
+    print("(K11 擾乱) L1・S1 の発散の最大 %.1e、L1 の節点の位置（%d 行：左のセルは帯の外・その左は帯に掛かる）%s  %s" % (wdv, nrow, "はい" if okL else "いいえ", "当たり" if ok["K11 擾乱"] else "外れ"))
+    jobs3 = [(mx, my, 1e3, c, ic, "M", None, off) for mx, my in ((3, 1), (3, 0)) for ic in ("L1", "S1") for off in (0.0, 0.15) for c in (CREF, 2 * CREF, 4 * CREF)]
+    res3 = run_many(jobs3)
+    conv3, outs3 = True, []
+    for mx, my in ((3, 1), (3, 0)):
+        for ic in ("L1", "S1"):
+            for off in (0.0, 0.15):
+                r1, r2, r4 = (res3[(mx, my, 1e3, c, ic, "M", None, off)] for c in (CREF, 2 * CREF, 4 * CREF))
+                d2, d1 = werr(r2, r1), werr(r4, r2)
+                conv3 = conv3 and d2 <= 0.6 * d1
+                outs3.append("（%d, %d）・%s・%.2f %.2e → %.2e" % (mx, my, ic, off, d1, d2))
+    ok["K12 参照（段 3）"] = bool(conv3)
+    print("(K12 参照（段 3）) 中点則の列の差（→ の右が d_ref）：%s  %s" % ("｜".join(outs3), "当たり" if conv3 else "外れ"))
     ref = res[(3, 0, 1e3, CREF, "L", "M", None)]
     eP, eU = werr(res[(3, 0, 1e3, 0.0625, "L", "P", None)], ref), werr(res[(3, 0, 1e3, 0.0625, "L", "U", 16)], ref)
     ok["S1 感度"] = eP >= 1.5 * eU
@@ -574,6 +712,10 @@ def main():
                 for ic in ("L", "S"):
                     for fm in (("P", None), ("U", 8), ("A0", 1.0), ("A0", 0.5), ("A", None), ("A", 1.0), ("A", 0.5)):
                         jobs.append((mx, my, ratio, C, ic) + fm)
+    for mx, my in ((3, 1), (3, 0)):                                           # 段 3 の擾乱・ずらし
+        for C in (0.25, 0.0625):
+            for fm in (("P", None), ("A", None), ("A", 1.0), ("A", 0.5)):
+                jobs.append((mx, my, 1e3, C, "L1") + fm + (0.15,))
     res = run_many(jobs)
     worst = max(max(r["dE"]) for r in res.values())
     for mx, my in ((3, 1), (3, 0)):
@@ -606,12 +748,6 @@ def measure_ctrl2():
 def measure_obl2():
     """測るだけ（段 2。読み方 (ツ)(テ)）：斜め (3, 1) の取り直し。案 A は定義どおり。密度比 1e3・1e2、擾乱 L・S。"""
     for ratio in (1e3, 1e2):
-        table(3, 1, ratio, forms=FORMS2)
-
-
-def measure_obl6():
-    """測るだけ（178.3 節。読み方 (ニ)）：斜め (3, 1)・N = 18。密度比 1e4・1e6、擾乱 L・S。誤差（共通の参照に対して）、次数、小区間の数。"""
-    for ratio in (1e4, 1e6):
         table(3, 1, ratio, forms=FORMS2)
 
 
@@ -661,4 +797,4 @@ def measure_kdec():
 
 
 if __name__ == "__main__":
-    entry12(tools, main, {"ctrl": measure_ctrl, "obl": measure_obl, "kdec": measure_kdec, "ctrl2": measure_ctrl2, "obl2": measure_obl2, "obl6": measure_obl6, "count": measure_count}, PRED, TOOLS, __file__)
+    entry12(tools, main, {"ctrl": measure_ctrl, "obl": measure_obl, "kdec": measure_kdec, "ctrl2": measure_ctrl2, "obl2": measure_obl2, "obl6": measure_obl6, "count": measure_count, "ctrl3": measure_ctrl3, "obl3": measure_obl3}, PRED, TOOLS, __file__)
