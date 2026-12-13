@@ -12,6 +12,10 @@
   案 C〔段 2 で足した：案 A・B の測るだけの行を読んだ後。下の (カ)(キ) と見込み P3 は、案 C を 1 度も流す前に固定〕（等式の形の中点則を、同じ切り方の小区間で）：
        定理 172-1 の形（`g = √m u` の中点則。`S = ½(s_j + s_{j+1})`、拘束は `ū ∈ ker D`、終わりに質量の内積で射影：`482_125` の `BandF.step` の "A1m"）を、案 A の切り方の小区間ごとに当てる。
        運ぶ値は、両側の平均（θ = 0：等式の形。提供側の輸送に頼らない）と、提供側（θ = 1：対照）。
+  案 D〔段 3 で足した：案 C の測るだけの行を読んだ後。下の (ク)(ケ)(コ) は、案 D を 1 度も流す前に固定〕（圧力を消した式を、小区間ごとに厳密に）：
+       案 B の式を、案 A の切り方の小区間ごとに当てる：小区間 j で `⟨u⟩_j = 𝒫̄₀ʲ Q_j + 𝒫̄₁ʲ T_j⟨u⟩_j`、`Q_{j+1} = Q_j + T_j⟨u⟩_j`（`𝒫̄ʲ`：その小区間の質量の 1 次式についての、厳密な値。
+       `T_j`：運ぶ行列 × 小区間の幅）。終わりに `u₁ = 𝒫(1) Q`。小区間の間に射影は要らない（Q が運ぶ）。運ぶ行列 `T = L + ½ diag(M₁ − M₀)`（L：`BandF.Lfull`。両側の平均でも提供側でもよい：
+       **提供側の値の閉じた解〔核〕を使わない**）。小区間 1 個・提供側なら、案 B と同じ。
 **打ち切りの条件（流す前に固定。測るだけの行の読み方）**
   (ア) 結ばれた組（A = 250・μ = 1）で、案 A（δ = 1）の渡す値の差が、同じ数の等分の小区間の差の 1/10 以下にならなければ：案 A の見込み（費用が密度比の対数）を外す。
   (イ) 帯の模型（密度比 1e3・擾乱 L・C = 1/4〜1/32）で、案 A（δ = 1/2）の逐次の差の比 2 つのどちらかが 3.3 より小さければ：案 A を「実用の刻みで 2 次に読める」とは言わない。
@@ -20,6 +24,9 @@
   (オ) 帯の模型で、案 B の 1 ステップのノルム − 1 が丸めの線を超えたら：「案 B は、そのままでは M4（質量のノルムで増幅しない）を満たさない」と書く（(E3) の分散の項の現れ）。
   (カ)〔段 2〕帯の模型（密度比 1e3・擾乱 L・両側の平均・C = 1/4〜1/32）で、案 C（δ = 1/2）の逐次の差の比 2 つのどちらかが 3.3 より小さければ：案 C を「実用の刻みで 2 次に読める」とは言わない。
   (キ)〔段 2〕同じ組で、案 C（δ = 1/2）の、参照（等分 128 個の小区間の中点則）との差が、小区間なしの中点則の差の 0.3 倍以下にならなければ：案 C を外す。
+  (ク)〔段 3〕帯の模型（密度比 1e3・擾乱 L・両側の平均・C = 1/4〜1/32）で、案 D（δ = 1/2）の逐次の差の比 2 つのどちらかが 3.3 より小さければ：案 D を「実用の刻みで 2 次に読める」とは言わない。
+  (ケ)〔段 3〕同じ組で、案 D（δ = 1/2）の、参照（等分 128 個の案 D）との差が、小区間なしの案 D の差の 0.3 倍以下にならなければ：案 D を外す。
+  (コ)〔段 3〕案 D の 1 ステップのノルム − 1 が丸めの線を超えたら：「案 D は、そのままでは M4 を満たさない」と書く（証明は持っていない：見込みは置かない）。
 道具の行（`--tools`）
   (K1) (E1)：物理の型の小さい系（A = 25）で、時刻ごとに解いた解（`solve_ivp`・Radau・相対 1e-11）の `u(θ)`（θ = 0.3・1）と、`𝒫(θ)(M₀u₀ + T U(θ))` の差 ÷ 大きさ ≤ 1e-6。
   (K2) (E2)：同じ系（S ＝ 満ち始めと空になる 2 つ）で、θ = 0.37・1 の `𝒫(θ)` と、右辺の差 ÷ 大きさ ≤ 1e-9（基準は終わりの質量）。
@@ -30,10 +37,13 @@
   (K6) 帯の模型：切り方を等分（q = 4）にした時、既に在る `482_128` の `Sub.p_pi` と同じ写像（差 ≤ 1e-10）。記録の再現：形 P の逐次の差の比（密度比 1e3・擾乱 L）が 3.14・2.44（±0.02）。
   (K7)〔段 2〕帯の模型の中点則：切り方を「小区間 1 個」にした時、既に在る `482_125` の `BandF.step`（"A1m"・拘束つき）と同じ写像（差 ≤ 1e-10。θ = 0・1）。
        記録の再現（#518 の 88.1 節）：両側の平均・拘束つき・密度比 1e3・擾乱 L の逐次の差の比（C = 1/4 → 1/32）が 1.04・0.98（±0.02）。
+  (K8)〔段 3〕案 D の作り：提供側で `L + ½ diag(M₁ − M₀) = −G_F`（`482_127` の `Step.GF`。差 ÷ 大きさ ≤ 1e-10）。小区間 1 個・提供側の案 D ＝ 案 B（写像の差 ≤ 1e-9）。
   (S1 感度) 結ばれた組：等分 q = 8 と 16 の差の比が 1.1 以上（物差しが、小区間の数を見る）。
   (S2 感度) 帯の模型：質量を入れない射影（既知の違反：`482_127` の `Rbad`）の 1 ステップのノルム − 1 が 1e-3 以上（物差しが、ノルムの増えを見る）。
   (M0) 最小の組（印字だけ）：結ばれた組（A = 250・μ = 1）の、案 A（δ = 1・1/2・1/4）の小区間の数と、渡す値の差。
 見込み：下の PRED（証明の行だけ：P1 ＝ (E1)(E2)、P2 ＝ 案 A のノルム、P3〔段 2〕＝ 案 C のノルム）。案 A・B・C の出来は、測るだけの行（`tied`・`phys`・`band`・`bandn`・`bandc`）：見込みは置かず、上の打ち切りの条件で読む。
+〔記録〕段 2（commit 127140d）：道具の行 当たり（K7 を含む）。読む行 P1〜P3 当たり。測るだけの行 `bandc` を流した。**(カ) に当たった**（案 C・δ = 1/2・密度比 1e3・L・両側の平均：比 0.18・2.10）：
+  案 C を「実用の刻みで 2 次に読める」とは言わない。(キ) は当たらない（参照との差は、小区間なしの 0.012 倍）。
 〔記録〕段 1（commit 75884b4）：道具の行 10 本 当たり。読む行 P1・P2 当たり。測るだけの行 `tied`・`phys`・`band`・`bandn` を流した。(ア)(イ)(ウ) は当たらない（案 A は残る）。(エ) に当たった（案 B は外す）。(オ) は当たらない。
 """
 from __future__ import annotations
@@ -338,6 +348,39 @@ def band_mid(B, k, ths, theta):
     return G
 
 
+def band_d(B, k, ths, theta):
+    """案 D：圧力を消した式を、小区間（端 ths）ごとに、厳密な `𝒫̄` で。返す：T（u₁ = T u₀）。運ぶ行列は `L + ½ diag(M₁ − M₀)`（提供側の核を使わない）。"""
+    Z, nz = B.Z, 4 * B.n
+    m0, m1 = B.mass(k), B.mass(k + 1)
+    Tm = B.Lfull(k, theta) + 0.5 * np.diag(m1 - m0)
+    Q, I = np.diag(m0), np.eye(nz)
+    for j in range(len(ths) - 1):
+        w = ths[j + 1] - ths[j]
+        P0, P1 = pencil_moments(Z, m0 + ths[j] * (m1 - m0), m0 + ths[j + 1] * (m1 - m0))
+        V = np.linalg.solve(I - P1 @ (w * Tm), P0 @ Q)
+        Q = Q + (w * Tm) @ V
+    return Z @ np.linalg.solve((Z.T * m1[None, :]) @ Z, Z.T @ Q)
+
+
+def d_gmap(B, k, ths, theta):
+    s0, s1 = np.sqrt(B.mass(k)), np.sqrt(B.mass(k + 1))
+    return s1[:, None] * band_d(B, k, ths, theta) / s0[None, :]
+
+
+def d_march(ratio, C, ic, theta, form, par):
+    B = band_get(ratio, C)
+    g = np.sqrt(B.mass(0)) * B.x0(ic)
+    n0 = float(np.linalg.norm(g))
+    for k in range(B.nc):
+        g = d_gmap(B, k, mid_ths(B, k, form, par), theta) @ g
+    return B.Sb @ g / n0
+
+
+def d_norm(ratio, C, theta, form, par):
+    B = band_get(ratio, C)
+    return max(float(np.linalg.norm(d_gmap(B, k, mid_ths(B, k, form, par), theta), 2)) for k in range(B.nc))
+
+
 def mid_ths(B, k, form, par):
     if form == "U":
         return uniform(par)
@@ -380,6 +423,7 @@ TOOLS = {
     "K5": {"長さ": "該当しない：未知数 8 の系の 1 ステップ（小区間 4096 まで）"},
     "K6": {"長さ": "N = 32、密度比 100（写像）・1e3（比）、C = 1/4〜1/32、1 セル"},
     "K7": {"長さ": "N = 32、密度比 100（写像）・1e3（比）、C = 1/4〜1/32、1 セル"},
+    "K8": {"長さ": "N = 32、密度比 100、C = 1/4、全てのステップ（写像）"},
     "S0 感度": {"長さ": "該当しない：未知数 8 の系の 1 ステップ"},
     "S1 感度": {"長さ": "該当しない：自由度 1 の閉じた式"},
     "S2 感度": {"長さ": "N = 32、密度比 100、C = 1/4、全てのステップ"},
@@ -546,6 +590,11 @@ def tools():
     r1, r2 = d[0] / d[1], d[1] / d[2]
     ok["K7"] = a <= 1e-10 and abs(r1 - 1.04) <= 0.02 and abs(r2 - 0.98) <= 0.02
     print("(K7) 帯の模型の中点則：小区間 1 個の写像 − `BandF.step` %.1e、両側の平均の比（密度比 1e3・L）%.2f・%.2f（記録 1.04・0.98）  %s" % (a, r1, r2, "当たり" if ok["K7"] else "外れ"))
+    B = band_get(100.0, 0.25)
+    a = max(rel(B.Lfull(k, 1.0) + 0.5 * np.diag(B.mass(k + 1) - B.mass(k)), -band_step_parts(B, k).GF) for k in range(B.nc))
+    b = max(rel(band_d(B, k, uniform(1), 1.0), band_b(B, k, None)) for k in range(B.nc))
+    ok["K8"] = a <= 1e-10 and b <= 1e-9
+    print("(K8) 案 D の作り：提供側の `L + ½ΔM` − (−G_F) %.1e、小区間 1 個・提供側の案 D − 案 B %.1e  %s" % (a, b, "当たり" if ok["K8"] else "外れ"))
     a = tied_run(250.0, 1.0, uniform(8))[0] / tied_run(250.0, 1.0, uniform(16))[0]
     ok["S1 感度"] = a >= 1.1
     print("(S1 感度) 結ばれた組：等分 q = 8 と 16 の差の比 %.2f  %s" % (a, "当たり" if ok["S1 感度"] else "外れ"))
@@ -690,5 +739,30 @@ def measure_bandc():
                         nm, d[0] / d[1], d[1] / d[2], "・".join("%.3e" % x for x in d), "・".join("%.2e" % x for x in dr)), flush=True)
 
 
+def measure_bandd():
+    """測るだけ（176.7 節。打ち切りの条件 (ク)(ケ)(コ)）：帯の模型の、案 D（圧力を消した式を、案 A の切り方の小区間ごとに、厳密な 𝒫̄ で）。逐次の差の比（C = 1/4 → 1/32）と、
+    参照（等分 128 個の案 D）との差、参照と「等分 128 個の中点則（案 C の参照）」の差（同じ式の、別の離散化どうしの照らし）、1 ステップのノルム − 1（δ = 1/2。C = 1/4・1/16）。
+    運ぶ値：両側の平均（θ = 0）と、提供側（θ = 1）。密度比 1e3・1e4、擾乱 L・S。並べる物：小区間なし／等分 8・16／案 D（δ = 1・1/2・1/4）。"""
+    P = p128()
+    forms = [("小区間なし", ("U", 1)), ("等分 8", ("U", 8)), ("等分 16", ("U", 16)), ("案 D δ=1", ("A", 1.0)), ("案 D δ=1/2", ("A", 0.5)), ("案 D δ=1/4", ("A", 0.25))]
+    for ratio in (1e3, 1e4):
+        for theta, tn in ((0.0, "両側の平均"), (1.0, "提供側")):
+            print("密度比 %g・%s：案 D（δ = 1/2）のノルム − 1：C = 1/4 %+.2e・C = 1/16 %+.2e（線 %.1e）｜小区間なし：%+.2e・%+.2e" % (
+                ratio, tn, d_norm(ratio, 0.25, theta, "A", 0.5) - 1.0, d_norm(ratio, 0.0625, theta, "A", 0.5) - 1.0, P.tol(ratio),
+                d_norm(ratio, 0.25, theta, "U", 1) - 1.0, d_norm(ratio, 0.0625, theta, "U", 1) - 1.0), flush=True)
+            for ic in ("L", "S"):
+                xr = [d_march(ratio, C, ic, theta, "U", 128) for C in CS]
+                xm = [mid_march(ratio, C, ic, theta, "U", 128) for C in CS]
+                print("密度比 %g・%s・擾乱 %s（参照：等分 128 の案 D。等分 128 の中点則との差：%s）" % (
+                    ratio, tn, ic, "・".join("%.2e" % float(np.linalg.norm(xr[j] - xm[j])) for j in range(4))))
+                for nm, fm in forms:
+                    xs = [d_march(ratio, C, ic, theta, *fm) for C in CS]
+                    d = [float(np.linalg.norm(xs[j] - xs[j + 1])) for j in range(3)]
+                    dr = [float(np.linalg.norm(xs[j] - xr[j])) for j in range(4)]
+                    print("    %-14s｜比 %.2f・%.2f｜逐次の差 %s｜参照との差 %s" % (
+                        nm, d[0] / d[1], d[1] / d[2], "・".join("%.3e" % x for x in d), "・".join("%.2e" % x for x in dr)), flush=True)
+
+
 if __name__ == "__main__":
-    entry12(tools, main, {"tied": measure_tied, "phys": measure_phys, "band": measure_band, "bandn": measure_bandn, "bandc": measure_bandc}, PRED, TOOLS, __file__)
+    entry12(tools, main, {"tied": measure_tied, "phys": measure_phys, "band": measure_band, "bandn": measure_bandn, "bandc": measure_bandc, "bandd": measure_bandd},
+            PRED, TOOLS, __file__)
