@@ -18,7 +18,9 @@ Interface length / surface energy: not measured (no tool in the prototype: "未�
 7669899725): guard (ii) is f_change_max <= 0.05; the RMS shape error is recorded beside it.
 Cases (E 3, fixed before the run; diagnostic lines, not the formal lines): see classify().
 Usage: python -m prototypes.mac_v3.k1_drop --tools
-       python -m prototypes.mac_v3.k1_drop <out.json> [--t-end T]     (T < 48 only for the reduced end-to-end check)
+       python -m prototypes.mac_v3.k1_drop <out.json> [--t-end T] [--dt-scale s]
+       (K-1: T = 48, s = 1. K-3 (B #482 7672947532): the same setting with the time step halved, s = 1/2, and the end
+       time E fixes before the run; T < 48 also for the reduced end-to-end check)
 """
 
 from __future__ import annotations
@@ -160,10 +162,10 @@ def classify(P, K, guard_ok):
     return "決まらない"
 
 
-def run(t_end=T_END):
+def run(t_end=T_END, dt_scale=1.0):
     windows = tuple(w for w in WINDOWS if w[1] <= t_end + 1e-12) or ((0.5 * t_end, t_end),)
     pr = K1Probe(windows)
-    rec, _ = drop_run(N, curvature="hf", t_end=t_end, probe=pr)
+    rec, _ = drop_run(N, curvature="hf", t_end=t_end, probe=pr, dt_scale=dt_scale)   # K-3: dt_scale = 1/2
     q, t = pr.p.q, pr.p.t
     P = window_max(t, q.get("speed", []), windows)
     K = window_max(t, pr.ke, windows)
@@ -185,7 +187,7 @@ def run(t_end=T_END):
     return {"run": {k: v for k, v in rec.items() if k != "transport_series"}, "windows": [list(w) for w in windows],
             "window_speed_max": P, "window_kinetic_max": K, "states": pr.states, "guards": gd, "case": word,
             "speed_series": {"t": t[::10], "speed": q.get("speed", [])[::10], "kinetic": pr.ke[::10]},
-            "f_change_max": float(pr.p.df), "t_end": t_end, "t_end_over": {"tau_r": t_end / TAU_R, "tau_D": t_end / TAU_D}}
+            "f_change_max": float(pr.p.df), "t_end": t_end, "dt_scale": dt_scale, "t_end_over": {"tau_r": t_end / TAU_R, "tau_D": t_end / TAU_D}}
 
 
 # ---------------------------------------------------------------- tool rows
@@ -218,6 +220,7 @@ def main(argv=None):
         return 0 if all(ok.values()) else 1
     out = argv[0]
     t_end = float(argv[argv.index("--t-end") + 1]) if "--t-end" in argv else T_END
+    dt_scale = float(argv[argv.index("--dt-scale") + 1]) if "--dt-scale" in argv else 1.0   # K-3 (B #482 7672947532)
     if os.path.exists(out):
         print("stage=stopped (output exists)", flush=True)
         return 2
@@ -231,7 +234,7 @@ def main(argv=None):
         json.dump(rec, open(out, "w"), ensure_ascii=False, indent=1, default=float)
         print("stage=stopped (tools)", flush=True)
         return 1
-    rec.update(run(t_end))
+    rec.update(run(t_end, dt_scale))
     rec["seconds"] = time.time() - t0
     json.dump(rec, open(out, "w"), ensure_ascii=False, indent=1, sort_keys=True, default=float)
     print("CASE %s" % rec["case"], flush=True)

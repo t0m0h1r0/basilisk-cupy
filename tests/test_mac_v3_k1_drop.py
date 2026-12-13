@@ -144,3 +144,24 @@ def test_window_states_are_their_own_times():
     s0, s1, s2 = pr.states["0"], pr.states["0.1"], pr.states["0.2"]
     assert abs(s1["centroid"][0] - 0.52) < 2e-3 and abs(s2["centroid"][1] - 0.55) < 2e-3
     assert s2["volume"] < s1["volume"] and s0["centroid"] != s1["centroid"]
+
+
+def test_dt_scale_halves_the_step():
+    """K-3 (B #482 7672947532): --dt-scale 0.5 runs the same setting with the time step halved (twice the steps) and
+    records it; the default keeps K-1's step (the K-1 record's commit is unchanged by this option)."""
+    import json
+    import os
+    import shutil
+    import tempfile
+    d = tempfile.mkdtemp()
+    try:
+        a, b = os.path.join(d, "a.json"), os.path.join(d, "b.json")
+        assert K.main([a, "--no-tools", "--t-end", "0.05"]) == 0
+        assert K.main([b, "--no-tools", "--t-end", "0.05", "--dt-scale", "0.5"]) == 0
+        ra, rb = json.load(open(a)), json.load(open(b))
+        assert ra["dt_scale"] == 1.0 and rb["dt_scale"] == 0.5
+        assert rb["run"]["dt"] == pytest.approx(0.5 * ra["run"]["dt"])
+        assert rb["run"]["steps"] == round(0.05 / rb["run"]["dt"]) and rb["run"]["status"] == "DONE"   # drop_run's round
+        assert rb["run"]["steps"] >= 2 * ra["run"]["steps"] - 1
+    finally:
+        shutil.rmtree(d)
