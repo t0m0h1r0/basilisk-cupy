@@ -40,7 +40,9 @@ REC_589 = "docs/figures/c1_band_forms.json"
 DFILES = {"482_177_cross_check.py": "32a09c4f5ac467607016df140a90a4578fe3541010b04360ee24fabab48405a0",
           "482_176_next_time_form.py": "905031ee8230f8890728c885d07d0d0a6a985911ebe0ded29e6ff5e12b118928",
           "482_c_band_book_spec.py": "9472f8807e30dc4ae1e87012f739e402a765b5fe1fe7c89bedd3ac8c0d4d20ff"}
-TOOL_LINES = {"G1": 1e-13, "G2": 1e-10, "G3": 1e-12, "R2": 0.005}       # R2: the ratios to 2 digits (|a - b| <= 0.005)
+TOOL_LINES = {"G1": 1e-13, "G2": 1e-10, "G3": 1e-12, "G4": 0.005, "R2": 0.005}
+# G4 (E 7674563702 (3)): D's model counts of case A1, max over the band positions 0 .. 6/7 (D's #518 177.11 cnt9: 2 digits)
+D_COUNTS_A1 = {1e3: (4.75, 4.12, 3.81, 3.62)}       # R2: the ratios to 2 digits (|a - b| <= 0.005)
 COUNT_LINE = 8.0                                            # E (イ) (iv): the mean sub-intervals per step <= 8
 
 
@@ -202,10 +204,11 @@ def cell(args):
             "subintervals": {"%g" % C: x[2] for C, x in zip(BC.CS, xs)}}
 
 
-def cells(cut, workers=12):
+def cells(cut, workers=None):
     from concurrent.futures import ProcessPoolExecutor
     import multiprocessing
     jobs = [(ratio, ic, a, cut) for ratio in BC.RATIOS for ic, a in BC.CELLS]
+    workers = int(os.environ.get("A1_WORKERS", "12")) if workers is None else workers
     if workers <= 1:
         return {r["key"]: r for r in map(cell, jobs)}
     with ProcessPoolExecutor(workers, mp_context=multiprocessing.get_context("spawn")) as ex:
@@ -277,26 +280,38 @@ def tools(full=True, dcode=None):
         if bad:
             ok["G3"], info["G3"] = False, {"sha_mismatch": bad}
         else:
-            saved = list(sys.path)
-            try:
-                sys.path[:0] = [dcode, os.path.dirname(os.path.dirname(dcode))]
+            saved = list(sys.path)            # D's modules load more files lazily (get_a -> pc()) and put the design
+            try:                              # checkout first on sys.path: restored after ALL the D calls, else the
+                sys.path[:0] = [dcode, os.path.dirname(os.path.dirname(dcode))]   # spawned workers import the
                 spec = importlib.util.spec_from_file_location("d482_177", os.path.join(dcode, "482_177_cross_check.py"))
-                M = importlib.util.module_from_spec(spec)
+                M = importlib.util.module_from_spec(spec)                         # checkout's old `prototypes`
                 spec.loader.exec_module(M)
+                worst, n_steps = 0.0, 0
+                for ratio in (10.0, 1e3):
+                    for a in (0.0, BC.A23):
+                        for C in (0.25, 0.125, 0.0625):
+                            B, BD = BC.Band(BC.N, ratio, a, C), M.get_a(ratio, C, a)
+                            for k in range(B.nc):
+                                t1, t2 = step_points_a1(B, k), M.step_points(BD, k, "A", delta_of(C))
+                                worst = max(worst, float(np.abs(t1 - t2).max()) if len(t1) == len(t2) else np.inf)
+                                n_steps += 1
             finally:
                 sys.path[:] = saved
-            worst, n_steps = 0.0, 0
-            for ratio in (10.0, 1e3):
-                for a in (0.0, BC.A23):
-                    for C in (0.25, 0.125, 0.0625):
-                        B, BD = BC.Band(BC.N, ratio, a, C), M.get_a(ratio, C, a)
-                        for k in range(B.nc):
-                            t1, t2 = step_points_a1(B, k), M.step_points(BD, k, "A", delta_of(C))
-                            worst = max(worst, float(np.abs(t1 - t2).max()) if len(t1) == len(t2) else np.inf)
-                            n_steps += 1
             ok["G3"], info["G3"] = worst <= TOOL_LINES["G3"], {"max_diff": worst, "steps": n_steps}
     else:
         ok["G3"], info["G3"] = False, "--dcode が無い"
+    got4 = {}                                              # G4: the mean count per step, max over a = j/7
+    for ratio, want in D_COUNTS_A1.items():
+        vals = []
+        for C in BC.CS:
+            best = 0.0
+            for j in range(7):
+                B = BC.Band(BC.N, ratio, j / 7, C)
+                best = max(best, sum(len(step_points_a1(B, k)) - 1 for k in range(B.nc)) / B.nc)
+            vals.append(best)
+        got4["%g" % ratio] = vals
+        ok["G4"] = all(abs(round(v, 2) - w) <= TOOL_LINES["G4"] for v, w in zip(vals, want))
+    info["G4"] = {"got": got4, "D": {"%g" % k: v for k, v in D_COUNTS_A1.items()}}
     if full:                                               # R591 / R589: the base and control reproduced
         rec = json.load(open(REC_591))
         got = cells(8)

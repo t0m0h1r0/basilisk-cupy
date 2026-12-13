@@ -89,3 +89,41 @@ def test_summary_and_stops(monkeypatch):
     assert s["stops"]["(iv) 小区間の数の平均 > 8"] and s["word"] == "成立しない"
     s = _run_main(monkeypatch, _fake_cells(cnt=8.0))                                            # 8 is inside
     assert not s["stops"]["(iv) 小区間の数の平均 > 8"]
+
+
+def test_g4_counts_match_d():
+    ok, info = A.tools(full=False, dcode=None)
+    assert ok["G4"] and [round(x, 2) for x in info["G4"]["got"]["1000"]] == [4.75, 4.12, 3.81, 3.62]
+
+
+def test_tools_restore_sys_path():
+    """G3 loads D's files, which put the design checkout on sys.path lazily: restored after all the D calls."""
+    import sys
+    before = list(sys.path)
+    d = os.environ.get("A1_DCODE", "")                       # D's design/checks at e2e87d7 / 2148774, if given
+    if d and os.path.isdir(d):
+        ok, info = A.tools(full=False, dcode=d)
+        assert ok["G3"] and info["G3"]["max_diff"] == 0.0
+    else:
+        A.tools(full=False, dcode=None)
+    assert sys.path == before
+
+
+def test_main_reduced_real(monkeypatch):
+    """main to the record file with the real cells / hard rows on a reduced setting (1 cell, 4 coarse step sizes, 1 ratio)."""
+    monkeypatch.setenv("A1_WORKERS", "1")
+    monkeypatch.setattr(A, "tools", lambda full=True, dcode=None: ({"G1": True}, {}))
+    monkeypatch.setattr(BC, "RATIOS", (10.0,))
+    monkeypatch.setattr(BC, "CELLS", (("S", 0.0),))
+    monkeypatch.setattr(BC, "CS", (0.5, 0.25, 0.125, 0.0625))          # 4 step sizes: 2 ratios (coarse: quick)
+    real_hard = A.hard
+    monkeypatch.setattr(A, "hard", lambda a: real_hard(a, ratios=(10.0,)))
+    d = tempfile.mkdtemp()
+    try:
+        out = os.path.join(d, "a1.json")
+        assert A.main([out, "--dcode", "x"]) == 0
+        rec = json.load(open(out))
+        assert set(rec["cells"]) == {"10_S_0"} and rec["summary"]["counts"] == [sum(v["word"] == "当たり" for v in rec["cells"].values()), *rec["summary"]["counts"][1:]]
+        assert rec["cells"]["10_S_0"]["subintervals"] and "global_pressure" in rec["cost"]["10_S_0"]["0.25"]
+    finally:
+        shutil.rmtree(d)
