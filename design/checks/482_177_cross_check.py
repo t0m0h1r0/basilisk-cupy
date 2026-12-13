@@ -31,6 +31,18 @@
        （中の式が中点則の時との違いは、中の式〔局所の閉じた解〕の側）」と書く。どちらかが外れたら：「C の (イ)（固定の δ では、刻みを細かくしても減らない）は、案 A にも当たる」と書く。
   (タ) 和集合の切り方の数（177.3 節の式）：事象が 1 ステップに N_e 個・等間隔（満ち始めの制御体積：質量 1 から、率 a で増える）の時、案 A の切り方（δ = 1）の小区間の数が、
        `N_e × log₂(1 + a ÷ N_e) + N_e` の 0.5〜2 倍（a = 250、N_e = 1・4・16・64・256・1024）なら、式を「数え上げで確かめた」と書く。外れたら、式を書かない（数だけ）。
+〔段 3（順 178 の後。B の判断 #482 7671537977：確かめる）：測るだけの行 `aphase`。読み方・打ち切りを、流す前に固定〕
+  問い：順 177 の「事象がステップの途中に在る配置でも、案 A は保つ」は、帯の位置 2/3 の 1 つだけ・逐次の差の比で読んだ物。順 178 の 2 次元の模型の対照（位相を 5 つで平均・共通の参照）は、
+  縁の近くの擾乱で、次数 1.36 だった（その模型は閉じた：道具か、案 A の性質かは、分かっていない）。同じ問いを、この帯の模型で。
+  形：帯の位置 `a = k/7`（k = 1…6：6 つ。どの刻みでも、事象は、ステップの途中〔位相は 1/7 の倍数で、0 でない〕。6 つで、位相 1/7…6/7 を 1 回ずつ）。密度比 1e3（と 1e2）、擾乱 L・S、提供側。
+  誤差 ＝ 帯が 1 セル進んだ時刻の解と、**共通の参照**（同じ帯の位置の、提供側の中点則・小区間なし・C = 1/8192）との差。**6 つの位置の、2 乗平均の平方根**で読む。`d_ref` も同じ（C = 1/4096 との差）。
+  次数 ＝ `log₂(誤差(1/4) ÷ 誤差(1/16)) ÷ 2`。並べる形：形 P／等分 8／事象だけ（事象の時刻だけを端に：質量の割合では切らない）／案 A（事象を端に・δ = 1・1/2）。
+  (ヒ) **密度比 1e3 で、案 A（δ = 1）の次数が、擾乱 L・S の両方で 1.7 以上（(ソ) と同じ線）なら**：「事象がステップの途中に在る配置でも、位相の平均で、案 A は次数を保つ（帯の模型）」。順 178 の対照の外れは、
+       その 2 次元の模型の側の事。**片方でも 1.7 未満なら**：「保つ、とは言えない」：順 177 の文を「帯の位置 2/3 では」に狭める。次数に使う誤差が `3 × d_ref` より小さければ「読めない（参照）」：どちらとも書かない。
+       取り直しは、しない（道具の行が外れた時は、流さずに止めて、開示）。
+  (フ) 道具の行：K8（帯の位置 k/7 の質量の式が、模型の質量と一致〔≤ 1e-12〕。事象の位相が `frac((1 − a) ÷ C)`）、K9（**この行の道具で、a = 0 の案 A δ = 1・擾乱 L の誤差が、`pia` の記録
+       1.206e-03・2.971e-04・7.532e-05・2.009e-05 を再現**〔差 ÷ 値 ≤ 2e-3：記録は 4 桁〕）、K10（帯の位置 3/7 の参照の列が収束：差の比 ≤ 0.6。見積もり：差の比が r なら、参照の誤差 ≤ d_ref × r ÷ (1 − r)：r ≤ 0.6 で 1.5 d_ref 以下＝「3 × d_ref より小さい誤差は読まない」の内。
+       〔流す前の試し（開示）：最初は K5 と同じ線 0.5・「2 次なら 0.25」と置いた。試しで、差の比は 0.48・0.42：事象がステップの途中に在ると、参照の中点則の列は、1 次に近い減り方。線を、読みの決まりから導いた 0.6 に直した。〕）。
 道具の行（`--tools`）
   (K1) 質量の式：帯の位置の式から作った質量が、模型の `mass(k)`（試作の輸送で進めた体積率から）と、a = 0・2/3、C = 1/4・1/16、全ての k で一致（差 ÷ 大きさ ≤ 1e-12）。
        事象の位相の既知の答え（#518 の 94.2 節）：a = 2/3 で、C = 1/4・1/8・1/16・1/32 の、事象の在るステップの中の位相が 0.3333・0.6667・0.3333・0.6667。
@@ -186,6 +198,8 @@ def step_points(B, k, form, par):
         return np.array([0.0, 1.0])
     if form == "U":
         return uniform(par)
+    if form == "E":                                                        # 事象だけ（段 3）
+        return np.array([0.0] + events(B, k) + [1.0])
     knots = [0.0] + events(B, k) + [1.0]
     pts = [0.0]
     for i in range(len(knots) - 1):
@@ -275,6 +289,50 @@ def a_norm(ratio, C, a, form, par):
     return max(float(np.linalg.norm(a_gmap(B, k, form, par), 2)) for k in range(B.nc))
 
 
+# ---------------------------------------------------------------- 段 3：帯の位置の平均
+APOS = tuple(k / 7.0 for k in range(1, 7))
+AFORMS = (("形 P", ("1", None)), ("等分 8", ("U", 8)), ("事象だけ", ("E", None)), ("案 A δ=1", ("A", 1.0)), ("案 A δ=1/2", ("A", 0.5)))
+
+
+def a_ref(ratio, C, a, ics):
+    """共通の参照（提供側の中点則・小区間なし）を、帯の位置 a で。"""
+    B = get_a(ratio, C, a)
+    one = np.array([0.0, 1.0])
+    out = {}
+    for ic in ics:
+        g = np.sqrt(B.mass(0)) * B.x0(ic)
+        n0 = float(np.linalg.norm(g))
+        for k in range(B.nc):
+            g = P176.band_mid(B, k, one, 1.0) @ g
+        out[ic] = B.Sb @ g / n0
+    return out
+
+
+def aph_job(arg):
+    ratio, a, cref = arg[0], arg[1], (arg[2] if len(arg) > 2 else 1.0 / 8192)
+    ics = ("L", "S")
+    xr, x2 = a_ref(ratio, cref, a, ics), a_ref(ratio, 2.0 * cref, a, ics)
+    _BA.clear()
+    out = {}
+    for ic in ics:
+        out[(ic, "dref")] = float(np.linalg.norm(xr[ic] - x2[ic]))
+        out[(ic, "x")] = xr[ic]
+        for nm, fm in AFORMS:
+            sol = [a_sol(ratio, C, a, ic, *fm) for C in CS]
+            out[(ic, nm)] = ([float(np.linalg.norm(x[0] - xr[ic])) for x in sol], [x[1] for x in sol])
+    return arg, out
+
+
+def aph_many(args):
+    import multiprocessing as mp
+    with mp.get_context("fork").Pool(min(7, len(args)), maxtasksperchild=1) as pool:
+        return dict(pool.imap_unordered(aph_job, args, chunksize=1))
+
+
+def rms(v):
+    return float(np.sqrt(np.mean(np.square(v))))
+
+
 TOOLS = {
     "K1": {"長さ": "N = 32、密度比 100、a = 0・2/3、C = 1/4・1/16、全てのステップ（質量）。C = 1/4〜1/32（位相）"},
     "K2": {"長さ": "N = 32、密度比 100、a = 0・2/3、C = 1/4、全てのステップ"},
@@ -283,6 +341,9 @@ TOOLS = {
     "K5 参照": {"長さ": "N = 32、密度比 1e3、a = 0、C = 1/2048・1/4096・1/8192（小区間なし）、1 セル"},
     "K6": {"長さ": "該当しない：切り方の数え上げ"},
     "K7": {"長さ": "該当しない：行列の恒等式（乱数 20 組）"},
+    "K8": {"長さ": "N = 32、密度比 100、a = k/7（k = 1…6）、C = 1/4・1/16、全てのステップ（質量）。C = 1/4〜1/32（位相）"},
+    "K9": {"長さ": "N = 32、密度比 1e3、a = 0、C = 1/4〜1/32、1 セル（参照 C = 1/8192）"},
+    "K10 参照": {"長さ": "N = 32、密度比 1e3、a = 3/7、C = 1/2048・1/4096・1/8192（小区間なし）、1 セル"},
     "S1 感度": {"長さ": "N = 32、密度比 1e3、a = 2/3、C = 1/4〜1/32、1 セル"},
     "S2 感度": {"長さ": "N = 32、密度比 100、C = 1/4、全てのステップ"},
 }
@@ -390,6 +451,35 @@ def tools():
         wb, wmax = min(wb, vb), max(wmax, vb)
     ok["K7"] = w <= 1e-10 and wmax >= 1e-2
     print("(K7) 式 (E2′)：差 ÷ 大きさ の最大 %.1e（既知の違反〔K を対角だけに〕の差：最大 %.1e・最小 %.1e）  %s" % (w, wmax, wb, "当たり" if ok["K7"] else "外れ"))
+    w8, okp = 0.0, True
+    for a in APOS:
+        for C in (0.25, 0.0625):
+            B = get_a(100.0, C, a)
+            for k in range(B.nc + 1):
+                w8 = max(w8, float(np.abs(mass_at(B, k) - B.mass(k)).max() / np.abs(B.mass(k)).max()))
+        for C in CS:
+            B = get_a(100.0, C, a)
+            ev = [(k, t) for k in range(B.nc) for t in events(B, k)]
+            want = ((1.0 - a) / C) % 1.0
+            okp = okp and len(ev) == 1 and abs(ev[0][1] - want) <= 1e-9 and 1e-6 < want < 1.0 - 1e-6
+    ok["K8"] = w8 <= 1e-12 and bool(okp)
+    print("(K8) 帯の位置 k/7：質量の式 − 模型の質量（÷ 大きさ）の最大 %.1e、事象の位相 ＝ frac((1 − a)/C)・ステップの途中 %s  %s" % (w8, "はい" if okp else "いいえ", "当たり" if ok["K8"] else "外れ"))
+    r9 = aph_many([(1e3, 0.0), (1e3, 3.0 / 7.0, 1.0 / 4096)])
+    e9 = r9[(1e3, 0.0)][("L", "案 A δ=1")][0]
+    rec = (1.206e-03, 2.971e-04, 7.532e-05, 2.009e-05)
+    w9 = max(abs(x - y) / y for x, y in zip(e9, rec))
+    ok["K9"] = w9 <= 2e-3
+    print("(K9) a = 0・案 A δ=1・擾乱 L の誤差 %s（`pia` の記録 %s）：差 ÷ 値 の最大 %.1e  %s" % (
+        "・".join("%.3e" % x for x in e9), "・".join("%.3e" % x for x in rec), w9, "当たり" if ok["K9"] else "外れ"))
+    fine, coarse = aph_many([(1e3, 3.0 / 7.0)])[(1e3, 3.0 / 7.0)], r9[(1e3, 3.0 / 7.0, 1.0 / 4096)]
+    outs, conv = [], True
+    for ic in ("L", "S"):
+        d2 = fine[(ic, "dref")]                                            # 1/4096 と 1/8192
+        d1 = coarse[(ic, "dref")]                                          # 1/2048 と 1/4096
+        conv = conv and d2 <= 0.6 * d1
+        outs.append("%s %.2e → %.2e" % (ic, d1, d2))
+    ok["K10 参照"] = bool(conv)
+    print("(K10 参照) a = 3/7 の中点則の列の差（1/2048 と 1/4096 → 1/4096 と 1/8192）：%s  %s" % ("｜".join(outs), "当たり" if conv else "外れ"))
     op = max(rL[0], rL[1]) / min(rL[0], rL[1])
     ok["S1 感度"] = op > 2.0
     print("(S1 感度) a = 2/3・密度比 1e3・擾乱 L の形 P の開き %.2f  %s" % (op, "当たり" if ok["S1 感度"] else "外れ"))
@@ -482,6 +572,24 @@ def measure_pia():
             print("    %-12s｜誤差 %s｜次数（1/4→1/16）%s" % (nm, "・".join("%.3e%s" % (x, "*" if x < 3.0 * dr else "") for x in e), od), flush=True)
 
 
+def measure_aphase():
+    """測るだけ（段 3。読み方 (ヒ)）：帯の位置 a = k/7（k = 1…6）の 6 本の、共通の参照（同じ位置の提供側の中点則・小区間なし・C = 1/8192）に対する誤差の、2 乗平均の平方根。
+    密度比 1e3・1e2、擾乱 L・S、提供側。並べる形：形 P／等分 8／事象だけ／案 A δ = 1・1/2。位置ごとの次数も印字。"""
+    for ratio in (1e3, 1e2):
+        res = aph_many([(ratio, a) for a in APOS])
+        for ic in ("L", "S"):
+            dr = rms([res[(ratio, a)][(ic, "dref")] for a in APOS])
+            print("密度比 %g・提供側・擾乱 %s・帯の位置 %d つ（k/7）の 2 乗平均（d_ref = %.2e：誤差が %.2e より小さい値には *）" % (ratio, ic, len(APOS), dr, 3.0 * dr))
+            for nm, _fm in AFORMS:
+                per = [res[(ratio, a)][(ic, nm)][0] for a in APOS]
+                e = [rms([pp[c] for pp in per]) for c in range(len(CS))]
+                cn = [float(np.mean([res[(ratio, a)][(ic, nm)][1][c] for a in APOS])) for c in range(len(CS))]
+                od = "読めない（参照）" if min(e[0], e[2]) < 3.0 * dr else "%.2f" % order(e)
+                print("    %-12s｜誤差 %s｜次数（1/4→1/16）%s｜小区間の数 %s｜位置ごとの次数 %s" % (
+                    nm, "・".join("%.3e%s" % (x, "*" if x < 3.0 * dr else "") for x in e), od, "・".join("%.2f" % c for c in cn),
+                    "・".join("%.2f" % order(pp) for pp in per)), flush=True)
+
+
 def measure_count():
     """測るだけ（177.3 節。読み方 (タ)）：事象が 1 ステップに N_e 個・等間隔（θ_i = (i + ½)/N_e）で、制御体積 i の質量が `1`（θ < θ_i）・`1 + a(θ − θ_i)`（θ ≥ θ_i）の時の、
     案 A の切り方（事象を端に入れる・δ = 1）の小区間の数。a = 250。式 `N_e log₂(1 + a/N_e) + N_e` との比。並べる物：等分で同じ細かさ（`a ÷ ln 2`）。"""
@@ -503,4 +611,4 @@ def measure_count():
 
 
 if __name__ == "__main__":
-    entry12(tools, main, {"cmid": measure_cmid, "mine": measure_mine, "aoff": measure_aoff, "pia": measure_pia, "count": measure_count}, PRED, TOOLS, __file__)
+    entry12(tools, main, {"cmid": measure_cmid, "mine": measure_mine, "aoff": measure_aoff, "pia": measure_pia, "count": measure_count, "aphase": measure_aphase}, PRED, TOOLS, __file__)
