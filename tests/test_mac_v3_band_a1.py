@@ -63,10 +63,11 @@ def _fake_cells(word_of=lambda k: "当たり", cnt=4.0):
 
 def _run_main(monkeypatch, cells_val, hard_ok=True):
     monkeypatch.setattr(A, "tools", lambda full=True, dcode=None: ({"G1": True}, {}))
+    monkeypatch.setattr(A, "json", A.json)
     line = 1.0 if hard_ok else -1.0
     monkeypatch.setattr(A, "hard", lambda a: {"10": {"growth_minus_1": 0.0, "mass": 0.0, "momentum": 0.0,
                                                     "uniform": 0.0, "line": line}})
-    monkeypatch.setattr(A, "cells", lambda cut, workers=12: cells_val)
+    monkeypatch.setattr(A, "cells", lambda cut, workers=None: cells_val)
     d = tempfile.mkdtemp()
     try:
         out = os.path.join(d, "a1.json")
@@ -127,3 +128,48 @@ def test_main_reduced_real(monkeypatch):
         assert rec["cells"]["10_S_0"]["subintervals"] and "global_pressure" in rec["cost"]["10_S_0"]["0.25"]
     finally:
         shutil.rmtree(d)
+
+
+def test_coef_a1_against_exact_and_coef():
+    """coef_a1 = band_c1.coef where coef has no cancellation; = the mpmath value (same mass budget) on the cases that
+    fell (rho 1e6, short sub-intervals) to 1e-8; finite as F_in -> 0."""
+    B = BC.Band(BC.N, 10.0, BC.A23, 0.25)
+    m0, m1, F = B.m[0], B.m[1], B.flux(0)
+    Fin = B.Sup @ F
+    W0, X0 = BC.coef(m0, m1, Fin, F)
+    W1, X1 = A.coef_a1(m0, m1, Fin, F)
+    pos = Fin > 0
+    assert np.max(np.abs(W1 - W0) / np.abs(W0)) < 1e-13 and np.max(np.abs(X1[pos] - X0[pos]) / np.abs(X0[pos])) < 1e-12
+    m0, Fin, Fout = np.array([9.766e-4]), np.array([9.766e-16]), np.array([9.766e-10])     # C's CV (draining)
+    W, X = A.coef_a1(m0, m0 * (1 + (Fin - Fout) / m0), Fin, Fout)
+    We, Xe = A.coef_exact(m0, m0, Fin, Fout)
+    assert np.isfinite(X).all() and abs(X[0] / Xe[0] - 1) < 1e-8 and abs(X[0] - 1 / (2 * m0[0])) / X[0] < 1e-3
+    m0, Fin, Fout = np.array([9.75e-4]), np.array([6.37e-7]), np.array([6.37e-11])           # filling, b << f
+    W, X = A.coef_a1(m0, m0, Fin, Fout)
+    We, Xe = A.coef_exact(m0, m0, Fin, Fout)
+    assert abs(X[0] / Xe[0] - 1) < 1e-8
+
+
+def test_stop_rules_edges(monkeypatch):
+    """(iv) reads the max over cells and steps; one a = 2/3 miss alone makes 成立しない without a stop; the tools
+    failing stops main before the cells; the cost formula."""
+    cs = _fake_cells()
+    cs["1000_L_2/3"]["subintervals"]["0.25"] = 8.01
+    assert _run_main(monkeypatch, cs)["stops"]["(iv) 小区間の数の平均 > 8"]
+    s = _run_main(monkeypatch, _fake_cells(lambda k: "外れ" if k == "1000_L_2/3" else "当たり"))
+    assert s["word"] == "成立しない" and not any(s["stops"].values()) and s["counts"] == [11, 0, 1]
+    monkeypatch.setattr(A, "tools", lambda full=True, dcode=None: ({"G1": False}, {}))
+    called = []
+    monkeypatch.setattr(A, "cells", lambda cut, workers=None: called.append(1) or {})
+    d = tempfile.mkdtemp()
+    try:
+        assert A.main([os.path.join(d, "o.json"), "--dcode", "x"]) == 1 and not called
+    finally:
+        shutil.rmtree(d)
+
+
+def test_hard_ok_line():
+    """hard_ok reads quantity <= line (x 1.0, as band_c2's Ploc rows: E 7676608016); 10 x the line fails."""
+    row = {"growth_minus_1": 0.0, "mass": 0.0, "momentum": 0.0, "uniform": 1e-9, "line": 1e-9}
+    assert A.hard_ok({"x": row}) and not A.hard_ok({"x": dict(row, uniform=1.0000001e-9)})
+    assert not A.hard_ok({"x": dict(row, momentum=1e-8)})
