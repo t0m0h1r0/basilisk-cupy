@@ -30,7 +30,7 @@ cache={}
 def ref(a):
     k=round(a,12)
     if k not in cache:
-        g=G.init_g(ic,rho)[0]; n=4096
+        g=P.init_a(ic,rho,a); n=4096
         for j in range(n): g=G.step(g,rho,a+j/n,a+(j+1)/n,1.0)
         cache[k]=g
     return cache[k]

@@ -2,10 +2,16 @@
 # C の A1m 形（定理 172-1 の形、拘束つきガラーキン）、帯の位置は τ を a だけずらして 1 セル進める（τ∈[a,a+1]）。参照は一様 n=4096（小区間なし）。
 import numpy as np, sys, math
 import s16_graded as G, s14_own_band_model as M
-rho=float(sys.argv[1]); ic=sys.argv[2]; th=float(sys.argv[3])
+if len(sys.argv)>4 and sys.argv[4]=="avg":      # D の 178.1 と同じ：u の制御体積の質量＝両隣のセルの質量の平均
+    _cm=M.cellmass
+    def cm(rho,sh,which):
+        if which=='v': return _cm(rho,sh,'v')
+        v=_cm(rho,sh,'v'); return 0.5*(v+np.roll(v,1))
+    M.cellmass=cm
+rho=float(sys.argv[1]); ic=sys.argv[2]; th=float(sys.argv[3]); BOX=not(len(sys.argv)>4 and sys.argv[4]=='avg')
 n0=np.linalg.norm(G.init_g(ic,rho)[0])
 def segs(t0,t1):   # 質量の折れ：v の制御体積は整数の τ、u の制御体積は半整数の τ（0.5 刻みの全て）
-    ks=[x/2.0 for x in range(int(math.floor(2*t0))+1,int(math.floor(2*t1))+2) if t0+1e-12<x/2.0<t1-1e-12]
+    ks=[x/2.0 for x in range(int(math.floor(2*t0))+1,int(math.floor(2*t1))+2) if t0+1e-12<x/2.0<t1-1e-12 and (BOX or x%2==0)]
     pts=[t0]+ks+[t1]; return list(zip(pts[:-1],pts[1:]))
 def rule(ta,tb,delta):
     ma,mb=G.mass4(rho,ta),G.mass4(rho,tb); sl=(mb-ma)/(tb-ta); t=ta; b=[ta]
@@ -15,7 +21,7 @@ def rule(ta,tb,delta):
         t=min(tb,t+float(w.min())); b.append(t)
     return b
 def march(a,C,kind,delta=1.0,q=1):
-    g,_=G.init_g(ic,rho); n=0; K=int(round(1/C))
+    g0,m00=G.init_g(ic,rho); g=np.sqrt(G.mass4(rho,a))*(g0/np.sqrt(m00)); n=0; K=int(round(1/C))
     for k in range(K):
         t0,t1=a+k*C,a+(k+1)*C; bps=[t0]
         if kind=="P": bps=[t0,t1]

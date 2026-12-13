@@ -33,7 +33,7 @@ def ref(a):
     if a not in refs: refs[a]=G.step  # placeholder
     return refs[a]
 def refstate(a):
-    g,_=G.init_g(ic,rho); n=4096; C=1/n
+    g=P.init_a(ic,rho,a); n=4096; C=1/n
     for k in range(n): g=G.step(g,rho,a+k*C,a+(k+1)*C,1.0)
     return g
 R={}
