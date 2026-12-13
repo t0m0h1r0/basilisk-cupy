@@ -452,6 +452,13 @@ def ratio_job(args):
     return r
 
 
+def _json_default(o):
+    """For json.dump: numpy arrays (the T8 probes) as lists, numpy scalars as floats."""
+    if hasattr(o, "tolist"):
+        return o.tolist()
+    return float(o)
+
+
 def _jsonable(r):
     def k(x):
         return "%s_%g" % x if isinstance(x, tuple) else "%g" % x if isinstance(x, float) else str(x)
@@ -636,7 +643,7 @@ def main(argv=None):
     if argv[:1] == ["--tools"]:
         ok, info, _ = tools(dcode, store=store, dmarch=dmarch)
         print("TOOLS " + " ".join("%s=%s" % kv for kv in ok.items()), flush=True)
-        print("TOOLS-INFO " + json.dumps(_jsonable(info), ensure_ascii=False, default=str), flush=True)
+        print("TOOLS-INFO " + json.dumps(_jsonable(info), ensure_ascii=False, default=_json_default), flush=True)
         return 0 if all(ok.values()) else 1
     outdir, out = argv[0], argv[1]
     if os.path.exists(out):
@@ -648,7 +655,7 @@ def main(argv=None):
     print("TOOLS " + " ".join("%s=%s" % kv for kv in ok.items()), flush=True)
     print("READ_BACK %d of %d" % (sum(bool(r.get("read_back")) for r in rs), len(rs)), flush=True)
     for r in rs:
-        json.dump(_jsonable(r), open(os.path.join(outdir, "rho_%s.json" % ckey(r)), "w"), default=float)
+        json.dump(_jsonable(r), open(os.path.join(outdir, "rho_%s.json" % ckey(r)), "w"), default=_json_default)
     rec = {"tools": ok, "tools_info": _jsonable(info), "lines": LINES, "dcommit": DCOMMIT, "parallel": len(CONFIGS),
            "code_key": code_key(dcode), "read_back": sum(bool(r.get("read_back")) for r in rs),
            "spec": "#482 A 7529811620・7529817115・7529895810（D 7529429152・7529743154・7529837883、E 7529878087・7529955911）",
@@ -664,7 +671,7 @@ def main(argv=None):
     rec["cost"] = _jsonable(cost_rows(P129, {k_: v.get("cost_choice") for k_, v in reads.items() if k_ != "b"}))
     rec["ladder"] = {"%g" % r["rho"]: {"wall_s": r["wall_s"], "cpu_s": r["cpu_s"]} for r in rs}
     rec["seconds"] = time.time() - t0
-    json.dump(rec, open(out, "w"), ensure_ascii=False, default=float, indent=1, sort_keys=True)
+    json.dump(rec, open(out, "w"), ensure_ascii=False, default=_json_default, indent=1, sort_keys=True)
     print("stage=done %.0fs" % (time.time() - t0), flush=True)
     return 0
 

@@ -348,3 +348,41 @@ def test_t9_shift_back_map():
     assert t["ok"] and t["map"]["0_0"] == [31] and t["map"]["2_4"] == [67]
     B.Sb = np.roll(np.eye(4 * n), 1, axis=0)                                     # the other way: not ok
     assert not M.t9(P129)["ok"]
+
+
+def test_main_end_to_end_writes_record(monkeypatch):
+    """main from the tool rows to the record files (the 12-13 run failed at json.dump of the T8 probe arrays): rows from
+    the real Model.rows on a fake march, every file written and read back as JSON."""
+    import json
+
+    def march(rho, C, form, q=1):
+        v = np.zeros(128)
+        v[0] = 1.0
+        v[20] = 2e-2 * C * C + 4e-3 * C / (1 if form == "P" else q)
+        v[19] = 0.5 * v[20]
+        return v
+
+    rs = []
+    for rho, m in M.CONFIGS:
+        r = M.Model(march, rho, m, perturbed=lambda rho_, C: [march(rho_, C, "P") * (1 + 1e-16)] * 5).rows()
+        r["E1_cost"] = {C: 1e-5 for C in M.CS if C >= M.LINES["cp_min"]}
+        r.update(read_back=True, wall_s=1.0, cpu_s=1.0, t8={"ok": True, "points": [[0.25, 1]]})
+        rs.append(r)
+    info = {"T1": {M.ckey(r): M.t1(r) for r in rs}, "T5": {M.ckey(r): M.t5(r) for r in rs}}
+    monkeypatch.setattr(M, "tools", lambda dcode, store=None, dmarch=None: ({"T1": False}, info, rs))
+    monkeypatch.setattr(M, "load_d", lambda d: (None, None))
+    monkeypatch.setattr(M, "cost_rows", lambda P129, choices: {k: {"word": "試験"} for k in choices})
+    monkeypatch.setattr(M, "code_key", lambda d: "k" * 64)
+    d = tempfile.mkdtemp()
+    try:
+        out = os.path.join(d, "out.json")
+        assert M.main([os.path.join(d, "runs"), out, "--dcode", "x"]) == 0
+        rec = json.load(open(out))
+        assert set(rec) >= {"tools", "tools_info", "reads", "cost", "ladder", "disclosure", "note", "read_back"}
+        assert rec["read_back"] == len(M.CONFIGS) and "b" in rec["reads"]
+        files = sorted(os.listdir(os.path.join(d, "runs")))
+        assert len(files) == len(M.CONFIGS)
+        raw = json.load(open(os.path.join(d, "runs", files[0])))
+        assert isinstance(raw["probe"]["0.25_1"], list) and len(raw["probe"]["0.25_1"]) == 128   # the arrays as lists
+    finally:
+        shutil.rmtree(d)
