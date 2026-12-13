@@ -104,3 +104,43 @@ def test_probe_does_not_change_the_run():
     assert ra["status"] == rb["status"] == "DONE"
     assert a.p.q["speed"] == b.p.q["speed"] and a.p.t == b.p.t
     assert len(b.states) == 3                                                            # t = 0 and the two ends
+
+
+def test_volume_guard_reads_every_state():
+    """E #612 7670152044 Minor (1): the volume guard is the max change over ALL the states, not only the last."""
+    st = _states()
+    st["1"]["volume"] = 1.0 + 2e-4                                                     # a middle state off, the last fine
+    assert not K.guards(st, K.WINDOWS, [1e-2, 1e-3, 1e-4, 1e-5, 1e-6, 1e-7], 1.0, 1.0, f_change_max=0.04)["volume"]
+
+
+def test_a_perp_is_this_times_f_only():
+    """E Minor (2): a_perp is gravity.residual_acceleration of THIS f and its own "hf" tension (a zero force gives 0)."""
+    import warnings
+    from prototypes.mac_v3.gravity import residual_acceleration
+    from prototypes.mac_v3.surface import tension_force
+    pr = K.K1Probe(((0.0, 0.01),))
+    f = K.circle_fraction(32, 0.5, 0.5, 0.2)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        st = pr._state(f)
+        want = residual_acceleration(pr.gf, f, *tension_force(pr.gf, f, 1.0, "hf"))
+        zero = residual_acceleration(pr.gf, f, np.zeros_like(tension_force(pr.gf, f, 1.0, "hf")[0]),
+                                     np.zeros_like(tension_force(pr.gf, f, 1.0, "hf")[1]))
+    assert st["a_perp"] == want and want > 0.0 and zero == 0.0 and isinstance(st["a_perp_warnings"], int)
+
+
+def test_window_states_are_their_own_times():
+    """E Minor (3): each window's state is taken from the f of the first step at or after its end (not t = 0's)."""
+    pr = K.K1Probe(((0.0, 0.1), (0.1, 0.2)))
+    f0 = K.circle_fraction(32, 0.5, 0.5, 0.2)
+    pr.set_f0(f0)
+    z = np.zeros((32, 32))
+    m = np.ones((32, 32))
+    fa, fb = K.circle_fraction(32, 0.52, 0.5, 0.2), K.circle_fraction(32, 0.5, 0.55, 0.18)
+    pr.step(0.05, z, z, m, m, f0)
+    pr.step(0.1, z, z, m, m, fa)                                                         # the first window's end
+    pr.step(0.15, z, z, m, m, f0)
+    pr.step(0.2, z, z, m, m, fb)                                                         # the second window's end
+    s0, s1, s2 = pr.states["0"], pr.states["0.1"], pr.states["0.2"]
+    assert abs(s1["centroid"][0] - 0.52) < 2e-3 and abs(s2["centroid"][1] - 0.55) < 2e-3
+    assert s2["volume"] < s1["volume"] and s0["centroid"] != s1["centroid"]
