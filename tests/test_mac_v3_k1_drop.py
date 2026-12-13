@@ -198,3 +198,24 @@ def test_main_k3_with_a_k1_record():
         assert r["dt3"] == 0.5 * r["dt1"] == 0.5 * k1["run"]["dt"] and r["case"] and len(r["P3_over_P1"]) == len(r["P1"])
     finally:
         shutil.rmtree(d)
+
+
+def test_k3_needs_both_p_and_g():
+    """E #616 Minor: each side needs BOTH lines ("かつ g"): P3 at the line alone is not enough when g fails, and the
+    other way round."""
+    P1 = [0.0465, 0.0535, 0.0802, 0.229]                                  # g1 = 4.92
+    # P3(last) <= 0.5 P1(last) but g3 > 0.5 g1 (the first window smaller): not "時間の側"
+    assert K.k3_case(P1, [0.0240, 0.03, 0.05, 0.11], 1.0, 0.5, True) == "どちらとも言えない"
+    # g3 <= 0.5 g1 but P3(last) > 0.5 P1(last): not "時間の側"
+    assert K.k3_case(P1, [0.0690, 0.05, 0.08, 0.15], 1.0, 0.5, True) == "どちらとも言えない"
+    # P3(last) >= 0.7 P1(last) but g3 < 0.7 g1 (the first window larger): not "空間の側"
+    assert K.k3_case(P1, [0.0690, 0.06, 0.09, 0.17], 1.0, 0.5, True) == "どちらとも言えない"
+    # g3 >= 0.7 g1 but P3(last) < 0.7 P1(last): not "空間の側"
+    assert K.k3_case(P1, [0.0240, 0.03, 0.06, 0.15], 1.0, 0.5, True) == "どちらとも言えない"
+
+
+def test_run_default_keeps_k1_step():
+    """E #616 Minor: run()'s default dt_scale is 1.0 (K-1's step); main without --dt-scale passes 1.0."""
+    import inspect
+    assert inspect.signature(K.run).parameters["dt_scale"].default == 1.0
+    assert inspect.signature(K.run).parameters["t_end"].default == K.T_END == 48.0
