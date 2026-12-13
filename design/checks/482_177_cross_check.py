@@ -79,6 +79,23 @@
        どの升目も、「どちらとも言えない」「読めない」は、そのまま書く（枝を選ばない）。案 A（δ = 1）・等分 8 の次数は、並べるだけ（線は無い）。取り直しは、しない。
   (ム) 道具の行：K13（擾乱の式：列 3N/8 + 1 で、模型の `x0("L")` と一致〔≤ 1e-13〕。**この行の道具が、C0 で記録 1.664e-03・6.142e-04・2.939e-04・1.588e-04〔形 P〕、C4 で段 4 の記録
        7.084e-04・1.697e-04・3.974e-05・8.388e-06〔形 P〕を再現**〔差 ÷ 値 ≤ 2e-3〕）、K14（C1・C2・C3・C5 の参照の列が収束：差の比 ≤ 0.6。見積もり：事象は参照の境：2 次＝ 0.25）。
+〔段 5 の結果（head 2530582。開示）：(ミ)：C1「届かない」（1.26）・C2「2 次」・C3「2 次」・C5「2 次」（1.72：線の上。刻みごとの次数は 1.84・1.60・1.18 と下がる）・C6「2 次」。
+  ⇒ 形 P が届かないのは、擾乱が、満ち始める軽い制御体積の上に速度を持つ時。段 4 の (ホ) の読みは、その成分が無い擾乱の事に狭めた。報告 #482 7672265373。〕
+〔段 6（B の判断 #482 7672274873：(β) を替えた形）：測るだけの行 `lsplit3`（密度比 1e3）・`lsplit4`（密度比 1e4）。読み方・打ち切りを、流す前に固定。密度比 1e6 は、流していない（道具は作り足さない）〕
+  問い：擾乱が、満ち始める軽い制御体積の上に速度を持ち、かつ、事象がステップの中に在る時、「事象だけ」（事象の時刻を小区間の端に入れるだけ）と、案 A（質量の割合でも切る）の差は、密度比で、どう変わるか。
+  形：帯の位置 `a = k/7`（k = 1…6：事象は、どの刻みでもステップの途中。位相 1/7…6/7）。擾乱は、L の式で、節点の列 14（＝ 3N/8 + 2：どの位置でも、時刻 `1 − a` に満ち始める、軽い制御体積の上。道具の行 K15 で確かめる）。
+  提供側。誤差 ＝ 同じ配置の、共通の参照（提供側の中点則・小区間なし。密度比 1e3 は C = 1/8192、**1e4 は C = 1/65536**：`C × 密度比 ÷ 2 ≈ 0.08`）との差。`d_ref` ＝ 刻み 2 倍の参照との差。**6 つの位置の 2 乗平均の平方根**で読む。
+  次数 ＝ `log₂(誤差(1/4) ÷ 誤差(1/16)) ÷ 2`。刻みごとの次数（1/4→1/8・1/8→1/16・1/16→1/32）も印字。並べる形：形 P／等分 8／事象だけ／案 A δ = 1・1/2。
+  (モ) 密度比ごとに：「事象だけ」の次数が 1.7 以上、かつ、誤差が、C = 1/4 と 1/16 の両方で、案 A（δ = 1）の 2 倍以内 →「同じ程度（この配置でも、質量の割合で切る分は要らない）」。
+       「事象だけ」の次数が 1.5 以下、かつ、案 A（δ = 1）が 1.7 以上 →「質量の割合で切る分が、要る」。どちらでもない時は、そのまま書く：案 A も 1.7 未満 →「案 A も届かない」、
+       「事象だけ」が 1.5〜1.7・または、次数は 1.7 以上で誤差が 2 倍を超える →「どちらとも言えない（数を並べる）」、次数に使う誤差が `3 × d_ref` より小さい →「読めない（参照）」。
+       足し：「事象だけ」の、細かい側（1/16→1/32）の次数が 1.5 以下で、案 A のそれが 1.7 以上なら、「細かい側で遅れる」と書き足す。密度比 1e3 と 1e4 で語が違えば、そのまま並べる。取り直しは、しない。
+       〔見積もり（線ではない）：段 5 の C5（同じ擾乱の型・事象は境）で、形 P の刻みごとの次数は 1.84・1.60・1.18、C = 1/32 の誤差は案 A の 2.1 倍。事象がステップの中でも、「事象だけ」は、これに近い、と見ている。
+        密度比 1e4 では、満ち始めの硬さが 10 倍：差は開く、と見ている。どちらも、確かめていない。〕
+  (ヤ) 道具の行 K15：(i) 6 つの位置の全てで、列 14 の u の制御体積と、セル 13・14 の v の制御体積の、始めの質量が、いちばん軽い質量（ε × セルの体積）の 1.001 倍以内（密度比 1e3・1e4）。
+       (ii) この行の道具が、段 5 の C5 の形 P の記録 2.687e-03・7.490e-04・2.472e-04・1.094e-04 を再現（差 ÷ 値 ≤ 2e-3）。
+       (iii) 密度比 1e4 の参照の列が収束：帯の位置 3/7・列 14 で、C = 1/16384 と 1/32768 の差 → 1/32768 と 1/65536 の差（＝ d_ref）の比が 0.6 以下（見積もり：事象が参照のステップの途中に在るので、
+       1 次に近い＝ 0.5 前後：段 3 の K10 は 0.48・0.42。r ≤ 0.6 なら、参照の誤差 ≤ 1.5 d_ref）。
 道具の行（`--tools`）
   (K1) 質量の式：帯の位置の式から作った質量が、模型の `mass(k)`（試作の輸送で進めた体積率から）と、a = 0・2/3、C = 1/4・1/16、全ての k で一致（差 ÷ 大きさ ≤ 1e-12）。
        事象の位相の既知の答え（#518 の 94.2 節）：a = 2/3 で、C = 1/4・1/8・1/16・1/32 の、事象の在るステップの中の位相が 0.3333・0.6667・0.3333・0.6667。
@@ -415,6 +432,46 @@ def cfg_many(args):
         return dict(pool.imap_unordered(cfg_job, args, chunksize=1))
 
 
+# 段 6：擾乱が軽い制御体積の上・事象がステップの中
+LCOL = 14
+LFORMS = (("形 P", ("1", None)), ("等分 8", ("U", 8)), ("事象だけ", ("E", None)), ("案 A δ=1", ("A", 1.0)), ("案 A δ=1/2", ("A", 0.5)))
+LCREF = {1e3: 1.0 / 8192, 1e4: 1.0 / 65536}
+
+
+def l_job(arg):
+    ratio, a = arg[0], arg[1]
+    cref = arg[2] if len(arg) > 2 else LCREF[ratio]
+    xr, x2 = cfg_run(ratio, cref, a, 1.0, LCOL, "M", None), cfg_run(ratio, 2.0 * cref, a, 1.0, LCOL, "M", None)
+    _BA.clear()
+    out = {"dref": float(np.linalg.norm(xr - x2))}
+    for nm, fm in LFORMS:
+        out[nm] = [float(np.linalg.norm(cfg_run(ratio, C, a, 1.0, LCOL, *fm) - xr)) for C in CS]
+        out[nm + " 数"] = [float(np.mean([len(step_points(get_a(ratio, C, a), k, *fm)) - 1 for k in range(int(round(1.0 / C)))])) for C in CS]
+    return arg, out
+
+
+def l_many(args):
+    import multiprocessing as mp
+    with mp.get_context("fork").Pool(min(6, len(args)), maxtasksperchild=1) as pool:
+        return dict(pool.imap_unordered(l_job, args, chunksize=1))
+
+
+def l_table(ratio):
+    res = l_many([(ratio, a) for a in APOS])
+    dr = rms([res[(ratio, a)]["dref"] for a in APOS])
+    print("密度比 %g・提供側・擾乱 ＝ 列 %d（軽い制御体積の上）・帯の位置 %d つ（k/7）の 2 乗平均（参照 C = 1/%d。d_ref = %.2e：誤差が %.2e より小さい値には *）" % (
+        ratio, LCOL, len(APOS), round(1.0 / LCREF[ratio]), dr, 3.0 * dr))
+    for nm, _fm in LFORMS:
+        per = [res[(ratio, a)][nm] for a in APOS]
+        e = [rms([pp[c] for pp in per]) for c in range(len(CS))]
+        cn = [float(np.mean([res[(ratio, a)][nm + " 数"][c] for a in APOS])) for c in range(len(CS))]
+        od = "読めない（参照）" if min(e[0], e[2]) < 3.0 * dr else "%.2f" % order(e)
+        pw = "・".join("%.2f" % (math.log(e[j] / e[j + 1]) / math.log(2.0)) for j in range(3))
+        print("    %-12s｜誤差 %s｜次数（1/4→1/16）%s｜刻みごとの次数 %s｜小区間の数 %s｜位置ごとの次数 %s" % (
+            nm, "・".join("%.3e%s" % (x, "*" if x < 3.0 * dr else "") for x in e), od, pw, "・".join("%.2f" % c for c in cn),
+            "・".join("%.2f" % order(pp) for pp in per)), flush=True)
+
+
 ETAS = (1.0 / 64, 1.0 / 256, 1.0 / 1024)
 EPOS = (("a = 1/4（境）", 0.25),) + tuple(("境の %s 後（η = 1/%d）" % ("η", round(1 / e)), 0.25 - e) for e in ETAS) + tuple(("境の %s 前（η = 1/%d）" % ("η", round(1 / e)), 0.25 + e) for e in ETAS)
 
@@ -434,6 +491,7 @@ TOOLS = {
     "K12 参照": {"長さ": "N = 32、密度比 1e3、a = 1/4・1/4 − 1/64、C = 1/2048・1/4096・1/8192（小区間なし）、1 セル"},
     "K13": {"長さ": "N = 32、密度比 1e3、C0（帯の位置 0・1 セル）・C4（帯の位置 1/4・1 セル）、C = 1/4〜1/32（参照 C = 1/8192）"},
     "K14 参照": {"長さ": "N = 32、密度比 1e3、C1・C2・C3・C5、C = 1/2048・1/4096・1/8192（小区間なし）"},
+    "K15": {"長さ": "N = 32、密度比 1e3・1e4、a = k/7（質量）。密度比 1e3・a = 1/4・列 14（C5 の記録）。密度比 1e4・a = 3/7・列 14、C = 1/16384・1/32768・1/65536（参照）"},
     "S1 感度": {"長さ": "N = 32、密度比 1e3、a = 2/3、C = 1/4〜1/32、1 セル"},
     "S2 感度": {"長さ": "N = 32、密度比 100、C = 1/4、全てのステップ"},
 }
@@ -612,6 +670,22 @@ def tools():
         outs.append("%s %.2e → %.2e" % (c[0][:2], d1, d2))
     ok["K14 参照"] = bool(conv)
     print("(K14 参照) 中点則の列の差（1/2048 と 1/4096 → 1/4096 と 1/8192）：%s  %s" % ("｜".join(outs), "当たり" if conv else "外れ"))
+    wl = 0.0
+    for ratio in (1e3, 1e4):
+        for a in APOS:
+            B = get_a(ratio, 0.25, a)
+            m = B.mass(0)
+            nn = B.n
+            wl = max(wl, max(float(m[i]) for i in (LCOL, nn + LCOL, 2 * nn + LCOL - 1, 2 * nn + LCOL, 3 * nn + LCOL - 1, 3 * nn + LCOL)) / float(m.min()))
+    r15 = cfg_many([(1e3, 0.25, 1.0, LCOL)])
+    e15 = r15[(1e3, 0.25, 1.0, LCOL)]["形 P"]
+    rec15 = (2.687e-03, 7.490e-04, 2.472e-04, 1.094e-04)
+    w15 = max(abs(x - y) / y for x, y in zip(e15, rec15))
+    rr = l_many([(1e4, 3.0 / 7.0), (1e4, 3.0 / 7.0, 1.0 / 32768)])
+    d2, d1 = rr[(1e4, 3.0 / 7.0)]["dref"], rr[(1e4, 3.0 / 7.0, 1.0 / 32768)]["dref"]
+    ok["K15"] = wl <= 1.001 and w15 <= 2e-3 and d2 <= 0.6 * d1
+    print("(K15) 列 %d の制御体積の始めの質量 ÷ いちばん軽い質量 の最大 %.6f、C5 の形 P の記録との差 ÷ 値 %.1e、密度比 1e4・a = 3/7 の参照の列の差 %.2e → %.2e（d_ref）  %s" % (
+        LCOL, wl, w15, d1, d2, "当たり" if ok["K15"] else "外れ"))
     op = max(rL[0], rL[1]) / min(rL[0], rL[1])
     ok["S1 感度"] = op > 2.0
     print("(S1 感度) a = 2/3・密度比 1e3・擾乱 L の形 P の開き %.2f  %s" % (op, "当たり" if ok["S1 感度"] else "外れ"))
@@ -758,6 +832,16 @@ def measure_asplit():
             print("    %-10s｜誤差 %s｜次数（1/4→1/16）%s%s" % (nm, "・".join("%.3e%s" % (x, "*" if x < 3.0 * dr else "") for x in e), od, wd if nm == "形 P" else ""), flush=True)
 
 
+def measure_lsplit3():
+    """測るだけ（段 6。読み方 (モ)）：擾乱が軽い制御体積の上（列 14）・事象がステップの中（帯の位置 k/7 の 6 つの 2 乗平均）。密度比 1e3。形 P／等分 8／事象だけ／案 A δ = 1・1/2。"""
+    l_table(1e3)
+
+
+def measure_lsplit4():
+    """測るだけ（段 6。読み方 (モ)）：同じ形を、密度比 1e4 で（参照 C = 1/65536）。"""
+    l_table(1e4)
+
+
 def measure_count():
     """測るだけ（177.3 節。読み方 (タ)）：事象が 1 ステップに N_e 個・等間隔（θ_i = (i + ½)/N_e）で、制御体積 i の質量が `1`（θ < θ_i）・`1 + a(θ − θ_i)`（θ ≥ θ_i）の時の、
     案 A の切り方（事象を端に入れる・δ = 1）の小区間の数。a = 250。式 `N_e log₂(1 + a/N_e) + N_e` との比。並べる物：等分で同じ細かさ（`a ÷ ln 2`）。"""
@@ -779,4 +863,4 @@ def measure_count():
 
 
 if __name__ == "__main__":
-    entry12(tools, main, {"cmid": measure_cmid, "mine": measure_mine, "aoff": measure_aoff, "pia": measure_pia, "count": measure_count, "aphase": measure_aphase, "esplit": measure_esplit, "asplit": measure_asplit}, PRED, TOOLS, __file__)
+    entry12(tools, main, {"cmid": measure_cmid, "mine": measure_mine, "aoff": measure_aoff, "pia": measure_pia, "count": measure_count, "aphase": measure_aphase, "esplit": measure_esplit, "asplit": measure_asplit, "lsplit3": measure_lsplit3, "lsplit4": measure_lsplit4}, PRED, TOOLS, __file__)
