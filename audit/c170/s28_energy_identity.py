@@ -9,7 +9,6 @@ for f in range(n):
     T[R,L]+=F[f]*(1-s[f]); T[R,R]+=F[f]*s[f]       # 入る
     T[L,L]-=F[f]*(1-s[f]); T[L,R]-=F[f]*s[f]       # 出る
 Mdot=np.array([F[i]-F[(i+1)%n] for i in range(n)])   # ṁ_i = 入る − 出る
-lhs=u@(T@u)-0.5*u@(Mdot*u)                            # dE/dt = uᵀ T u − ½ uᵀ Ṁ u （E=½ uᵀ M u、(M u)'=T u）
+lhs=np.dot(u,np.matmul(T,u))-0.5*np.dot(u,Mdot*u)                            # dE/dt = uᵀ T u − ½ uᵀ Ṁ u （E=½ uᵀ M u、(M u)'=T u）
 rhs=sum(F[f]*(u[f]-u[(f-1)%n])*(((1-s[f])*u[(f-1)%n]+s[f]*u[f])-0.5*(u[f]+u[(f-1)%n])) for f in range(n))
 print("dE/dt 行列から %.12e  式から %.12e  差 %.1e"%(lhs,rhs,abs(lhs-rhs)))
-print("s=1/2（平均）：", u@(np.where(True,1,1)*0)) if False else None
