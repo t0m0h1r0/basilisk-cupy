@@ -41,7 +41,10 @@
        `d_ref` を印字。〔2 つ目の版で見えた事（両端 12 の列の差）も、記録として印字する：当たり外れには入れない。〕
   (K6) C の切り方：両端 q の小区間の数が 2q − 2、幅の最小が 2^{−(q−1)}、左右が対称（q = 2〜14）。
   (K7)〔段 2〕式 (E2′)（177.3 節）：乱数の系（制御体積 10・拘束 4・S ＝ 3 つ・`N` は対角で、成分ごとに別の値）で、(i) `𝒫 = 𝒫_ref − 𝒫_ref E N(I + KN)⁻¹Eᵀ𝒫_ref`、
-       (ii) `Eᵀ𝒫 Q = (I + KN)⁻¹Eᵀ𝒫_ref Q` の差 ÷ 大きさ ≤ 1e-10（20 組）。既知の違反：`(I + KN)⁻¹` を `(I + diag(K)N)⁻¹` に替えると ≥ 1e-3。
+       (ii) `Eᵀ𝒫 Q = (I + KN)⁻¹Eᵀ𝒫_ref Q` の差 ÷ 大きさ ≤ 1e-10（20 組）。既知の違反：`(I + KN)⁻¹` を `(I + diag(K)N)⁻¹` に替えると、差の最大（20 組）が 1e-2 以上
+       （物差しが、K の非対角を見る事の確かめ：1 組でも見えれば足りる。見積もり：K の非対角 ÷ 対角は `1/√n` の程度、`KN` は 1 を超える組が在るので、差は 1 の程度の組が在る）。
+       〔記録：段 2 の最初の版（commit 5c43ec6）は、違反の線を「20 組の最小 ≥ 1e-3」と置いて外れた（最小 8.5e-04。恒等式の側は 2.2e-14 で合っていた）。乱数の組の最小は、`N` が小さく出た組で
+       幾らでも小さくなる：見積もりなしに置いた線の誤り（D。この台本で 2 回目）。読む行・測るだけの行 `pia`・`count` は、流していない。外れた数を見た後の直し（開示）。〕
   (S1 感度) (2) の物差しが、位相の散りを見る：a = 2/3・密度比 1e3・擾乱 L の形 P の開きが 2.0 より大きい。
   (S2 感度) 質量を入れない射影（`482_127` の `Rbad`）の 1 ステップのノルム − 1 ≥ 1e-3。
 見込み：P1（補題 176-1：事象を端に入れた切り方でも、1 ステップは質量のノルムを増やさない）。ほかは測るだけの行（`cmid`・`mine`・`aoff`）：上の読み方で読む。
@@ -367,7 +370,7 @@ def tools():
         good = good and len(dt) == 2 * q - 2 and abs(dt.min() - 2.0 ** (-(q - 1))) <= 1e-15 and float(np.abs(dt - dt[::-1]).max()) <= 1e-15
     ok["K6"] = bool(good)
     print("(K6) C の切り方：小区間の数 2q − 2・幅の最小 2^{−(q−1)}・左右対称（q = 2〜14）  %s" % ("当たり" if good else "外れ"))
-    w, wb = 0.0, np.inf
+    w, wb, wmax = 0.0, np.inf, 0.0
     for sd in range(20):
         rng = np.random.default_rng(700 + sd)
         n, nc, idx = 10, 4, [1, 4, 7]
@@ -383,9 +386,10 @@ def tools():
         Q = rng.standard_normal(n)
         A_ = np.linalg.inv(np.eye(3) + K @ Nd)
         w = max(w, rel(Pr - Pr @ E @ Nd @ A_ @ E.T @ Pr, Pt), rel(A_ @ (E.T @ Pr @ Q), E.T @ Pt @ Q))
-        wb = min(wb, rel(np.linalg.inv(np.eye(3) + np.diag(np.diag(K)) @ Nd) @ (E.T @ Pr @ Q), E.T @ Pt @ Q))
-    ok["K7"] = w <= 1e-10 and wb >= 1e-3
-    print("(K7) 式 (E2′)：差 ÷ 大きさ の最大 %.1e（既知の違反〔K を対角だけに〕の最小 %.1e）  %s" % (w, wb, "当たり" if ok["K7"] else "外れ"))
+        vb = rel(np.linalg.inv(np.eye(3) + np.diag(np.diag(K)) @ Nd) @ (E.T @ Pr @ Q), E.T @ Pt @ Q)
+        wb, wmax = min(wb, vb), max(wmax, vb)
+    ok["K7"] = w <= 1e-10 and wmax >= 1e-2
+    print("(K7) 式 (E2′)：差 ÷ 大きさ の最大 %.1e（既知の違反〔K を対角だけに〕の差：最大 %.1e・最小 %.1e）  %s" % (w, wmax, wb, "当たり" if ok["K7"] else "外れ"))
     op = max(rL[0], rL[1]) / min(rL[0], rL[1])
     ok["S1 感度"] = op > 2.0
     print("(S1 感度) a = 2/3・密度比 1e3・擾乱 L の形 P の開き %.2f  %s" % (op, "当たり" if ok["S1 感度"] else "外れ"))
