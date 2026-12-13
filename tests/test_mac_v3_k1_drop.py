@@ -165,3 +165,36 @@ def test_dt_scale_halves_the_step():
         assert rb["run"]["steps"] >= 2 * ra["run"]["steps"] - 1
     finally:
         shutil.rmtree(d)
+
+
+def test_k3_cases_and_premise():
+    """E 7672995256 2: K-3's three cases on artificial pairs, the edges, and the premise."""
+    P1 = [0.0465, 0.0535, 0.0802, 0.229]
+    assert K.k3_case(P1, [0.0465, 0.04, 0.05, 0.05], 1.0, 0.5, True).startswith("時間の側")
+    assert K.k3_case(P1, [0.0465, 0.06, 0.09, 0.22], 1.0, 0.5, True).startswith("空間の側")
+    assert K.k3_case(P1, [0.0465, 0.05, 0.07, 0.14], 1.0, 0.5, True) == "どちらとも言えない"
+    assert K.k3_case(P1, [0.0465, 0, 0, 0.5 * 0.229], 1.0, 0.5, True).startswith("時間の側")      # P3 = 0.5 P1 is inside
+    assert K.k3_case(P1, [0.0465, 0, 0, 0.7 * 0.229], 1.0, 0.5, True).startswith("空間の側")      # 0.7 is inside
+    for args in ((1.0, 0.6, True), (1.0, 0.5, False)):
+        assert K.k3_case(P1, [0.0465, 0.04, 0.05, 0.05], *args).endswith("（始めの状態が違う）")
+    assert K.k3_case(P1, [0.1, 0.04, 0.05, 0.05], 1.0, 0.5, True).endswith("（始めの状態が違う）")  # first ratio 2.15
+    assert (K.K3_T_END, K.K3_DT_SCALE) == (20.0, 0.5) and K.K3_LINES == {"time": 0.5, "space": 0.7, "first": (0.5, 1.5)}
+
+
+def test_main_k3_with_a_k1_record():
+    """K-3's main writes the comparison against a K-1 record (a fake record with the same dt; reduced t_end)."""
+    import json
+    import os
+    import shutil
+    import tempfile
+    d = tempfile.mkdtemp()
+    try:
+        a = os.path.join(d, "k1.json")
+        assert K.main([a, "--no-tools", "--t-end", "0.05"]) == 0
+        k1 = json.load(open(a))
+        b = os.path.join(d, "k3.json")
+        assert K.main([b, "--no-tools", "--t-end", "0.05", "--dt-scale", "0.5", "--k1", a]) == 0
+        r = json.load(open(b))["k3"]
+        assert r["dt3"] == 0.5 * r["dt1"] == 0.5 * k1["run"]["dt"] and r["case"] and len(r["P3_over_P1"]) == len(r["P1"])
+    finally:
+        shutil.rmtree(d)
