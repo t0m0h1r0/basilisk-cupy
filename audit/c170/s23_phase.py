@@ -4,9 +4,9 @@ import numpy as np, sys, math
 import s16_graded as G, s14_own_band_model as M
 rho=float(sys.argv[1]); ic=sys.argv[2]; th=float(sys.argv[3])
 n0=np.linalg.norm(G.init_g(ic,rho)[0])
-def segs(t0,t1):
-    e=math.floor(t0)+1.0
-    return [(t0,e),(e,t1)] if t0+1e-12<e<t1-1e-12 else [(t0,t1)]
+def segs(t0,t1):   # 質量の折れ：v の制御体積は整数の τ、u の制御体積は半整数の τ（0.5 刻みの全て）
+    ks=[x/2.0 for x in range(int(math.floor(2*t0))+1,int(math.floor(2*t1))+2) if t0+1e-12<x/2.0<t1-1e-12]
+    pts=[t0]+ks+[t1]; return list(zip(pts[:-1],pts[1:]))
 def rule(ta,tb,delta):
     ma,mb=G.mass4(rho,ta),G.mass4(rho,tb); sl=(mb-ma)/(tb-ta); t=ta; b=[ta]
     while t<tb-1e-15:
