@@ -578,8 +578,9 @@ def main():
     worst = max(max(r["dE"]) for r in res.values())
     for mx, my in ((3, 1), (3, 0)):
         for ratio in (1e2, 1e3, 1e6):
-            w = max(max(r["dE"]) for k, r in res.items() if k[0] == mx and k[1] == my and k[2] == ratio)
-            print("    （%d, %d）・密度比 %-6g：エネルギーの増え ÷ 始めのエネルギー の最大 %+.2e（56 本）" % (mx, my, ratio, w), flush=True)
+            ws = [max(r["dE"]) for k, r in res.items() if k[0] == mx and k[1] == my and k[2] == ratio]
+            w = max(ws)
+            print("    （%d, %d）・密度比 %-6g：エネルギーの増え ÷ 始めのエネルギー の最大 %+.2e（%d 本）" % (mx, my, ratio, w, len(ws)), flush=True)   # 本数は数える（head aa8b266 までの印字「56 本」「32 本」は誤り：28 本・16 本）
     print("P1：エネルギーの増えの最大 %+.2e（線 1e-8）  %s" % (worst, "当たり" if worst <= 1e-8 else "外れ"))
     return {keys[0]: bool(worst <= 1e-8)}
 
