@@ -39,6 +39,16 @@
        〔見積もり（線ではない）：段 7 の差（1.5e-06 で鈍る）が床なら、案 A の Ploc の e は、C = 1/128〜1/256（2 次なら 1.3e-06・3e-07）で、そこに当たる：`p₂` は 1.7 を割る、と見ている。確かめていない。〕
   (ロ) 道具の行 T4（参照の列が収束：帯の位置 0・3/7、擾乱 L、C = 1/8192・1/16384・1/32768 の差の比 ≤ 0.6。見積もり：帯の位置 0 は 2 次＝ 0.25、3/7 は、事象が参照のステップの途中：0.5 前後）、
        T5（帯 ±4 の行の数が、±2 より多く、全てのセルより少ない）。取り直しは、しない。
+**段 8 の E の線（E の #482 7672995256 の 1 の (ア)。当て方は D の #482 7673020300：数を読む前に固定）：測るだけの行 `eline`**
+  升目：密度比 1e3・1e4 × 擾乱 L × 帯の位置 0（成立の升目）。並べるだけ：擾乱 S。`R_半` ＝ 形 Pπ（等分 1024 個・全体）の C = 2⁻¹⁰。`R_自` ＝ 案 A の Ploc（±2・δ = 1）の C = 2⁻¹⁰。
+  語 `word0`（帯の位置 0）：比 r1・r2 の `max ÷ min > 2.0` →「読めない（位相で散る）」、使う量が 1e-11 未満か非有限 →「読めない（退化）」、`min(r1, r2) ≥ 3.3` →「当たり」、他は「外れ」。
+  (ア-1) 自己の収束：(i) 逐次の差 d（C = 1/4・1/8・1/16・1/32）の比 d0/d1・d1/d2、(ii) `R_自` に対する誤差の比 E(1/4)/E(1/8)・E(1/8)/E(1/16)。両方が「当たり」の時だけ「当たり」。
+  (ア-2) 半離散の系への収束：`R_半` に対する誤差の比 E(1/4)/E(1/8)・E(1/8)/E(1/16) に `word0`。E(1/16)/E(1/32) は、並べるだけ。
+  (ア-3) 局所化の差：`δ_loc = ‖x_自(2⁻¹⁰) − x_半(2⁻¹⁰)‖ ≤ 0.1 × min(E_半(1/4), E_半(1/8), E_半(1/16))`。外れたら、(ア-2) は「読めない（局所化の差が、時間の誤差と同じ桁）」。
+  (ア) の成立：密度比 1e3・1e4 の擾乱 L で、(ア-1)(ア-2) が「当たり」、(ア-3) が通る。並べる形（語を付けるが、成立には入れない）：案 A の Pπ・等分 8 の Ploc（±2）。
+  道具の行（E の (a)(b)(c)）：T2e（(a)：帯 ＝ 全てのセルの Ploc ＝ 形 Pπ〔同じ切り方〕。線 `max(1e-9, 100 × 密度比 × 4n × ε)`）、T6（(b)：帯 ＝ 空の Ploc〔等分 8〕＝ 形 P〔帯の位置 0〕。同じ線）、
+  T7（(c)：等分の Ploc(8, 2) の逐次の差の比が、#518 の 94.3 節の記録〔密度比 100：L・0 3.66・3.56／S・0 3.97・3.99／L・2/3 3.94・3.46／S・2/3 3.94・3.98〕と 2 桁〔差 ≤ 0.05〕）。
+  **B への「通った」は、E の (ア) の成立と、D の (ル) の「通った」の、両方の時だけ。** 計算：`R_半` は、密度比ごとに 1 スレッドで 17 分ほど（2 本を並べる）。
 道具の行（`--tools`）
   (T1) 等分の時、この台本の `loc_gen` ＝ 既に在る `p_loc_g`（#518 の 94.1 節の式。小区間の質量・流束は、細かい刻みの模型から）：帯の位置 0・2/3、密度比 100、C = 1/4、q = 8・w = 2、全てのステップ
        （差 ÷ 大きさ ≤ 1e-9：見積もり：質量の式と模型の質量の差 1e-15 × 密度比 × 解きの条件）。
@@ -241,6 +251,49 @@ def many8(args):
         return dict(pool.imap_unordered(job8, args, chunksize=1))
 
 
+def word0(r1, r2, small=False):
+    """E の語（帯の位置 0 の升目：`prototypes/mac_v3/band_c1.py` の `word` の、a = 0 の枝）。"""
+    if small or not (math.isfinite(r1) and math.isfinite(r2)):
+        return "読めない（退化）"
+    op = max(r1, r2) / min(r1, r2)
+    if op > 2.0:
+        return "読めない（位相で散る：開き %.2f）" % op
+    return ("当たり" if min(r1, r2) >= 3.3 else "外れ") + "（最小 %.2f・開き %.2f）" % (min(r1, r2), op)
+
+
+CSE = (0.25, 0.125, 0.0625, 0.03125)
+EFORMS = (("案 A の Ploc（±2）", (False, "A", 1.0, 2)), ("案 A の Pπ（全体）", (True, "A", 1.0, 0)), ("等分 8 の Ploc（±2）", (False, "U", 8, 2)))
+
+
+def job9(arg):
+    kind, ratio = arg
+    ics = ("L", "S")
+    if kind == "half":                                                     # R_半：形 Pπ（等分 1024 個・全体）の C = 2⁻¹⁰
+        return arg, _run(M177.get_a(ratio, 2.0 ** -10, 0.0), ics, True, "U", 1024, 0)
+    out = {"self": _run(M177.get_a(ratio, 2.0 ** -10, 0.0), ics, False, "A", 1.0, 2)}     # R_自
+    M177._BA.clear()
+    for nm, (glob, kd, par, w) in EFORMS:
+        out[nm] = [_run(M177.get_a(ratio, C, 0.0), ics, glob, kd, par, w) for C in CSE]
+    return arg, out
+
+
+def many9(args):
+    import multiprocessing as mp
+    with mp.get_context("fork").Pool(min(4, len(args)), maxtasksperchild=1) as pool:
+        return dict(pool.imap_unordered(job9, args, chunksize=1))
+
+
+def seq_ratios(ratio, a, ic, glob, kind, par, w):
+    """逐次の差の比（C = 1/4・1/8・1/16・1/32）：d0/d1・d1/d2。"""
+    xs = []
+    for C in CSE:
+        B = M177.get_a(ratio, C, a)
+        x = _run(B, (ic,), glob, kind, par, w)[ic]
+        xs.append(B.Sb @ x)
+    d = [float(np.linalg.norm(xs[j] - xs[j + 1])) for j in range(3)]
+    return d[0] / d[1], d[1] / d[2]
+
+
 def many(args):
     import multiprocessing as mp
     with mp.get_context("fork").Pool(min(7, len(args)), maxtasksperchild=1) as pool:
@@ -261,6 +314,9 @@ TOOLS = {
     "T3": {"長さ": "N = 32、密度比 1e3、帯の位置 0、C = 1/4〜1/32、1 セル（参照 C = 1/8192）"},
     "T4": {"長さ": "N = 32、密度比 1e3、帯の位置 0・3/7、擾乱 L、C = 1/8192・1/16384・1/32768（中点則・小区間なし）"},
     "T5": {"長さ": "N = 32、帯の位置 0・3/7、C = 1/4、全てのステップ"},
+    "T2e": {"長さ": "N = 32、密度比 1e3・1e4、帯の位置 0、C = 1/4、全てのステップ"},
+    "T6": {"長さ": "N = 32、密度比 1e3・1e4、帯の位置 0、C = 1/4、等分 8、全てのステップ"},
+    "T7": {"長さ": "N = 32、密度比 100、帯の位置 0・2/3、擾乱 L・S、C = 1/4〜1/32"},
     "S1 感度": {"長さ": "N = 32、密度比 1e3、帯の位置 0、C = 1/4、最初のステップ"},
     "S2 感度": {"長さ": "N = 32、密度比 100、帯の位置 0、C = 1/4、全てのステップ"},
 }
@@ -326,6 +382,28 @@ def tools():
             okb = okb and n2 < n4 < 2 * B.n
     ok["T5"] = bool(okb)
     print("(T5) 帯 ±4 の行の数は、±2 より多く、全てのセルより少ない  %s" % ("当たり" if okb else "外れ"))
+    w2, w6, okl = 0.0, 0.0, True
+    for ratio in (1e3, 1e4):
+        line = max(1e-9, 100.0 * ratio * 4 * 32 * 2.220446049250313e-16)
+        B = M177.get_a(ratio, 0.25, 0.0)
+        for k in range(B.nc):
+            ths = M177.step_points(B, k, "A", 1.0)
+            Tg = M177.pi_gen(B, k, ths)
+            v2 = float(np.abs(loc_gen(B, k, ths, 16) - Tg).max() / np.abs(Tg).max())
+            Tp = PCS.P127.Step(B, k).parts("P")["T"]
+            v6 = float(np.abs(loc_gen(B, k, np.linspace(0.0, 1.0, 9), -1) - Tp).max() / np.abs(Tp).max())
+            w2, w6 = max(w2, v2 / line), max(w6, v6 / line)
+    ok["T2e"], ok["T6"] = w2 <= 1.0, w6 <= 1.0
+    print("(T2e) E の (a)：帯 ＝ 全てのセルの Ploc − 形 Pπ（案 A の切り方。密度比 1e3・1e4）：差 ÷ 線 の最大 %.1e  %s" % (w2, "当たり" if ok["T2e"] else "外れ"))
+    print("(T6) E の (b)：帯 ＝ 空の Ploc（等分 8）− 形 P（密度比 1e3・1e4）：差 ÷ 線 の最大 %.1e  %s" % (w6, "当たり" if ok["T6"] else "外れ"))
+    rec7 = {("L", 0.0): (3.66, 3.56), ("S", 0.0): (3.97, 3.99), ("L", 2.0 / 3.0): (3.94, 3.46), ("S", 2.0 / 3.0): (3.94, 3.98)}
+    w7, outs7 = 0.0, []
+    for (ic, a), v in rec7.items():
+        r1, r2 = seq_ratios(100.0, a, ic, False, "U", 8, 2)
+        w7 = max(w7, abs(r1 - v[0]), abs(r2 - v[1]))
+        outs7.append("%s・%.2f %.2f・%.2f" % (ic, a, r1, r2))
+    ok["T7"] = w7 <= 0.05
+    print("(T7) E の (c)：等分の Ploc(8, 2) の逐次の差の比（密度比 100）：%s（記録との差の最大 %.3f）  %s" % ("｜".join(outs7), w7, "当たり" if ok["T7"] else "外れ"))
     B = M177.get_a(1e3, 0.25, 0.0)
     ths = M177.step_points(B, 0, "A", 1.0)
     Tg = M177.pi_gen(B, 0, ths)
@@ -406,5 +484,36 @@ def measure_locf():
                 print("    %-18s｜誤差 %s｜%s｜刻みごとの次数 %s" % (nm, "・".join("%.3e%s" % (x, "*" if x < 3.0 * dr else "") for x in e), wd, pw), flush=True)
 
 
+def measure_eline():
+    """測るだけ（177.10 節。E の線：#482 7672995256 の 1 の (ア)）：帯の位置 0・密度比 1e3・1e4・擾乱 L（並べるだけ：S）。`R_半` ＝ 形 Pπ（等分 1024 個）の C = 2⁻¹⁰、`R_自` ＝ 案 A の Ploc の C = 2⁻¹⁰。
+    (ア-1) 自己の収束 (ア-2) 半離散の系への収束 (ア-3) 局所化の差。並べる形：案 A の Pπ・等分 8 の Ploc。"""
+    res = many9([("half", 1e3), ("half", 1e4), ("forms", 1e3), ("forms", 1e4)])
+    allok = True
+    for ratio in (1e3, 1e4):
+        xh, fr = res[("half", ratio)], res[("forms", ratio)]
+        for ic in ("L", "S"):
+            dloc = float(np.linalg.norm(fr["self"][ic] - xh[ic]))
+            print("密度比 %g・帯の位置 0・擾乱 %s%s｜δ_loc = ‖x_自(2⁻¹⁰) − x_半(2⁻¹⁰)‖ = %.3e" % (ratio, ic, "" if ic == "L" else "（並べるだけ）", dloc))
+            for nm, _f in EFORMS:
+                xs = fr[nm]
+                eh = [float(np.linalg.norm(x[ic] - xh[ic])) for x in xs]
+                es = [float(np.linalg.norm(x[ic] - fr["self"][ic])) for x in xs]
+                d = [float(np.linalg.norm(xs[j][ic] - xs[j + 1][ic])) for j in range(3)]
+                w1i = word0(d[0] / d[1], d[1] / d[2], min(d) < 1e-11)
+                w2 = word0(eh[0] / eh[1], eh[1] / eh[2], min(eh[:3]) < 1e-11)
+                line = "    %-16s｜(ア-2) R_半 への誤差 %s：比 %.2f・%.2f（・%.2f）：%s｜逐次の差の比 %.2f・%.2f：%s" % (
+                    nm, "・".join("%.3e" % x for x in eh), eh[0] / eh[1], eh[1] / eh[2], eh[2] / eh[3], w2, d[0] / d[1], d[1] / d[2], w1i)
+                if nm == EFORMS[0][0]:
+                    w1ii = word0(es[0] / es[1], es[1] / es[2], min(es[:3]) < 1e-11)
+                    lim = 0.1 * min(eh[:3])
+                    a3 = dloc <= lim
+                    line += "｜(ア-1)(ii) R_自 への誤差 %s：比 %.2f・%.2f（・%.2f）：%s｜(ア-3) δ_loc ÷ (0.1 × 誤差の最小 %.3e) = %.2f：%s（δ_loc ÷ E_半(1/32) = %.3f）" % (
+                        "・".join("%.3e" % x for x in es), es[0] / es[1], es[1] / es[2], es[2] / es[3], w1ii, lim, dloc / lim, "通る" if a3 else "外れ", dloc / eh[3])
+                    if ic == "L":
+                        allok = allok and w1i.startswith("当たり") and w1ii.startswith("当たり") and w2.startswith("当たり") and a3
+                print(line, flush=True)
+    print("E の (ア) の成立（密度比 1e3・1e4・擾乱 L：(ア-1)(i)(ii)・(ア-2) が当たり、(ア-3) が通る）：%s" % ("成立" if allok else "成立しない"))
+
+
 if __name__ == "__main__":
-    entry12(tools, main, {"loca": measure_loca, "locf": measure_locf}, PRED, TOOLS, __file__)
+    entry12(tools, main, {"loca": measure_loca, "locf": measure_locf, "eline": measure_eline}, PRED, TOOLS, __file__)
