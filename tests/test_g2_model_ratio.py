@@ -350,6 +350,36 @@ def test_t9_shift_back_map():
     assert not M.t9(P129)["ok"]
 
 
+def test_fixed_numbers_pinned():
+    """E #609 7666699382 Minor: the numbers fixed before the run are pinned here (a change of the script's constants
+    fails this test, not only the store's key)."""
+    assert M.T6_K == (6, 7, 8, 9, 10) and (M.QREF, M.QCHK) == (1024, 4096) and M.T2_Q == 256
+    assert M.LINES["t3"] == 0.1 and M.LINES["t1"] == 0.1 and M.LINES["t6"] == 0.02 and M.LINES["far_spread"] == 0.1
+    assert M.LINES["ulp_factor"] == 100.0 and M.LINES["eps_b"] == 0.40 and M.LINES["s_b"] == 0.1
+    assert M.QS == (1, 4, 16, 64, 256) and M.CS == tuple(2.0 ** -k for k in range(2, 11)) and M.CREF == 2.0 ** -10
+    assert M.CONFIGS == ((1e2, 4), (1e3, 4), (1e4, 4), (1e5, 4), (1e6, 4), (1e3, 2), (1e5, 2))
+
+
+def test_code_key_covers_d_files():
+    """E #609 Minor: the store's key changes when any of D's seven files changes (and when the files are the same,
+    it is the same)."""
+    d = tempfile.mkdtemp()
+    try:
+        for f in M.DFILES:
+            open(os.path.join(d, f), "w").write("x " + f)
+        k0 = M.code_key(d)
+        assert M.code_key(d) == k0
+        for f in M.DFILES:
+            p = os.path.join(d, f)
+            old = open(p).read()
+            open(p, "w").write(old + " ")
+            assert M.code_key(d) != k0, f
+            open(p, "w").write(old)
+        assert M.code_key(d) == k0
+    finally:
+        shutil.rmtree(d)
+
+
 def test_main_end_to_end_writes_record(monkeypatch):
     """main from the tool rows to the record files (the 12-13 run failed at json.dump of the T8 probe arrays): rows from
     the real Model.rows on a fake march, every file written and read back as JSON."""
