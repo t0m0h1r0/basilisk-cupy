@@ -1,0 +1,414 @@
+"""#482 順 177（B の突き合わせ 7670365286。ユーザーの指示その 119。行：G2・G7）：(1) C の中間の案（#482 7670081274：中点則の小区間を、折れの両側へ 2 倍ずつ寄せる）の、D の模型での確かめと、
+順 176 の「歪対称の側は届かない」の読み直し。(2) 事象がステップの途中に在る配置（帯の位置 a ≠ 0）での、案 A の測り。`design/482_177_cross_check.md`。門つき（`_template.entry12`）。
+**方式（同一性）**：流すのは、既に在る帯の並進の模型（N = 32・粘性 0・平らで格子にそろう向きの帯。`482_125`〜`482_128`・`482_c_band_book_spec`・`482_176` の部品を呼ぶ。格子・質量・発散は、試作の MAC・VOF を読んだ物）。
+  **CCD ではない・CCD から導いた作用素でもない。試作のソルバーの結果ではない。** 採用の提案ではない。凍結した形には入っていない。散逸は足していない。
+(1) の形：中点則（定理 172-1 の形：`482_176` の `band_mid`。拘束つき・終わりに射影）。切り方：無し／等分 q／**C の切り方「両端 q」**（ステップ [0, 1] を、0・2^{−(q−1)}・…・1/4・1/2 と、終わりから対称に：小区間は 2q − 2 個。
+  q = 1 は無し）／D の切り方（質量の割合 δ：`482_176` の `partition`）。運ぶ値：両側の平均（θ = 0）と、提供側（θ = 1）。
+  **物差し（順 176 と違う所）**：誤差 ＝ 帯が 1 セル進んだ時刻の解と、**共通の参照**（同じ形・両端 12・C = 1/64）との差（質量のノルム ÷ 始めのノルム）。刻みごとの参照・逐次の差の比は、使わない。
+(2) の形：案 A（形 Pπ の小区間を、質量の割合で切る）を、帯の位置 a = 2/3 に。**切り方に、事象の時刻（帯の縁が格子の面を通る時刻：幾何から分かる）を端として入れ、その両側の区間ごとに、質量の割合 δ で切る。**
+  小区間の質量は、帯の位置の式から（体積率は、帯の縁の位置の区分的な 1 次式）。小区間の流束は、質量の差の積み上げ（`BandF.flux` と同じ作り）。
+**読み方・打ち切りの条件（流す前に固定）**
+  (サ) C の案の再現：密度比 1e3・擾乱 S・両側の平均で、両端 8 の誤差が、(i) 1 ステップの小区間の数が同じか多い等分 16 の誤差の 1/10 以下（C = 1/4）、(ii) C = 1/4 → 1/16 の次数
+       （`log₂(誤差(1/4) ÷ 誤差(1/16)) ÷ 2`）が 1.5 以上、の両方なら「C の数の形を、D の模型で再現した」。どちらかが外れたら「再現しない」と書いて、違いを並べる。
+  (シ) 順 176 の読み直し：同じ物差しで、案 C（質量の割合 δ = 1/2・両側の平均・密度比 1e3）の次数（同じ定義）が、擾乱 S・L の両方で 1.5 以上なら、「順 176 の『実用の刻みで 2 次とは言わない』は、
+       物差し（刻みごとの参照・逐次の差の比）の側の限りだった」と書いて、順 176 の文を直す。片方でも 1.5 未満なら、その擾乱について、順 176 の語のまま。
+  (ス) (2)：a = 2/3・密度比 10・100・1e3 × 擾乱 L・S の 6 升目（C = 1/4 → 1/32 の逐次の差の比 2 つ。E の語：開き ＝ 大きい方 ÷ 小さい方 > 2.0 は「読めない（位相で散る）」、
+       開き ≤ 2.0 なら相乗平均 ≥ 3.3 で「当たり」）で、案 A（事象を端に・δ = 1/2）に「読めない」か「外れ」が 1 つでも出たら：「事象がステップの途中に在る配置で、案 A が保つ」とは言わない（出た升目を書く）。
+  (セ) 見込み P1（(2) の形の 1 ステップのノルム）が外れたら：補題 176-1 の延ばし方か台本の誤り。(2) の結論は出さない。
+道具の行（`--tools`）
+  (K1) 質量の式：帯の位置の式から作った質量が、模型の `mass(k)`（試作の輸送で進めた体積率から）と、a = 0・2/3、C = 1/4・1/16、全ての k で一致（差 ÷ 大きさ ≤ 1e-12）。
+       事象の位相の既知の答え（#518 の 94.2 節）：a = 2/3 で、C = 1/4・1/8・1/16・1/32 の、事象の在るステップの中の位相が 0.3333・0.6667・0.3333・0.6667。
+  (K2) 流束：質量の式から作った 1 ステップの流束が、模型の `flux(k)` と一致（≤ 1e-12）。事象で分けた 2 つの区間の流束の和 ＝ 1 ステップの流束（≤ 1e-12）。
+  (K3) (2) の写像：a = 0 で、小区間を等分 4 個にした時、`482_176` の `band_pi`（等分 4）と同じ（差 ≤ 1e-10）。小区間 1 個なら、形 P（`482_127` の `Step.parts("P")`）と同じ（a = 0・2/3。≤ 1e-10）。
+  (K4) 記録の再現（#518 の 94.3 節）：a = 2/3 の形 P の逐次の差の比が、密度比 1e3・擾乱 L で 1.69・8.62、擾乱 S で 3.59・2.36（±0.02）。
+  (K5 参照) (1) の参照：両端 12・C = 1/64 と、両端 14・C = 1/32 の差（密度比 1e3、擾乱 S・L、両側の平均・提供側）を印字し、擾乱 S・両側の平均で ≤ 1e-6。
+  (K6) C の切り方：両端 q の小区間の数が 2q − 2、幅の最小が 2^{−(q−1)}、左右が対称（q = 2〜14）。
+  (S1 感度) (2) の物差しが、位相の散りを見る：a = 2/3・密度比 1e3・擾乱 L の形 P の開きが 2.0 より大きい。
+  (S2 感度) 質量を入れない射影（`482_127` の `Rbad`）の 1 ステップのノルム − 1 ≥ 1e-3。
+見込み：P1（補題 176-1：事象を端に入れた切り方でも、1 ステップは質量のノルムを増やさない）。ほかは測るだけの行（`cmid`・`mine`・`aoff`）：上の読み方で読む。
+"""
+from __future__ import annotations
+
+import importlib.util
+import math
+import os
+import sys
+
+for _v in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_v, "2")
+
+import numpy as np  # noqa: E402
+
+_here = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, _here)
+sys.path.insert(0, os.path.dirname(os.path.dirname(_here)))
+from _template import entry12  # noqa: E402
+
+
+def _load(name, fn):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(_here, fn))
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+P176 = _load("p176_177", "482_176_next_time_form.py")
+_PC = None
+
+
+def pc():
+    global _PC
+    if _PC is None:
+        _PC = _load("pc_177", "482_c_band_book_spec.py")
+    return _PC
+
+
+partition, uniform, rel = P176.partition, P176.uniform, P176.rel
+CS = (0.25, 0.125, 0.0625, 0.03125)
+
+
+# ---------------------------------------------------------------- (1) 中点則の切り方
+def both(q):
+    """C の切り方：0・2^{−(q−1)}・…・1/4・1/2 と、終わりから対称に。q = 1 は小区間 1 個。"""
+    if q <= 1:
+        return np.array([0.0, 1.0])
+    left = [0.0] + [2.0 ** (-j) for j in range(q - 1, 0, -1)]              # 0, 2^{-(q-1)}, …, 1/2
+    right = [1.0 - x for x in left[:-1]][::-1]                             # 1 − 1/4, …, 1 − 2^{-(q-1)}, 1
+    return np.array(left + right)
+
+
+def mid_ths(B, k, form, par):
+    if form == "U":
+        return uniform(par)
+    if form == "T":
+        return both(par)
+    return partition(B.mass(k), B.mass(k + 1), par)
+
+
+_MS = {}
+
+
+def mid_sol(ratio, C, ic, theta, form, par):
+    key = (ratio, C, ic, theta, form, par)
+    if key not in _MS:
+        B = P176.band_get(ratio, C)
+        g = np.sqrt(B.mass(0)) * B.x0(ic)
+        n0 = float(np.linalg.norm(g))
+        cnt = 0
+        for k in range(B.nc):
+            ths = mid_ths(B, k, form, par)
+            cnt += len(ths) - 1
+            g = P176.band_mid(B, k, ths, theta) @ g
+        _MS[key] = (B.Sb @ g / n0, cnt / B.nc)
+    return _MS[key]
+
+
+def ref_sol(ratio, ic, theta):
+    return mid_sol(ratio, 1.0 / 64, ic, theta, "T", 12)[0]
+
+
+def order(e):
+    """C = 1/4 → 1/16 の次数。"""
+    return math.log(e[0] / e[2]) / (2.0 * math.log(2.0)) if min(e[0], e[2]) > 0 else float("nan")
+
+
+# ---------------------------------------------------------------- (2) 帯の位置 a の在る模型
+def mass_at(B, tau):
+    """帯の位置の式から：時刻 tau（ステップの数。実数）の質量（4n）。体積率は、帯 [n/8 + a + C tau, 3n/8 + a + C tau) の、セルごとの重なり。"""
+    n = B.n
+    a = getattr(B, "a", 0.0)
+    pos = a + B.C * tau
+    i = np.arange(n)
+    lo, hi = n / 8 + pos, 3 * n / 8 + pos
+    col = np.clip(np.minimum(i + 1.0, hi) - np.maximum(i + 0.0, lo), 0.0, 1.0)
+    col = col + np.clip(np.minimum(i + 1.0 + n, hi) - np.maximum(i + 0.0 + n, lo), 0.0, 1.0)      # 周期のまたぎ（この配置では 0）
+    mu, mv = B.md.g.face_mass(col[:, None] * np.ones((n, n)))
+    return np.concatenate([mu[:, 0], mu[:, 0], mv[:, 0], mv[:, 0]])
+
+
+def events(B, k):
+    """ステップ k の中の事象（帯の縁が、セルの面を通る時刻）の位相 θ ∈ (0, 1) の並び。"""
+    a = getattr(B, "a", 0.0)
+    p0, p1 = a + B.C * k, a + B.C * (k + 1)
+    out = []
+    j = math.floor(p0 + 1e-12) + 1
+    while j < p1 - 1e-12:
+        out.append((j - p0) / (p1 - p0))
+        j += 1
+    return [t for t in out if 1e-12 < t < 1.0 - 1e-12]
+
+
+def flux_between(B, ma, mb, w):
+    """質量 ma → mb（幅 w：ステップの割合）の間の流束。`BandF.flux` と同じ作り（軽い相の奥の面の流束 ＝ w × C × 質量、あとは質量の差の積み上げ）。"""
+    n = B.n
+    F = np.zeros(4 * n)
+    i0 = (3 * n) // 4
+    for b in range(4):
+        a0, b0 = ma[b * n:(b + 1) * n], mb[b * n:(b + 1) * n]
+        Fb = np.zeros(n)
+        Fb[i0] = w * B.C * a0[i0]
+        for j in range(1, n):
+            i = (i0 + j) % n
+            Fb[i] = Fb[(i - 1) % n] + a0[i] - b0[i]
+        F[b * n:(b + 1) * n] = Fb
+    return F
+
+
+def step_points(B, k, form, par):
+    """1 ステップの小区間の端（θ の並び）。form："1"（小区間 1 個）・"U"（等分 par 個：事象を見ない）・"A"（案 A：事象を端に入れ、区間ごとに質量の割合 par で切る）。"""
+    if form == "1":
+        return np.array([0.0, 1.0])
+    if form == "U":
+        return uniform(par)
+    knots = [0.0] + events(B, k) + [1.0]
+    pts = [0.0]
+    for i in range(len(knots) - 1):
+        ta, tb = knots[i], knots[i + 1]
+        loc = partition(mass_at(B, k + ta), mass_at(B, k + tb), par)
+        pts += [ta + (tb - ta) * x for x in loc[1:]]
+    return np.array(pts)
+
+
+def pi_gen(B, k, ths):
+    """形 Pπ の 1 ステップ（小区間の端 ths。質量は帯の位置の式から、流束は質量の差から）。返す：T（u₁ = T u₀）。`482_176` の `band_pi` の、質量が 1 ステップの 1 次式でない版。"""
+    P = P176.p128()
+    st = P.P127.Step(B, k)
+    Z, R, nz = st.Z, st.R, 4 * st.n
+    Uu, Uc = np.eye(nz), np.zeros((nz, nz))
+    Au, Ac = np.zeros((nz, nz)), np.zeros((nz, nz))
+    Fsum = np.zeros(nz)
+    for j in range(len(ths) - 1):
+        w = ths[j + 1] - ths[j]
+        mj, mn = mass_at(B, k + ths[j]), mass_at(B, k + ths[j + 1])
+        F = flux_between(B, mj, mn, w)
+        Fin = R @ F
+        Fsum += F
+        W, _W2, X = P.coef(mj, mn, Fin, F)
+        K = (Z.T / X[None, :]) @ Z
+        Yu = np.linalg.solve(K, Z.T * (W / X)[None, :])
+        Yc = np.linalg.solve(K, Z.T * ((1.0 - W) / X)[None, :])
+        Vu, Vc = Z @ Yu @ Uu, Z @ (Yu @ Uc + Yc)
+        # 入る値：上流の渡す値の、流束で重みを付けた時間平均（94.1 節：小区間ごとに流束が違う時の、保存の為の形）。Au・Ac は「流束 × 渡す値」の和として持つ
+        Au += F[:, None] * Vu
+        Ac += F[:, None] * Vc
+        Pj = Z @ np.linalg.solve((Z.T * mn[None, :]) @ Z, Z.T)
+        Uu, Uc = (Pj @ (mj[:, None] * Uu - F[:, None] * Vu), Pj @ (mj[:, None] * Uc + np.diag(Fin) - F[:, None] * Vc))
+    Au, Ac = Au / Fsum[:, None], Ac / Fsum[:, None]                        # 制御体積ごとの、流束の重みの時間平均
+    Cm = R @ np.linalg.solve(np.eye(nz) - Ac @ R, Au)                      # c = R（流束の重みの平均）
+    return Uu + Uc @ Cm
+
+
+_BA = {}
+
+
+def get_a(ratio, C, a):
+    key = (ratio, C, a)
+    if key not in _BA:
+        _BA[key] = pc().BandA(32, ratio, 4, C, a)
+    return _BA[key]
+
+
+def a_gmap(B, k, form, par):
+    s0, s1 = np.sqrt(B.mass(k)), np.sqrt(B.mass(k + 1))
+    return s1[:, None] * pi_gen(B, k, step_points(B, k, form, par)) / s0[None, :]
+
+
+_AS = {}
+
+
+def a_sol(ratio, C, a, ic, form, par):
+    key = (ratio, C, a, ic, form, par)
+    if key not in _AS:
+        B = get_a(ratio, C, a)
+        g = np.sqrt(B.mass(0)) * B.x0(ic)
+        n0 = float(np.linalg.norm(g))
+        cnt = 0
+        for k in range(B.nc):
+            cnt += len(step_points(B, k, form, par)) - 1
+            g = a_gmap(B, k, form, par) @ g
+        _AS[key] = (B.Sb @ g / n0, cnt / B.nc)
+    return _AS[key]
+
+
+def a_ratios(ratio, a, ic, form, par):
+    xs = [a_sol(ratio, C, a, ic, form, par)[0] for C in CS]
+    d = [float(np.linalg.norm(xs[j] - xs[j + 1])) for j in range(3)]
+    return d[0] / d[1], d[1] / d[2], d
+
+
+def word(r1, r2):
+    """E の語（a ≠ 0 の升目：#145 7467077018）。"""
+    op = max(r1, r2) / min(r1, r2)
+    if op > 2.0:
+        return "読めない（開き %.2f）" % op
+    return ("当たり" if math.sqrt(r1 * r2) >= 3.3 else "外れ") + "（相乗平均 %.2f・開き %.2f）" % (math.sqrt(r1 * r2), op)
+
+
+def a_norm(ratio, C, a, form, par):
+    B = get_a(ratio, C, a)
+    return max(float(np.linalg.norm(a_gmap(B, k, form, par), 2)) for k in range(B.nc))
+
+
+TOOLS = {
+    "K1": {"長さ": "N = 32、密度比 100、a = 0・2/3、C = 1/4・1/16、全てのステップ（質量）。C = 1/4〜1/32（位相）"},
+    "K2": {"長さ": "N = 32、密度比 100、a = 0・2/3、C = 1/4、全てのステップ"},
+    "K3": {"長さ": "N = 32、密度比 100、a = 0・2/3、C = 1/4、全てのステップ（写像）"},
+    "K4": {"長さ": "N = 32、密度比 1e3、a = 2/3、C = 1/4〜1/32、1 セル"},
+    "K5 参照": {"長さ": "N = 32、密度比 1e3、a = 0、C = 1/32・1/64、1 セル"},
+    "K6": {"長さ": "該当しない：切り方の数え上げ"},
+    "S1 感度": {"長さ": "N = 32、密度比 1e3、a = 2/3、C = 1/4〜1/32、1 セル"},
+    "S2 感度": {"長さ": "N = 32、密度比 100、C = 1/4、全てのステップ"},
+}
+
+TA = "帯の並進の模型（拘束つき・提供側・帯の位置 a = 2/3。形 Pπ の小区間を、事象を端に入れて、質量の割合で切った形）"
+
+PRED = {
+    "P1（順 176 の補題 176-1：小区間の端は何でもよい）事象を端に入れた切り方の案 A（帯の位置 a = 2/3。小区間ごとに流束が違う：入る値は、流束の重みの時間平均）の 1 ステップは、質量のノルムを増やさない": {
+        "線": "帯の模型（N = 32・a = 2/3）・密度比 10・1e3・1e6 × C = 1/4・1/16 × δ = 1・1/2、全てのステップ：g の上の写像の 2 ノルム − 1 が、丸めの線 `max(1e-9, 100 × 密度比 × 4n × ε)` 以下",
+        "見積もり": "補題 176-1（小区間の端は何でもよい）と、補題 129-1 の型（小区間ごとに流束が違う時は、入る値を、流束で重みを付けた時間平均にすれば、Jensen が流束の重みで成り立つ）",
+        "感度": "S2 感度",
+        "時刻": "該当しない（1 ステップの写像）",
+        "退化": "無い",
+        "床": "該当しない：補題の不等式の確かめ",
+        "型": [TA],
+        "固定": {"配置": "Y7 の型（帯の幅 N/4・U = (1, 0)・周期・平らな帯）", "格子": "N = 32", "波数": "m = 4", "帯の位置": "a = 2/3", "運ぶ値": "提供側"},
+        "軸": {"密度比": [10.0, 1e6], "δ": [0.5, 1.0]},
+        "最小": {TA: "該当しない：見積もりではなく、補題（収支の式）"},
+        "参照": "無い：ノルムそのもの（参照の解を使わない）",
+        "切り方": "無い：全ての成分の 2 ノルム",
+    },
+}
+
+
+def tools():
+    ok = {}
+    w = 0.0
+    for a in (0.0, 2.0 / 3.0):
+        for C in (0.25, 0.0625):
+            B = get_a(100.0, C, a)
+            w = max(w, max(rel(mass_at(B, float(k)), B.mass(k)) for k in range(B.nc + 1)))
+    ph = []
+    for C in CS:
+        B = get_a(100.0, C, 2.0 / 3.0)
+        ev = [e for k in range(B.nc) for e in events(B, k)]
+        ph.append(ev[0] if len(ev) == 1 else float("nan"))
+    okp = all(abs(p - q) <= 1e-9 for p, q in zip(ph, (1.0 / 3, 2.0 / 3, 1.0 / 3, 2.0 / 3)))
+    ok["K1"] = w <= 1e-12 and okp
+    print("(K1) 質量の式 − 模型の質量：%.1e。a = 2/3 の事象の位相（C = 1/4〜1/32）：%s  %s" % (w, "・".join("%.4f" % p for p in ph), "当たり" if ok["K1"] else "外れ"))
+    w, w2 = 0.0, 0.0
+    for a in (0.0, 2.0 / 3.0):
+        B = get_a(100.0, 0.25, a)
+        for k in range(B.nc):
+            Fk = flux_between(B, mass_at(B, float(k)), mass_at(B, k + 1.0), 1.0)
+            w = max(w, rel(Fk, B.flux(k)))
+            for e in events(B, k):
+                Fa = flux_between(B, mass_at(B, float(k)), mass_at(B, k + e), e)
+                Fb = flux_between(B, mass_at(B, k + e), mass_at(B, k + 1.0), 1.0 - e)
+                w2 = max(w2, rel(Fa + Fb, Fk))
+    ok["K2"] = w <= 1e-12 and w2 <= 1e-12
+    print("(K2) 流束：質量の式から − 模型の流束 %.1e、事象で分けた 2 つの和 − 1 ステップ %.1e  %s" % (w, w2, "当たり" if ok["K2"] else "外れ"))
+    P = P176.p128()
+    B0 = get_a(100.0, 0.25, 0.0)
+    w = max(rel(pi_gen(B0, k, uniform(4)), P176.band_pi(B0, k, uniform(4))) for k in range(B0.nc))
+    w2 = 0.0
+    for a in (0.0, 2.0 / 3.0):
+        B = get_a(100.0, 0.25, a)
+        w2 = max(w2, max(rel(pi_gen(B, k, uniform(1)), P.P127.Step(B, k).parts("P")["T"]) for k in range(B.nc)))
+    ok["K3"] = w <= 1e-10 and w2 <= 1e-10
+    print("(K3) 写像：等分 4（a = 0）− `482_176` の `band_pi` %.1e、小区間 1 個 − 形 P（a = 0・2/3）%.1e  %s" % (w, w2, "当たり" if ok["K3"] else "外れ"))
+    rL = a_ratios(1e3, 2.0 / 3.0, "L", "1", None)
+    rS = a_ratios(1e3, 2.0 / 3.0, "S", "1", None)
+    ok["K4"] = abs(rL[0] - 1.69) <= 0.02 and abs(rL[1] - 8.62) <= 0.02 and abs(rS[0] - 3.59) <= 0.02 and abs(rS[1] - 2.36) <= 0.02
+    print("(K4) a = 2/3 の形 P の比（密度比 1e3）：擾乱 L %.2f・%.2f（記録 1.69・8.62）、擾乱 S %.2f・%.2f（記録 3.59・2.36）  %s" % (rL[0], rL[1], rS[0], rS[1], "当たり" if ok["K4"] else "外れ"))
+    out = []
+    for th in (0.0, 1.0):
+        for ic in ("S", "L"):
+            d = float(np.linalg.norm(ref_sol(1e3, ic, th) - mid_sol(1e3, 1.0 / 32, ic, th, "T", 14)[0]))
+            out.append((th, ic, d))
+    dS = [d for th, ic, d in out if th == 0.0 and ic == "S"][0]
+    ok["K5 参照"] = dS <= 1e-6
+    print("(K5 参照) 両端 12・C = 1/64 と、両端 14・C = 1/32 の差：%s  %s" % ("｜".join("%s・%s %.2e" % ("両側の平均" if th == 0.0 else "提供側", ic, d) for th, ic, d in out), "当たり" if ok["K5 参照"] else "外れ"))
+    good = True
+    for q in range(2, 15):
+        t = both(q)
+        dt = np.diff(t)
+        good = good and len(dt) == 2 * q - 2 and abs(dt.min() - 2.0 ** (-(q - 1))) <= 1e-15 and float(np.abs(dt - dt[::-1]).max()) <= 1e-15
+    ok["K6"] = bool(good)
+    print("(K6) C の切り方：小区間の数 2q − 2・幅の最小 2^{−(q−1)}・左右対称（q = 2〜14）  %s" % ("当たり" if good else "外れ"))
+    op = max(rL[0], rL[1]) / min(rL[0], rL[1])
+    ok["S1 感度"] = op > 2.0
+    print("(S1 感度) a = 2/3・密度比 1e3・擾乱 L の形 P の開き %.2f  %s" % (op, "当たり" if ok["S1 感度"] else "外れ"))
+    v = P176.band_norm(100.0, 0.25, "Rbad") - 1.0
+    ok["S2 感度"] = v >= 1e-3
+    print("(S2 感度) 質量を入れない射影の 1 ステップのノルム − 1 = %+.3e  %s" % (v, "当たり" if ok["S2 感度"] else "外れ"))
+    return ok
+
+
+def main():
+    keys = list(PRED)
+    P = P176.p128()
+    bad, worst = 0, -1.0
+    for ratio in (10.0, 1e3, 1e6):
+        for C in (0.25, 0.0625):
+            for dl in (1.0, 0.5):
+                v = a_norm(ratio, C, 2.0 / 3.0, "A", dl) - 1.0
+                line = P.tol(ratio)
+                worst = max(worst, v / line)
+                bad += int(v > line)
+                print("    密度比 %-6g C = %-7g δ = %-4g：ノルム − 1 = %+.2e（線 %.1e）" % (ratio, C, dl, v, line), flush=True)
+    print("P1：事象を端に入れた案 A（a = 2/3）のノルム − 1 が線以下（線に対する比の最大 %.2e）  %s" % (worst, "当たり" if bad == 0 else "外れ"))
+    return {keys[0]: bad == 0}
+
+
+def _mid_rows(ratio, theta, ic, forms):
+    xr = ref_sol(ratio, ic, theta)
+    for nm, fm in forms:
+        e, cnt, nrm = [], [], []
+        for C in CS:
+            x, c = mid_sol(ratio, C, ic, theta, *fm)
+            e.append(float(np.linalg.norm(x - xr)))
+            cnt.append(c)
+            nrm.append(float(np.linalg.norm(x)))
+        print("    %-16s｜誤差 %s｜次数（1/4→1/16）%.2f｜小区間の数（1 ステップの平均）%s｜ノルム（C = 1/4）%.5f" % (
+            nm, "・".join("%.3e" % x for x in e), order(e), "・".join("%.2f" % c for c in cnt), nrm[0]), flush=True)
+
+
+def measure_cmid():
+    """測るだけ（177.1 節。読み方 (サ)）：C の案（中点則・両側の平均・拘束つき。切り方 ＝ 両端 q）の、共通の参照（両端 12・C = 1/64）に対する誤差（帯が 1 セル進んだ時刻。C = 1/4・1/8・1/16・1/32）。
+    密度比 1e2・1e3・1e4、擾乱 S・L。並べる物：小区間なし／等分 8・16／両端 4・6・8・10。次数 ＝ `log₂(誤差(1/4) ÷ 誤差(1/16)) ÷ 2`。小区間の数、ノルム（始めのノルムに対する比）。"""
+    forms = [("小区間なし", ("U", 1)), ("等分 8", ("U", 8)), ("等分 16", ("U", 16)), ("両端 4", ("T", 4)), ("両端 6", ("T", 6)), ("両端 8", ("T", 8)), ("両端 10", ("T", 10))]
+    for ratio in (1e2, 1e3, 1e4):
+        for ic in ("S", "L"):
+            print("密度比 %g・両側の平均・擾乱 %s" % (ratio, ic))
+            _mid_rows(ratio, 0.0, ic, forms)
+
+
+def measure_mine():
+    """測るだけ（177.1 節。読み方 (シ)）：順 176 の案 C（中点則・質量の割合 δ で切る）と、提供側の値の中点則を、同じ物差し（共通の参照：両端 12・C = 1/64 の、同じ運ぶ値の中点則）で。
+    密度比 1e3、擾乱 S・L、運ぶ値 2 通り。並べる物：質量の割合 δ = 1・1/2・1/4、両端 8（比べる相手）。"""
+    forms = [("質量の割合 δ=1", ("A", 1.0)), ("質量の割合 δ=1/2", ("A", 0.5)), ("質量の割合 δ=1/4", ("A", 0.25)), ("両端 8", ("T", 8)), ("小区間なし", ("U", 1))]
+    for theta, tn in ((0.0, "両側の平均"), (1.0, "提供側")):
+        for ic in ("S", "L"):
+            print("密度比 1000・%s・擾乱 %s" % (tn, ic))
+            _mid_rows(1e3, theta, ic, forms)
+
+
+def measure_aoff():
+    """測るだけ（177.2 節。打ち切りの条件 (ス)）：帯の位置 a = 2/3（事象がステップの途中）の、逐次の差の比（C = 1/4 → 1/32）と E の語。密度比 10・100・1e3・1e4、擾乱 L・S。
+    並べる物：形 P（小区間 1 個）／等分 8（事象を見ない）／案 A（事象を端に・δ = 1・1/2）。案 A の小区間の数（1 ステップの平均）。対照：a = 0 の案 A（δ = 1/2）。"""
+    a = 2.0 / 3.0
+    forms = [("形 P", ("1", None)), ("等分 8", ("U", 8)), ("案 A δ=1", ("A", 1.0)), ("案 A δ=1/2", ("A", 0.5))]
+    for ratio in (10.0, 100.0, 1e3, 1e4):
+        for ic in ("L", "S"):
+            print("密度比 %g・a = 2/3・擾乱 %s" % (ratio, ic))
+            for nm, fm in forms:
+                r1, r2, d = a_ratios(ratio, a, ic, *fm)
+                cnt = [a_sol(ratio, C, a, ic, *fm)[1] for C in CS]
+                print("    %-12s｜比 %.2f・%.2f｜%s｜逐次の差 %s｜小区間の数 %s" % (
+                    nm, r1, r2, word(r1, r2), "・".join("%.3e" % x for x in d), "・".join("%.2f" % c for c in cnt)), flush=True)
+            r1, r2, d = a_ratios(ratio, 0.0, ic, "A", 0.5)
+            print("    %-12s｜比 %.2f・%.2f｜逐次の差 %s" % ("（a = 0・案 A δ=1/2）", r1, r2, "・".join("%.3e" % x for x in d)), flush=True)
+
+
+if __name__ == "__main__":
+    entry12(tools, main, {"cmid": measure_cmid, "mine": measure_mine, "aoff": measure_aoff}, PRED, TOOLS, __file__)
