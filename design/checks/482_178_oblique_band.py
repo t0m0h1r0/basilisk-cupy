@@ -21,6 +21,22 @@
   (ト) 見込み P1（どの形も、ステップごとに、運動エネルギー `½Σ m u²` を増やさない）が外れたら：補題 176-1 の当て方（質量が小区間の中で 1 次式でない時）か、台本の誤り。結論を出さない。
   (ナ) K の減り方：斜め・密度比 1e3 の、質量が変わる u の制御体積どうしの `|K_ij| ÷ √(K_ii K_jj)` を、行の差 d ごとの最大で見て、d = 1 → 4 で 1/10 以下に減らなければ：「局所の方式の前提（K が近くで足りる）は、
        この模型では見えない」と書く。
+**段 1 の結果と、道具の直し（開示。段 2 を流す前に書いた）**
+  段 1（head 59687c3）の対照の行 `ctrl` で、読み方 (チ) が外れた：そろった配置・密度比 1e3・擾乱 L で、案 A（δ = 1）の次数 0.89（線 1.7 以上）。形 P は 0.17（線 1.5 以下：当たり）。擾乱 S では、案 A は 1.96。
+  ⇒ (チ) のとおり、段 1 の斜めの行 `obl` の数からは、結論を出さない（「読めない（模型）」）。
+  **道具の誤り（D の作り）**：段 1 の案 A の切り方 `part_mass0` は、事象の時刻（帯の縁が格子の角を通る時刻：質量の率が折れる）を、小区間の端に入れていなかった。案 A の定義（順 176 の 3 節・順 177 の `step_points`）は、
+  「事象の時刻を端に入れ、その間を、質量の割合 (1 + δ) で切る」。段 1 の形は、折れをまたぐ小区間を持つ：定義どおりの案 A ではない。短い残りを前の小区間に足す処理（割合が (1 + δ) を少し超える）も、定義に無い。
+  **直し（1 回だけの取り直し。条件は変えない）**：`part_mass` を、定義どおりに（事象を端に入れる・短い残りを足さない）。段 1 の形は `A0` の名で残す（段 1 の行 `ctrl`・`obl` は、そのまま再現できる）。
+  切り分けの為に、「事象だけ」（事象の時刻だけを端に入れ、割合では切らない）の形を足す（読むだけ：線は無い）。
+  (チ′) 取り直しの対照 `ctrl2`：(チ) と同じ線（そろった配置・密度比 1e3・擾乱 L で、案 A〔δ = 1・定義どおり〕の次数 1.7 以上、かつ、形 P の次数 1.5 以下）。**もう 1 度 外れたら、道具を直し続けない：
+       「この模型では決まらない」と書いて、止める。** 当たれば、斜めの行 `obl2` を (ツ)(テ) で読む（(ツ)(テ) の線は、そのまま）。
+  (ネ) 道具の行 K9（事象の時刻の式）：帯の縁が格子の角を通る位置を、式から。その間では、どの制御体積の質量も、位置の 2 次式（等間隔の 4 点の 3 階の差分 ≤ 1e-12：面積の式は区分的な 2 次式）。
+       事象をまたぐ、非対称な 4 点（幅 0.02 セル）では、3 階の差分が 0 でない（≥ 1e-6。見積もり：1 次の折れなら 0.02 × ½ ＝ 1e-2、2 次の満ち始めなら (a/4b) × 0.02² ＝ 3e-4）。位相の数：そろった配置 1、斜め 3。
+段 2（測るだけの行 `ctrl2`・`obl2`・`obl6`・`count`。読み方は、流す前に固定：段 1 の測りの後に足した）
+  (ニ) `obl6`：斜め・密度比 1e4・1e6（形は、段 2 の並び。参照の刻みは同じ。`d_ref` は表に印字）。読み方は (ツ) と同じ線（次数 1.7。L・S の両方）。密度比 1e3 で「保つ」だった形が、1e4・1e6 のどちらかで「保たない」なら：
+       「その形は、斜めでも、密度比とともに小区間を増やす必要が在る」と書く。「読めない（参照）」は、そのまま書く。
+  (ヌ) `count`：案 A（δ = 1）の、1 ステップの小区間の数の平均（解きは無い：質量の式からの数え上げ）。斜め・そろった配置、密度比 1e2・1e3・1e4・1e6、C = 1/4〜1/32。178.1 節の見積もり
+       （斜め：硬さ ＝ `C × √(密度比 × a ÷ 4b)`、そろった配置：`C × 密度比 ÷ 2`）と並べる。密度比を 1e3 → 1e6 にした時、斜めの数（C = 1/4）が、そろった配置の数の増え方より速く増えたら：見積もりの外れ、と書く。
 道具の行（`--tools`）
   (K1) 面積の式：半平面とセルの重なりの面積の式が、細かい格子の数え上げ（400 × 400）と一致（差 ≤ 2e-3：数え上げの粗さ）。帯の体積率の和が、位置に依らず一定（N² ÷ 2。差 ≤ 1e-12）。
   (K2) 保存：セルの質量の変化 ＝ 面の流束の差（差 ≤ 1e-12：満・空のセルは丸めなし、切られたセルは面積の式の丸め）。面の制御体積（u・v）でも同じ。1 セル進むと、質量の配置が、1 セルずれた同じ物（差 ≤ 1e-12）。
@@ -155,8 +171,8 @@ def part_uniform(q):
     return np.linspace(0.0, 1.0, q + 1)
 
 
-def part_mass(G, p0, p1, delta):
-    """案 A の切り方（全体で 1 つ）：位置 p0 → p1 の 1 ステップを、どの制御体積の質量も、1 つの小区間で (1 + δ) 倍より多く変わらないように。θ の並び。"""
+def part_mass0(G, p0, p1, delta):
+    """段 1 の形（事象を端に入れていない：定義どおりの案 A ではない。記録の再現の為に残す）：位置 p0 → p1 の 1 ステップを、どの制御体積の質量も、1 つの小区間で (1 + δ) 倍より多く変わらないように。θ の並び。"""
     out, th = [0.0], 0.0
     while th < 1.0 - 1e-13:
         m = G.cv_mass(p0 + th * (p1 - p0))
@@ -182,11 +198,66 @@ def part_mass(G, p0, p1, delta):
     return np.array(out)
 
 
+def event_phases(G):
+    """帯の縁が、格子の角を通る位置の、セルの中の位相（セルの単位。[0, 1) の並び）。"""
+    out = set()
+    for j in range(G.n):
+        for se in (S0, S0 + WID):
+            for k in range(int(G.mx)):
+                out.add(round((((G.my * j * G.h - se - k) / G.mx) / G.h) % 1.0, 9) % 1.0)
+    return sorted(out)
+
+
+def events_between(G, p0, p1):
+    """位置 p0 → p1 の間の、事象の位置（端は含まない）。"""
+    out = []
+    for ph in event_phases(G):
+        c = math.floor(p0 / G.h - ph) - 1
+        while (c + ph) * G.h < p1 - 1e-12 * G.h:
+            x = (c + ph) * G.h
+            if x > p0 + 1e-12 * G.h:
+                out.append(x)
+            c += 1
+    return sorted(out)
+
+
+def part_mass(G, p0, p1, delta):
+    """案 A の切り方（全体で 1 つ。定義どおり）：事象の位置を端に入れ、その間を、どの制御体積の質量も、1 つの小区間で (1 + δ) 倍より多く変わらないように。θ の並び。delta = None：事象だけ。"""
+    knots = [p0] + events_between(G, p0, p1) + [p1]
+    pts = [p0]
+    for a, b in zip(knots[:-1], knots[1:]):
+        x = a
+        while delta is not None and x < b:
+            m = G.cv_mass(x)
+
+            def ok(y):
+                m2 = G.cv_mass(y)
+                return float(np.max(np.maximum(m2 / m, m / m2))) <= 1.0 + delta + 1e-12
+
+            if ok(b):
+                break
+            lo, hi = x, b
+            for _ in range(40):
+                mid = 0.5 * (lo + hi)
+                if ok(mid):
+                    lo = mid
+                else:
+                    hi = mid
+            x = lo
+            pts.append(x)
+        pts.append(b)
+    th = (np.array(pts) - p0) / (p1 - p0)
+    th[0], th[-1] = 0.0, 1.0
+    return th
+
+
 def partition_for(G, p0, p1, form, par):
     if form == "P":
         return part_uniform(1)
     if form == "U":
         return part_uniform(par)
+    if form == "A0":
+        return part_mass0(G, p0, p1, par)
     return part_mass(G, p0, p1, par)
 
 
@@ -303,7 +374,8 @@ def order(e):
     return math.log(e[0] / e[2]) / (2.0 * math.log(2.0)) if min(e[0], e[2]) > 0 else float("nan")
 
 
-FORMS = (("形 P", ("P", None)), ("等分 4", ("U", 4)), ("等分 8", ("U", 8)), ("等分 16", ("U", 16)), ("案 A δ=1", ("A", 1.0)), ("案 A δ=1/2", ("A", 0.5)))
+FORMS = (("形 P", ("P", None)), ("等分 4", ("U", 4)), ("等分 8", ("U", 8)), ("等分 16", ("U", 16)), ("案 A δ=1", ("A0", 1.0)), ("案 A δ=1/2", ("A0", 0.5)))   # 段 1（案 A は、事象を端に入れていない形）
+FORMS2 = (("形 P", ("P", None)), ("等分 4", ("U", 4)), ("等分 8", ("U", 8)), ("等分 16", ("U", 16)), ("事象だけ", ("A", None)), ("案 A δ=1", ("A", 1.0)), ("案 A δ=1/2", ("A", 0.5)))
 
 
 def table(mx, my, ratio, ics=("L", "S"), forms=FORMS):
@@ -342,6 +414,7 @@ TOOLS = {
     "K7 別の族": {"長さ": "N = 18、斜め・そろった配置、密度比 1e3、形 P の C = 1/512・1/1024 と、中点則の C = 1/8192、1 セル"},
     "K6": {"長さ": "N = 18、斜め・そろった配置、1 セル（位置を 600 等分して数え上げ）"},
     "K8 満ち始め": {"長さ": "N = 18、斜め・そろった配置、密度比 1e3、ξ = 0.05・0.1・0.2・0.3（セル 1 つ）"},
+    "K9 事象": {"長さ": "N = 18、斜め・そろった配置、密度比 1e3、1 セル進む間の全ての事象"},
     "S1 感度": {"長さ": "N = 18、そろった配置、密度比 1e3、C = 1/16、1 セル"},
     "S2 感度": {"長さ": "N = 18、斜め、密度比 1e3、C = 1/4、全てのステップ"},
 }
@@ -350,7 +423,7 @@ TY = "斜めの平らな帯の並進の、小さい 2 次元の模型（N = 18�
 
 PRED = {
     "P1（順 176 の補題 176-1：小区間の端は何でもよい。小区間の中の質量が 1 次式でなくても、式は、端の質量と流束だけで決まる）どの形も、ステップごとに、運動エネルギー `½Σ m u²` を増やさない": {
-        "線": "斜め (3, 1)・そろった配置 (3, 0)、密度比 1e2・1e3・1e6、C = 1/4・1/16、形 P・等分 8・案 A（δ = 1・1/2）、擾乱 L・S：全てのステップで、ステップの中のエネルギーの増え（終わりの質量は、そのステップの流束から）÷ 始めのエネルギー ≤ 1e-8",
+        "線": "斜め (3, 1)・そろった配置 (3, 0)、密度比 1e2・1e3・1e6、C = 1/4・1/16、形 P・等分 8・段 1 の形 A0（δ = 1・1/2）・事象だけ・案 A（δ = 1・1/2）、擾乱 L・S：全てのステップで、ステップの中のエネルギーの増え（終わりの質量は、そのステップの流束から）÷ 始めのエネルギー ≤ 1e-8",
         "見積もり": "補題 127-1・128-1・176-1 の収支（小区間ごとに圧力の仕事 0・射影は直交・入る値は流束の重みの時間平均で Jensen）。丸めは、密度比（1e6）× ε（2e-16）＝ 2e-10 の程度、外の反復の打ち切り（入る値の修正 1e-13）は、それより小さい。線 1e-8（既知の違反 S2 は、試しで 0.76）",
         "感度": "S2 感度",
         "時刻": "該当しない（ステップごとの量）",
@@ -465,6 +538,22 @@ def tools():
         wl = max(wl, abs(float(G0.frac(pe0 + xi * G0.h)[i0, j0]) - xi))
     ok["K8 満ち始め"] = w <= 1e-12 and wl <= 1e-12
     print("(K8 満ち始め) 斜め：体積率 − (a/2b)ξ²・質量 − (ε + (1 − ε)(a/4b)ξ²) の最大 %.1e、そろった配置：体積率 − ξ の最大 %.1e  %s" % (w, wl, "当たり" if ok["K8 満ち始め"] else "外れ"))
+    w_in, w_x, nph = 0.0, 1e9, []
+    for mx, my in ((3, 1), (3, 0)):
+        Gk = Geo(mx, my, 1e3)
+        nph.append(len(event_phases(Gk)))
+        kn = [0.0] + events_between(Gk, 0.0, Gk.h) + [Gk.h]
+        for a_, b_ in zip(kn[:-1], kn[1:]):
+            xs = a_ + (b_ - a_) * np.array([0.1, 0.35, 0.6, 0.85])
+            mm = np.array([Gk.cv_mass(x) for x in xs])
+            w_in = max(w_in, float(np.abs(mm[3] - 3 * mm[2] + 3 * mm[1] - mm[0]).max()))
+        for e_ in kn[1:-1]:
+            dd = 0.02 * Gk.h
+            mm = np.array([Gk.cv_mass(e_ + t * dd) for t in (-1.0, 0.0, 1.0, 2.0)])           # 折れに対して非対称な 4 点（対称だと、1 次の折れの 3 階の差分は 0）
+            w_x = min(w_x, float(np.abs(mm[3] - 3 * mm[2] + 3 * mm[1] - mm[0]).max()))
+    ok["K9 事象"] = w_in <= 1e-12 and w_x >= 1e-6 and nph == [3, 1]
+    print("(K9 事象) 事象の間の、質量の 3 階の差分の最大 %.1e（2 次式なら 0）、事象をまたぐ 3 階の差分の最小 %.1e（0 でない）、位相の数：斜め %d・そろった配置 %d  %s" % (
+        w_in, w_x, nph[0], nph[1], "当たり" if ok["K9 事象"] else "外れ"))
     ref = res[(3, 0, 1e3, CREF, "L", "M", None)]
     eP, eU = werr(res[(3, 0, 1e3, 0.0625, "L", "P", None)], ref), werr(res[(3, 0, 1e3, 0.0625, "L", "U", 16)], ref)
     ok["S1 感度"] = eP >= 1.5 * eU
@@ -483,14 +572,14 @@ def main():
         for ratio in (1e2, 1e3, 1e6):
             for C in (0.25, 0.0625):
                 for ic in ("L", "S"):
-                    for fm in (("P", None), ("U", 8), ("A", 1.0), ("A", 0.5)):
+                    for fm in (("P", None), ("U", 8), ("A0", 1.0), ("A0", 0.5), ("A", None), ("A", 1.0), ("A", 0.5)):
                         jobs.append((mx, my, ratio, C, ic) + fm)
     res = run_many(jobs)
     worst = max(max(r["dE"]) for r in res.values())
     for mx, my in ((3, 1), (3, 0)):
         for ratio in (1e2, 1e3, 1e6):
             w = max(max(r["dE"]) for k, r in res.items() if k[0] == mx and k[1] == my and k[2] == ratio)
-            print("    （%d, %d）・密度比 %-6g：エネルギーの増え ÷ 始めのエネルギー の最大 %+.2e（32 本）" % (mx, my, ratio, w), flush=True)
+            print("    （%d, %d）・密度比 %-6g：エネルギーの増え ÷ 始めのエネルギー の最大 %+.2e（56 本）" % (mx, my, ratio, w), flush=True)
     print("P1：エネルギーの増えの最大 %+.2e（線 1e-8）  %s" % (worst, "当たり" if worst <= 1e-8 else "外れ"))
     return {keys[0]: bool(worst <= 1e-8)}
 
@@ -505,6 +594,41 @@ def measure_obl():
     """測るだけ（178.3 節。読み方 (ツ)(テ)）：斜め (3, 1)・N = 18。密度比 1e3・1e2、擾乱 L・S。誤差（共通の参照に対して）、次数、小区間の数（1 ステップの平均・最大）。"""
     for ratio in (1e3, 1e2):
         table(3, 1, ratio)
+
+
+def measure_ctrl2():
+    """測るだけ（段 2。読み方 (チ′)）：対照（そろった配置 (3, 0)）の取り直し。案 A は定義どおり（事象を端に入れる）。密度比 1e3・1e2、擾乱 L・S。"""
+    for ratio in (1e3, 1e2):
+        table(3, 0, ratio, forms=FORMS2)
+
+
+def measure_obl2():
+    """測るだけ（段 2。読み方 (ツ)(テ)）：斜め (3, 1) の取り直し。案 A は定義どおり。密度比 1e3・1e2、擾乱 L・S。"""
+    for ratio in (1e3, 1e2):
+        table(3, 1, ratio, forms=FORMS2)
+
+
+def measure_obl6():
+    """測るだけ（178.3 節。読み方 (ニ)）：斜め (3, 1)・N = 18。密度比 1e4・1e6、擾乱 L・S。誤差（共通の参照に対して）、次数、小区間の数。"""
+    for ratio in (1e4, 1e6):
+        table(3, 1, ratio, forms=FORMS2)
+
+
+def measure_count():
+    """測るだけ（178.3 節。読み方 (ヌ)）：案 A（δ = 1・1/2）の、1 ステップの小区間の数の平均・最大（帯が 1 セル進む間）。解きは無い。見積もりの硬さも印字。"""
+    for mx, my in ((3, 1), (3, 0)):
+        for ratio in (1e2, 1e3, 1e4, 1e6):
+            G = Geo(mx, my, ratio)
+            stiff = math.sqrt(ratio * mx / (4.0 * my)) if my else 0.5 * ratio
+            outs = []
+            for C in CS:
+                nst = int(round(1.0 / C))
+                for delta in (1.0, 0.5):
+                    cn = [len(part_mass(G, k * C * G.h, (k + 1) * C * G.h, delta)) - 1 for k in range(nst)]
+                    outs.append("C=1/%d δ=%g 平均 %.2f 最大 %d" % (nst, delta, float(np.mean(cn)), max(cn)))
+                ev = [len(events_between(G, k * C * G.h, (k + 1) * C * G.h)) for k in range(nst)]
+                outs.append("C=1/%d 事象 平均 %.2f" % (nst, float(np.mean(ev))))
+            print("（%d, %d）・密度比 %-6g（見積もりの硬さ ÷ C ＝ %.1f）｜%s" % (mx, my, ratio, stiff, "｜".join(outs)), flush=True)
 
 
 def measure_kdec():
@@ -536,4 +660,4 @@ def measure_kdec():
 
 
 if __name__ == "__main__":
-    entry12(tools, main, {"ctrl": measure_ctrl, "obl": measure_obl, "kdec": measure_kdec}, PRED, TOOLS, __file__)
+    entry12(tools, main, {"ctrl": measure_ctrl, "obl": measure_obl, "kdec": measure_kdec, "ctrl2": measure_ctrl2, "obl2": measure_obl2, "obl6": measure_obl6, "count": measure_count}, PRED, TOOLS, __file__)
