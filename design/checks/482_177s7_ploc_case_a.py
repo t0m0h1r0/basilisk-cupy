@@ -14,6 +14,31 @@
        並べるだけ（線は無い）：帯に限って変わる分 ＝ Ploc + 案 A の誤差 ÷ 全体の形 Pπ + 案 A の誤差（C = 1/4・1/16）。Ploc + 事象だけ・Ploc + 等分 16 の次数。1 ステップの小区間の数。
        〔見積もり（線ではない）：順 130 の記録で、Ploc(16, 2) は、密度比 1e3・帯の位置 0・2/3 で「当たり」（逐次の差の比の相乗平均 3.8 前後）。切り方を案 A に替えても、同じ程度、と見ている。確かめていない。〕
   (ヨ) 見込み P1（外れたら、結論を出さない：台本か、補題の延ばし方の誤り）。取り直しは、しない。道具の行が外れたら、流さずに止めて、開示。
+〔段 7 の結果（head 96b2aae。開示）：(ユ) は 5 升目とも 1.7 以上（1.99・2.00・1.82・1.99・1.99）。帯に限って変わる分は、誤差の比で 1.00〜1.05。
+  読み方の外で見えた事：帯の位置 0・擾乱 L で、案 A の Ploc と案 A の Pπ の誤差の差は、C = 1/4・1/8・1/16・1/32 で 5e-06・2.6e-06・1.6e-06・1.5e-06（ノルムの差：下からの見積もり）：
+  細かい側で、減り方が鈍る。〕
+**段 8（ユーザーの承認その 123。B の #482 7672933877）：案 A の切り方の Ploc は、刻みを細かくした時、大域の圧力の拘束を持つ半離散の系の解に対して、時間 2 次か。Ploc 自身の細かい刻みの極限と分けて読む。**
+  読み方・線・打ち切りを、流す前に固定（E が見る）。**上の段 7 の数（C = 1/4〜1/32）は、もう知っている：新しく測るのは、細かい側（C = 1/64〜1/256）・2 つの極限の差・帯の幅 ±4。**
+  固定する物：空間の離散化（この帯の模型：N = 32・提供側・拘束つき）・密度比 1e3・帯の幅 ±2・案 A は δ = 1。
+  配置：(a) 帯の位置 0（事象はステップの境）：擾乱 L・S。(b) 帯の位置 k/7（k = 1…6：事象はステップの途中）の 6 つの 2 乗平均：擾乱 L・S・L14。計 5 升目。
+  **意図する半離散の系の解** ＝ 参照：同じ配置の、提供側の中点則（大域の拘束つき・小区間なし：別の族）の C = 1/32768。`d_ref` ＝ C = 1/16384 との差。誤差 e(C) ＝ 帯が 1 セル進んだ時刻の、参照との差
+  （質量のノルム ÷ 始めのノルム）。C = 1/4・1/8・…・1/256（7 つ）。`3 × d_ref` より小さい誤差は、読まない。
+  **Ploc 自身の極限** ＝ 案 A の Ploc（±2）の C = 1/1024。自己の差 s ＝ C = 1/512 と 1/1024 の差。**2 つの極限の差** Δ ＝ 案 A の Ploc（C = 1/1024）と参照の差。
+  (ラ) 升目ごとの語（案 A の Ploc・±2）：粗い側の次数 `p₁ = log₂(e(1/4) ÷ e(1/16)) ÷ 2`、細かい側の次数 `p₂ = log₂(e(1/16) ÷ e(1/256)) ÷ 4`。
+       **`p₁ ≥ 1.7` かつ `p₂ ≥ 1.7` →「時間 2 次（C = 1/4〜1/256）」。** `p₁ ≥ 1.7` で `p₂ < 1.7` →「粗い側だけ（細かい側で落ちる）」。`p₁ < 1.7` →「保たない」。
+       次数に使う誤差（e(1/4)・e(1/16)・e(1/256)）のどれかが `3 × d_ref` より小さい →「読めない（参照）」。
+  (リ) 2 つの極限：`Δ ≤ 3 × d_ref` →「区別できない（参照の内）」。`Δ > 3 × d_ref` かつ `Δ ≥ 5 × s` →「2 つの極限は違う（差は Δ）」。それ以外 →「Ploc の列が、まだ収束していない：決まらない」。
+  (ル) **できあがりの語**：5 升目の全てが「時間 2 次」→「通った（この模型・測った範囲）」。「粗い側だけ」「保たない」が 1 つでも →「通らない」（その升目と、(リ) の Δ を並べる）。
+       「読めない」だけが残る時 →「その升目は判定できない」。
+  (レ) **原因を分ける測り（1 つ。同じ行で、先に入れておく）**：同じ配置・同じ刻みで、案 A の Pπ（全体）・案 A の Ploc（帯 ±4）・等分 16 の Pπ（全体）を並べる。「通らない」升目について：
+       ・案 A の Pπ が、その升目で (ラ) の「時間 2 次」で、案 A の Ploc（±4）の e(1/256) が、±2 の 1/2 以下 → **(c) 圧力の局所化（帯の幅）**。
+       ・案 A の Pπ が「時間 2 次」で、±4 が 1/2 以下にならない → **(c) 局所化のうち、帯の幅でない物（外の圧力をステップの間 一定に置く事・全体との結び）**。
+       ・案 A の Pπ も「時間 2 次」でなく、等分 16 の Pπ が「時間 2 次」→ **(a) 切り方**。
+       ・(b) 局所の閉じた解が Ploc で保たれているか、は、道具の行 T1・T2（帯を全てのセルにすると、全体の形と丸めまで同じ式）で見る：外れたら、流さない。
+       ・どれにも当たらない → **(d) 判定できない**。**結果の前に、原因の調べを足さない。結果の後にも、この行の外の調べは、B の判断の後。**
+       〔見積もり（線ではない）：段 7 の差（1.5e-06 で鈍る）が床なら、案 A の Ploc の e は、C = 1/128〜1/256（2 次なら 1.3e-06・3e-07）で、そこに当たる：`p₂` は 1.7 を割る、と見ている。確かめていない。〕
+  (ロ) 道具の行 T4（参照の列が収束：帯の位置 0・3/7、擾乱 L、C = 1/8192・1/16384・1/32768 の差の比 ≤ 0.6。見積もり：帯の位置 0 は 2 次＝ 0.25、3/7 は、事象が参照のステップの途中：0.5 前後）、
+       T5（帯 ±4 の行の数が、±2 より多く、全てのセルより少ない）。取り直しは、しない。
 道具の行（`--tools`）
   (T1) 等分の時、この台本の `loc_gen` ＝ 既に在る `p_loc_g`（#518 の 94.1 節の式。小区間の質量・流束は、細かい刻みの模型から）：帯の位置 0・2/3、密度比 100、C = 1/4、q = 8・w = 2、全てのステップ
        （差 ÷ 大きさ ≤ 1e-9：見積もり：質量の式と模型の質量の差 1e-15 × 密度比 × 解きの条件）。
@@ -57,6 +82,9 @@ CS = M177.CS
 APOS = M177.APOS
 WB = 2
 CREF = 1.0 / 8192
+CSF = tuple(2.0 ** -j for j in range(2, 9))                                   # 段 8：C = 1/4 … 1/256
+CREF8 = 1.0 / 32768
+FORMS8 = (("案 A の Ploc（±2）", (False, "A", 1.0, 2)), ("案 A の Pπ（全体）", (True, "A", 1.0, 0)), ("案 A の Ploc（±4）", (False, "A", 1.0, 4)), ("等分 16 の Pπ（全体）", (True, "U", 16, 0)))
 
 
 def loc_gen(B, k, ths, w, bad=False):
@@ -157,6 +185,62 @@ def job(arg):
     return (ratio, a), out
 
 
+def _run(B, ics, glob, kind, par, w):
+    gs = {ic: np.sqrt(B.mass(0)) * x0_of(B, ic) for ic in ics}
+    n0 = {ic: float(np.linalg.norm(gs[ic])) for ic in ics}
+    for k in range(B.nc):
+        G = gmap(B, k, glob, kind, par, w)
+        for ic in ics:
+            gs[ic] = G @ gs[ic]
+    return {ic: gs[ic] / n0[ic] for ic in ics}
+
+
+def _ref(ratio, a, ics, cref):
+    B = M177.get_a(ratio, cref, a)
+    one = np.array([0.0, 1.0])
+    gs = {ic: np.sqrt(B.mass(0)) * x0_of(B, ic) for ic in ics}
+    n0 = {ic: float(np.linalg.norm(gs[ic])) for ic in ics}
+    for k in range(B.nc):
+        G = P176.band_mid(B, k, one, 1.0)
+        for ic in ics:
+            gs[ic] = G @ gs[ic]
+    M177._BA.clear()
+    return {ic: gs[ic] / n0[ic] for ic in ics}
+
+
+def job8(arg):
+    """段 8 の 1 つの帯の位置：参照（C = 1/32768・1/16384）、4 つの形の e(C)（C = 1/4〜1/256）、案 A の Ploc（±2）の C = 1/512・1/1024。"""
+    ratio, a, ics = arg[:3]
+    only_ref = len(arg) > 3
+    cref = arg[3] if only_ref else CREF8
+    xr, x2 = _ref(ratio, a, ics, cref), _ref(ratio, a, ics, 2.0 * cref)
+    out = {(ic, "dref"): float(np.linalg.norm(xr[ic] - x2[ic])) for ic in ics}
+    if only_ref:
+        return arg, out
+    for nm, (glob, kind, par, w) in FORMS8:
+        es = {ic: [] for ic in ics}
+        for C in CSF:
+            x = _run(M177.get_a(ratio, C, a), ics, glob, kind, par, w)
+            for ic in ics:
+                es[ic].append(float(np.linalg.norm(x[ic] - xr[ic])))
+            M177._BA.clear()
+        for ic in ics:
+            out[(ic, nm)] = es[ic]
+    xa = _run(M177.get_a(ratio, 1.0 / 512, a), ics, False, "A", 1.0, 2)
+    M177._BA.clear()
+    xb = _run(M177.get_a(ratio, 1.0 / 1024, a), ics, False, "A", 1.0, 2)
+    for ic in ics:
+        out[(ic, "self")] = xa[ic] - xb[ic]                                  # 位置ごとのベクトル（2 乗平均は、後で）
+        out[(ic, "lim")] = xb[ic] - xr[ic]
+    return arg, out
+
+
+def many8(args):
+    import multiprocessing as mp
+    with mp.get_context("fork").Pool(min(7, len(args)), maxtasksperchild=1) as pool:
+        return dict(pool.imap_unordered(job8, args, chunksize=1))
+
+
 def many(args):
     import multiprocessing as mp
     with mp.get_context("fork").Pool(min(7, len(args)), maxtasksperchild=1) as pool:
@@ -175,6 +259,8 @@ TOOLS = {
     "T1": {"長さ": "N = 32、密度比 100、帯の位置 0・2/3、C = 1/4、q = 8・w = 2、全てのステップ"},
     "T2": {"長さ": "N = 32、密度比 1e3、帯の位置 3/7、C = 1/4、全てのステップ"},
     "T3": {"長さ": "N = 32、密度比 1e3、帯の位置 0、C = 1/4〜1/32、1 セル（参照 C = 1/8192）"},
+    "T4": {"長さ": "N = 32、密度比 1e3、帯の位置 0・3/7、擾乱 L、C = 1/8192・1/16384・1/32768（中点則・小区間なし）"},
+    "T5": {"長さ": "N = 32、帯の位置 0・3/7、C = 1/4、全てのステップ"},
     "S1 感度": {"長さ": "N = 32、密度比 1e3、帯の位置 0、C = 1/4、最初のステップ"},
     "S2 感度": {"長さ": "N = 32、密度比 100、帯の位置 0、C = 1/4、全てのステップ"},
 }
@@ -224,6 +310,22 @@ def tools():
     w = max(abs(x - y) / y for x, y in zip(e, rec))
     ok["T3"] = w <= 2e-3
     print("(T3) 帯の位置 0・L・全体 Pπ + 案 A の誤差 %s（記録との差 ÷ 値 の最大 %.1e）  %s" % ("・".join("%.3e" % x for x in e), w, "当たり" if ok["T3"] else "外れ"))
+    r4 = many8([(1e3, 0.0, ("L",), CREF8), (1e3, 0.0, ("L",), 2.0 * CREF8), (1e3, 3.0 / 7.0, ("L",), CREF8), (1e3, 3.0 / 7.0, ("L",), 2.0 * CREF8)])
+    outs, conv = [], True
+    for a in (0.0, 3.0 / 7.0):
+        d2, d1 = r4[(1e3, a, ("L",), CREF8)][("L", "dref")], r4[(1e3, a, ("L",), 2.0 * CREF8)][("L", "dref")]
+        conv = conv and d2 <= 0.6 * d1
+        outs.append("帯の位置 %.4f %.2e → %.2e" % (a, d1, d2))
+    ok["T4"] = bool(conv)
+    print("(T4) 参照の列の差（1/8192 と 1/16384 → 1/16384 と 1/32768 ＝ d_ref）：%s  %s" % ("｜".join(outs), "当たり" if conv else "外れ"))
+    okb = True
+    for a in (0.0, 3.0 / 7.0):
+        B = M177.get_a(1e3, 0.25, a)
+        for k in range(B.nc):
+            n2, n4 = int(PCS.band_rows_g(B, k, 2).sum()), int(PCS.band_rows_g(B, k, 4).sum())
+            okb = okb and n2 < n4 < 2 * B.n
+    ok["T5"] = bool(okb)
+    print("(T5) 帯 ±4 の行の数は、±2 より多く、全てのセルより少ない  %s" % ("当たり" if okb else "外れ"))
     B = M177.get_a(1e3, 0.25, 0.0)
     ths = M177.step_points(B, 0, "A", 1.0)
     Tg = M177.pi_gen(B, 0, ths)
@@ -276,5 +378,33 @@ def measure_loca():
                     base = e
 
 
+def measure_locf():
+    """測るだけ（177.10 節。読み方 (ラ)(リ)(ル)(レ)）：案 A の切り方の Ploc（±2）の、半離散の系の解（参照：中点則・大域の拘束・C = 1/32768）に対する誤差 e(C)（C = 1/4〜1/256）、
+    粗い側・細かい側の次数、Ploc 自身の極限（C = 1/1024）と参照の差 Δ、自己の差 s。原因を分ける並び：案 A の Pπ（全体）・案 A の Ploc（±4）・等分 16 の Pπ。密度比 1e3。5 升目。"""
+    res = many8([(1e3, 0.0, ("L", "S"))] + [(1e3, a, ("L", "S", "L14")) for a in APOS])
+    for label, poss, ics in (("(a) 帯の位置 0", (0.0,), ("L", "S")), ("(b) 帯の位置 k/7 の 6 つの 2 乗平均", APOS, ("L", "S", "L14"))):
+        for ic in ics:
+            key = lambda a: (1e3, a, ("L", "S") if a == 0.0 else ("L", "S", "L14"))    # noqa: E731
+            dr = rms([res[key(a)][(ic, "dref")] for a in poss])
+            sd = rms([float(np.linalg.norm(res[key(a)][(ic, "self")])) for a in poss])
+            dl = rms([float(np.linalg.norm(res[key(a)][(ic, "lim")])) for a in poss])
+            if dl <= 3.0 * dr:
+                wl = "区別できない（参照の内）"
+            elif dl >= 5.0 * sd:
+                wl = "2 つの極限は違う（差は Δ）"
+            else:
+                wl = "Ploc の列が、まだ収束していない：決まらない"
+            print("%s・擾乱 %s（d_ref = %.2e：誤差が %.2e より小さい値には *）｜Ploc 自身の極限：Δ = %.3e、自己の差 s = %.3e：%s" % (label, ic, dr, 3.0 * dr, dl, sd, wl))
+            for nm, _f in FORMS8:
+                e = [rms([res[key(a)][(ic, nm)][c] for a in poss]) for c in range(len(CSF))]
+                if min(e[0], e[2], e[6]) < 3.0 * dr:
+                    wd = "読めない（参照）"
+                else:
+                    p1, p2 = math.log(e[0] / e[2]) / (2.0 * math.log(2.0)), math.log(e[2] / e[6]) / (4.0 * math.log(2.0))
+                    wd = "p₁ %.2f・p₂ %.2f：%s" % (p1, p2, "時間 2 次（C = 1/4〜1/256）" if (p1 >= 1.7 and p2 >= 1.7) else ("粗い側だけ（細かい側で落ちる）" if p1 >= 1.7 else "保たない"))
+                pw = "・".join("%.2f" % (math.log(e[j] / e[j + 1]) / math.log(2.0)) for j in range(len(CSF) - 1))
+                print("    %-18s｜誤差 %s｜%s｜刻みごとの次数 %s" % (nm, "・".join("%.3e%s" % (x, "*" if x < 3.0 * dr else "") for x in e), wd, pw), flush=True)
+
+
 if __name__ == "__main__":
-    entry12(tools, main, {"loca": measure_loca}, PRED, TOOLS, __file__)
+    entry12(tools, main, {"loca": measure_loca, "locf": measure_locf}, PRED, TOOLS, __file__)
