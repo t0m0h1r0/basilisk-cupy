@@ -1,0 +1,10 @@
+ratio 1 N= 16  a_⊥ 最大  integral.h：曲率 distance_curvature 1.400e+00  曲率 厳密 1.612e+00  補正項なし 2.098e+01
+ratio 1 N= 32  a_⊥ 最大  integral.h：曲率 distance_curvature 1.573e+00  曲率 厳密 1.608e+00  補正項なし 4.519e+01
+ratio 1 N= 64  a_⊥ 最大  integral.h：曲率 distance_curvature 1.449e+00  曲率 厳密 1.561e+00  補正項なし 1.232e+02
+ratio 1 N=128  a_⊥ 最大  integral.h：曲率 distance_curvature 1.519e+00  曲率 厳密 1.571e+00  補正項なし 2.550e+02
+ratio 1 次数（傾き）曲率 distance_curvature -0.02  曲率 厳密 0.02  補正項なし -1.23
+ratio 1000 N= 16  a_⊥ 最大  integral.h：曲率 distance_curvature 1.460e+01  曲率 厳密 1.222e+01  補正項なし 1.418e+02
+ratio 1000 N= 32  a_⊥ 最大  integral.h：曲率 distance_curvature 1.354e+01  曲率 厳密 1.435e+01  補正項なし 2.195e+02
+ratio 1000 N= 64  a_⊥ 最大  integral.h：曲率 distance_curvature 1.494e+01  曲率 厳密 1.452e+01  補正項なし 4.270e+02
+ratio 1000 N=128  a_⊥ 最大  integral.h：曲率 distance_curvature 1.226e+01  曲率 厳密 1.475e+01  補正項なし 8.659e+02
+ratio 1000 次数（傾き）曲率 distance_curvature 0.06  曲率 厳密 -0.08  補正項なし -0.88
