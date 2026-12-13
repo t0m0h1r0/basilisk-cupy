@@ -1,0 +1,12 @@
+mode central phi 0.333 rho 1000 nstep 2048 ic T mu 0 N=16：拘束の残差 3.55e-14
+mode central phi 0.333 rho 1000 nstep 2048 ic T mu 0 N=32：拘束の残差 1.42e-13
+mode central phi 0.333 rho 1000 nstep 2048 ic T mu 0 N=64：拘束の残差 8.53e-14
+mode central phi 0.333 rho 1000 nstep 2048 ic T mu 0 N=128：拘束の残差 2.84e-13
+mode central phi 0.333 rho 1000 nstep 2048 ic T mu 0 N=256：拘束の残差 6.82e-13
+   N=16 vs 32：L∞ 2.570e+00 局所 L2 8.725e-01 全体 L2 1.641e+00
+   N=32 vs 64：L∞ 6.132e+00 局所 L2 2.503e+00 全体 L2 2.080e+00
+   N=64 vs 128：L∞ 2.826e+00 局所 L2 1.015e+00 全体 L2 7.625e-01
+   N=128 vs 256：L∞ 2.188e+00 局所 L2 2.003e-01 全体 L2 4.410e-01
+   次数 (16,32)：L∞ -1.25 局所 L2 -1.52 全体 L2 -0.34
+   次数 (32,64)：L∞ 1.12 局所 L2 1.30 全体 L2 1.45
+   次数 (64,128)：L∞ 0.37 局所 L2 2.34 全体 L2 0.79
