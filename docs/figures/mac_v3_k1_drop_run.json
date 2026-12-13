@@ -1,0 +1,11 @@
+{
+ "commit": "cc62b6a125e0b73fee2bb41580f342ecaaaffa94",
+ "script": "prototypes/mac_v3/k1_drop.py",
+ "script_sha256": "275cb0312ade766bad19819685fac2ed2035e91da2dfcd79aadc00e5b0599b0c",
+ "command": "python -u -m prototypes.mac_v3.k1_drop <out>（OMP・OPENBLAS 1、1 本、CPU だけ、研究の venv）",
+ "python": "3.13.5", "numpy": "2.5.5",
+ "approval": "#612 7670351353（F）",
+ "ok": {"C": "7670231789", "E": "7670237772"},
+ "memory_check": "available 26 GB",
+ "purpose": "G4 K-1：計算した曲率の静止液滴が、離散の平衡へ緩和するか（診断。正式の合否の線ではない）"
+}
