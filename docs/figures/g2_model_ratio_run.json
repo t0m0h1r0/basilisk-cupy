@@ -1,0 +1,13 @@
+{
+ "commit": "75cb4bcb76ef11c653ed5d290d946c9f5912547e",
+ "script": "prototypes/g2/model_ratio.py",
+ "script_sha256": "7b2309b6c0bbf63dc8e54bf8e769c8e36d04b7a5b4507d5221ada911d4f57b2c",
+ "d_code": {"commit": "afc378d74341adbc4065b0568e7201b0b8740272", "march_m_source": "92feead1e08cfff021499af0b4201152c1df3ffb"},
+ "command": "python -u -m prototypes.g2.model_ratio <runs> <out> --dcode <D afc378d の design/checks> --dmarch <D 92feead の design/checks> --store <控え>（OMP・OPENBLAS 1、7 配置 7 プロセス、CPU だけ）",
+ "python": "3.13.5", "numpy": "2.5.5", "scipy": "1.18.1",
+ "approval": "#482 7667493913（F、前の 7667330934 を置き換え）",
+ "ok": {"C": "7667479183", "E": "7667430656"},
+ "memory_check": "available 26 GB",
+ "store": "台本の SHA-256 が替わったので控えは使えず、重い計算をこの流しでやり直す（前の流し 6ea619a は記録の書き出しで落ちた：#611）",
+ "purpose": "G2：模型での f_∞・K₂ と時間の誤差の、密度比と小区間の数への依り方（新しい定式化の比べる基準として要る範囲だけ：その 109）"
+}
