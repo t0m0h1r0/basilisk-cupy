@@ -15,7 +15,7 @@
   (K3) 適合：再構築した `U_h` の、節点での跳び ≤ 1e-10（面の流束が 1 つ。`V_h = −U_h′/k` で、発散は作りで厳密に 0）。エネルギー：`‖u_h‖_ρ ≤ ‖u*‖_ρ`（射影）。
   (K4) 未知数の取り替え（値と差）の既知の答え：θ = 0.3（取り替えなし）と θ = 0.2（取り替えあり）の近くで、同じ問題の誤差が連続（θ = 0.2499 と 0.2501 の誤差の差 ≤ 1%）。
   (S1 感度) 物差しが、界面の節点を入れない形（またぐ補間）を見る：r = 1e3・N = 32・s = 6 で、エネルギーの誤差が、入れた形の 100 倍を超える。
-見込み：下の PRED。測るだけの行：`norms`（相ごと・場所ごとの最大の誤差と傾き）、`cond`（行列の条件数と θ）、`ratio`（密度比を振った時の、軽い相の誤差）。
+見込み：下の PRED。測るだけの行：`norms`（相ごと・場所ごとの最大の誤差と傾き）、`cond`（行列の条件数と θ）、`ratio`（密度比を振った時の、軽い相の誤差）、`swapoff`（θ の端で、未知数の取り替えを切った時の誤差：C の 7665690751 の文 4 への足し。見込みなし）。
 """
 from __future__ import annotations
 
@@ -405,5 +405,19 @@ def measure_ratio():
             r, eg, eg / ei, tab[("軽", "far", "U")], tab[("軽", "far", "V")], tab[("重", "far", "U")], tab[("重", "far", "V")], tab[("軽", "near", "V")], tab[("重", "near", "V")]), flush=True)
 
 
+def measure_swapoff():
+    """測るだけ（174.3 節の足し。C の #482 7665690751 の文 4：θ の端の数を C が再現できなかった件）：界面の節点が格子の節点に近い時（θ → 0・1）に、
+    未知数の取り替え（値と「差 ÷ 間隔 × h」。基底の列を、行列を組む前に組み合わせる：`assemble` の `C`）を、する時・しない時の、
+    エネルギーの誤差（Galerkin）と、補間の誤差（厳密解の節点の値を入れた物：連立を解かない）。N = 32、s = 6、r = 1e3・1e-3。
+    見込みは置かない。C の実装の悪化の原因の特定ではない（D の台本の中で、取り替えを切った時に何が起きるか、だけ）。"""
+    ths = (1e-3, 1e-4, 1e-5, 1e-6, 1.0 - 1e-3, 1.0 - 1e-4, 1.0 - 1e-5, 1.0 - 1e-6)
+    for r in (1e3, 1e-3):
+        for th in ths:
+            a = run(32, xI_theta(32, th), XJ0, r, 6)
+            b = run(32, xI_theta(32, th), XJ0, r, 6, swap=False)
+            print("r = %-6g θ = %-12.10g｜取り替えあり：Galerkin %.3e・補間 %.3e｜取り替えなし：Galerkin %.3e・補間 %.3e（なし ÷ あり %.3g）" % (
+                r, th, a[0], a[1], b[0], b[1], b[0] / a[0]), flush=True)
+
+
 if __name__ == "__main__":
-    entry12(tools, main, {"norms": measure_norms, "cond": measure_cond, "ratio": measure_ratio}, PRED, TOOLS, __file__)
+    entry12(tools, main, {"norms": measure_norms, "cond": measure_cond, "ratio": measure_ratio, "swapoff": measure_swapoff}, PRED, TOOLS, __file__)
