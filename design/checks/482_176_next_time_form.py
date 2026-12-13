@@ -42,6 +42,12 @@
   (S2 感度) 帯の模型：質量を入れない射影（既知の違反：`482_127` の `Rbad`）の 1 ステップのノルム − 1 が 1e-3 以上（物差しが、ノルムの増えを見る）。
   (M0) 最小の組（印字だけ）：結ばれた組（A = 250・μ = 1）の、案 A（δ = 1・1/2・1/4）の小区間の数と、渡す値の差。
 見込み：下の PRED（証明の行だけ：P1 ＝ (E1)(E2)、P2 ＝ 案 A のノルム、P3〔段 2〕＝ 案 C のノルム）。案 A・B・C の出来は、測るだけの行（`tied`・`phys`・`band`・`bandn`・`bandc`）：見込みは置かず、上の打ち切りの条件で読む。
+〔記録〕段 3（commit 4728dba）：道具の行 当たり（K8 を含む）。測るだけの行 `bandd` を流した。**(ク) に当たった**（案 D・δ = 1/2・密度比 1e3・L・両側の平均：比 0.15・1.01）。(ケ) は当たらない（0.005 倍）。
+  **(コ) に当たった**（両側の平均：案 D のノルム − 1 が +7.8e-3〔δ = 1/2〕・+1.14〔小区間なし〕。提供側では丸め）。
+〔段 4：測るだけの行 `eig` を 1 本足す。読み方を、流す前に固定〕仮説 H-osc：「両側の平均（歪対称）の輸送は、密度の跳びの所に、減らずに振動する速い成分（1 ステップあたりの角振動数が `(C/2)√密度比` の程度）を持つ。
+  提供側は、その成分を持たない（速い成分は、減る側）」。読み方：流束を止めた 1 ステップ（k = 0・θ = 0）の、拘束つきの式 `𝓜 y′ = Zᵀ(T − ΔM)Z y` の固有値 λ（1 ステップを単位）で、
+  両側の平均の `max|Im λ|` が `(C/2)√密度比` の 0.3〜3 倍（密度比 1e2・1e3・1e4、C = 1/4・1/16 の 6 組とも）、かつ、提供側の `max|Im λ|` が、その 0.3 倍以下なら、仮説を「模型で見えた」と書く。
+  どちらかが外れたら、仮説は書かない（出所は分からない、と書く）。
 〔記録〕段 2（commit 127140d）：道具の行 当たり（K7 を含む）。読む行 P1〜P3 当たり。測るだけの行 `bandc` を流した。**(カ) に当たった**（案 C・δ = 1/2・密度比 1e3・L・両側の平均：比 0.18・2.10）：
   案 C を「実用の刻みで 2 次に読める」とは言わない。(キ) は当たらない（参照との差は、小区間なしの 0.012 倍）。
 〔記録〕段 1（commit 75884b4）：道具の行 10 本 当たり。読む行 P1・P2 当たり。測るだけの行 `tied`・`phys`・`band`・`bandn` を流した。(ア)(イ)(ウ) は当たらない（案 A は残る）。(エ) に当たった（案 B は外す）。(オ) は当たらない。
@@ -763,6 +769,26 @@ def measure_bandd():
                         nm, d[0] / d[1], d[1] / d[2], "・".join("%.3e" % x for x in d), "・".join("%.2e" % x for x in dr)), flush=True)
 
 
+def measure_eig():
+    """測るだけ（176.8 節。仮説 H-osc の読み方は、台本の頭に固定）：帯の模型の、流束を止めた 1 ステップ（k = 0）の、拘束つきの式 `𝓜(θ) y′ = Zᵀ(T − ΔM)Z y` の固有値 λ
+    （1 ステップを単位。θ = 0：ステップの始めの質量）。`T = L + ½ΔM`（L：`BandF.Lfull`）。運ぶ値：両側の平均（θ_c = 0）と、提供側（θ_c = 1）。密度比 1e2・1e3・1e4、C = 1/4・1/16。
+    印字：`max|Im λ|`、`(C/2)√密度比` との比、`min Re λ`（最も速く減る成分）、`max Re λ`。"""
+    for ratio in (1e2, 1e3, 1e4):
+        for C in (0.25, 0.0625):
+            B = band_get(ratio, C)
+            Z = B.Z
+            m0, m1 = B.mass(0), B.mass(1)
+            Mz = (Z.T * m0[None, :]) @ Z
+            ref = 0.5 * C * math.sqrt(ratio)
+            row = []
+            for th, nm in ((0.0, "両側の平均"), (1.0, "提供側")):
+                Gm = np.linalg.solve(Mz, Z.T @ (B.Lfull(0, th) - 0.5 * np.diag(m1 - m0)) @ Z)
+                lam = np.linalg.eigvals(Gm)
+                row.append("%s：max|Im λ| %.3e（÷ (C/2)√密度比 = %.2f）・min Re λ %+.3e・max Re λ %+.2e" % (
+                    nm, float(np.abs(lam.imag).max()), float(np.abs(lam.imag).max()) / ref, float(lam.real.min()), float(lam.real.max())))
+            print("密度比 %-6g C = %-7g（(C/2)√密度比 = %.3g、C × 密度比 = %g）｜%s" % (ratio, C, ref, C * ratio, "｜".join(row)), flush=True)
+
+
 if __name__ == "__main__":
-    entry12(tools, main, {"tied": measure_tied, "phys": measure_phys, "band": measure_band, "bandn": measure_bandn, "bandc": measure_bandc, "bandd": measure_bandd},
-            PRED, TOOLS, __file__)
+    entry12(tools, main, {"tied": measure_tied, "phys": measure_phys, "band": measure_band, "bandn": measure_bandn, "bandc": measure_bandc, "bandd": measure_bandd,
+                          "eig": measure_eig}, PRED, TOOLS, __file__)
