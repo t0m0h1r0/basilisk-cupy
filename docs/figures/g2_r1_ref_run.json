@@ -1,0 +1,12 @@
+{
+ "commit": "06c2612e433ad5c0647b9ec89bb427286cac74b7",
+ "scripts": {"prototypes/mac_v3/band_ref.py": "eb3631fc5d96abbaeb6abae2c57eb140da73d551aa8dcec5802205125aead8da",
+             "prototypes/mac_v3/band_cost_read.py": "13ab05a79f278f98f01a4b2725680eae62730f75452d2582c59cdeaf3a95a6d5"},
+ "command": "python -u -m prototypes.mac_v3.band_ref <out>（OMP・OPENBLAS・MKL 1、A1_WORKERS=1、CPU だけ、研究の venv＋SciPy の場所）",
+ "python": "3.13.5", "numpy": "2.5.5", "scipy": "1.18.1",
+ "approval": "#636 7693278897（F）",
+ "ok": {"C": "#636", "E": "7693214431"},
+ "memory_check": "1 本の測り（#636 の本文）：C = 1/1024 の 64 段で最大 RSS 76 MB。流す前の空き 25 GB",
+ "read_rules": "E #482 7687969699 (1) の R1 の線を共通の参照 x* と u = d_ref で当てた物（#636 の本文）",
+ "purpose": "G2：#482 B 7692721039 の 3。共通の参照（R1）を 12 升目に作り、#633 の記録の終わりの状態と比べる"
+}

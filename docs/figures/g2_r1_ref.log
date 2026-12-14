@@ -1,0 +1,4 @@
+TOOLS T-r1=True T-r3=True
+stage=refs 1975s
+SUMMARY {"Q8": "混在", "Q8_counts": {"優位": 23, "決まらない": 13}, "P": "混在", "P_counts": {"劣位": 16, "決まらない": 9, "読めない": 11}, "P_全体の解きを減らす": false, "name": "共通の参照（R1）への誤差での費用"}
+stage=done 1975s
