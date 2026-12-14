@@ -22,7 +22,11 @@
   心配（見積もりに入れていない）：(1) 模型は一様な媒質：実際は、重い側と軽い側が縁で結ばれ、誤差の最大は軽い側に在る（191.1 節）。(2) 環を回って来る、溜まらない成分（`O(h²)`）。(3) 早い時刻（1/8・1/4）は、床と立ち上がりで、指数が別になり得る（線に入れていない：測るだけ）。
   測るだけ（読む行の印字に並べる）：全ての時刻の L∞・質量のノルム・最大の誤差のセルの位置（後ろの縁からの距離）、N = 512（時刻 1 まで）、同じ時刻での格子の次数（128 → 256、256 → 512）。
   打ち切り：1 回。道具の行が外れたら、流さない。外れ・判断できないでも、取り直さない。
+〔記録：最初の版（commit 4ffbd20）は、道具の行が終わらなかった（85 分で、PID を名指して止めた）：帯の位置を、環の長さで折り返していなかった（順 190b・190c は長さ 1/8 だけで、出なかった）。
+  時刻が進むと、帯が、質量を数える範囲（周期のずらし 3 つ）から外れ、解が桁あふれした。**台本の側の誤り**。読み・線・見込みは、変えていない。直し：区間ごとに、帯の位置を環の長さで折り返す・発散したら止める・道具の行 T0 を足す。
+  その版で、読む行・測るだけの行は、流していない（道具の行の出力も、警告だけで、数は出ていない）。〕
 道具の行（`--tools`）
+  (T0) 帯の折り返し：升目 (a) の質量の総和が、時刻 1/8〜4 の全ての時刻で、始めと同じ（相対 1e-10）。時刻 t と、t ＋ 1 周期の行列が一致（N = 64、時刻 3 つ：最大の成分に対して 1e-10）。
   (T1) 答えの分かっている行（B の文：密度比 1 で、基の分散だけの時刻への依り方）：密度比 1・N = 128・位相 0.5 の L∞ は、位相の速さの誤差だけ：
        `δ(t) = N t [θ − (8 sin θ − sin 2θ)/6]`（θ = 2π/N）に対して、`L∞ ÷ 2 sin(δ/2)` が [0.99, 1.001]（時刻 1/8〜4 の 6 つ）、時刻の指数は 1.00 ± 0.01。
   (T2 参照) 時間の積分：N = 128・256、密度比 1e3、位相 0.5、時刻 4 まで：Radau の許容 1e-10 と 1e-12 の、各時刻の値の差の最大 ≤ 1e-7（読む量 1e-4 以上の、1e-3 倍）。
@@ -70,7 +74,7 @@ def run_t(n, phi, tmax=4.0, rtol=1e-10, ratio=1e3):
     targets = [t * n for t in TS if t <= tmax + 1e-12]                       # セルの幅 1 の時刻
     T = targets[-1]
     u = S.read(0.0)
-    ks = sorted(set([0.0] + R.events(0.0, T) + targets))
+    ks = sorted(set([0.0] + R.events(0.0, T) + targets + [float(n * j) for j in range(1, int(T // n) + 1)]))
     cache = {}
 
     def Aof(t):
@@ -80,9 +84,14 @@ def run_t(n, phi, tmax=4.0, rtol=1e-10, ratio=1e3):
 
     out = []
     xc = np.arange(n) + 0.5
+    lo0, wb = R.lo0, R.wb
     for ta, tb in zip(ks[:-1], ks[1:]):
         S.tm = 0.5 * (ta + tb)
+        base = n * math.floor(S.tm / n)                                      # 帯の位置を、環の長さで折り返す（区間の中では同じずらし）
+        R.lohi = (lambda b: (lambda t: (lo0 + t - b, lo0 + t - b + wb)))(base)
         u = solve_ivp(lambda t, yv: Aof(t) @ yv, (ta, tb), u, method="Radau", rtol=rtol, atol=1e-3 * rtol, jac=lambda t, yv: Aof(t)).y[:, -1]
+        if not np.isfinite(u).all() or float(np.abs(u).max()) > 1e6:
+            raise RuntimeError("解が発散した（N = %d・位相 %.1f・時刻 %.4f）" % (n, phi, tb / n))
         if any(abs(tb - tg) < 1e-9 for tg in targets):
             tm_keep = S.tm
             S.tm = None
@@ -92,7 +101,7 @@ def run_t(n, phi, tmax=4.0, rtol=1e-10, ratio=1e3):
             e = u - ue
             i = int(np.argmax(np.abs(e)))
             lo = R.lohi(tb)[0]
-            out.append({"t": tb / n, "linf": float(np.abs(e).max()), "mass": float(np.linalg.norm(np.sqrt(mu) * e) / np.linalg.norm(np.sqrt(mu) * ue)),
+            out.append({"t": tb / n, "msum": float(mu.sum()), "linf": float(np.abs(e).max()), "mass": float(np.linalg.norm(np.sqrt(mu) * e) / np.linalg.norm(np.sqrt(mu) * ue)),
                         "pos": float((xc[i] - lo + n / 2) % n - n / 2), "u": u.copy()})
     return out
 
@@ -124,6 +133,7 @@ def model(N, m):
 
 
 TOOLS = {
+    "T0": {"長さ": "N = 128・256、密度比 1e3、位相 0.5、時刻 4 まで（質量の総和）。行列の比べ：N = 64、時刻 3 つ"},
     "T1": {"長さ": "N = 128、密度比 1、位相 0.5、時刻 4 まで"},
     "T2 参照": {"長さ": "N = 128・256、密度比 1e3、位相 0.5、時刻 4 まで"},
     "T3": {"長さ": "N = 128・256、密度比 1e3、位相 0.5、時刻 1/8（T2 の流しの最初の時刻）"},
@@ -159,6 +169,22 @@ def tools():
     jobs = [(128, 0.5, 4.0, 1e-10, 1.0)] + [(n, 0.5, 4.0, tol) for n in (128, 256) for tol in (1e-10, 1e-12)]
     with mp.get_context("fork").Pool(5) as pool:
         rs = dict(zip(jobs, pool.map(_job_u, jobs)))
+    # (T0) 帯の折り返し
+    w0 = 0.0
+    for n in (128, 256):
+        r = rs[(n, 0.5, 4.0, 1e-10)]
+        w0 = max(w0, max(abs(s["msum"] / r[0]["msum"] - 1.0) for s in r))
+    w0b = 0.0
+    for t in (5.3, 20.7, 41.1):
+        mats = []
+        for tt in (t, t + 64.0):
+            Sx = Sch(64, 1e3, 0.5, "b2", 4)
+            b = 64 * math.floor(tt / 64)
+            Sx.R.lohi = (lambda bb, lo0=Sx.R.lo0, wb=Sx.R.wb: (lambda q: (lo0 + q - bb, lo0 + q - bb + wb)))(b)
+            mats.append(a_sparse(Sx, tt)[0].toarray())
+        w0b = max(w0b, float(np.abs(mats[0] - mats[1]).max() / np.abs(mats[0]).max()))
+    ok["T0"] = w0 <= 1e-10 and w0b <= 1e-10
+    print("(T0) 帯の折り返し：質量の総和の、始めとの相対の差の最大（N = 128・256、時刻 1/8〜4）%.1e（線 1e-10）。時刻 t と t ＋ 1 周期の行列の差 %.1e（線 1e-10）  %s" % (w0, w0b, "当たり" if ok["T0"] else "外れ"), flush=True)
     # (T1) 密度比 1：位相の速さの誤差だけ
     N = 128; th = 2 * math.pi / N
     r1 = rs[jobs[0]]
