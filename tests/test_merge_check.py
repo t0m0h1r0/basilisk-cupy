@@ -848,3 +848,45 @@ def test_a_cut_file_list_needs_c_and_e():
     weak = [{"filename": "tools/ops/x%d.py" % i} for i in range(MC.FILES_MAX)]
     assert MC.rule_files(weak) is None and MC.required(MC.rule_files(weak)) == ["C", "E"]
     assert MC.required(MC.rule_files(weak[:-1])) == ["E"]
+
+
+def test_files_max_is_github_cut():
+    """E #522 7693495673 (1): the cut is fixed at GitHub's about 3000 files (300000 would never trigger)."""
+    assert MC.FILES_MAX == 3000
+
+
+FAKE_GH_MANY = r'''#!/usr/bin/env python3
+import json, os, re, sys
+d = os.path.dirname(os.path.abspath(__file__))
+path = next((a for a in sys.argv[1:] if a.startswith("repos/")), "")
+rest = path.split("/", 3)[3] if path.count("/") >= 3 else ""
+if rest == "pulls/7":
+    print(json.dumps({"sha": "2a0d7a160836f9eaa3c7f46a5f9896702473087a", "body": "本文", "labels": []}))
+elif rest.startswith("issues/7/comments"):
+    page = int(re.search(r"page=(\d+)$", rest).group(1)) if "page=" in rest else 1
+    print(open(os.path.join(d, "comments.json")).read() if page == 1 else "[]")
+elif rest.startswith("pulls/7/files"):
+    page = int(re.search(r"page=(\d+)$", rest).group(1))
+    n = 3000
+    lo, hi = (page - 1) * 100, min(page * 100, n)
+    print(json.dumps([{"filename": "tools/ops/x%d.py" % i, "status": "added", "additions": 1, "deletions": 0}
+                      for i in range(lo, hi)]))
+else:
+    sys.exit(1)
+'''
+
+
+def test_main_reads_a_cut_list_as_both(tmp_path):
+    """E #522 7693495673 (2): main uses rule_files -- a PR listing 3000 files, all in a place E alone may review,
+    needs C and E, and E's OK alone does not pass."""
+    b = tmp_path / "bin"
+    b.mkdir()
+    (b / "gh").write_text(FAKE_GH_MANY)
+    (b / "gh").chmod(0o755)
+    (b / "comments.json").write_text(json.dumps([com("【E 品質保証】#7 head `2a0d7a1`：**判定：OK**", "2026-12-14T10:00:00Z")]),
+                                     encoding="utf-8")
+    env = dict(os.environ, PATH="%s:%s" % (b, os.environ["PATH"]))
+    r = subprocess.run(["python3", os.path.join(OPS, "merge_check.py"), "7"], env=env, capture_output=True, text=True)
+    out = json.loads(r.stdout)
+    assert r.returncode == 1 and out["required"] == ["C", "E"], r.stdout + r.stderr
+    assert out["ok"] is False and any(x.startswith("C：") for x in out["reasons"])
