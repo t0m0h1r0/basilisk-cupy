@@ -36,7 +36,7 @@ def test_the_same_two_names_in_every_tool():
 @pytest.mark.parametrize("tool", ["merge_check", "edit_issue_lines"])
 def test_default_old_new_accepted_third_refused(tool):
     m = _load(tool)
-    assert m.research_repo({}) == "repos/" + OLD                       # until stage 2 the old name is the default
+    assert m.research_repo({}) == "repos/" + NEW                       # from stage 2 on the new name is the default
     assert m.research_repo({"RESEARCH_REPO": NEW}) == "repos/" + NEW
     assert m.research_repo({"RESEARCH_REPO": OLD}) == "repos/" + OLD
     for bad in THIRD:

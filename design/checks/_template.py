@@ -789,7 +789,7 @@ def _report(branch, issue, path, leak_cmd, kind):
         print("投稿しない（漏えいの検査が通らない：終了の値 %d）。" % lk.returncode)
         sys.exit(1)
     verb = ("issue", "edit", str(issue)) if kind == "body" else ("issue", "comment", str(issue))
-    r = subprocess.run(("gh",) + verb + ("-R", "t0m0h1r0/basilisk-cupy", "--body-file", path))
+    r = subprocess.run(("gh",) + verb + ("-R", "t0m0h1r0/ccd-two-phase", "--body-file", path))
     sys.exit(r.returncode)
 
 

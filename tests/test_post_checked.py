@@ -56,7 +56,7 @@ def test_posts_only_when_the_check_passes(tmp_path, args):
 
 def test_the_requests(tmp_path):
     assert "issues/5/comments" in run(tmp_path / "c", ["comment", "5", "BODY"])[1]
-    assert "-X PATCH repos/t0m0h1r0/basilisk-cupy/issues/5" in run(tmp_path / "e", ["edit-body", "5", "BODY"])[1]
+    assert "-X PATCH repos/t0m0h1r0/ccd-two-phase/issues/5" in run(tmp_path / "e", ["edit-body", "5", "BODY"])[1]   # stage 2: the new name
     log = run(tmp_path / "p", ["pr", "br", "題", "BODY"])[1]
     assert "/pulls" in log and "head=br" in log and "base=main" in log
 
@@ -80,7 +80,7 @@ def test_the_pr_title_is_checked(tmp_path):
 def test_the_fake_gh_is_the_one_called(tmp_path):
     """A canary: the request reaches the fake gh (its log), never the real one."""
     rc, log = run(tmp_path, ["comment", "5", "BODY"])
-    assert rc == 0 and log.startswith("api repos/t0m0h1r0/basilisk-cupy/issues/5/comments")
+    assert rc == 0 and log.startswith("api repos/t0m0h1r0/ccd-two-phase/issues/5/comments")
 
 
 @pytest.mark.parametrize("args,want", [

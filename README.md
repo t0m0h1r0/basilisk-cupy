@@ -1,4 +1,6 @@
-# basilisk-cupy
+# CCD Two-Phase
+
+(GitHub repository `ccd-two-phase`, formerly `basilisk-cupy`; the Python package is still `basilisk_cupy`.)
 
 Python/CuPy port of the [Basilisk](http://basilisk.fr) flow solver, structured so
 that every numerical ingredient (spatial operators, linear solvers, equation

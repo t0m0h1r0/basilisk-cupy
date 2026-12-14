@@ -73,7 +73,7 @@ def test_replaces_only_the_named_line():
     assert len(patches(fake)) == 1
     # E 7452168385 軽微：書く 1 回は PATCH で、その Issue の本文の端点（偽の gh は動詞を問わないので呼び出しの記録で見る）
     argv = patches(fake)[0]
-    assert argv[:5] == ["gh", "api", "-X", "PATCH", "repos/t0m0h1r0/basilisk-cupy/issues/145"] and "--input" in argv
+    assert argv[:5] == ["gh", "api", "-X", "PATCH", "repos/t0m0h1r0/ccd-two-phase/issues/145"] and "--input" in argv
 
 
 def test_multi_line_block_and_deletion():
