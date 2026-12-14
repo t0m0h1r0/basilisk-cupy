@@ -154,3 +154,11 @@ def test_ok_naming_another_head_is_refused_with_either_name(tmp_path):
     o = _both(tmp_path, [_com(other, "2026-12-14T10:00:00Z"), _com(E_OK, "2026-12-14T10:01:00Z")], "head")
     assert o[OLD][1]["ok"] is False and o[OLD][1]["reasons"] == o[NEW][1]["reasons"]
     assert any("名指していない" in x for x in o[NEW][1]["reasons"]) and o[NEW][0] == 1
+
+
+def test_the_gate_template_posts_to_the_new_name():
+    """E #637 (minor): design/checks/_template.py posts the gate's comment with gh -R to the research repository's new
+    name (stage 2), never to a third name."""
+    src = open(os.path.join(ROOT, "design", "checks", "_template.py"), encoding="utf-8").read()
+    targets = [l for l in src.splitlines() if '"-R"' in l]
+    assert targets and all('"-R", "%s"' % NEW in l for l in targets), targets
