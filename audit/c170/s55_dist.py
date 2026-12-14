@@ -3,6 +3,16 @@ import math, sys
 import numpy as np
 from scipy.integrate import solve_ivp
 RHO_H, U = 1000.0, 1.0
+def _ccd_w(K=45, n=256):
+    sys.path.insert(0, '../..')
+    from basilisk_cupy.discretization.ccd import ccd_matrices, PERIODIC
+    D1 = np.asarray(ccd_matrices(n, 1.0, PERIODIC, PERIODIC)[0], float)[n // 2]
+    r = {k: D1[(n // 2 + k) % n] for k in range(-K, K + 1)}
+    return {s_: sum(r[k] for k in range(s_, K + 1)) for s_ in range(-K + 1, K + 1)}
+try:
+    _CCD_W = _ccd_w()
+except Exception:
+    _CCD_W = {}
 def width_cells(N):
     return 5.5 * N / 16 if (5.5 * N / 16) % 1 == 0.5 else math.floor(5.5 * N / 16) + 0.5
 def b2(z):
@@ -43,6 +53,8 @@ class Model:
         def facew(i):                       # 面 i+½ の値の重み（長さ N）
             v = np.zeros(N)
             if self.base == "2pt": v[i % N] += 0.5; v[(i + 1) % N] += 0.5
+            elif self.base == "ccd":      # CCD の D₁ から導いた面の値（流束の形）：I_{j+½} − I_{j−½} = (D₁u)_j、w_s = Σ_{k≥s} r_k（s ＝ 節点 − i）
+                for s_, w_ in _CCD_W.items(): v[(i + s_) % N] += w_
             elif self.base == "6pt":      # 面の値 6 点（D 順 192 段 1：[37(uL+uR) − 8(uL−1+uR+1) + (uL−2+uR+2)]/60）
                 v[i % N] += 37 / 60; v[(i + 1) % N] += 37 / 60; v[(i - 1) % N] -= 8 / 60; v[(i + 2) % N] -= 8 / 60
                 v[(i - 2) % N] += 1 / 60; v[(i + 3) % N] += 1 / 60
@@ -84,6 +96,15 @@ class Model:
                 Sk = rng.normal(size=(w, w)); Sk = Sk - Sk.T
                 Z = Z + self.delta_scale * (Pp @ Sk @ Pp)
             Ktot[np.ix_(W, W)] += Z
+            if getattr(self, "zeromom", None):     # D 順 192 補題 192-1：S = a v₂ᵀ − v₂ aᵀ（a ∈ Q = {1, y}⊥・a·v₂ = 0・a·v_k = −m_k⁰/‖v₂‖²）で m_k（k ∈ zeromom）を各時刻に 0 に
+                hh = self.h; ycf = d / hh; ycW = ycf[W]
+                tau = (Ktot @ ycf ** 2)[W] - (0.5 * dmu * ycf ** 2 - 2 * U / hh * mu * ycf)[W]
+                Bm = np.column_stack([np.ones(w), ycW]); Qm, _ = np.linalg.qr(Bm); Pq = np.eye(w) - Qm @ Qm.T
+                vk = {k: Pq @ ycW ** k for k in range(2, 8)}
+                ks = list(self.zeromom); n2 = vk[2] @ vk[2]
+                A = np.array([vk[2]] + [vk[k] for k in ks]); rhs = np.array([0.0] + [-(ycW ** k * tau).sum() / n2 for k in ks])
+                a = np.linalg.lstsq(A, rhs, rcond=None)[0]; a = Pq @ a
+                Ktot[np.ix_(W, W)] += np.outer(a, vk[2]) - np.outer(vk[2], a)
             info.append(dict(W=W, gam=gam, comp=(1.0 @ qv if False else qv.sum() + zeta @ y, y @ b)))
         if diag: return Ktot, mu, dmu, mex, info, Kb
         return Ktot, mu, dmu
