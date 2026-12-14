@@ -16,10 +16,13 @@ Per cell (12) and form (A1, Q8, P), from the end states x_C (C = 1/4 .. 1/32):
               non-zeros, the wall clock and the RSS) and D's model (G, L).
   words       implementation, per (cell, e*) and opponent: the ratio interval A1 / opponent
               [A1 lower / opp upper, A1 upper / opp lower] all below 1: 優位, all above 1: 劣位, across 1: 決まらない.
-              Model: G and L both <= (upper vs lower): 優位, both >=: 劣位, else 比べられない with r* (no gain / loss
-              words: r is not measured in the prototype, E 7688071090 2).
+              Model: over the intervals, A1's upper end <= the opponent's lower end in G and L: 優位, A1's lower end
+              >= the opponent's upper end in both: 劣位, else 比べられない with r* (no gain / loss words: r is not
+              measured in the prototype, E 7688071090 2).
   summary     per opponent: 優位 only if all 12 x 3 are 優位, 劣位 only if all are 劣位, otherwise 混在 (the table).
-              Against P also: "全体の解きを減らす" iff G_A1 upper / G_P lower <= 1/2 in all 12 x 3."""
+              Against P also: "全体の解きを減らす" iff G_A1 upper / G_P lower <= 1/2 in all 12 x 3 (a P lower end
+              below the ladder has no finite ratio: not reduced). Minor 1 of E #630 7688983787: both over the
+              intervals as written here (the first version compared the reaching C only)."""
 
 from __future__ import annotations
 
@@ -93,16 +96,39 @@ def ratio_word(a, b):
     return "決まらない", (lo, hi)
 
 
+def _prev(C):
+    """The next coarser C of the ladder (the bracket's lower end), None at the coarsest."""
+    i = CS.index(C)
+    return CS[i - 1] if i > 0 else None
+
+
+def _iv(rows, f, cell, C, k):
+    """The interval [cost at the next coarser C (0 below the ladder), cost at the reaching C] of quantity k."""
+    Cp = _prev(C)
+    return (rows[(f, cell, Cp)][k] if Cp is not None else 0.0), rows[(f, cell, C)][k]
+
+
 def model_word(rows, cell, ca, cb, fa, fb):
-    """Pareto on (G, L) with the upper end of A1 against the lower end of the opponent (the reaching C)."""
-    ga, la = rows[(fa, cell, ca)]["G"], rows[(fa, cell, ca)]["L"]
-    gb, lb = rows[(fb, cell, cb)]["G"], rows[(fb, cell, cb)]["L"]
-    if ga <= gb and la <= lb:
+    """Pareto on (G, L) over the ladder's intervals (E #630 7688983787 Minor 1): A1 superior when A1's upper end is
+    <= the opponent's lower end in both G and L; inferior when A1's lower end is >= the opponent's upper end in both;
+    otherwise 比べられない, with r* at the reaching C as a reference (no gain / loss words: r is not measured)."""
+    (ga0, ga1), (la0, la1) = _iv(rows, fa, cell, ca, "G"), _iv(rows, fa, cell, ca, "L")
+    (gb0, gb1), (lb0, lb1) = _iv(rows, fb, cell, cb, "G"), _iv(rows, fb, cell, cb, "L")
+    if ga1 <= gb0 and la1 <= lb0:
         return "優位", None
-    if ga >= gb and la >= lb:
+    if ga0 >= gb1 and la0 >= lb1:
         return "劣位", None
-    rstar = (gb - ga) / (la - lb) if la != lb else None
+    rstar = (gb1 - ga1) / (la1 - lb1) if la1 != lb1 else None
     return "比べられない", rstar
+
+
+def g_ratio_upper(rows, cell, ca, cp):
+    """G_A1's upper end over G_P's lower end (the interval's worst side for A1); None when P reaches at the coarsest C
+    (its lower end is below the ladder: the ratio has no finite upper bound)."""
+    Cp = _prev(cp)
+    if Cp is None:
+        return None
+    return rows[("A1", cell, ca)]["G"] / rows[("P", cell, Cp)]["G"]
 
 
 def read(rec, states, rows):
@@ -133,7 +159,7 @@ def read(rec, states, rows):
                 if br["A1"][3] is not None and br[opp][3] is not None:
                     row["model"][opp] = model_word(rows, cell, br["A1"][3], br[opp][3], "A1", opp)
                 if opp == "P" and br["A1"][3] is not None and br["P"][3] is not None:
-                    row["G_A1_over_G_P"] = rows[("A1", cell, br["A1"][3])]["G"] / rows[("P", cell, br["P"][3])]["G"]
+                    row["G_A1_over_G_P"] = g_ratio_upper(rows, cell, br["A1"][3], br["P"][3])
             row["impl"] = {f: {k: rows[(f, cell, br[f][3])][k] for k in IMPL} if br[f][3] else None for f in FORMS}
             table.append(row)
     summ = {}
