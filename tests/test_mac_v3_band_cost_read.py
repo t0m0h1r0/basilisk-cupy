@@ -37,7 +37,9 @@ def test_same_limit_a1_more_accurate_and_cheaper_is_superior():
     assert summ["Q8"] == "優位" and summ["P"] == "優位"
     r = table[-1]                                                 # e* = e_P(1/32): A1 reaches at 1/8
     assert r["bracket"]["A1"][3] == 0.125 and r["bracket"]["P"][3] == 0.03125
-    assert r["G_A1_over_G_P"] == 0.25 and summ["P_全体の解きを減らす"]
+    assert r["G_A1_over_G_P"] == 0.5                                   # G_A1(1/8) / G_P(1/16): the interval's worst side
+    # at e* = e_P(1/8) A1 reaches at the coarsest C and P at 1/8: the worst side G_A1(1/4) / G_P(1/4) = 1 > 1/2
+    assert table[0]["G_A1_over_G_P"] == 1.0 and not summ["P_全体の解きを減らす"]
 
 
 def test_different_limits_are_unreadable():
@@ -66,3 +68,18 @@ def test_bracket_and_ratio_word_edges():
     assert R.ratio_word(("届く", 4.0, 8.0, 0.1), ("届く", 6.0, 12.0, 0.1))[0] == "決まらない"
     assert R.ratio_word(("届かない", None, None, None), ("届く", 1.0, 2.0, 0.1))[0] == "届かない"
     assert math.isinf(R.ratio_word(("届く", 1.0, 2.0, 0.1), ("梯子の外", None, 3.0, 0.25))[1][1])
+
+
+def test_model_word_and_g_ratio_over_the_intervals():
+    """E #630 7688983787 Minor 1: the model words and G_A1 / G_P read the ladder's intervals, not the reaching C only."""
+    xs = {f: _vec(1.0) for f in R.FORMS}
+    rec, st, rows = _fake(xs, {f: _vec(1.0) for f in R.FORMS})
+    # same C for both: A1's G interval [G(C_prev), G(C)] = the opponent's -> not superior (upper 2/C > lower 2/C_prev)
+    w, _ = R.model_word(rows, CELL, 0.0625, 0.0625, "A1", "Q8")
+    assert w == "比べられない"
+    # A1 two C coarser: A1 upper G(1/8) = 16 <= Q8 lower G(1/16) = 32, L: 4/(1/8) = 32 <= 16/(1/16) = 256
+    assert R.model_word(rows, CELL, 0.125, 0.03125, "A1", "Q8")[0] == "優位"
+    # A1 at 1/32 (G [32, 64], L [64, 128]) against Q8 at the coarsest C (G [0, 8], L [0, 64]): inferior in both
+    assert R.model_word(rows, CELL, 0.03125, 0.25, "A1", "Q8")[0] == "劣位"
+    assert R.g_ratio_upper(rows, CELL, 0.125, 0.03125) == 16.0 / 32.0
+    assert R.g_ratio_upper(rows, CELL, 0.125, 0.25) is None               # P reaches at the coarsest C
