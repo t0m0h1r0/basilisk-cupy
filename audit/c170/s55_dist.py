@@ -19,12 +19,12 @@ class Model:
         xb = ((self.N / 8 + self.phi) if self.dband else (self.N // 4 + self.phi)) * self.h + U * t; return xb, xb + self.W * self.h
     def mass(self, t):
         h = self.h; xb, xf = self.edges(t); mu = np.full(self.N, h)
-        for k in (-1, 0, 1):
+        for k in range(-7, 8):
             mu = mu + (RHO_H - 1.0) * h * (cum((xf - self.x - k) / h) - cum((xb - self.x - k) / h))
         return mu
     def dmass(self, t):
         h = self.h; xb, xf = self.edges(t); d = np.zeros(self.N)
-        for k in (-1, 0, 1):
+        for k in range(-7, 8):
             d = d + (RHO_H - 1.0) * U * (b2((xf - self.x - k) / h) - b2((xb - self.x - k) / h))
         return d
     def Fface(self, t):
@@ -36,7 +36,7 @@ class Model:
                 k = (ks + j) % self.N; acc += dmu[k]; F[k] = 1.0 * U - acc
             return F
         xb, xf = self.edges(t); xfc = self.x + self.h / 2; inb = np.zeros(self.N, bool)
-        for k in (-1, 0, 1): inb |= (xfc > xb + k) & (xfc < xf + k)
+        for k in range(-7, 8): inb |= (xfc > xb + k) & (xfc < xf + k)
         return np.where(inb, RHO_H, 1.0) * U
     def Tbase(self, t):
         N = self.N; F = self.Fface(t); Fi = np.roll(F, 1); T = np.zeros((N, N)); idx = np.arange(N)
@@ -84,6 +84,25 @@ class Model:
     def rhs_matrix(self, t):
         K, mu, dmu = self.K(t)
         return (K - 0.5 * np.diag(dmu)) / mu[:, None]
+def run_times(N, phi, base, times, rtol=1e-10, dband=False, dflux=False, wwin=2.0):
+    """時刻の列 times（昇順）での (u, μ, 位置) を返す。"""
+    m = Model(N, phi, base, dband, dflux, wwin); h = m.h; T = times[-1]
+    u = np.sin(2 * math.pi * m.x); ts = [0.0]
+    for e0 in m.edges(0.0):
+        k0 = math.floor(e0 / (0.5 * h)) + 1
+        for k in range(k0, k0 + int(4 * N * T) + 5):
+            t = k * 0.5 * h - e0
+            if 0 < t < T: ts.append(t)
+    ts = sorted(set(ts + list(times)))
+    out = {}
+    for a_, b_ in zip(ts[:-1], ts[1:]):
+        sol = solve_ivp(lambda t, y: m.rhs_matrix(t) @ y, (a_, b_), u, method='Radau', jac=lambda t, y: m.rhs_matrix(t), rtol=rtol, atol=1e-12)
+        u = sol.y[:, -1]
+        for tt in times:
+            if abs(b_ - tt) < 1e-13: out[tt] = (u.copy(), m.mass(tt), m.edges(tt)[0])
+    return m, out
+
+
 def run(N, phi, base, T=1.0 / 8, rtol=1e-10, dband=False, dflux=False, wwin=2.0):
     m = Model(N, phi, base, dband, dflux, wwin); h = m.h
     u = np.sin(2 * math.pi * m.x)
