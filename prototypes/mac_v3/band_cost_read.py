@@ -131,10 +131,12 @@ def g_ratio_upper(rows, cell, ca, cp):
     return rows[("A1", cell, ca)]["G"] / rows[("P", cell, Cp)]["G"]
 
 
-def read(rec, states, rows):
+def read(rec, states, rows, limits_fn=None, name=None):
+    """limits_fn(states, cell) -> the per-form limits (default: each form's own Richardson limit); name: the summary's
+    name of the words (band_ref passes the common reference R1 and its own name)."""
     table, cells = [], cells_of(rec)
     for cell in cells:
-        lim = limits(states, cell)
+        lim = (limits_fn or limits)(states, cell)
         used_min = min([lim[f]["e"][C] for f in FORMS for C in CS if lim[f]["used"][C]] or [math.inf])
         ra = max(float(np.linalg.norm(lim[f]["xhat"] - lim[g]["xhat"])) for f in FORMS for g in FORMS if f < g)
         ra_ok = ra <= RA * used_min
@@ -169,7 +171,7 @@ def read(rec, states, rows):
         summ[opp + "_counts"] = {w: ws.count(w) for w in sorted(set(ws))}
     gs = [r.get("G_A1_over_G_P") for r in table]
     summ["P_全体の解きを減らす"] = bool(gs) and all(g is not None and g <= 0.5 for g in gs)
-    summ["name"] = "各方式の自己の極限への誤差での費用（共通の参照は無い）"
+    summ["name"] = name or "各方式の自己の極限への誤差での費用（共通の参照は無い）"
     return table, summ
 
 

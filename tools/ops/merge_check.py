@@ -43,11 +43,26 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
 
-REPO = "repos/t0m0h1r0/basilisk-cupy"
+# The research repository by name (#145 7692740596 item 3, the renaming's stage 0 (c)): the old and the new name of
+# the same repository, chosen by RESEARCH_REPO (default: the old name until stage 2). Any third name stops the tool
+# (exit 64): the name never decides which reviews a PR needs. Remove the old name only after stage 2 (see the PR).
+RESEARCH_REPOS = ("t0m0h1r0/basilisk-cupy", "t0m0h1r0/ccd-two-phase")
+
+
+def research_repo(env=None):
+    name = (os.environ if env is None else env).get("RESEARCH_REPO", RESEARCH_REPOS[0])
+    if name not in RESEARCH_REPOS:
+        sys.stderr.write("研究のリポジトリの名が許す物でない：%r（許す：%s）\n" % (name, ", ".join(RESEARCH_REPOS)))
+        raise SystemExit(64)
+    return "repos/" + name
+
+
+REPO = research_repo()
 REVIEWERS = {"C": "【C", "E": "【E"}
 PEOPLE = {"OWNER", "MEMBER", "COLLABORATOR"}
 JUDGE = re.compile(r"判定[：:][\s*]*(.*)")
