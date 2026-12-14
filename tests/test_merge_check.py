@@ -261,9 +261,9 @@ def test_rule_for_places():
     assert MC.rule_for("docs/notes/170_external_survey_mac.md") == "C"
     assert MC.rule_for("docs/notes/170_survey.md") == "C,E"                    # not an external survey
     assert MC.rule_for("basilisk_cupy/core.py") == "C" and MC.rule_for("design/x.md") == "C"
-    assert MC.rule_for("tools/ops/merge_pr.sh") == "E" and MC.rule_for("tests/test_x.py") == "E"
+    assert MC.rule_for("tools/ops/job_state.py") == "E" and MC.rule_for("tests/test_x.py") == "E"
     assert MC.rule_for("docs/figures/x.json") == "C,E" and MC.rule_for("prototypes/x.py") == "C,E"
-    assert MC.rule_for("README.md") == "C|E" and MC.rule_for("docs/operations.md") == "C|E"
+    assert MC.rule_for("README.md") == "C|E" and MC.rule_for("docs/operations.md") == "C,E"   # C #522 2: a rules file
 
 
 def _c(who, body_word, t, head=H):
@@ -822,3 +822,29 @@ def test_rules_match_the_head_of_the_path():
     assert MC.rule_for("cases/tools/ops/x.py") == "C,E"             # not tools/ops/
     assert MC.rule_for("x/basilisk_cupy/y.py") == "C,E"             # not basilisk_cupy/
     assert MC.rule_for("docs/notes/170_external_survey.md") == "C"
+
+
+def test_file_rules_match_exactly():
+    """C #522 7693150589 1: a rule naming a file matches that file only; directory rules ("/") and name prefixes ("_")
+    match the head of the path."""
+    for p in ("README.md.evil", "docs/operations.mdx", "README.md/x", "docs/development.md.bak"):
+        assert MC.rule_for(p) == "C,E", p
+    assert MC.rule_for("README.md") == "C|E" and MC.rule_for("docs/development.md") == "C|E"
+    assert MC.rule_for("tools/derive_ccd.py") == "C" and MC.rule_for("design/a/b.md") == "C"
+
+
+def test_the_rules_files_need_c_and_e():
+    """C #522 7693150589 2: the files that decide the reviews and the merge need C and E; the rest of tools/ops/ is E."""
+    for p in ("tools/ops/merge_check.py", "tools/ops/merge_pr.sh", "tools/ops/post_checked.sh",
+              "tools/ops/hooks/pre.py", "tests/test_merge_check.py", "docs/operations.md"):
+        assert MC.rule_for(p) == "C,E", p
+        assert MC.required([p]) == ["C", "E"], p
+    assert MC.required(["tools/ops/job_state.py"]) == ["E"] and MC.required(["tests/test_job_state.py"]) == ["E"]
+
+
+def test_a_cut_file_list_needs_c_and_e():
+    """C #522 7693150589 3: a PR's file list of FILES_MAX (about 3000, where GitHub cuts it) or more is read as unknown
+    places: C and E, even if every listed file is in a weaker place."""
+    weak = [{"filename": "tools/ops/x%d.py" % i} for i in range(MC.FILES_MAX)]
+    assert MC.rule_files(weak) is None and MC.required(MC.rule_files(weak)) == ["C", "E"]
+    assert MC.required(MC.rule_files(weak[:-1])) == ["E"]

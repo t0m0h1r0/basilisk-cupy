@@ -102,20 +102,28 @@ def names_head(body, head_sha):
 # 1 行目は F（#520）の足し：外部の調べのノートは C 1 人。"*" を含む行は fnmatch、他は場所の頭の一致。
 PATH_RULES = (
     ("docs/notes/*_external_survey*.md", "C"),
+    # C #522 7693150589 2: the files that decide the reviews and the merge are C and E (one role alone must not rewrite
+    # the rules that decide which reviews are needed)
+    ("tools/ops/merge_check.py", "C,E"), ("tools/ops/merge_pr.sh", "C,E"), ("tools/ops/post_checked.sh", "C,E"),
+    ("tools/ops/hooks/", "C,E"), ("tests/test_merge_check.py", "C,E"), ("docs/operations.md", "C,E"),
     ("basilisk_cupy/", "C"),
     ("design/", "C"), ("docs/checks/", "C"), ("tools/derive_", "C"),
     (".github/", "E"), ("tools/ops/", "E"), ("tests/", "E"),
     ("docs/notes/", "C,E"), ("docs/figures/", "C,E"),
-    ("docs/operations.md", "C|E"), ("docs/development.md", "C|E"), ("README.md", "C|E"),
+    ("docs/development.md", "C|E"), ("README.md", "C|E"),
 )
 BODY_NEED = re.compile(r"^\s*要る監修\s*[：:]\s*(.+)$", re.M)
 
 
 def _hit(path, pat):
+    """A glob (with "*"), a prefix (a rule ending in "/" -- a directory -- or "_" -- a name prefix such as
+    tools/derive_), or else one file, matched exactly (C #522 7693150589 1: README.md.evil is not README.md)."""
     import fnmatch
     if "*" in pat:
         return fnmatch.fnmatchcase(path, pat)
-    return path == pat or path.startswith(pat)
+    if pat.endswith(("/", "_")):
+        return path.startswith(pat)
+    return path == pat
 
 
 def rule_for(path):
@@ -135,6 +143,14 @@ def required(files=None, extra=()):
     if "C" in slots and "E" in slots:
         slots.discard("C|E")
     return [x for x in ("C", "E", "C|E") if x in slots]
+
+
+FILES_MAX = 3000                       # GitHub lists at most about 3000 files of a PR (C #522 7693150589 3)
+
+
+def rule_files(entries):
+    """The changed paths for the place rules, or None (= both C and E) when the list may be cut."""
+    return None if len(entries) >= FILES_MAX else changed_paths(entries)
 
 
 def changed_paths(entries):
@@ -664,7 +680,7 @@ def main(argv):
     head = pr["sha"]
     comments = _get_all("%s/issues/%s/comments" % (REPO, n))
     entries = _files(n)
-    files = changed_paths(entries)
+    files = rule_files(entries)
     extra = extra_from(pr.get("labels") or [], pr.get("body"))
     accepted = {}
 
