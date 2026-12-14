@@ -61,7 +61,7 @@ def solve(Mdiag, Mdot, Wdiag, Wdot, b, U=1.0, mode="M3", seeds=3, verbose=False,
                 if mk[i, j]: add([((i, j), 1.0)], Cfixed[i, j], ('固定', i, j))
     keep = [k for k, l in enumerate(labels) if not (l and l[0] in drop)]
     A = np.array(rows)[keep]; r = np.array(rhs)[keep]; labels = [labels[k] for k in keep]
-    th0 = np.linalg.lstsq(A, r, rcond=None)[0]; res = np.linalg.norm(A @ th0 - r)
+    th0 = np.linalg.lstsq(A, r, rcond=None)[0]; res = np.linalg.norm(A @ th0 - r); global _last; _last = (A, r, labels, th0)
     if res > 1e-8:
         rr = np.abs(A @ th0 - r); k = np.argsort(rr)[::-1][:4]
         return None, ("線形の条件が矛盾（残り %.1e：%s）" % (res, [(labels[q], round(float(rr[q]), 3)) for q in k]))
