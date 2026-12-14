@@ -1,0 +1,13 @@
+{
+ "commit": "3c6a21c37e6becc2975c91bff9d7fac99454f4ae",
+ "scripts": {"prototypes/mac_v3/band_cost.py": "937972917b013e278c9ae6a5616e4e914f96bafd0694d512a775a851e47b64ee",
+             "prototypes/mac_v3/band_cost_read.py": "47e90baf585d9f73b6e6e603d4c9fa3fad1b632a43aca4c94f14cc3ef726db54",
+             "prototypes/mac_v3/band_a1.py": "1ce7257ffb450148faad38a865f4c4ae0a5713facc92289cd30fde336ee894d9"},
+ "command": "python -u -m prototypes.mac_v3.band_cost <out>（OMP・OPENBLAS・MKL 1、A1_WORKERS=1〔1 本ずつ、各工程は新しい子〕、CPU だけ、研究の venv＋SciPy の場所）",
+ "python": "3.13.5", "numpy": "2.5.5", "scipy": "1.18.1",
+ "approval": "#630 7689624523（F）",
+ "ok": {"C": "7689316412", "E": "7688983787"},
+ "memory_check": "1 本の測り（#630 の本文）：A1 の最も重い 1 本 9.4 GB・546 s、Q8 448 MB、P 70 MB。共有の調整（#631）：9.4 GB 級は全体で同時に 2 本まで → A は 1 本ずつ。流す前の空き 25 GB",
+ "read_rules": "E #482 7687969699・7688071090（流す前に固定）。語は「各方式の自己の極限への誤差での費用」（共通の参照は無い）。読みの段 band_cost_read.py の Minor 1（E 7688983787）は、読む前に直して E に確かめる",
+ "purpose": "G2：同じ誤差での費用の比べの T-a（3 方式 × 12 升目 × C = 1/4〜1/32 の終わりの状態と試作の費用）"
+}
