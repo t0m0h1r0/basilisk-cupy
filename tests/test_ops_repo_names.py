@@ -141,9 +141,11 @@ def test_positive_control_passes_with_either_name(tmp_path):
 def test_non_collaborator_ok_is_not_counted_with_either_name(tmp_path):
     """An OK by a writer who is not the owner or a collaborator does not count, under both names."""
     c = dict(_com(C_OK, "2026-12-14T10:00:00Z"), author_association="NONE")
-    o = _both(tmp_path, [c, _com(E_OK, "2026-12-14T10:01:00Z")], "assoc")
+    e = dict(_com(E_OK, "2026-12-14T10:01:00Z"), author_association="NONE")
+    o = _both(tmp_path, [c, e], "assoc")                          # C #635 1 (ii): both OKs by a non-collaborator
     assert o[OLD][1]["ok"] is False and o[OLD][1]["reasons"] == o[NEW][1]["reasons"]
-    assert any(x.startswith("C：") for x in o[NEW][1]["reasons"]) and o[NEW][0] == 1
+    r = o[NEW][1]["reasons"]
+    assert any(x.startswith("C：") for x in r) and any(x.startswith("E：") for x in r) and o[NEW][0] == 1
 
 
 def test_ok_naming_another_head_is_refused_with_either_name(tmp_path):

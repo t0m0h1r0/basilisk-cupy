@@ -116,3 +116,9 @@ def test_the_new_name_of_the_research_repository(tmp_path):
     assert rc == 0 and "-X PATCH repos/t0m0h1r0/ccd-two-phase/issues/5" in log
     rc, log = run(tmp_path / "c", ["comment", "5", "BODY"], post_repo="t0m0h1r0/ccd-two-phase")
     assert rc == 0 and log.startswith("api repos/t0m0h1r0/ccd-two-phase/issues/5/comments")
+
+
+def test_the_new_name_still_runs_the_leak_check(tmp_path):
+    """C #635 (minor): with the new name the leak check still stops the post (nothing reaches gh)."""
+    rc, log = run(tmp_path, ["comment", "5", "BODY"], body="本文 LEAK", post_repo="t0m0h1r0/ccd-two-phase")
+    assert rc == 2 and log == ""
