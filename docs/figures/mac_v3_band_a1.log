@@ -1,0 +1,4 @@
+TOOLS G1=True G2=True G3=True G5=True G6=True G7=True G4=True R591=True R589=True
+stage=hard 6727s
+SUMMARY {"counts": [12, 0, 0], "a0_hits": 6, "a0_hits_591": 6, "max_mean_subintervals": 4.75, "stops": {"(i) 堅い行": false, "(ii) a = 0 の当たりが等分 8 個より少ない": false, "(iii) a = 2/3 で「読めない（位相で散る）」": false, "(iv) 小区間の数の平均 > 8": false}, "word": "成立"}
+stage=done 7781s

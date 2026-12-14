@@ -1,0 +1,14 @@
+{
+ "commit": "f4a8c3b49dd4e2f638c6246e533079215120f138",
+ "script": "prototypes/mac_v3/band_a1.py",
+ "script_sha256": "1ce7257ffb450148faad38a865f4c4ae0a5713facc92289cd30fde336ee894d9",
+ "dcode": "D の設計の木 e2e87d7（design/checks。台本の G3 が D のファイルの SHA を照らす）",
+ "command": "python -u -m prototypes.mac_v3.band_a1 <out> --dcode <D の design/checks>（OMP・OPENBLAS・MKL 1、A1_WORKERS=2、CPU だけ、研究の venv＋SciPy の場所）",
+ "python": "3.13.5", "numpy": "2.5.5",
+ "approval": "#617 7685417136（F）",
+ "ok": {"C": "7681439094", "E": "7685400993"},
+ "memory_check": "1 本を先に測った：升目 1e3_L_2/3 の 1 本で最大 RSS 約 9.4 GB・約 13.5 分。上限 19 GB（32 GB の 6 割）の内に収めるため、並べる本数を 2 にした（約 18.9 GB）",
+ "tools_launch_form": "起動の形の --tools：G1〜G7・R591・R589 全て True（流す前）",
+ "read_rules": "E 7685400993 の末尾：solve_res > 1e-7 の升目は「読めない（解きの精度）」。小区間の数は D の数の内",
+ "purpose": "G2 案 A1：提供側の値を使う輸送に対する、時間の離散化の確かめ（12 升目、E の (イ) の線）"
+}
