@@ -143,7 +143,7 @@ case "$*" in
   "pr view 498 --json baseRefName --jq .baseRefName") echo main ;;
   *"pulls/498 --jq "*) n=$(cat "$d/n" 2>/dev/null || echo 0); echo $((n+1)) > "$d/n"
      if [ "$n" = 0 ]; then h=2a0d7a160836f9eaa3c7f46a5f9896702473087a; else h=1111111111111111111111111111111111111111; fi
-     case "$*" in *"{sha"*) echo "{\"sha\": \"$h\", \"body\": \"本文\"}" ;; *) echo $h ;; esac ;;
+     case "$*" in *"{sha"*) echo "{\"sha\": \"$h\", \"body\": \"本文\", \"labels\": []}" ;; *) echo $h ;; esac ;;
   *"pulls/498/files"*) echo '[{"filename": "a.py", "status": "added", "additions": 3, "deletions": 0}]' ;;
   *"issues/498/comments"*) cat "$d/comments.json" ;;
   "pr merge 498"*) echo "$*" >> "$d/merge.log"; echo merged ;;
@@ -237,7 +237,7 @@ def test_main_refuses_unlisted_deletions(tmp_path):
     (b / "gh").write_text("""#!/usr/bin/env bash
 d="$(dirname "$0")"
 case "$*" in
-  *"pulls/498 --jq "*) echo '{"sha": "%s", "body": '"$(cat "$d/body")"'}' ;;
+  *"pulls/498 --jq "*) echo '{"sha": "%s", "labels": [], "body": '"$(cat "$d/body")"'}' ;;
   *"issues/498/comments"*) cat "$d/comments.json" ;;
   *"pulls/498/files"*) cat "$d/files.json" ;;
   *) exit 9 ;;
@@ -253,6 +253,109 @@ esac
     (b / "body").write_text(json.dumps("本文\n\n" + MC.section(FILES)))
     r = run()
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+# ---- harness #144's place rules (F) and F's line on #520 (external surveys: C alone) --------------------------------
+def test_rule_for_places():
+    assert MC.rule_for("docs/notes/170_external_survey.md") == "C"            # F on #520: the first line
+    assert MC.rule_for("docs/notes/170_external_survey_mac.md") == "C"
+    assert MC.rule_for("docs/notes/170_survey.md") == "C,E"                    # not an external survey
+    assert MC.rule_for("basilisk_cupy/core.py") == "C" and MC.rule_for("design/x.md") == "C"
+    assert MC.rule_for("tools/ops/job_state.py") == "E" and MC.rule_for("tests/test_x.py") == "E"
+    assert MC.rule_for("docs/figures/x.json") == "C,E" and MC.rule_for("prototypes/x.py") == "C,E"
+    assert MC.rule_for("README.md") == "C|E" and MC.rule_for("docs/operations.md") == "C,E"   # C #522 2: a rules file
+
+
+def _c(who, body_word, t, head=H):
+    return com("【%s】#1 head `%s`：**判定：%s**" % ({"C": "C 監修", "E": "E 品質保証"}[who], head[:7], body_word), t)
+
+
+def test_decide_by_place():
+    c_ok, e_ok = _c("C", "OK", "2026-12-02T14:00:00Z"), _c("E", "OK", "2026-12-02T14:01:00Z")
+    e_ng = _c("E", "要修正", "2026-12-02T14:02:00Z")
+    surv = ["docs/notes/170_external_survey.md"]
+    assert MC.decide(H, [c_ok], surv)[0]                                        # C alone suffices
+    assert not MC.decide(H, [e_ok], surv)[0]
+    assert MC.decide(H, [e_ok], ["tools/ops/x.py"])[0] and not MC.decide(H, [c_ok], ["tools/ops/x.py"])[0]
+    assert not MC.decide(H, [c_ok], ["prototypes/x.py"])[0] and MC.decide(H, [c_ok, e_ok], ["prototypes/x.py"])[0]
+    assert MC.decide(H, [e_ok], ["README.md"])[0] and MC.decide(H, [c_ok], ["README.md"])[0]
+    assert not MC.decide(H, [c_ok, e_ok, e_ng], ["README.md"])[0]              # C|E: the other's latest is not OK
+    assert not MC.decide(H, [c_ok], surv, extra=("E",))[0]                      # a needs:e label adds E
+    assert not MC.decide(H, [c_ok], surv + ["tests/t.py"])[0]                    # E's place in the same PR
+    assert MC.decide(H, [c_ok, e_ok])[0] and not MC.decide(H, [c_ok])[0]        # files unknown: both
+
+
+def test_changed_paths_and_extra():
+    assert MC.changed_paths([{"filename": "docs/notes/1_external_survey.md", "previous_filename": "tools/ops/x.py"}]) == [
+        "docs/notes/1_external_survey.md", "tools/ops/x.py"]                    # a move out of tools/ops keeps E
+    assert MC.extra_from(["needs:e", "owner:a"], "") == ("E",)
+    assert MC.extra_from([], "本文\n要る監修：C・E\n") == ("C", "E")
+
+
+@pytest.mark.parametrize("name", ["no survey line", "labels ignored", "C|E any", "rename ignored"])
+def test_place_mutants_fail(name):
+    import importlib.util as iu
+    M = iu.module_from_spec(spec)
+    spec.loader.exec_module(M)
+    if name == "no survey line":
+        M.PATH_RULES = M.PATH_RULES[1:]
+    elif name == "labels ignored":
+        M.extra_from = lambda labels, body: ()
+    elif name == "C|E any":
+        real = M.decide
+
+        def d(head, comments, files=None, extra=()):
+            if files and all(M.rule_for(f) == "C|E" for f in files):
+                return any(M.one(head, comments, w)[0] for w in ("C", "E")), []
+            return real(head, comments, files, extra)
+        M.decide = d
+    elif name == "rename ignored":
+        M.changed_paths = lambda entries: [e["filename"] for e in entries]
+    failed = False
+    try:
+        globals_ = dict(MC=M)
+        exec(test_rule_for_places.__code__, {**globals(), **globals_})
+        exec(test_decide_by_place.__code__, {**globals(), **globals_})
+        exec(test_changed_paths_and_extra.__code__, {**globals(), **globals_})
+    except AssertionError:
+        failed = True
+    assert failed
+
+
+def test_main_reads_every_page(tmp_path):
+    """E on #522: 105 comments (C's OK on page 2) and 105 files (tools/ops/ only on page 2): main must read both
+    pages -- C's OK is found, and E is required (refused without E). A loop stopping at page 1 fails both."""
+    b = tmp_path / "bin"
+    b.mkdir()
+    filler = [com("ふつうのコメント %d" % i, "2026-12-02T10:%02d:00Z" % (i % 60)) for i in range(100)]
+    comments = filler + [com(_c("C", "OK", "2026-12-02T14:00:00Z")["body"] + "\n方式の同一性：該当なし（道具の試験）", "2026-12-02T14:00:00Z")] + [com("あと %d" % i, "2026-12-02T14:1%d:00Z" % i)
+                                                                  for i in range(4)]
+    files = [{"filename": "docs/notes/%03d_external_survey.md" % i, "status": "added", "additions": 1, "deletions": 0}
+             for i in range(100)] + [{"filename": "tools/ops/x.py", "status": "added", "additions": 1, "deletions": 0}] + [
+        {"filename": "docs/notes/9%02d_external_survey.md" % i, "status": "added", "additions": 1, "deletions": 0}
+        for i in range(4)]
+    for name, data in (("comments", comments), ("files", files)):
+        for p in (1, 2):
+            (b / ("%s%d.json" % (name, p))).write_text(json.dumps(data[100 * (p - 1):100 * p]), encoding="utf-8")
+    (b / "gh").write_text("""#!/usr/bin/env bash
+d="$(dirname "$0")"
+case "$*" in
+  *"pulls/498 --jq "*) echo '{"sha": "%s", "labels": [], "body": "本文"}' ;;
+  *"issues/498/comments"*"&page=1") cat "$d/comments1.json" ;;
+  *"issues/498/comments"*"&page=2") cat "$d/comments2.json" ;;
+  *"issues/498/comments"*) echo '[]' ;;
+  *"pulls/498/files"*"&page=1") cat "$d/files1.json" ;;
+  *"pulls/498/files"*"&page=2") cat "$d/files2.json" ;;
+  *"pulls/498/files"*) echo '[]' ;;
+  *) exit 9 ;;
+esac
+""" % H)
+    (b / "gh").chmod(0o755)
+    env = dict(os.environ, PATH="%s:%s" % (b, os.environ["PATH"]))
+    r = subprocess.run(["python3", os.path.join(OPS, "merge_check.py"), "498"], env=env, capture_output=True, text=True)
+    out = json.loads(r.stdout)
+    assert r.returncode == 1 and out["required"] == ["C", "E"], r.stdout + r.stderr          # tools/ops/ on page 2
+    assert out["reasons"] == ["E：判定のコメントが無い"]                                       # C's OK on page 2 found
 
 
 # ---- 方式の同一性（#422 記録 12 の対策 (3)、ユーザーの指示その 57。C 7449578649 の 1〜4、F の決定 7449585946） ----
@@ -683,3 +786,107 @@ def test_gate_scope_reads_the_real_gate_on_main():
     tree = ast.parse(src)
     node = [s for s in tree.body if isinstance(s, ast.Assign) and getattr(s.targets[0], "id", "") == "SCOPE"][-1]
     assert scope == ast.literal_eval(node.value)
+
+
+def test_get_all_requests_the_page_size_it_stops_on(monkeypatch):
+    """E #522 7355358207: the request's per_page and the "last page" test are one constant. The fake answers the
+    first page with exactly the per_page asked and the second with 3 items: a request of 99 with a stop at 100 (the
+    mutant E found) reads one page only and fails here."""
+    import re as _re
+    asked = []
+
+    def fake(cmd, *a, **kw):
+        url = cmd[-1]
+        asked.append(url)
+        size = int(_re.search(r"per_page=(\d+)", url).group(1))
+        page = int(_re.search(r"page=(\d+)$", url).group(1))
+        return json.dumps([{"i": i} for i in range(size if page == 1 else 3)]).encode()
+    monkeypatch.setattr(MC.subprocess, "check_output", fake)
+    got = MC._get_all("repos/x/y/issues/1/comments")
+    assert len(asked) == 2 and len(got) == MC.PAGE + 3
+    assert all("per_page=%d&" % MC.PAGE in u for u in asked)
+
+
+def test_either_slot_needs_at_least_one_ok():
+    """E #522 7692982211 hole 1: a "C|E" place (README.md) with no verdict at all is refused (all([]) is true: the
+    slot must also see one OK)."""
+    assert MC.rule_for("README.md") == "C|E"
+    ok, r = MC.decide(H, [], ["README.md"])
+    assert not ok and any(x.startswith("C か E") for x in r)
+
+
+def test_rules_match_the_head_of_the_path():
+    """E #522 7692982211 hole 2: the place rules match the head of the path (or a glob), not anywhere in it."""
+    assert MC.rule_for("tests/x.py") == "E" and MC.rule_for("tools/ops/x.py") == "E"
+    assert MC.rule_for("prototypes/tests/x.py") == "C,E"            # not tests/
+    assert MC.rule_for("cases/tools/ops/x.py") == "C,E"             # not tools/ops/
+    assert MC.rule_for("x/basilisk_cupy/y.py") == "C,E"             # not basilisk_cupy/
+    assert MC.rule_for("docs/notes/170_external_survey.md") == "C"
+
+
+def test_file_rules_match_exactly():
+    """C #522 7693150589 1: a rule naming a file matches that file only; directory rules ("/") and name prefixes ("_")
+    match the head of the path."""
+    for p in ("README.md.evil", "docs/operations.mdx", "README.md/x", "docs/development.md.bak"):
+        assert MC.rule_for(p) == "C,E", p
+    assert MC.rule_for("README.md") == "C|E" and MC.rule_for("docs/development.md") == "C|E"
+    assert MC.rule_for("tools/derive_ccd.py") == "C" and MC.rule_for("design/a/b.md") == "C"
+
+
+def test_the_rules_files_need_c_and_e():
+    """C #522 7693150589 2: the files that decide the reviews and the merge need C and E; the rest of tools/ops/ is E."""
+    for p in ("tools/ops/merge_check.py", "tools/ops/merge_pr.sh", "tools/ops/post_checked.sh",
+              "tools/ops/hooks/pre.py", "tests/test_merge_check.py", "docs/operations.md"):
+        assert MC.rule_for(p) == "C,E", p
+        assert MC.required([p]) == ["C", "E"], p
+    assert MC.required(["tools/ops/job_state.py"]) == ["E"] and MC.required(["tests/test_job_state.py"]) == ["E"]
+
+
+def test_a_cut_file_list_needs_c_and_e():
+    """C #522 7693150589 3: a PR's file list of FILES_MAX (about 3000, where GitHub cuts it) or more is read as unknown
+    places: C and E, even if every listed file is in a weaker place."""
+    weak = [{"filename": "tools/ops/x%d.py" % i} for i in range(MC.FILES_MAX)]
+    assert MC.rule_files(weak) is None and MC.required(MC.rule_files(weak)) == ["C", "E"]
+    assert MC.required(MC.rule_files(weak[:-1])) == ["E"]
+
+
+def test_files_max_is_github_cut():
+    """E #522 7693495673 (1): the cut is fixed at GitHub's about 3000 files (300000 would never trigger)."""
+    assert MC.FILES_MAX == 3000
+
+
+FAKE_GH_MANY = r'''#!/usr/bin/env python3
+import json, os, re, sys
+d = os.path.dirname(os.path.abspath(__file__))
+path = next((a for a in sys.argv[1:] if a.startswith("repos/")), "")
+rest = path.split("/", 3)[3] if path.count("/") >= 3 else ""
+if rest == "pulls/7":
+    print(json.dumps({"sha": "2a0d7a160836f9eaa3c7f46a5f9896702473087a", "body": "本文", "labels": []}))
+elif rest.startswith("issues/7/comments"):
+    page = int(re.search(r"page=(\d+)$", rest).group(1)) if "page=" in rest else 1
+    print(open(os.path.join(d, "comments.json")).read() if page == 1 else "[]")
+elif rest.startswith("pulls/7/files"):
+    page = int(re.search(r"page=(\d+)$", rest).group(1))
+    n = 3000
+    lo, hi = (page - 1) * 100, min(page * 100, n)
+    print(json.dumps([{"filename": "tools/ops/x%d.py" % i, "status": "added", "additions": 1, "deletions": 0}
+                      for i in range(lo, hi)]))
+else:
+    sys.exit(1)
+'''
+
+
+def test_main_reads_a_cut_list_as_both(tmp_path):
+    """E #522 7693495673 (2): main uses rule_files -- a PR listing 3000 files, all in a place E alone may review,
+    needs C and E, and E's OK alone does not pass."""
+    b = tmp_path / "bin"
+    b.mkdir()
+    (b / "gh").write_text(FAKE_GH_MANY)
+    (b / "gh").chmod(0o755)
+    (b / "comments.json").write_text(json.dumps([com("【E 品質保証】#7 head `2a0d7a1`：**判定：OK**", "2026-12-14T10:00:00Z")]),
+                                     encoding="utf-8")
+    env = dict(os.environ, PATH="%s:%s" % (b, os.environ["PATH"]))
+    r = subprocess.run(["python3", os.path.join(OPS, "merge_check.py"), "7"], env=env, capture_output=True, text=True)
+    out = json.loads(r.stdout)
+    assert r.returncode == 1 and out["required"] == ["C", "E"], r.stdout + r.stderr
+    assert out["ok"] is False and any(x.startswith("C：") for x in out["reasons"])

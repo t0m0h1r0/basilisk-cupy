@@ -96,6 +96,101 @@ def names_head(body, head_sha):
     return any(head_sha.lower().startswith(h) for h in HEX.findall(first.lower()))
 
 
+# harness #144 の場所の規則（F：研究の側にも同じ規則。ai-research-harness の tools/ops/verdict.py の PATH_RULES を写した）。
+# 上から順に、最初に当たった行を使う。"C"・"E"＝その担当、"C,E"＝両方、"C|E"＝どちらか 1 人の OK で足りる（ただし、もう一方が
+# 判定を書いていれば、その最新も OK であること）。当たらない場所は両方。ラベル needs:・本文の「要る監修：」は、担当を足すだけ。
+# 1 行目は F（#520）の足し：外部の調べのノートは C 1 人。"*" を含む行は fnmatch、他は場所の頭の一致。
+PATH_RULES = (
+    ("docs/notes/*_external_survey*.md", "C"),
+    # C #522 7693150589 2: the files that decide the reviews and the merge are C and E (one role alone must not rewrite
+    # the rules that decide which reviews are needed)
+    ("tools/ops/merge_check.py", "C,E"), ("tools/ops/merge_pr.sh", "C,E"), ("tools/ops/post_checked.sh", "C,E"),
+    ("tools/ops/hooks/", "C,E"), ("tests/test_merge_check.py", "C,E"), ("docs/operations.md", "C,E"),
+    ("basilisk_cupy/", "C"),
+    ("design/", "C"), ("docs/checks/", "C"), ("tools/derive_", "C"),
+    (".github/", "E"), ("tools/ops/", "E"), ("tests/", "E"),
+    ("docs/notes/", "C,E"), ("docs/figures/", "C,E"),
+    ("docs/development.md", "C|E"), ("README.md", "C|E"),
+)
+BODY_NEED = re.compile(r"^\s*要る監修\s*[：:]\s*(.+)$", re.M)
+
+
+def _hit(path, pat):
+    """A glob (with "*"), a prefix (a rule ending in "/" -- a directory -- or "_" -- a name prefix such as
+    tools/derive_), or else one file, matched exactly (C #522 7693150589 1: README.md.evil is not README.md)."""
+    import fnmatch
+    if "*" in pat:
+        return fnmatch.fnmatchcase(path, pat)
+    if pat.endswith(("/", "_")):
+        return path.startswith(pat)
+    return path == pat
+
+
+def rule_for(path):
+    for pat, need in PATH_RULES:
+        if _hit(path, pat):
+            return need
+    return "C,E"
+
+
+def required(files=None, extra=()):
+    """The slots of the reviews needed ("C", "E", "C|E"). files unknown -> both. extra (labels, body) only adds."""
+    slots = set()
+    for f in (files or [""]):
+        need = rule_for(f) if files else "C,E"
+        slots |= set(need.split(",")) if "|" not in need else {need}
+    slots |= {x for x in extra if x in REVIEWERS}
+    if "C" in slots and "E" in slots:
+        slots.discard("C|E")
+    return [x for x in ("C", "E", "C|E") if x in slots]
+
+
+FILES_MAX = 3000                       # GitHub lists at most about 3000 files of a PR (C #522 7693150589 3)
+
+
+def rule_files(entries):
+    """The changed paths for the place rules, or None (= both C and E) when the list may be cut."""
+    return None if len(entries) >= FILES_MAX else changed_paths(entries)
+
+
+def changed_paths(entries):
+    """The changed files; a rename counts its old place too (harness #144, E's important 1)."""
+    out = []
+    for e in entries:
+        out.append(e["filename"])
+        if e.get("previous_filename"):
+            out.append(e["previous_filename"])
+    return out
+
+
+def extra_from(labels, body):
+    out = [l.split(":", 1)[1].upper() for l in labels if l.startswith("needs:")]
+    for m in BODY_NEED.finditer(body or ""):
+        out += [x for x in ("C", "E") if x in m.group(1)]
+    return tuple(x for x in out if x in REVIEWERS)
+
+
+def one(head_sha, comments, who, gate_only=None):
+    """(good, reason): who's latest verdict comment is an OK naming the head (or, with gate_only, an older head
+    when the only change since is the gate's outputs written again: gate_only_reasons, from main)."""
+    prefix = REVIEWERS[who]
+    mine = [c for c in comments if c.get("body", "").lstrip().startswith(prefix) and counted(c)
+            and verdict(c["body"]) is not None]
+    if not mine:
+        return False, "%s：判定のコメントが無い" % who
+    last = max(mine, key=lambda c: c["created_at"])
+    v = verdict(last["body"])
+    if v != "OK":
+        return False, "%s：最新の判定（%s）が OK でない（%s）" % (who, last["created_at"], "読めない" if v == "UNREAD" else "NG")
+    if not names_head(last["body"], head_sha):
+        first = last["body"].lstrip().split("\n", 1)[0].lower()
+        if gate_only is not None and any(not gate_only(h) for h in HEX.findall(first)):
+            return True, ""                  # the change since the named head is the gate's outputs only
+        return False, ("%s：最新の OK（%s）の 1 行目が今の head %s を名指していない（名指し：%s）"
+                       % (who, last["created_at"], head_sha[:7], ", ".join(sorted(h[:7] for h in HEX.findall(first))) or "なし"))
+    return True, ""
+
+
 GATE_OUT = re.compile(r"^docs/figures/[A-Za-z0-9_.-]*gate[A-Za-z0-9_.-]*\.json$")   # the gate's output files
 GATE_FREE = ("gate_sha256", "head", "reason", "space_scope")       # keys a re-run of the gate may change (#422 B 15-25)
 OP_FREE = ("module_sha",)
@@ -192,27 +287,21 @@ def _regenerated(path, oa, ob, fetch_head, compare_head):
     return r
 
 
-def decide(head_sha, comments, gate_only=None):
-    """gate_only(older_sha) -> reasons: an OK naming an older head counts when the only change since is the gate's
-    outputs written again (gate_only_reasons)."""
+def decide(head_sha, comments, files=None, extra=(), gate_only=None):
+    """The reviews the changed places need (required: harness #144's rules), each by one(); gate_only(older_sha) ->
+    reasons: an OK naming an older head counts when the only change since is the gate's outputs written again
+    (gate_only_reasons)."""
     reasons = []
-    short = head_sha[:7]
-    for who, prefix in REVIEWERS.items():
-        mine = [c for c in comments if c.get("body", "").lstrip().startswith(prefix) and counted(c)
-                and verdict(c["body"]) is not None]
-        if not mine:
-            reasons.append("%s：判定のコメントが無い" % who)
+    for slot in required(files, extra):
+        if slot == "C|E":
+            res = {w: one(head_sha, comments, w) for w in ("C", "E")}
+            spoke = {w: r for w, r in res.items() if not r[1].endswith("判定のコメントが無い")}
+            if not (any(g for g, _ in res.values()) and all(g for g, _ in spoke.values())):
+                reasons.append("C か E（どちらか 1 人）：通さない（" + "／".join(r for _, r in res.values() if r) + "）")
             continue
-        last = max(mine, key=lambda c: c["created_at"])
-        v = verdict(last["body"])
-        if v != "OK":
-            reasons.append("%s：最新の判定（%s）が OK でない（%s）" % (who, last["created_at"], "読めない" if v == "UNREAD" else "NG"))
-        elif not names_head(last["body"], head_sha):
-            first = last["body"].lstrip().split("\n", 1)[0].lower()
-            if gate_only is not None and any(not gate_only(h) for h in HEX.findall(first)):
-                continue                      # the change since the named head is the gate's outputs only
-            reasons.append("%s：最新の OK（%s）の 1 行目が今の head %s を名指していない（名指し：%s）"
-                           % (who, last["created_at"], short, ", ".join(sorted(h[:7] for h in HEX.findall(first))) or "なし"))
+        good, why = one(head_sha, comments, slot, gate_only)
+        if not good:
+            reasons.append(why)
     return not reasons, reasons
 
 
@@ -472,8 +561,26 @@ def section(files):
     return DEL_HEAD + "\n" + ("\n".join("- `%s` −%d 行" % r for r in rows) if rows else "- なし")
 
 
+PAGE, MAX_PAGES = 100, 100             # one constant for the request and the stop (E #522 7355358207)
+
+
+def _get_all(path):
+    """Every page (per_page=PAGE&page=N: --paginate can stop after the first page). The request's per_page and the
+    "last page" test read the same PAGE (two separate 100s let per_page=99 stop after the first page unseen)."""
+    out, page = [], 1
+    while True:
+        sep = "&" if "?" in path else "?"
+        got = json.loads(subprocess.check_output(["gh", "api", "%s%sper_page=%d&page=%d" % (path, sep, PAGE, page)]))
+        out += got
+        if len(got) < PAGE:
+            return out
+        page += 1
+        if page > MAX_PAGES:                             # a page that never shrinks: refuse rather than loop
+            raise RuntimeError("more than %d pages: %s" % (MAX_PAGES, path))
+
+
 def _files(n):
-    return json.loads(subprocess.check_output(["gh", "api", "--paginate", "%s/pulls/%s/files" % (REPO, n)]))
+    return _get_all("%s/pulls/%s/files" % (REPO, n))
 
 
 def _fetch_at(ref):
@@ -568,9 +675,13 @@ def main(argv):
         print(impact_section(gate_impact(argv[1], opens, _files)))
         return 0
     n = argv[0]
-    pr = json.loads(subprocess.check_output(["gh", "api", "%s/pulls/%s" % (REPO, n), "--jq", "{sha: .head.sha, body: .body}"]))
+    pr = json.loads(subprocess.check_output(["gh", "api", "%s/pulls/%s" % (REPO, n), "--jq",
+                                             "{sha: .head.sha, body: .body, labels: [.labels[].name]}"]))
     head = pr["sha"]
-    comments = json.loads(subprocess.check_output(["gh", "api", "--paginate", "%s/issues/%s/comments" % (REPO, n)]))
+    comments = _get_all("%s/issues/%s/comments" % (REPO, n))
+    entries = _files(n)
+    files = rule_files(entries)
+    extra = extra_from(pr.get("labels") or [], pr.get("body"))
     accepted = {}
 
     def gate_only(h):                         # an OK naming an older head h: the gate's outputs only since?
@@ -582,19 +693,19 @@ def main(argv):
         if not r:
             accepted[h] = full
         return r
-    ok, reasons = decide(head, comments, gate_only)
-    files = _files(n)
+    ok, reasons = decide(head, comments, files, extra, gate_only)
     c_ok, e_ok = latest_ok(comments, "C"), latest_ok(comments, "E")
     if c_ok is not None:                      # C's OK exists: its identity line is checked against the head
         first = c_ok["body"].lstrip().split("\n", 1)[0].lower()
         old = next((accepted[h] for h in HEX.findall(first) if h in accepted), None)
         reasons += identity_reasons(c_ok["body"], _fetch_at(head), head, _fetch_at("main"),
-                                    [x["filename"] for x in files], (e_ok or {}).get("body", ""), _compare_to(head),
+                                    [x["filename"] for x in entries], (e_ok or {}).get("body", ""), _compare_to(head),
                                     _fetch_at(old) if old else None)
-    reasons += deletions_listed(files, pr["body"])
-    reasons += impact_listed(files, pr["body"], n)
+    reasons += deletions_listed(entries, pr["body"])
+    reasons += impact_listed(entries, pr["body"], n)
     ok = not reasons
-    print(json.dumps({"pr": n, "head": head, "ok": ok, "reasons": reasons}, ensure_ascii=False))
+    print(json.dumps({"pr": n, "head": head, "ok": ok, "required": required(files, extra), "reasons": reasons},
+                     ensure_ascii=False))
     return 0 if ok else 1
 
 
