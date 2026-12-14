@@ -72,6 +72,11 @@ class Model:
             c = a_ @ v2
             Om = np.outer(a_, v1) - np.outer(v1, a_) + np.outer(b_, v2) - np.outer(v2, b_) + c * (np.outer(v1, v2) - np.outer(v2, v1))
             Z = Sig + Om
+            if getattr(self, 'rand_delta', None) is not None:      # 別の閉じ方：Δ ＝ P_⊥ S P_⊥（S 乱数の歪対称・P_⊥ ＝ 1 と y に直交する射影）：sym(K)＝0・H3・運動量を保つ
+                rng = np.random.default_rng(self.rand_delta + w)
+                B_ = np.column_stack([np.ones(w), y]); Qm, _ = np.linalg.qr(B_); Pp = np.eye(w) - Qm @ Qm.T
+                Sk = rng.normal(size=(w, w)); Sk = Sk - Sk.T
+                Z = Z + self.delta_scale * (Pp @ Sk @ Pp)
             Ktot[np.ix_(W, W)] += Z
             info.append(dict(W=W, gam=gam, comp=(1.0 @ qv if False else qv.sum() + zeta @ y, y @ b)))
         if diag: return Ktot, mu, dmu, mex, info, Kb
