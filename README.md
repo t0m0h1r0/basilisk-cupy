@@ -1549,6 +1549,7 @@ The software of this project is licensed under the GNU General Public License, v
 (`GPL-3.0-only`); see [`LICENSE`](LICENSE). Parts of `basilisk_cupy/` are a port of
 [Basilisk](http://basilisk.fr), whose source distribution carries the GPL version 3 in `src/COPYING`
 and lists its authors in `src/AUTHORS`; this licence does not narrow any right that the code
-derived from Basilisk already carries. [`NOTICE.md`](NOTICE.md) records which files port or follow
+derived from Basilisk already carries. `tools/basilisk/` holds Basilisk programs (two adapted from Basilisk's test programs) for the
+comparisons. [`NOTICE.md`](NOTICE.md) records which files port or follow
 Basilisk, where the reference data in `tests/data/` and `cases/prosperetti_*.txt` come from, and
 what has not been confirmed.
