@@ -805,3 +805,20 @@ def test_get_all_requests_the_page_size_it_stops_on(monkeypatch):
     got = MC._get_all("repos/x/y/issues/1/comments")
     assert len(asked) == 2 and len(got) == MC.PAGE + 3
     assert all("per_page=%d&" % MC.PAGE in u for u in asked)
+
+
+def test_either_slot_needs_at_least_one_ok():
+    """E #522 7692982211 hole 1: a "C|E" place (README.md) with no verdict at all is refused (all([]) is true: the
+    slot must also see one OK)."""
+    assert MC.rule_for("README.md") == "C|E"
+    ok, r = MC.decide(H, [], ["README.md"])
+    assert not ok and any(x.startswith("C か E") for x in r)
+
+
+def test_rules_match_the_head_of_the_path():
+    """E #522 7692982211 hole 2: the place rules match the head of the path (or a glob), not anywhere in it."""
+    assert MC.rule_for("tests/x.py") == "E" and MC.rule_for("tools/ops/x.py") == "E"
+    assert MC.rule_for("prototypes/tests/x.py") == "C,E"            # not tests/
+    assert MC.rule_for("cases/tools/ops/x.py") == "C,E"             # not tools/ops/
+    assert MC.rule_for("x/basilisk_cupy/y.py") == "C,E"             # not basilisk_cupy/
+    assert MC.rule_for("docs/notes/170_external_survey.md") == "C"
