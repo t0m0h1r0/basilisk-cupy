@@ -6,6 +6,9 @@ build-backend = "setuptools.build_meta"
 name = "basilisk-cupy"
 version = "0.1.0"
 description = "Python/CuPy port of the Basilisk flow solver with swappable numerical layers"
+license = {text = "GPL-3.0-only"}
+authors = [{name = "t0m0h1r0"}]
+classifiers = ["License :: OSI Approved :: GNU General Public License v3 (GPLv3)"]
 requires-python = ">=3.10"
 dependencies = ["numpy>=1.24", "pyyaml>=6"]
 
