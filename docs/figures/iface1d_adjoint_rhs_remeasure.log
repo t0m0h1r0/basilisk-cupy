@@ -1,0 +1,6 @@
+TOOLS T0=OK/CCD T1=True phase=True v13=True iv=True v=True T4=True/True {'0.2,0.6': 1.000238, '0.4,0.8': 1.000377, '0.8,0.4': 1.000153}
+TOOLS vii=True violation=True/[0.819, 2.741] good=False/[0.032, 0.019] zero=[0.0, 0.0] bit=True/True
+TOOLS viii=True ld_eps=1.08e-19 e=True f=True
+SUMMARY v1.3 cases=20 words=13 M2=界面の近く 2 次以上 M1=確かめられない（丸め） R1_flux=確かめられない（丸め） R2_flux=確かめられない（丸め） R1_post=研究の目標：届かない R2_post=研究の目標：届かない R3_離散:jump_u=2 次以上 R3_離散:jump_sigma=2 次以上 R3_真値:sigma_err_plus=2 次以上 R3_真値:sigma_err_minus=2 次以上 M3=保存 M4=対称・安定 条件5=前提を満たす
+PRED V1=当たり V3=確かめられない（丸め） 際=当たり V2=読めない
+stage=done

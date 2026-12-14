@@ -1,0 +1,7 @@
+TOOLS K0=True K1=True K2=True PRE=True
+stage=base-hard 160s
+stage=ploc-hard 731s
+stage=cells 1611s
+stage=asym 2775s
+WORDS 土台の堅い行=当たり 堅い_Ploc=当たり 升目_Ploc=11・0・1 全体_Ploc=成立しない
+stage=done

@@ -1,0 +1,21 @@
+{
+ "gate_sha256": "0c44f18e9d3020fe65ed7711f12a303b217006b477b13fa897b1a8e88e547a16",
+ "head": "51176248b7ce9cefc6aae6d2215c15000bcfc883",
+ "need": "CCD から導いた作用素",
+ "reason": "CCD から導いた作用素（周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない）。ただしライブラリの CCD の閉じ方つきの呼び出しは、内部の結合の式と CCD_WALL の端の行で照らす（界面・変係数は見ない））",
+ "space_operator_class": "CCD から導いた作用素",
+ "space_ops": [
+  {
+   "args": [
+    64
+   ],
+   "match": "CCD から導いた作用素:staggered-T6",
+   "module_sha": "793fe871f39509361e582f580e390fca33bf18259ba8166f31be37a27cd6b539",
+   "op": "prototypes.g1.ccd_periodic:symbols_t6",
+   "symbol": "CCD から導いた作用素",
+   "table": "OK"
+  }
+ ],
+ "space_scope": "周期・一様・1 つの向きの記号の照合（壁・端の行・界面・変係数は見ない）。ただしライブラリの CCD の閉じ方つきの呼び出しは、内部の結合の式と CCD_WALL の端の行で照らす（界面・変係数は見ない）",
+ "status": "OK"
+}

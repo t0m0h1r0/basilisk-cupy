@@ -1,0 +1,10 @@
+{
+ "run_commit": "c8774478c4d9a3de3e4e9c71ded2df97a89cfd3c",
+ "scripts": [
+  "prototypes/iface1d/adjoint_rhs.py",
+  "prototypes/iface1d/adjoint.py"
+ ],
+ "command": "OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 python -m prototypes.iface1d.adjoint_rhs <out.json>",
+ "approval": "#145 7456408962",
+ "exit": 0
+}

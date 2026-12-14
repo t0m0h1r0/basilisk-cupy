@@ -1,0 +1,15 @@
+{
+ "run_commit": "4e138c48f42f906eeb6d289f54a4e9e5e384b576",
+ "scripts": [
+  "prototypes/mac_v3/band_c2.py",
+  "prototypes/mac_v3/band_c1.py"
+ ],
+ "command": "OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4 python -u -m prototypes.mac_v3.band_c2 <out.json>",
+ "python_env": "Python 3.13.5, numpy 2.5.5, scipy 1.18.1 (the environment with scipy; the research venv has none)",
+ "approval": "#145 7469335262",
+ "memory_check": "MemAvailable 38.1 GB before launch (F's condition: >= 8 GB)",
+ "k1_k2_disclosure": "K1 (form Ploc, density ratio 1e3, S, a = 0: the successive differences of D's #518 94.3) and K2 (ratio 10, L, a = 2/3: r1) are the same quantities as two read cells; A saw those values before the run (#590 body)",
+ "exit": 0,
+ "seconds": 2775,
+ "gpu": "not used"
+}

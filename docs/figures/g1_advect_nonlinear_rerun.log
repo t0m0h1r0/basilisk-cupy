@@ -1,0 +1,23 @@
+TOOLS B=True force=True chord=True K8=True AS_K3=True AS_G1=True AS_G2=True AS_G3=True
+PRECHECK ok=True {"N-2": 2.2204460492503128e-07, "N-3 momentum": 1.9737298215558337e-07, "N-3 divergence": 1.887379141862766e-05}
+stage=hard 31s
+stage=time 62s
+stage=obs 86s
+run=s_n32_s4096 7291s
+run=c_n32_s4096 7291s
+run=s_n32_s2048 10520s
+run=c_n32_s2048 10720s
+run=s_n24_s2048 11356s
+run=c_n24_s2048 11466s
+run=s_n24_s1024 11786s
+run=c_n24_s1024 11845s
+run=s_n16_s512 11845s
+run=c_n16_s512 11864s
+run=s_n16_s256 11867s
+run=c_n16_s256 11881s
+run=s_n12_s256 11881s
+run=c_n12_s256 11883s
+run=s_n12_s128 11886s
+run=c_n12_s128 11887s
+WORDS {"堅い": {"N-1": "当たり", "N-2": "当たり", "N-3": "当たり", "line": {"form": "matrix", "args": {"ratio": 1.0, "n": 12}, "value": 1e-09}}, "時間": "当たり", "空間 主（歪対称）": "当たり", "空間 対照（保存）": "当たり"}
+stage=done

@@ -1,0 +1,17 @@
+{
+ "record": "docs/figures/iface1d_adjoint_rhs.json (commit 707f66e, #145 7455539410)",
+ "decision": "F #557 7455733487 1 (E 7455727045): the ratio 1e3 cases did not reproduce on a re-run of the same commit",
+ "words": {
+  "V3": "確かめられない（比 1e3 は測りの再現が足りない）",
+  "M1": "確かめられない（比 1e3 は測りの再現が足りない）",
+  "V2": "確かめられない（比 1e3 は測りの再現が足りない）",
+  "V1": "当たり",
+  "際": "当たり"
+ },
+ "not_words": "比 ≤ 10 だけで読んだ語は作らない（先に決めていない範囲の絞り）。読みの線は変えない。",
+ "record_words_as_run": {
+  "V3": "外れ",
+  "M1": "内部 3.8 に届かない",
+  "V2": "読めない"
+ }
+}

@@ -1,0 +1,32 @@
+TOOLS coef=True(2.1e-04) gate=True L_weights=True known=True gpu_cpu=True border=True
+run=C10_M2_n256_T16384 181s
+run=C10_M1_n256_T16384 181s
+run=L_M2_n256_T16384 187s
+run=L_M1_n256_T16384 188s
+run=C10_M1_n256_T8192 97s
+run=C10_M1_n128_T16384 43s
+run=C5_M2_n256_T16384 160s
+run=C10_M2_n128_T16384 35s
+run=L_M1_n128_T16384 27s
+run=L_M2_n128_T16384 28s
+run=C5_M2_n128_T16384 30s
+run=C10_M1_n64_T16384 15s
+run=L_M1_n64_T16384 14s
+run=C10_M2_n64_T16384 18s
+run=L_M2_n64_T16384 17s
+run=C5_M2_n64_T16384 17s
+run=C10_M1_n32_T16384 13s
+run=C10_M2_n32_T16384 14s
+run=L_M1_n32_T16384 13s
+run=L_M2_n32_T16384 14s
+run=C10_M1_n64_T128 0s
+run=L_M1_n64_T128 0s
+run=C10_M1_n64_T64 0s
+run=L_M1_n64_T64 0s
+run=C10_M1_n64_T32 0s
+run=L_M1_n64_T32 0s
+run=C10_M1_n64_T16 0s
+run=L_M1_n64_T16 0s
+run=C5_M2_n32_T16384 13s
+WORDS K1=当たり K2=当たり K3_C10_M1=当たり K3_C10_M2=当たり K3_L_M1=当たり K3_L_M2=当たり K4_C10=当たり K4_L=当たり K5_M1=当たり K5_M2=当たり C5=記録
+stage=done

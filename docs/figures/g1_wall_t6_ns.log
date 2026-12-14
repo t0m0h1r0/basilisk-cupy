@@ -1,0 +1,32 @@
+TOOLS walls=True fields_n1=True sym_neg=True gate=True L_weights=True known=True slip=True gpu_cpu=True border=True
+run=C10_N1_n256_T16384 174s
+run=C10_N2_n256_T16384 175s
+run=L_N1_n256_T16384 170s
+run=L_N2_n256_T16384 170s
+run=C10_N1_n256_T8192 91s
+run=C5_N1_n256_T16384 144s
+run=C10_N1_n128_T16384 54s
+run=C10_N2_n128_T16384 32s
+run=L_N1_n128_T16384 31s
+run=L_N2_n128_T16384 31s
+run=C5_N1_n128_T16384 31s
+run=C10_N1_n64_T16384 23s
+run=C10_N2_n64_T16384 23s
+run=L_N1_n64_T16384 23s
+run=L_N2_n64_T16384 23s
+run=C10_N1_n32_T16384 19s
+run=C5_N1_n64_T16384 21s
+run=C10_N2_n32_T16384 20s
+run=L_N1_n32_T16384 20s
+run=L_N2_n32_T16384 20s
+run=C10_N1_n64_T128 0s
+run=L_N1_n64_T128 0s
+run=C5_N1_n32_T16384 20s
+run=C10_N1_n64_T64 0s
+run=L_N1_n64_T64 0s
+run=C10_N1_n64_T32 0s
+run=C10_N1_n64_T16 0s
+run=L_N1_n64_T32 0s
+run=L_N1_n64_T16 0s
+WORDS K1=当たり K2=当たり K3_C10_N1=当たり K3_C10_N2=当たり K3_L_N1=当たり K3_L_N2=当たり K4_C10=当たり K4_L=当たり K5_N1=当たり K5_N2=当たり K6=記録 C5=記録
+stage=done

@@ -1540,3 +1540,16 @@ light phase's kappa_L = mu dt / (rho h^2) reaches 10; evaluating the interfacial
 time removes E1's extra damping of a gravity wave but leaves the capillary damping slightly above the base scheme's.
 The error jump at nearly coincident output events comes from the face-value pressure source, not from E1. The
 limited D2 fix with the threshold 3 costs at most 7 % in L1 where it cuts.
+
+## License
+
+basilisk-cupy — Copyright (C) 2026 t0m0h1r0.
+
+The software of this project is licensed under the GNU General Public License, version 3 only
+(`GPL-3.0-only`); see [`LICENSE`](LICENSE). Parts of `basilisk_cupy/` are a port of
+[Basilisk](http://basilisk.fr), whose source distribution carries the GPL version 3 in `src/COPYING`
+and lists its authors in `src/AUTHORS`; this licence does not narrow any right that the code
+derived from Basilisk already carries. `tools/basilisk/` holds Basilisk programs (two adapted from Basilisk's test programs) for the
+comparisons. [`NOTICE.md`](NOTICE.md) records which files port or follow
+Basilisk, where the reference data in `tests/data/` and `cases/prosperetti_*.txt` come from, and
+what has not been confirmed.

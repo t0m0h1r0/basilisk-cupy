@@ -1,0 +1,12 @@
+{
+ "run_commit": "94ff787e005f4d2f2fb7cdf2030a71a5b5833c71",
+ "scripts": [
+  "prototypes/g1/density_smooth.py"
+ ],
+ "command": "OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4 python -u -m prototypes.g1.density_smooth <out.json>",
+ "python_env": "Python 3.13.5, numpy 2.5.5, scipy 1.18.1 (the environment with scipy; the research venv has none)",
+ "approval": "#145 7464806225",
+ "memory_check": "MemAvailable 38.0 GB before launch (F's condition: >= 4 GB)",
+ "exit": 0,
+ "gpu": "not used"
+}

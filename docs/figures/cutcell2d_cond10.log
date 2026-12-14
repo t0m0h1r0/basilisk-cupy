@@ -1,0 +1,27 @@
+TOOL TK1 ok=True 2s
+TOOL TK2 ok=True 0s
+TOOL TK3 ok=True 17s
+TOOL TK4 ok=True 29s
+TOOL TK5 ok=True 6s
+TOOL TK6 ok=True 1s
+TOOL TK7 ok=True 0s
+TOOL TK8 ok=True 1s
+TOOL TK9 ok=True 159s
+TOOL TK9b ok=True 44s
+TOOL TA ok=True 2s
+TOOLS TK1=True TK2=True TK3=True TK4=True TK5=True TK6=True TK7=True TK8=True TK9=True TK9b=True TA=True
+stage=tools 260s
+run=M_q33 446s
+run=C1_q33 446s
+run=C0_q33 446s
+run=M_q25 446s
+run=C1_q25 446s
+run=C0_q25 446s
+run=M_q17 446s
+run=C1_q17 446s
+run=C0_q17 446s
+run=M_q9 446s
+run=C1_q9 446s
+run=C0_q9 446s
+WORDS {"R-1": "層の外に 2 次の成分が残る（出所〔S1 か S3 か〕は、この問題では分けられない）", "row": "4", "row_1b": {}}
+stage=done

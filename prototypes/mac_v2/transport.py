@@ -105,6 +105,14 @@ class Transport:
         self.records.append(rec)
         return f, u, v
 
+    def _carried(self, q, which, transposed, M, P, h, per, kind, m, Kd, q0):
+        """The carried value of the periodic sweeps (K-A). which: 0 = u's control volumes, 1 = v's; transposed: the
+        arrays are passed transposed (the y sweep). m, Kd, q0: the dual control volumes' masses, correction masses and
+        start values (unused here; prototypes.mac_v3.ma's merged form uses them). The default is ka.carry unchanged."""
+        from prototypes.mac_v3.ka import carry
+        mask = self._ka[which].T if transposed else self._ka[which]
+        return carry(q, mask, M, P, h, per, kind, stats=self._ka[2])
+
     def _phase_flux(self, d, f, vel, dt):
         """The heavy phase's volume through the faces of direction d in dt (V-2: the plane layer; V-3 overrides it
         with the PLIC reconstruction)."""
@@ -140,7 +148,7 @@ class Transport:
             if self.carry == "KA":
                 from prototypes.mac_v3.ka import carry
                 Pc = 0.5 * (Phi + np.roll(Phi, -1, 0))
-                Fu = Mc * carry(u, self._ka[0], Mc, Pc, h, True, "centre", stats=self._ka[2])
+                Fu = Mc * self._carried(u, 0, False, Mc, Pc, h, True, "centre", m0[0], 0.5 * (Kc + np.roll(Kc, 1, 0)), u0)
             else:
                 ue = np.where(Mc > 0, u, np.roll(u, -1, 0))                   # through the centre of cell i
                 Fu = Mc * ue
@@ -163,7 +171,7 @@ class Transport:
                     Pv[:, 1:-1] = 0.5 * (Phi[:, 1:] + Phi[:, :-1])
                 else:
                     Pv = 0.5 * (Phi + np.roll(Phi, 1, 1))
-                Fv = Mv * carry(v, self._ka[1], Mv, Pv, h, True, "face", stats=self._ka[2])
+                Fv = Mv * self._carried(v, 1, False, Mv, Pv, h, True, "face", m0[1], Kv, v0)
             else:
                 vw = np.where(Mv > 0, np.roll(v, 1, 0), v)                    # through x = i h
                 Fv = Mv * vw
@@ -207,7 +215,8 @@ class Transport:
                 if self.carry == "KA":
                     from prototypes.mac_v3.ka import carry
                     Pc = 0.5 * (Phi + np.roll(Phi, -1, 1))
-                    Fv = Mc * carry(v.T, self._ka[1].T, Mc.T, Pc.T, h, True, "centre", stats=self._ka[2]).T
+                    Fv = Mc * self._carried(v.T, 1, True, Mc.T, Pc.T, h, True, "centre", m0[1].T,
+                                            (0.5 * (Kc + np.roll(Kc, 1, 1))).T, v0.T).T
                 else:
                     vn = np.where(Mc > 0, v, np.roll(v, -1, 1))
                     Fv = Mc * vn
@@ -218,7 +227,8 @@ class Transport:
                 if self.carry == "KA":
                     from prototypes.mac_v3.ka import carry
                     Pu = 0.5 * (Phi + np.roll(Phi, 1, 0))
-                    Fu = Mu * carry(u.T, self._ka[0].T, Mu.T, Pu.T, h, True, "face", stats=self._ka[2]).T
+                    Fu = Mu * self._carried(u.T, 0, True, Mu.T, Pu.T, h, True, "face", m0[0].T,
+                                            (0.5 * (Kc + np.roll(Kc, 1, 0))).T, u0.T).T
                 else:
                     us = np.where(Mu > 0, np.roll(u, 1, 1), u)
                     Fu = Mu * us

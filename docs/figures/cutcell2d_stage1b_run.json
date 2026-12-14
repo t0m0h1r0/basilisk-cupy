@@ -1,0 +1,24 @@
+{
+ "commit": "046a763fdd7b6803a4441b4afed855e7244076a5",
+ "scripts": [
+  "prototypes/cutcell2d/stage1b.py",
+  "prototypes/cutcell2d/tline.py",
+  "prototypes/cutcell2d/model.py"
+ ],
+ "command": "python -u -m prototypes.cutcell2d.stage1b <out>（OMP・OPENBLAS 4、1 プロセス）",
+ "python_versions": {
+  "python": "3.13.5",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1"
+ },
+ "record_versions": {
+  "numpy": "2.5.5"
+ },
+ "approval": "#145 7459515652（F）",
+ "launched_utc": "2026-12-06T15:03:16Z",
+ "ended_utc": "2026-12-07T23:39:21Z",
+ "exit": 0,
+ "read_back": 0,
+ "memory_check": "流す前のメモリの確かめは、ジョブの記録には残っていない（F の条件 13.6 GB + 8 GB。B の 23:31Z の読み：最大 15.0 GB、空き 37 GB）",
+ "time_estimate": "見込み 約 7.5 時間＋許容 1e-10 の解き直し 約 1.5 時間（#575 本文）。実際 32.6 時間"
+}

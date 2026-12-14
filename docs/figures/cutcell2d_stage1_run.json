@@ -1,0 +1,11 @@
+{
+ "run_commit": "3550a5dc4e451c83a0b068855c1e397f2b51c96a",
+ "scripts": [
+  "prototypes/cutcell2d/stage1.py",
+  "prototypes/cutcell2d/model.py"
+ ],
+ "command": "python -m prototypes.cutcell2d.stage1 <out.json> --resume <dir>",
+ "python": "private venv: numpy 2.5.5, scipy 1.18.1 (B approved)",
+ "approval": "#145 7453465170",
+ "exit": 0
+}

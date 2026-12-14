@@ -1,0 +1,11 @@
+{
+ "run_commit": "8bf56b2a8dababb6f391bb88c1bc00a6bf03bd1d",
+ "scripts": [
+  "prototypes/g1/transport_uniform.py"
+ ],
+ "command": "OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4 WORKERS=4 python -u -m prototypes.g1.transport_uniform <outdir> <out.json>",
+ "approval": "#145 7461502768",
+ "memory_check": "MemAvailable 38.5 GB before launch (F's condition: >= 4 GB)",
+ "exit": 0,
+ "gpu": "not used"
+}

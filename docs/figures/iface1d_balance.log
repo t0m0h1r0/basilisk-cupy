@@ -1,0 +1,4 @@
+TOOLS scale_rule=True same_solution=4.94e-10 ok=True
+CASE 0.5_1000 floor/err 0.397 -> 0.191 (digits 0.32) spread [0.819, 2.741] -> [0.994, 2.438]
+CASE 0.25_1000 floor/err 0.242 -> 0.29 (digits -0.08) spread [1.246, 2.416] -> [1.231, 2.451]
+stage=done

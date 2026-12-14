@@ -1,0 +1,12 @@
+{
+ "run_commit": "c6b610091aa0145c2de37afba1bf33ad1de66df6",
+ "scripts": [
+  "prototypes/g1/wall_t6_ns.py"
+ ],
+ "command": "OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 WORKERS=2 python -u -m prototypes.g1.wall_t6_ns <outdir> <out.json>",
+ "approval": "#145 7467008366",
+ "checks_before": "GPU idle (1 MiB used of 12288 MiB, 0 %, no compute process); MemAvailable 37.9 GB (F's condition: >= 8 GB)",
+ "walls": "no-slip: u = v = 0 on y = 0, 1 (wall value 0); the wall vertex rows of the u viscosity carry the stress (D #518 92.1)",
+ "exit": 0,
+ "gpu": "used (2 workers, spawn)"
+}

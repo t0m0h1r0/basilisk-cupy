@@ -1,0 +1,42 @@
+{
+ "run_commit": "1ce216c2250bbe32f7e579f85f082eb6afc1ed3e",
+ "scripts": [
+  "prototypes/mac_v3/band_c1.py"
+ ],
+ "command": "OMP_NUM_THREADS=4 OPENBLAS_NUM_THREADS=4 MKL_NUM_THREADS=4 python -u -m prototypes.mac_v3.band_c1 <out.json>",
+ "python_env": "Python 3.13.5, numpy 2.5.5, scipy 1.18.1 (the environment with scipy; the research venv has none)",
+ "approval": "#145 7468288914",
+ "memory_check": "MemAvailable 37.3 GB before launch (F's condition: >= 8 GB)",
+ "k3_disclosure": "K3's known answer (density ratio 1e3, S, a = 0: the P / (A1m) successive differences of D's #518 94.3) is one of the read cells; A saw that cell's values before the run (#588 body)",
+ "exit": 0,
+ "seconds": 258,
+ "gpu": "not used",
+ "diagnosis_not_a_word": {
+  "source": "F #589 7468389580",
+  "hard_uniform": "the uniform field's image - 1 grows nearly in proportion to the density ratio: 10: 1e-13..7e-13, 100: 2e-12, 1e3: 2e-11, 1e4: 2e-10, 1e5: 1e-9, 1e6: 2e-8..3e-8 (roundoff scaled by the ratio); the same hard rows' norm - 1 <= 1.3e-12, total mass <= 4.4e-16, momentum <= 4.0e-15 at every ratio. Word kept: 外れ (A's line, 1e-12 independent of the ratio, was the error). Not run again.",
+  "control_S_eps": {
+   "cell": "density ratio 1e3, S, a = 0, the control (march_base of 1ce216c), C = 1/4..1/32",
+   "eps_1e-5": [
+    0.021392,
+    0.010134,
+    0.0049388
+   ],
+   "eps_1e-6": [
+    0.029756,
+    0.014953,
+    0.020021
+   ],
+   "eps_1e-7": [
+    0.045045,
+    0.013875,
+    0.0062293
+   ],
+   "model": [
+    0.02139,
+    0.01013,
+    0.004941
+   ],
+   "reading": "eps = 1e-5 agrees with the model to 3 digits; smaller eps moves the differences: the perturbation is too small against the solve's tolerance / roundoff on the O(1) field (a tool-side effect), not outside the linear range; the other 5 S cells not checked"
+  }
+ }
+}

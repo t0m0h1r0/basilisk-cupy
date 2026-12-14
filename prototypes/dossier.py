@@ -9,7 +9,10 @@ Dossier (written by the running code, never rebuilt from targets or declarations
                 advect, the transport class and carry, the stage solver class, the sha256 of the modules' sources
   "convergence" unconverged solves (counted from the warnings), the status, the fields finite, the warning count
 A run's VIEW (the names a plan uses): the settings' keys, "scheme.<key>" for the scheme, "dt" and "steps" from the time.
-PLAN (declared by each reading): {"free": [names], "relations": [relation], "required": {name: value}}
+PLAN (declared by each reading): {"free": [names], "relations": [relation], "required": {name: value},
+  "expect": {name: spec}} -- expect (その 47 の 3): the pre-run plan's values, read by the reading from the run table,
+  checked against EVERY run (a view name, or derived: dtN, rho_ratio, mu_ratio, T_over_dt); spec = a value, [value,
+  rtol] or "integer"; a value not computable from the dossier -> 確かめられない, a mismatch -> INVALID
   free       the names that may differ between the runs (e.g. ["dt", "steps"], ["N", "dt", "steps"])
   relations  product(a, b[, value]) -- a*b equal in all runs (and = value if given): dt*N const (CFL), dt*steps = T;
              table(keys, rows[, complete]) -- each run's (view[k] for k in keys) is one of the rows; complete: every row
@@ -136,6 +139,33 @@ def _axes(group, plan):
         return {"runs": len(group or []), "error": repr(e)}
 
 
+def derived(v, name, targets):
+    """A run's value of a plan quantity: a view name as it is, or one of the derived ones (None if not computable):
+    dtN = dt * N; rho_ratio = rho[0] / rho[1]; mu_ratio = mu[0] / mu[1]; T_over_dt = targets' t_end / dt."""
+    try:
+        if name == "dtN":
+            return float(v["dt"]) * float(v["N"])
+        if name == "rho_ratio":
+            return float(v["rho"][0]) / float(v["rho"][1])
+        if name == "mu_ratio":
+            return float(v["mu"][0]) / float(v["mu"][1])
+        if name == "T_over_dt":
+            return float(targets["t_end"]) / float(v["dt"])
+        return v[name]
+    except (KeyError, TypeError, ValueError, ZeroDivisionError, IndexError):
+        return None
+
+
+def _plan_ok(got, spec):
+    """spec: a value (rtol 1e-9 for floats, exact otherwise), [value, rtol], or "integer" (within 1e-9 of an integer)."""
+    if spec == "integer":
+        return isinstance(got, (int, float)) and math.isfinite(got) and abs(got - round(got)) <= 1e-9 * max(1.0, abs(got))
+    if isinstance(spec, (list, tuple)) and len(spec) == 2 and isinstance(spec[1], float) and not isinstance(got, (list, tuple)):
+        want, rtol = spec
+        return isinstance(got, (int, float)) and abs(float(got) - float(want)) <= rtol * abs(float(want))
+    return _same(got, spec)
+
+
 def check_dossier(group, targets, plan):
     out = _check_dossier(group, targets, plan)
     if out["status"] != "OK":
@@ -177,6 +207,13 @@ def _check_dossier(group, targets, plan):
         bad = [(i, v[k]) for i, v in enumerate(views) if not _same(v[k], want)]
         if bad:
             reasons.append("期待と違う：%s（期待 %r、本と値 %s）" % (k, want, bad))
+    for k, spec in (plan.get("expect") or {}).items():          # the pre-run plan against each run (その 47 の 3)
+        for i, d in enumerate(group):
+            got = derived(views[i], k, targets)
+            if got is None:
+                return {"status": "確かめられない", "reasons": ["本 %d：計画の量 %s が身上書から作れない" % (i, k)]}
+            if not _plan_ok(got, spec):
+                reasons.append("計画と違う：本 %d の %s = %r（計画 %r）" % (i, k, got, spec))
     t = TA.check_time_alignment([d["time"] for d in group], targets)
     if t["status"] == "確かめられない":
         return {"status": "確かめられない", "reasons": ["時刻：" + "；".join(t["reasons"])]}

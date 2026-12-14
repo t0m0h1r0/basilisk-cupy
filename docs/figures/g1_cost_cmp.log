@@ -1,0 +1,51 @@
+TOOLS gate_cd=True gate_ccdd=True cd_rows=True rec605=True
+run=ccdd_n8_s16 error=4.7990462551661395e-05 wall=0.5 11s
+run=ccdd_n8_s32 error=3.8299442323586064e-05 wall=0.9 12s
+run=ccdd_n8_s64 error=3.9677805372451136e-05 wall=1.6 14s
+run=cd_n8_s16 error=0.003475507728087024 wall=0.5 15s
+run=cd_n8_s32 error=0.003469044885251571 wall=0.9 16s
+run=ccdd_n12_s16 error=2.0880119988242463e-05 wall=0.8 17s
+run=ccdd_n12_s32 error=6.729433470686885e-06 wall=1.4 18s
+run=ccdd_n12_s64 error=4.355842985415137e-06 wall=2.5 21s
+run=ccdd_n12_s128 error=4.038349567747623e-06 wall=5.1 26s
+run=cd_n12_s16 error=0.0006847663708108298 wall=0.8 27s
+run=cd_n12_s32 error=0.0006779850024618561 wall=1.4 29s
+run=ccdd_n16_s16 error=2.0213915748579225e-05 wall=1.6 31s
+run=ccdd_n16_s32 error=5.20914032897668e-06 wall=2.9 34s
+run=ccdd_n16_s64 error=1.5333363484471008e-06 wall=5.4 40s
+run=ccdd_n16_s128 error=8.060097760331786e-07 wall=10.8 51s
+run=ccdd_n16_s256 error=7.57806964513108e-07 wall=21.6 72s
+run=cd_n16_s16 error=0.00022155253307265532 wall=1.6 74s
+run=cd_n16_s32 error=0.00021447338862190524 wall=3.0 78s
+run=ccdd_n24_s16 error=2.0055013620401407e-05 wall=7.5 85s
+run=ccdd_n24_s32 error=5.057746793601936e-06 wall=14.4 100s
+run=ccdd_n24_s64 error=1.2773264564391873e-06 wall=27.6 128s
+run=ccdd_n24_s128 error=3.310069613959854e-07 wall=55.2 184s
+run=ccdd_n24_s256 error=1.0994382260154367e-07 wall=111.0 295s
+run=ccdd_n24_s512 error=6.884448722210834e-08 wall=222.4 518s
+run=cd_n24_s16 error=5.134214551771876e-05 wall=7.6 526s
+run=cd_n24_s32 error=4.392553003196298e-05 wall=14.7 541s
+run=cd_n24_s64 error=4.208973479868927e-05 wall=28.0 569s
+run=cd_n32_s16 error=2.645937946982313e-05 wall=30.8 601s
+run=cd_n32_s32 error=1.554684632720793e-05 wall=59.2 661s
+run=cd_n32_s64 error=1.3667790263904855e-05 wall=115.9 778s
+run=cd_n32_s128 error=1.3200325728379703e-05 wall=233.8 1013s
+run=cd_n48_s16 error=2.0089461863936897e-05 wall=297.8 1320s
+run=cd_n48_s32 error=6.1103250688088195e-06 wall=585.0 1914s
+run=cd_n48_s64 error=3.1961739613839413e-06 wall=1153.3 3076s
+run=cd_n48_s128 error=2.723696077677751e-06 wall=2266.3 5350s
+run=cd_n48_s256 error=2.61602103590608e-06 wall=4528.3 9887s
+stage=ladder 9887s
+rep=rep1_ccdd_n8_s16 wall=0.5 9888s
+rep=rep1_cd_n24_s16 wall=7.4 9896s
+rep=rep1_ccdd_n12_s32 wall=1.4 9898s
+rep=rep1_cd_n48_s32 wall=580.4 10487s
+rep=rep1_ccdd_n16_s128 wall=10.6 10498s
+rep=rep2_ccdd_n8_s16 wall=0.5 10498s
+rep=rep2_cd_n24_s16 wall=7.2 10506s
+rep=rep2_ccdd_n12_s32 wall=1.4 10507s
+rep=rep2_cd_n48_s32 wall=575.1 11091s
+rep=rep2_ccdd_n16_s128 wall=10.6 11102s
+TABLE {"0.0001": {"ccdd": {"n": 8, "s": 16, "dof": 192, "error": 4.7990462551661395e-05, "runs": 3, "wall_med": 0.5231099110096693, "cpu_med": 1.170641, "maxrss_kb": 71772, "idle_maxrss_kb": 71772, "maxrss_over_idle_kb": 0, "lu_nnz": 26961, "solves": 32, "its": 128, "factors": 32, "same_by_cpu": true}, "cd": {"n": 24, "s": 16, "dof": 1728, "error": 5.134214551771876e-05, "runs": 3, "wall_med": 7.398452399065718, "cpu_med": 8.214071, "maxrss_kb": 125548, "idle_maxrss_kb": 71772, "maxrss_over_idle_kb": 53776, "lu_nnz": 1964191, "solves": 32, "its": 128, "factors": 32, "same_by_cpu": true}, "cd_over_ccdd": {"wall": 14.143208230916052, "cpu": 7.016729296171927, "mem_over_idle": 53776.0, "dof": 9.0}}, "1e-05": {"ccdd": {"n": 12, "s": 32, "dof": 432, "error": 6.729433470686885e-06, "runs": 3, "wall_med": 1.4199006299022585, "cpu_med": 2.0742100000000003, "maxrss_kb": 71772, "idle_maxrss_kb": 71772, 
+NOTE 1e-6 に N = 48 までで届かない腕：['cd']（F に知らせて N = 64 の続きの許可を）
+stage=done

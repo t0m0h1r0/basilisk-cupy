@@ -1,0 +1,11 @@
+{
+ "commit": "5cd80de9690a6b663550fa900addedff36c5fc76",
+ "script": "prototypes/mac_v3/k1_drop.py",
+ "script_sha256": "c35841d7cacc2bb36df4c4c7b649fc3a5c4c2c839fa0b317c7b54aee8e4c1bfb",
+ "command": "python -u -m prototypes.mac_v3.k1_drop <out> --t-end 20 --dt-scale 0.5 --k1 docs/figures/mac_v3_k1_drop.json（OMP・OPENBLAS 1、1 本、CPU だけ、研究の venv）",
+ "python": "3.13.5", "numpy": "2.5.5",
+ "approval": "#616 7673596573（F）",
+ "ok": {"C": "7673503396", "E": "7673578431"},
+ "memory_check": "available 26 GB",
+ "purpose": "G4 K-3：K-1 の「増加」が、時間の刻みを半分にして消えるか（診断。E の線 #482 7672995256 の 2）"
+}
