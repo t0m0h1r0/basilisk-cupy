@@ -4,7 +4,7 @@ import s55_dist as D, s58_fast as FST
 N, phi, rho = int(sys.argv[1]), float(sys.argv[2]), float(sys.argv[3]); D.RHO_H = rho
 tmax = float(sys.argv[4]) if len(sys.argv) > 4 else 4.0
 times = [t for t in (0.125, 0.25, 0.5, 1.0, 2.0, 4.0) if t <= tmax + 1e-12]
-m, out = FST.run_times_fast(N, phi, times)
+m, out = FST.run_times_fast2(N, phi, times)
 for t in times:
     u, mu, xb = out[t]; ex = np.sin(2 * math.pi * (m.x - t)); e = u - ex
     mn = math.sqrt(np.sum(mu * e * e) / np.sum(mu * ex * ex)); li = np.abs(e).max(); i = int(np.abs(e).argmax())

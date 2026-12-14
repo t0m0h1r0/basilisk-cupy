@@ -36,7 +36,7 @@ class Model:
                 k = (ks + j) % self.N; acc += dmu[k]; F[k] = 1.0 * U - acc
             return F
         xb, xf = self.edges(t); xfc = self.x + self.h / 2; inb = np.zeros(self.N, bool)
-        for k in range(int(math.floor(xb)) - 1, int(math.floor(xf)) + 3): inb |= (xfc > xb + k) & (xfc < xf + k)
+        for k in range(int(math.floor(xb)) - 1, int(math.floor(xf)) + 3): inb |= (xfc > xb - k) & (xfc < xf - k)
         return np.where(inb, RHO_H, 1.0) * U
     def Tbase(self, t):
         N = self.N; F = self.Fface(t); Fi = np.roll(F, 1); T = np.zeros((N, N)); idx = np.arange(N)
