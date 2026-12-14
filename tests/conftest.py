@@ -1,10 +1,10 @@
 import inspect
 import os
 
-# Parallel runs (pytest -n auto --dist loadgroup): one BLAS/OpenMP thread per worker, set before numpy loads.
-if os.environ.get("PYTEST_XDIST_WORKER"):
-    for _var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
-        os.environ.setdefault(_var, "1")
+# One BLAS/OpenMP thread per test process unless the variable is set (B via F, 2026-12-14): with pytest-xdist each
+# worker, without it the single process and the process pools a test starts. Set before numpy loads.
+for _var in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS"):
+    os.environ.setdefault(_var, "1")
 
 import pytest  # noqa: E402
 
