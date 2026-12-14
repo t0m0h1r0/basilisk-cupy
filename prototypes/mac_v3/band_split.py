@@ -181,14 +181,16 @@ class Split:
         return np.concatenate([g[:nz], g[nz:]] + [b for b in blocks if b.size])
 
 
-def gmres(matvec, prec, b, done, maxit=MAXIT):
-    """Left preconditioned GMRES, no restart, zero start; own Arnoldi. Returns (x, n_products, reached)."""
+def gmres(matvec, prec, b, resid, tol, maxit=MAXIT):
+    """Left preconditioned GMRES, no restart, zero start; own Arnoldi (modified Gram-Schmidt). resid(x) gives the
+    quantity the stop reads; stops at resid <= tol. Returns (x, n_products, reached, best) where x is the iterate of
+    the smallest resid seen (past the formulation's floor the iterates degrade in floating point: #631 7690925294)."""
     r0 = prec(b)
     beta = float(np.linalg.norm(r0))
     n = b.size
     V = [r0 / beta]
     H = np.zeros((maxit + 1, maxit))
-    x = np.zeros(n)
+    best_x, best = np.zeros(n), math.inf
     for m in range(1, maxit + 1):
         w = prec(matvec(V[m - 1]))
         for i in range(m):
@@ -199,12 +201,15 @@ def gmres(matvec, prec, b, done, maxit=MAXIT):
         e1[0] = beta
         y = np.linalg.lstsq(H[:m + 1, :m], e1, rcond=None)[0]
         x = np.column_stack(V) @ y
-        if done(x):
-            return x, m, True
+        r = resid(x)
+        if r < best:
+            best_x, best = x, r
+        if r <= tol:
+            return x, m, True, r
         if H[m, m - 1] <= 1e-15 * beta:
-            return x, m, False
+            return best_x, m, False, best
         V.append(w / H[m, m - 1])
-    return x, maxit, False
+    return best_x, maxit, False, best
 
 
 ADJUST = [
@@ -241,16 +246,16 @@ def solve_split(K, R, parts, u0, rtol=RTOL, maxit=MAXIT):
         S.n_prec += 1
         return np.concatenate([r[:nz], S.P.solve(r[nz:] / drg[nz:]) / dcg[nz:]])
 
-    def done(y):
+    def resid(y):
         mv["check"] += 1
         x = S.full_x(dcg * y, u0)
-        return float(np.linalg.norm(dr * (R - K @ x))) <= rtol * Rs_n
+        return float(np.linalg.norm(dr * (R - K @ x))) / Rs_n
 
     small0 = S.n_small
     t0 = time.perf_counter()
     # no restart: past the Krylov space's dimension (the closure's unknowns) the products add nothing and the
     # least-squares solution degrades in floating point (seen: 1000 products at rtol 1e-13 on n = 607, diverged)
-    y, n_it, reached = gmres(matvec, prec, b, done, min(maxit, nz + no))
+    y, n_it, reached, _best = gmres(matvec, prec, b, resid, rtol, min(maxit, nz + no))
     it_s = time.perf_counter() - t0
     x = S.full_x(dcg * y, u0)
     res = float(np.linalg.norm(dr * (R - K @ x))) / Rs_n
@@ -259,6 +264,15 @@ def solve_split(K, R, parts, u0, rtol=RTOL, maxit=MAXIT):
                "small_total": S.n_small - small0, "small_s": S.small_s,
                "small_s_each": S.small_s / max(S.n_small, 1), "prec_solves": S.n_prec,
                "check_sweeps": mv["check"], "build_s": S.build_s, "iter_s": it_s}
+
+
+def floor_res(K, R, parts, u0, xd):
+    """r_floor (E #631 7690934693): the split side's residual function applied to the direct solution -- the band
+    blocks rebuilt by the sweep from the direct solve's (c, p), the scaled full residual."""
+    S = Split(parts)
+    dr, _ = scaling(K)
+    x = S.full_x(xd[:parts["nz"] + parts["no"]], u0)
+    return float(np.linalg.norm(dr * (R - K @ x)) / np.linalg.norm(dr * R))
 
 
 # ---------------------------------------------------------------- the cases
@@ -301,35 +315,40 @@ def case_system(n, C):
 
 
 def run_split(args):
-    """The split solve of one case, in its own process (fresh RSS)."""
-    n, C = args
+    """The split solve of one case, in its own process (fresh RSS); stops at rtol."""
+    n, C, rtol = args
     reset_peak()
     rss0 = rss_mb()
     B, k, ths, u0, K, R, parts = case_system(n, C)
     rss_k = rss_mb()
-    x, info = solve_split(K, R, parts, u0)
-    return {"N": n, "C": C, "k": k, "q": parts["q"], "n_b": parts["nb"], "rows": int(K.shape[0]),
+    x, info = solve_split(K, R, parts, u0, rtol=rtol)
+    return {"N": n, "C": C, "k": k, "q": parts["q"], "n_b": parts["nb"], "rows": int(K.shape[0]), "rtol": rtol,
             "rss_start_mb": rss0, "rss_after_K_mb": rss_k, "rss_split_mb": rss_mb(), **info}, x
 
 
 def run_direct(args):
-    """The direct solve (solve_balanced) of the same case, in its own process."""
+    """The direct solve (solve_balanced) of the same case, in its own process, and r_floor."""
     n, C = args
     reset_peak()
     B, k, ths, u0, K, R, parts = case_system(n, C)
     rss_k = rss_mb()
     t0 = time.perf_counter()
     xd = A.solve_balanced(K, R)
-    return {"direct_s": time.perf_counter() - t0, "rss_direct_mb": rss_mb(), "rss_direct_after_K_mb": rss_k}, xd
+    out = {"direct_s": time.perf_counter() - t0, "rss_direct_mb": rss_mb(), "rss_direct_after_K_mb": rss_k,
+           "direct_res": A.solve_balanced.last_res}
+    out["r_floor"] = floor_res(K, R, parts, u0, xd)
+    return out, xd
 
 
 def run_case(args):
-    """One case: the split solve and (when asked) the direct one, each in a fresh process."""
+    """One case: the direct solve first (r_floor; when asked), then the split solve stopping at
+    max(1e-10, 2 r_floor) (E 7690934693; 1e-10 where there is no direct solve), each in a fresh process."""
     n, C, direct = args
-    out, x = in_process(run_split, (n, C))
+    d, xd = in_process(run_direct, (n, C)) if direct else ({}, None)
+    rtol = max(RTOL, 2.0 * d["r_floor"]) if direct else RTOL
+    out, x = in_process(run_split, (n, C, rtol))
+    out.update(d)
     if direct:
-        d, xd = in_process(run_direct, (n, C))
-        out.update(d)
         out["rel_diff"] = float(np.linalg.norm(x - xd) / np.linalg.norm(xd))
     return out
 
@@ -353,19 +372,21 @@ def _rss_probe(mb):
 
 def tools():
     ok, info = {}, {}
-    # T-i1 (E #631 7690897198, (イ)): N = 16, the q = 14 step (C = 1/4): split tightened to
-    # max(1e-12, 2 x the direct solve's own scaled residual) agrees with the direct solve to 1e-9 (relative)
+    # T-i1 (E #631 7690934693, (b)): N = 16, the q = 14 step (C = 1/4): the split solve tightened to
+    # max(1e-12, 2 r_floor) -- a means, not the line -- agrees with the direct solve to 1e-9 (relative; the pass line)
     B, k, ths, u0, K, R, parts = case_system(16, 0.25)
     xd = A.solve_balanced(K, R)
-    tight = max(1e-12, 2.0 * A.solve_balanced.last_res)
+    rf = floor_res(K, R, parts, u0, xd)
+    tight = max(1e-12, 2.0 * rf)
     x, inf = solve_split(K, R, parts, u0, rtol=tight)
     d1 = float(np.linalg.norm(x - xd) / np.linalg.norm(xd))
-    ok["T-i1"], info["T-i1"] = inf["reached"] and d1 <= 1e-9, {"q": parts["q"], "rtol": tight, "rel_diff": d1,
-                                                              "n_it": inf["n_it"], "reached": inf["reached"]}
+    ok["T-i1"], info["T-i1"] = d1 <= 1e-9, {"q": parts["q"], "r_floor": rf, "direct_res": A.solve_balanced.last_res,
+                                            "rtol": tight, "rel_diff": d1, "n_it": inf["n_it"], "reached": inf["reached"],
+                                            "scaled_res": inf["scaled_res"]}
     # T-i2: the product count's known answer: a near-identity diagonal system needs one product
     dg = 1.0 + 1e-14 * np.arange(10)
-    xg, nit, reached = gmres(lambda v: dg * v, lambda v: v, np.ones(10),
-                             lambda v: np.linalg.norm(dg * v - 1.0) <= 1e-10 * math.sqrt(10))
+    xg, nit, reached, _r = gmres(lambda v: dg * v, lambda v: v, np.ones(10),
+                                 lambda v: np.linalg.norm(dg * v - 1.0) / math.sqrt(10), 1e-10)
     ok["T-i2"], info["T-i2"] = nit == 1 and reached, {"n_it": nit}
     # T-i3: the RSS reading's known answer: 500 MB allocated reads 500 MB within 10 %
     got = in_process(_rss_probe, 500)
