@@ -116,3 +116,39 @@ def test_third_name_stops_before_gh(tmp_path, bad):
     r = subprocess.run([sys.executable, os.path.join(OPS, "edit_issue_lines.py"), "7", "--old", str(old), "--new",
                         str(new), "--dry-run"], env=env, capture_output=True, text=True)
     assert r.returncode == 64 and not (b / "gh.log").exists()
+
+
+C_OK = "【C 監修】#7（head `2a0d7a1`）：**判定：OK**\n方式の同一性：該当なし（道具の試験）"
+
+
+def _both(tmp_path, comments, tag):
+    outs = {}
+    (tmp_path / tag).mkdir()
+    for name in (OLD, NEW):
+        r, log = _merge_check(tmp_path / tag, name, comments)
+        outs[name] = (r.returncode, json.loads(r.stdout))
+        assert log and all(("repos/%s/" % name) in line for line in log.splitlines())
+    return outs
+
+
+def test_positive_control_passes_with_either_name(tmp_path):
+    """C #635 1 / E 7693017639: C's and E's OKs naming the head pass under the old and the new name alike."""
+    o = _both(tmp_path, [_com(C_OK, "2026-12-14T10:00:00Z"), _com(E_OK, "2026-12-14T10:01:00Z")], "pos")
+    for name in (OLD, NEW):
+        assert o[name][0] == 0 and o[name][1]["ok"] is True and o[name][1]["reasons"] == []
+
+
+def test_non_collaborator_ok_is_not_counted_with_either_name(tmp_path):
+    """An OK by a writer who is not the owner or a collaborator does not count, under both names."""
+    c = dict(_com(C_OK, "2026-12-14T10:00:00Z"), author_association="NONE")
+    o = _both(tmp_path, [c, _com(E_OK, "2026-12-14T10:01:00Z")], "assoc")
+    assert o[OLD][1]["ok"] is False and o[OLD][1]["reasons"] == o[NEW][1]["reasons"]
+    assert any(x.startswith("C：") for x in o[NEW][1]["reasons"]) and o[NEW][0] == 1
+
+
+def test_ok_naming_another_head_is_refused_with_either_name(tmp_path):
+    """C's OK naming another head (1234567) does not count, under both names."""
+    other = C_OK.replace("2a0d7a1", "1234567")
+    o = _both(tmp_path, [_com(other, "2026-12-14T10:00:00Z"), _com(E_OK, "2026-12-14T10:01:00Z")], "head")
+    assert o[OLD][1]["ok"] is False and o[OLD][1]["reasons"] == o[NEW][1]["reasons"]
+    assert any("名指していない" in x for x in o[NEW][1]["reasons"]) and o[NEW][0] == 1
