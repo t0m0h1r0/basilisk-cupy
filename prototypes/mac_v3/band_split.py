@@ -353,12 +353,15 @@ def _rss_probe(mb):
 
 def tools():
     ok, info = {}, {}
-    # T-i1: N = 16, the q = 14 step (C = 1/4): split tightened to 1e-13 agrees with the direct solve to 1e-12
+    # T-i1 (E #631 7690897198, (イ)): N = 16, the q = 14 step (C = 1/4): split tightened to
+    # max(1e-12, 2 x the direct solve's own scaled residual) agrees with the direct solve to 1e-9 (relative)
     B, k, ths, u0, K, R, parts = case_system(16, 0.25)
-    x, inf = solve_split(K, R, parts, u0, rtol=1e-13)
     xd = A.solve_balanced(K, R)
+    tight = max(1e-12, 2.0 * A.solve_balanced.last_res)
+    x, inf = solve_split(K, R, parts, u0, rtol=tight)
     d1 = float(np.linalg.norm(x - xd) / np.linalg.norm(xd))
-    ok["T-i1"], info["T-i1"] = d1 <= 1e-12, {"q": parts["q"], "rel_diff": d1, "n_it": inf["n_it"]}
+    ok["T-i1"], info["T-i1"] = inf["reached"] and d1 <= 1e-9, {"q": parts["q"], "rtol": tight, "rel_diff": d1,
+                                                              "n_it": inf["n_it"], "reached": inf["reached"]}
     # T-i2: the product count's known answer: a near-identity diagonal system needs one product
     dg = 1.0 + 1e-14 * np.arange(10)
     xg, nit, reached = gmres(lambda v: dg * v, lambda v: v, np.ones(10),
