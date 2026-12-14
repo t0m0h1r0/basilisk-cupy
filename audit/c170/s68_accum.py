@@ -2,7 +2,7 @@
 import numpy as np, os
 rows = {}
 for kind in ("S6", "N6"):
-    for N in (128, 256):
+    for N in (128, 256, 512):
         f = 's68_out/psi_%s_%d_0.5.npz' % (kind, N)
         if not os.path.exists(f): continue
         z = np.load(f); Psi, g, ustar, mu0 = z['Psi'], z['g'], z['ustar'], z['mu0']

@@ -2,7 +2,7 @@
 import json, sys, numpy as np
 r = json.load(open('s64_out/run.json'))
 for kind in ("S6", "N6"):
-    for N in (128, 256):
+    for N in (128, 256, 512):
         try: z = np.load('s68_out/psi_%s_%d_0.5.npz' % (kind, N))
         except FileNotFoundError: continue
         Psi, g, ustar, mu0 = z['Psi'], z['g'], z['ustar'], z['mu0']
