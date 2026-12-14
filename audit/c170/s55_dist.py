@@ -43,6 +43,9 @@ class Model:
         def facew(i):                       # 面 i+½ の値の重み（長さ N）
             v = np.zeros(N)
             if self.base == "2pt": v[i % N] += 0.5; v[(i + 1) % N] += 0.5
+            elif self.base == "6pt":      # 面の値 6 点（D 順 192 段 1：[37(uL+uR) − 8(uL−1+uR+1) + (uL−2+uR+2)]/60）
+                v[i % N] += 37 / 60; v[(i + 1) % N] += 37 / 60; v[(i - 1) % N] -= 8 / 60; v[(i + 2) % N] -= 8 / 60
+                v[(i - 2) % N] += 1 / 60; v[(i + 3) % N] += 1 / 60
             else: v[i % N] += 7 / 12; v[(i + 1) % N] += 7 / 12; v[(i - 1) % N] -= 1 / 12; v[(i + 2) % N] -= 1 / 12
             return v
         for i in range(N): T[i] = Fi[i] * facew(i - 1) - F[i] * facew(i)
@@ -50,6 +53,9 @@ class Model:
     def window(self, xe):
         """縁 xe から ±2 節点（|x_i − xe| ≤ 2h、周期の最短距離）の節点の番号と、y_i ＝ x_i − xe（最短距離）。"""
         d = self.x - xe; d = (d + 0.5) % 1.0 - 0.5
+        if getattr(self, "wcells", None) is not None:     # D 順 192 の数え方：縁の在るセル（最も近い節点）± wcells（2 wcells + 1 セル）
+            k = int(np.argmin(np.abs(d)))
+            return np.array([(k + j) % self.N for j in range(-self.wcells, self.wcells + 1)]), d
         W = np.where(np.abs(d) <= self.wwin * self.h + 1e-12)[0]
         return W, d
     def K(self, t, diag=False):
