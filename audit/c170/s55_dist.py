@@ -11,11 +11,12 @@ def cum(z):
     z = np.asarray(z, float)
     return np.where(z <= -1.5, 0.0, np.where(z <= -0.5, (z + 1.5) ** 3 / 6, np.where(z <= 0.5, 1 / 6 + 0.75 * (z + 0.5) - (z ** 3 + 0.125) / 3, np.where(z <= 1.5, 1 - (1.5 - z) ** 3 / 6, 1.0))))
 class Model:
-    def __init__(self, N, phi, base):
+    def __init__(self, N, phi, base, dband=False, dflux=False, wwin=2.0):
         self.N, self.h, self.phi, self.base = N, 1.0 / N, phi, base
-        self.W = width_cells(N); self.x = np.arange(N) / N
+        self.dband, self.dflux, self.wwin = dband, dflux, wwin
+        self.W = (5.0 * N / 16 + 0.5) if dband else width_cells(N); self.x = np.arange(N) / N
     def edges(self, t):
-        xb = (self.N // 4 + self.phi) * self.h + U * t; return xb, xb + self.W * self.h
+        xb = ((self.N / 8 + self.phi) if self.dband else (self.N // 4 + self.phi)) * self.h + U * t; return xb, xb + self.W * self.h
     def mass(self, t):
         h = self.h; xb, xf = self.edges(t); mu = np.full(self.N, h)
         for k in (-1, 0, 1):
@@ -27,7 +28,13 @@ class Model:
             d = d + (RHO_H - 1.0) * U * (b2((xf - self.x - k) / h) - b2((xb - self.x - k) / h))
         return d
     def Fface(self, t):
-        """面 i+½ ＝ x_i + h/2 の流束 F ＝ ρ(x_f) U。"""
+        """面 i+½ ＝ x_i + h/2 の流束。dflux：配った質量と整合する流束（F̃_{i+½} ＝ ρ_l U − Σ_{k≤i} μ_k′）。"""
+        if self.dflux:
+            dmu = self.dmass(t); xb0 = self.edges(t)[0]; ks = int(math.floor(xb0 / self.h)) - 6
+            F = np.zeros(self.N); acc = 0.0
+            for j in range(self.N):
+                k = (ks + j) % self.N; acc += dmu[k]; F[k] = 1.0 * U - acc
+            return F
         xb, xf = self.edges(t); xfc = self.x + self.h / 2; inb = np.zeros(self.N, bool)
         for k in (-1, 0, 1): inb |= (xfc > xb + k) & (xfc < xf + k)
         return np.where(inb, RHO_H, 1.0) * U
@@ -43,7 +50,7 @@ class Model:
     def window(self, xe):
         """縁 xe から ±2 節点（|x_i − xe| ≤ 2h、周期の最短距離）の節点の番号と、y_i ＝ x_i − xe（最短距離）。"""
         d = self.x - xe; d = (d + 0.5) % 1.0 - 0.5
-        W = np.where(np.abs(d) <= 2 * self.h + 1e-12)[0]
+        W = np.where(np.abs(d) <= self.wwin * self.h + 1e-12)[0]
         return W, d
     def K(self, t, diag=False):
         N = self.N; T, mex = self.Tbase(t); Kb = T - 0.5 * np.diag(mex)
@@ -72,8 +79,8 @@ class Model:
     def rhs_matrix(self, t):
         K, mu, dmu = self.K(t)
         return (K - 0.5 * np.diag(dmu)) / mu[:, None]
-def run(N, phi, base, T=1.0 / 8, rtol=1e-10):
-    m = Model(N, phi, base); h = m.h
+def run(N, phi, base, T=1.0 / 8, rtol=1e-10, dband=False, dflux=False, wwin=2.0):
+    m = Model(N, phi, base, dband, dflux, wwin); h = m.h
     u = np.sin(2 * math.pi * m.x)
     ev = set()
     for e0 in (m.edges(0.0)[0], m.edges(0.0)[1]):
