@@ -19,12 +19,12 @@ class Model:
         xb = ((self.N / 8 + self.phi) if self.dband else (self.N // 4 + self.phi)) * self.h + U * t; return xb, xb + self.W * self.h
     def mass(self, t):
         h = self.h; xb, xf = self.edges(t); mu = np.full(self.N, h)
-        for k in range(-7, 8):
+        for k in range(int(math.floor(xb)) - 1, int(math.floor(xf)) + 3):
             mu = mu + (RHO_H - 1.0) * h * (cum((xf - self.x - k) / h) - cum((xb - self.x - k) / h))
         return mu
     def dmass(self, t):
         h = self.h; xb, xf = self.edges(t); d = np.zeros(self.N)
-        for k in range(-7, 8):
+        for k in range(int(math.floor(xb)) - 1, int(math.floor(xf)) + 3):
             d = d + (RHO_H - 1.0) * U * (b2((xf - self.x - k) / h) - b2((xb - self.x - k) / h))
         return d
     def Fface(self, t):
@@ -36,7 +36,7 @@ class Model:
                 k = (ks + j) % self.N; acc += dmu[k]; F[k] = 1.0 * U - acc
             return F
         xb, xf = self.edges(t); xfc = self.x + self.h / 2; inb = np.zeros(self.N, bool)
-        for k in range(-7, 8): inb |= (xfc > xb + k) & (xfc < xf + k)
+        for k in range(int(math.floor(xb)) - 1, int(math.floor(xf)) + 3): inb |= (xfc > xb + k) & (xfc < xf + k)
         return np.where(inb, RHO_H, 1.0) * U
     def Tbase(self, t):
         N = self.N; F = self.Fface(t); Fi = np.roll(F, 1); T = np.zeros((N, N)); idx = np.arange(N)
