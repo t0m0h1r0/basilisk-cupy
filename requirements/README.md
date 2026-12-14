@@ -5,7 +5,7 @@ sha256 of every published file of each version, so that `pip install --require-h
 
 | file | contents | install |
 | --- | --- | --- |
-| `cpu.lock` | numpy, PyYAML (the library), matplotlib (figures), pytest, pytest-xdist, sympy (tests), setuptools (the build backend) and their dependencies | `pip install --require-hashes -r requirements/cpu.lock` |
+| `cpu.lock` | numpy, PyYAML (the library), SciPy (design checks and prototypes; the library does not use it), matplotlib (figures), pytest, pytest-xdist, sympy (tests), setuptools (the build backend) and their dependencies | `pip install --require-hashes -r requirements/cpu.lock` |
 | `gpu.lock` | **self-contained**: everything of `cpu.lock` plus CuPy for CUDA 13 (`cupy-cuda13x`) and its dependency | `pip install --require-hashes -r requirements/gpu.lock` |
 
 - The package itself is not installed from the lock (a local path has no hash): run with `PYTHONPATH=.` from the
@@ -24,3 +24,8 @@ sha256 of every published file of each version, so that `pip install --require-h
 - Checked again (2026-11-30, PR #313 E's Major 1・2): fresh venvs from `cpu.lock` alone and from `gpu.lock` alone,
   each followed by the editable install above (`[dev]`, `[gpu,dev]`): `pip check` clean, the same 274 CPU tests and
   63 GPU tests pass.
+- Checked (2026-12-14, SciPy 1.18.1 added): regenerating both locks from the unchanged `.in` files first gave the
+  committed locks byte for byte (pip-tools 7.7.0, run inside `requirements/`); with `scipy==1.18.1` added, the only
+  change is SciPy's entry in both locks. A fresh venv from `cpu.lock` alone plus the editable install: `pip check`
+  clean, SciPy 1.18.1, and the eight test files above plus `test_mac_v3_band_c1.py` / `test_mac_v3_band_c2.py`
+  (they use SciPy) pass (307 tests, CPU). `gpu.lock` was regenerated but not installed (no GPU run).
