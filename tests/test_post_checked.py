@@ -96,7 +96,8 @@ def test_post_repo_selects_the_harness(tmp_path, args, want):
 
 
 @pytest.mark.parametrize("bad", ["someone/basilisk-cupy", "t0m0h1r0/other", "t0m0h1r0/basilisk-cupy/../x",
-                                 "t0m0h1r0/basilisk-cupy ", ""])
+                                 "t0m0h1r0/basilisk-cupy ", "", "someone/ccd-two-phase", "t0m0h1r0/ccd-two-phase/../x",
+                                 "t0m0h1r0/ccd-two-phase "])
 def test_other_repos_are_refused(tmp_path, bad):
     rc, log = run(tmp_path, ["comment", "5", "BODY"], post_repo=bad)
     assert (rc, log) == ((0, log) if bad == "" else (64, "")), (bad, rc, log)
@@ -105,4 +106,19 @@ def test_other_repos_are_refused(tmp_path, bad):
 def test_the_pr_branch_name_is_checked(tmp_path):
     """E on #512 7352187143 (minor 1): the head branch is published too."""
     rc, log = run(tmp_path, ["pr", "br-LEAK", "題", "BODY"])
+    assert rc == 2 and log == ""
+
+
+def test_the_new_name_of_the_research_repository(tmp_path):
+    """#145 7692740596 item 3: the research repository's new name t0m0h1r0/ccd-two-phase is allowed (the old one stays
+    the default until stage 2); the request goes to the named repository."""
+    rc, log = run(tmp_path / "n", ["edit-body", "5", "BODY"], post_repo="t0m0h1r0/ccd-two-phase")
+    assert rc == 0 and "-X PATCH repos/t0m0h1r0/ccd-two-phase/issues/5" in log
+    rc, log = run(tmp_path / "c", ["comment", "5", "BODY"], post_repo="t0m0h1r0/ccd-two-phase")
+    assert rc == 0 and log.startswith("api repos/t0m0h1r0/ccd-two-phase/issues/5/comments")
+
+
+def test_the_new_name_still_runs_the_leak_check(tmp_path):
+    """C #635 (minor): with the new name the leak check still stops the post (nothing reaches gh)."""
+    rc, log = run(tmp_path, ["comment", "5", "BODY"], body="本文 LEAK", post_repo="t0m0h1r0/ccd-two-phase")
     assert rc == 2 and log == ""
