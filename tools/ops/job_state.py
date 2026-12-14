@@ -165,6 +165,18 @@ def verify(cwd, commit, scripts):
     return {"commit": commit, "scripts": list(scripts), "cwd": os.path.abspath(cwd)}
 
 
+THREAD_VARS = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS")
+
+
+def thread_env(environ):
+    """The job's environment: one BLAS / OpenMP thread unless the caller set the variable (B via F, 2026-12-14: process
+    pools without the threads limited loaded the host twice). An explicit value is kept as it is."""
+    env = dict(environ)
+    for var in THREAD_VARS:
+        env.setdefault(var, "1")
+    return env
+
+
 def launch(jobdir, cmd, cwd=None, commit=None, scripts=()):
     """Start ``cmd`` detached in its own process group; output to ``jobdir/log``, the exit status to ``jobdir/exit``
     when it ends. ``jobdir`` must be new or empty: one directory, one run (E's Major 1). With ``commit`` (and
@@ -178,12 +190,13 @@ def launch(jobdir, cmd, cwd=None, commit=None, scripts=()):
     ex = os.path.join(jobdir, "exit")
     line = "%s; echo $? > %s && mv %s %s" % (" ".join(shlex.quote(c) for c in cmd), shlex.quote(ex + ".tmp"),
                                               shlex.quote(ex + ".tmp"), shlex.quote(ex))
+    env = thread_env(os.environ)
     launched = time.time()
     with open(os.path.join(jobdir, "log"), "wb") as out:
         p = subprocess.Popen(["/bin/sh", "-c", line], cwd=cwd, stdout=out, stderr=subprocess.STDOUT,
-                             stdin=subprocess.DEVNULL, start_new_session=True)
+                             stdin=subprocess.DEVNULL, start_new_session=True, env=env)
     meta = {"cmd": cmd, "cwd": os.path.abspath(cwd or os.getcwd()), "launched": launched, "pid": p.pid,
-            "pgid": p.pid, "start_ticks": start_ticks(p.pid)}
+            "pgid": p.pid, "start_ticks": start_ticks(p.pid), "threads": {v: env[v] for v in THREAD_VARS}}
     if verified is not None:
         meta["verified"] = verified
     with open(os.path.join(jobdir, "job.json"), "w") as fh:

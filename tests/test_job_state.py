@@ -393,3 +393,27 @@ def test_commit_must_match_all_40_hex(tmp_path):
         if bad == c2:
             continue
         assert "40-hex" in _refused(tmp_path, d, [PY, "-c", "1"], cwd=r, commit=bad, scripts=["run.py"])
+
+
+def test_launch_sets_one_thread_unless_given(tmp_path, monkeypatch):
+    """B via F (2026-12-14): a launched job gets OMP / OPENBLAS / MKL = 1 when the caller did not set them; an explicit
+    value is kept; job.json records what the job got."""
+    prog = "import os; print(' '.join(os.environ.get(v, '-') for v in %r))" % (J.THREAD_VARS,)
+    for var in J.THREAD_VARS:
+        monkeypatch.delenv(var, raising=False)
+    d = str(tmp_path / "j1")
+    J.launch(d, [PY, "-c", prog])
+    _wait_end(d)
+    assert open(os.path.join(d, "log")).read().split() == ["1", "1", "1"]
+    assert json.load(open(os.path.join(d, "job.json")))["threads"] == {v: "1" for v in J.THREAD_VARS}
+    monkeypatch.setenv("OMP_NUM_THREADS", "4")
+    d = str(tmp_path / "j2")
+    J.launch(d, [PY, "-c", prog])
+    _wait_end(d)
+    assert open(os.path.join(d, "log")).read().split() == ["4", "1", "1"]
+    assert "OMP_NUM_THREADS" not in os.environ or os.environ["OMP_NUM_THREADS"] == "4"   # the caller's env untouched
+
+
+def test_conftest_sets_the_threads_in_the_test_process():
+    """tests/conftest.py: every test process (one worker or a plain run) has the three variables set."""
+    assert all(os.environ.get(v) for v in J.THREAD_VARS)
