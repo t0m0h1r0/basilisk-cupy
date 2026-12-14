@@ -1,0 +1,4 @@
+TOOLS K0=True K1=True K2=True K3a=True K3c=True
+K3 どちらとも言えない（始めの状態が違う）
+CASE 持続
+stage=done 12242s
