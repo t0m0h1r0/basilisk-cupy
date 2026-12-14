@@ -34,23 +34,42 @@ TOOL_LINES = {"Ta": 1e-12, "Tb": 1e-3, "Tc": 0.0, "G8": 0.1}
 
 
 # ---------------------------------------------------------------- the prototype's LU, counted
+class _LU:
+    """The SuperLU object with its solves timed (the factorisation is timed by _Count)."""
+
+    def __init__(self, lu, cnt):
+        self._lu, self._cnt = lu, cnt             # no lu.L / lu.U: those build copies (memory)
+
+    def solve(self, *a, **kw):
+        t0 = time.perf_counter()
+        x = self._lu.solve(*a, **kw)
+        self._cnt.solve_s += time.perf_counter() - t0
+        return x
+
+
 class _Count:
-    """Wraps scipy.sparse.linalg.splu while a march runs: the factorisations, their unknowns and L + U non-zeros."""
+    """Wraps scipy.sparse.linalg.splu while a march runs: the factorisations, the assembled systems' rows (unknowns)
+    and non-zeros, the L + U non-zeros, and the time in factorisations and solves (E #482 7688071090 2 (i)-(iii))."""
 
     def __init__(self):
-        self.n, self.unknowns, self.nnz, self.sizes = 0, 0, 0, []
+        self.n, self.unknowns, self.k_nnz, self.nnz, self.sizes, self.k_nnzs = 0, 0, 0, 0, [], []
+        self.factor_s, self.solve_s = 0.0, 0.0
         self._real = None
 
     def __enter__(self):
         self._real = spla.splu
 
         def splu(K, *a, **kw):
+            t0 = time.perf_counter()
             lu = self._real(K, *a, **kw)
+            self.factor_s += time.perf_counter() - t0
             self.n += 1
             self.unknowns += int(K.shape[0])
-            self.nnz += int(lu.L.nnz + lu.U.nnz)
+            self.k_nnz += int(K.nnz)
+            self.nnz += int(lu.nnz)                       # SuperLU.nnz = L + U non-zeros, no copies
             self.sizes.append(int(K.shape[0]))
-            return lu
+            self.k_nnzs.append(int(K.nnz))
+            return _LU(lu, self)
         spla.splu = splu
         return self
 
@@ -83,7 +102,8 @@ def one(args):
         x, extra = march(form, ratio, C, a, ic)
         wall = time.perf_counter() - t0
     return {"form": form, "cell": key(ratio, ic, a), "C": C, "x": np.asarray(x, float),
-            "wall_s": wall, "lu_count": cnt.n, "lu_unknowns": cnt.unknowns, "lu_nnz": cnt.nnz,
+            "wall_s": wall, "lu_count": cnt.n, "lu_unknowns": cnt.unknowns, "k_nnz": cnt.k_nnz, "lu_nnz": cnt.nnz,
+            "factor_s": cnt.factor_s, "solve_s": cnt.solve_s,
             "lu_size_max": max(cnt.sizes) if cnt.sizes else 0,
             "max_rss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0,
             **extra, **model_cost(form, C, extra["subintervals"])}
@@ -193,10 +213,35 @@ def tool_g8():
     return float(np.linalg.norm(good - ref) / n), float(np.linalg.norm(bad - ref) / n)
 
 
+def tool_te():
+    """T-e (E #482 7688071090 2): the counted rows / non-zeros of one step against hand counts (N = 32, n2 = N^2).
+    Form P, one step: the saddle and the projection, each 3 n2 + 1 rows; the projection's assembled matrix
+    [[diag m1, G, 0], [D, 0, 1^T], [0, 1, 0]] has 2 n2 + 4 n2 + 4 n2 + n2 + n2 = 12 n2 non-zeros (D: 4 per cell, G its
+    transpose). Ploc, one step with q sub-intervals: n_z + n_o + q (2 n_z + 2 n_b) rows (n_z = 2 n2 velocities, n_b the
+    band rows of D, n_o = n2 - n_b - 1 the other rows less one), then the projection (3 n2 + 1)."""
+    n2 = BC.N * BC.N
+    B = BC.Band(BC.N, 1e3, BC.A23, 0.25)
+    u = BC.init_pert(B, "L")
+    with _Count() as cp:
+        BC.step_P(B, 1, u)
+    p_ok = cp.sizes == [3 * n2 + 1, 3 * n2 + 1] and cp.k_nnzs[1] == 12 * n2
+    ths = A.step_points_a1(B, 1)
+    q = len(ths) - 1
+    nb = int(B2.Sub(B, 1, A.W_BAND).band_cells(1).sum())
+    with _Count() as ca:
+        A.step_ploc_w(B, 1, u, ths)
+    want = 2 * n2 + (n2 - nb - 1) + q * (2 * 2 * n2 + 2 * nb)
+    a_ok = ca.sizes[0] == want
+    return p_ok and a_ok, {"P_sizes": cp.sizes, "P_project_nnz": cp.k_nnzs[1], "P_project_nnz_hand": 12 * n2,
+                           "A1_size": ca.sizes[0], "A1_size_hand": want, "q": q, "nb": nb}
+
+
 def tools(rows=None):
     ok, info = {}, {}
     rel, s, over_e = tool_tb()
     ok["Tb"], info["Tb"] = rel <= TOOL_LINES["Tb"] and abs(s - 2.0) < 0.05, {"rel": rel, "slope": s, "over_e32": over_e}
+    te_ok, te = tool_te()
+    ok["Te"], info["Te"] = te_ok, te
     g, b = tool_g8()
     ok["G8"], info["G8"] = g <= TOOL_LINES["G8"] * b, {"right": g, "mutant": b}
     if rows is not None:
