@@ -20,6 +20,7 @@ pytest==9.2.0
 pytest-xdist==3.8.0
 python-dateutil==4.0.0
 PyYAML==6.0.4
+scipy==1.18.1             # design/checks and prototypes (not the library basilisk_cupy)
 setuptools==84.2.1        # build backend (pyproject [build-system]) for the no-build-isolation editable install
 sympy==1.14.0
 tzdata==2026.6
