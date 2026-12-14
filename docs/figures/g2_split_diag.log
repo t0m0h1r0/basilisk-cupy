@@ -1,0 +1,11 @@
+TOOLS T-i1=True T-i2=True T-i3=True T-i4=True T-i5=True
+case N=16 C=0.25 q=14 n_it=40 reached=True rel_diff=3.2587574693445865e-15 rss=60 MB 18s
+case N=16 C=0.125 q=21 n_it=34 reached=True rel_diff=9.48671246242613e-16 rss=65 MB 31s
+case N=16 C=0.0625 q=31 n_it=30 reached=True rel_diff=7.542622182829925e-16 rss=75 MB 69s
+case N=16 C=0.03125 q=47 n_it=27 reached=True rel_diff=1.6976084673995369e-15 rss=89 MB 181s
+case N=32 C=0.25 q=14 n_it=1000 reached=False rel_diff=2.4927699920126607e-15 rss=127 MB 233s
+case N=32 C=0.125 q=21 n_it=55 reached=True rel_diff=1.4155534280077486e-15 rss=103 MB 272s
+case N=32 C=0.0625 q=31 n_it=1000 reached=False rel_diff=1.0580506956177919e-15 rss=150 MB 493s
+case N=32 C=0.03125 q=47 n_it=1000 reached=False rel_diff=None rss=174 MB 548s
+WORDS {"word": "収束しない", "not_converged": [[32, 14], [32, 31], [32, 47]], "N32_over_N16": {"0.25": 25.0, "0.125": 1.6176470588235294, "0.0625": 33.333333333333336, "0.03125": 37.03703703703704}, "q_last_over_q_first": {"16": 0.675, "32": 1.0}, "memory_tenfold": false}
+stage=done 548s
