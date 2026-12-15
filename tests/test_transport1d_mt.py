@@ -117,3 +117,26 @@ def test_crossing_records_fn_jump_and_location():
     w = x["measure"][-1]["linf_where"]
     assert w["dist_cells"] is not None and 0.0 <= w["share_sq_near4"] <= 1.0
     assert x["ops"]["after"]["cond_mass_scaled"] > 1 and x["ndof"] == 34
+
+
+def test_compare_direction(tmp_path, monkeypatch):
+    """E 7738198297 (minor): compare returns e_b / e_a (not e_a / e_b): a synthetic model "s2x" whose records are the
+    s2 records with every error doubled gives 2 against s2."""
+    _small(monkeypatch)
+    pa = tmp_path / "s2_body_float64_r10.json"
+    mtrun.job("s2", "body", str(pa), rs=(10,))
+    rec = json.load(open(pa))
+    rec["model"] = "s2x"
+    for x in rec["runs"]:
+        for m in x["measure"]:
+            for reg in m["norms"].values():
+                for k in list(reg):
+                    if isinstance(reg[k], float):
+                        reg[k] *= 2.0
+    json.dump(rec, open(tmp_path / "s2x_body_float64_r10.json", "w"))
+    monkeypatch.setitem(mtrun.MODELS, "s2x", mtrun.MODELS["s2"])
+    rows = mtread.compare("s2", "float64", "s2x", "float64", str(tmp_path))
+    assert rows and all(abs(v["e_last_ratio_b_over_a"] - 2.0) < 1e-12 for v in rows.values())
+    back = mtread.compare("s2x", "float64", "s2", "float64", str(tmp_path))      # a and b exchanged: 1/2
+    assert all(abs(v["e_last_ratio_b_over_a"] - 0.5) < 1e-12 for v in back.values())
+    assert all(v["o2_a"] == v["o2_b"] and v["word_a"] == v["word_b"] for v in rows.values())  # each side's own reading

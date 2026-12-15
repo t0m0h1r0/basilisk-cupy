@@ -29,14 +29,16 @@ RECORDS (one file per model, job, number type and density ratio):
 Usage: OMP_NUM_THREADS=1 python -m prototypes.transport1d.mtrun <model> <job> <out.json> [ld] [r,...]
   jobs: body (N = 32..1024 x 3 phase pairs, t = 1/8, 1/2, 1), dtcheck (N = 128, 256 x c1, c2 / 1, 2, 4, 8), const,
         s1 (E's S1: the ring WITHOUT interface points, variant "K1", N = 32..256, t = 1/8, 1/2, 1),
-        small (E's S2 / S3: one phase pair, t = 1/8, N = 32..256).
+        small (E's S2 / S3: one phase pair, t = 1/8, N = 32..256), small2b (the stage-2b small runs: phase (0.37,
+        0.62), t = 1/8, N = 32..256), s1w (the ring at N = 64..512).
+  models: s2 (stage 2), s2b_u (stage 2b without the constraint, float64 only).
 """
 import hashlib, json, os, sys, time
 
 import numpy as np
 
 from prototypes import time_alignment as TA
-from prototypes.transport1d import s2
+from prototypes.transport1d import s2, s2b
 
 NS = (32, 64, 128, 256, 512, 1024)
 RS = (1, 10, 1000)
@@ -78,8 +80,17 @@ class S2Raw(s2.Model):
         return float(np.abs(interp(b, xq) - interp(a, xq)).max())
 
 
+class S2bU(s2b.Model):
+    """stage 2b WITHOUT the constraint ("U": 2-stage Gauss, implicit; B 7745603026: the only stage-2b set allowed to
+    run now). The runner's variants map: "body" -> U, "K1" (the ring) -> the ring."""
+
+    def __init__(self, N, r, phi, psi, variant="body", **kw):
+        super().__init__(N, r, phi, psi, variant="K1" if variant == "K1" else "U", **kw)
+
+
 # the registry: name -> (Model class, geometry function, the files whose SHA-256 the records carry)
-MODELS = {"s2": (S2Raw, s2.geometry, ("s2.py", "mtrun.py"))}
+MODELS = {"s2": (S2Raw, s2.geometry, ("s2.py", "mtrun.py")),
+          "s2b_u": (S2bU, s2b.geometry, ("s2.py", "s2b.py", "mtrun.py"))}
 
 
 def check_model(name):
@@ -137,6 +148,8 @@ def one_run(name, N, r, ph, variant="body", const=False, c1=0.05, c2=1.0, times=
         X1, W = geom(N, ph[0], ph[1], variant, dtype)
         rec["frac"] = [float((X1 * N) % 1), float(((X1 + W) * N) % 1)]
     cross = {"n": 0, "mom_jump_max": 0.0, "en_jump_max": 0.0, "err_jump_max": 0.0, "fn_jump_max": 0.0, "first": None}
+    if hasattr(m, "cross_record"):
+        cross["coincident_diff_max"] = 0.0
     rec["ndof"] = int(m.ndof)
 
     def linf_where(mm, s, t):
@@ -165,11 +178,15 @@ def one_run(name, N, r, ph, variant="body", const=False, c1=0.05, c2=1.0, times=
         cross["en_jump_max"] = max(cross["en_jump_max"], abs(_rel(a["raw"]["energy"], b["raw"]["energy"])))
         cross["err_jump_max"] = max(cross["err_jump_max"], abs(ea - eb))
         cross["fn_jump_max"] = max(cross["fn_jump_max"], mm.fn_jump(b, a))
+        if hasattr(mm, "cross_record"):
+            cross["coincident_diff_max"] = max(cross["coincident_diff_max"], mm.cross_record(b, a)["coincident_diff"])
         if cross["first"] is None:
             cross["first"] = {"t": float(t), "k": k, "err_before": eb, "err_after": ea}
     t0 = time.time()
     st = m.run(max(times), list(times), on_measure=onm, on_cross=onc)
     rec["stats"] = st
+    if hasattr(m, "run_extra"):
+        rec["extra"] = m.run_extra()
     rec["seconds"] = time.time() - t0
     ta = TA.check_time_alignment([TA.time_dict(st["steps"], None, 0.0, m.msteps, dts=m.dts)],
                                  {"t_end": float(max(times)), "t_measure": [float(x) for x in times]})
@@ -211,6 +228,12 @@ def job(name, kind, out, dtype=np.float64, rs=RS):
         elif kind == "small":
             for N in (32, 64, 128, 256):
                 res["runs"].append(one_run(name, N, rr, PHASES[0], times=(0.125,), dtype=dtype)); dump()
+        elif kind == "small2b":                   # E 7745373547: the stage-2b small runs, phase (0.37, 0.62), t = 1/8
+            for N in (32, 64, 128, 256):
+                res["runs"].append(one_run(name, N, rr, PHASES[1], times=(0.125,), dtype=dtype)); dump()
+        elif kind == "s1w":                       # E 7745373547: the ring, o2 read at N = 128, 256, 512
+            for N in (64, 128, 256, 512):
+                res["runs"].append(one_run(name, N, rr, (0.0, 0.0), variant="K1", dtype=dtype)); dump()
     dump()
 
 
