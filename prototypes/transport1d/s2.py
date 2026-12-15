@@ -41,31 +41,38 @@ A13, A16 = 1.0 / 3.0, 1.0 / 6.0
 def u0(x, const=False):
     if const:
         return np.ones_like(x)
-    return 1.0 + 0.5 * np.sin(2 * np.pi * x) + 0.25 * np.cos(4 * np.pi * x)
+    pi = PI_LD if x.dtype == np.longdouble else np.pi
+    return 1 + np.sin(2 * pi * x) / 2 + np.cos(4 * pi * x) / 4
 
 
-def geometry(N, phi, psi, variant="body"):
-    h = 1.0 / N
+PI_LD = np.longdouble("3.14159265358979323846264338327950288")
+
+
+def geometry(N, phi, psi, variant="body", dtype=np.float64):
+    one = dtype(1)
+    h = one / N
     if variant == "phase32":
-        X1 = 0.25 + phi / 32.0
-        W = 0.35 + math.sqrt(2) / 1000.0
+        X1 = dtype("0.25") + dtype(phi) / 32
+        W = dtype("0.35") + np.sqrt(dtype(2)) / 1000
     else:
-        X1 = 0.25 + phi * h
+        X1 = dtype("0.25") + dtype(phi) * h
         m = int(round(0.35 * N - psi))
-        W = (m + psi) * h
+        W = (m + dtype(psi)) * h
     return X1, W
 
 
 class Model:
-    def __init__(self, N, r, phi, psi, variant="body", const=False, c1=0.05, c2=1.0):
-        self.N, self.r, self.h = N, float(r), 1.0 / N
-        self.variant, self.const, self.c1, self.c2 = variant, const, c1, c2
+    def __init__(self, N, r, phi, psi, variant="body", const=False, c1=0.05, c2=1.0, dtype=np.float64):
+        self.dt_ = dtype
+        self.c13, self.c16 = dtype(1) / 3, dtype(1) / 6
+        self.N, self.r, self.h = N, dtype(r), dtype(1) / N
+        self.variant, self.const, self.c1, self.c2 = variant, const, dtype(c1), dtype(c2)
         self.iface = variant != "K1"
         if self.iface:
-            X1, W = geometry(N, phi, psi, variant)
-            self.X0 = np.array([X1, X1 + W])            # unwrapped starting positions
+            X1, W = geometry(N, phi, psi, variant, dtype)
+            self.X0 = np.array([X1, X1 + W], dtype=dtype)   # unwrapped starting positions
             self.j = [int(math.floor(x / self.h)) for x in self.X0]   # the node index left of each interface (unwrapped)
-        self.t = 0.0
+        self.t = dtype(0)
         self.v_over = {}                                             # K4b2pp: label -> speed (not reassigned)
         self._vnode = {}
         x = self.positions(0.0)
@@ -102,7 +109,7 @@ class Model:
         h = self.h
         if self.iface:
             s = self.offsets(t)
-        x = np.empty(len(labels))
+        x = np.empty(len(labels), dtype=self.dt_)
         for p, (kind, idx) in enumerate(labels):
             x[p] = idx * h if kind == "n" else (self.j[idx] % self.N) * h + s[idx]
         return x
@@ -112,10 +119,11 @@ class Model:
         labels = self.order()
         M = len(labels)
         x = self.positions(t, labels)
-        L = np.diff(np.concatenate([x, [x[0] + 1.0]]))              # element e between points e and e+1 (periodic)
-        L = np.clip(L, 0.0, None)
-        v = np.array([self.v_over.get((k, i), 0.0 if k == "n" else U) for k, i in labels])
-        rho = np.ones(M)
+        dt_ = self.dt_
+        L = np.diff(np.concatenate([x, [x[0] + 1]]))                # element e between points e and e+1 (periodic)
+        L = np.clip(L, 0, None)
+        v = np.array([self.v_over.get((k, i), 0.0 if k == "n" else U) for k, i in labels], dtype=dt_)
+        rho = np.ones(M, dtype=dt_)
         if self.iface:
             p1 = labels.index(("i", 0)); p2 = labels.index(("i", 1))
             e = p1
@@ -125,10 +133,11 @@ class Model:
         a = np.arange(M); b = (a + 1) % M
         c = U - v
         # K: diagonal d, super s (K[a, b] = K[b, a] = s_a), periodic
-        d = np.zeros(M); s = rho * L * A16
+        A13, A16 = self.c13, self.c16
+        d = np.zeros(M, dtype=dt_); s = rho * L * A16
         np.add.at(d, a, rho * L * A13); np.add.at(d, b, rho * L * A13)
         # Kdot
-        kd_d = np.zeros(M); kd_s = rho * (v[b] - v[a]) * A16
+        kd_d = np.zeros(M, dtype=dt_); kd_s = rho * (v[b] - v[a]) * A16
         np.add.at(kd_d, a, rho * (v[b] - v[a]) * A13); np.add.at(kd_d, b, rho * (v[b] - v[a]) * A13)
         # R: rows a and b of each element act on (w_b - w_a)
         ga = -rho * (c[a] * A13 + c[b] * A16)                       # (R_e w)_a = ga (w_b - w_a)
@@ -140,9 +149,22 @@ class Model:
         d, s = K
         return d * w + s * np.roll(w, -1) + np.roll(s * w, 1)
 
+    @classmethod
+    def solve(cls, K, q):
+        """periodic tridiagonal solve. float64: Sherman-Morrison on the corner with a banded solve. longdouble (E
+        7735011720: the K-3 diagnosis): the float64 solve, then 3 steps of iterative refinement with the residual in
+        longdouble (the solve of K w = q to the longdouble precision while cond(K) eps_64 < 1)."""
+        if q.dtype == np.float64:
+            return cls._solve64(K, q)
+        Kd = (K[0].astype(np.float64), K[1].astype(np.float64))
+        w = cls._solve64(Kd, q.astype(np.float64)).astype(q.dtype)
+        for _ in range(3):
+            res = q - cls.matvec(K, w)
+            w = w + cls._solve64(Kd, res.astype(np.float64)).astype(q.dtype)
+        return w
+
     @staticmethod
-    def solve(K, q):
-        """periodic tridiagonal solve (Sherman-Morrison on the corner)."""
+    def _solve64(K, q):
         d, s = K
         M = len(d)
         gamma = -d[0]
@@ -249,15 +271,18 @@ class Model:
     def run(self, t_end, measure, on_measure=None, on_cross=None, on_step=None):
         cut = self.variant != "K4c"
         events = [(t, "m", None) for t in measure] + ([(t, "c", k) for t, k in self.crossing_times(t_end)] if cut else [])
+        events = [(self.dt_(te), kd, kk) for te, kd, kk in events]
         events.sort(key=lambda e: (e[0], 0 if e[1] == "c" else 1))
         stats = {"steps": 0, "min_dt": float("inf"), "fine_time": 0.0}
+        measure = [self.dt_(x) if not isinstance(x, self.dt_) else x for x in measure]
+        t_end = self.dt_(t_end)
         h = self.h
         t = self.t
         for te, kind, k in events:
             while te - t > 1e-15:
                 dt = min(self.c1 * h / U, self.c2 / self.sigma_hat(t))
                 if dt < 0.5 * 0.05 * h / U:
-                    stats["fine_time"] += min(dt, te - t)
+                    stats["fine_time"] += float(min(dt, te - t))
                 dt = min(dt, te - t)
                 f = self.rhs
                 q = self.q
@@ -269,7 +294,7 @@ class Model:
                     for kk in (0, 1):
                         while self.X0[kk] + U * t - self.j[kk] * h > h + 1e-15:
                             self.do_crossing_plain(kk)
-                stats["min_dt"] = min(stats["min_dt"], dt)
+                stats["min_dt"] = min(stats["min_dt"], float(dt))
                 if on_step:
                     on_step(self, t, dt)
             t = te
@@ -281,8 +306,8 @@ class Model:
                     on_cross(self, t, k, before, self.snapshot(t))
             elif on_measure:
                 on_measure(self, t)
-        stats["min_dt_h"] = stats["min_dt"] / h
-        stats["fine_fraction"] = stats["fine_time"] / t_end
+        stats["min_dt_h"] = stats["min_dt"] / float(h)
+        stats["fine_fraction"] = stats["fine_time"] / float(t_end)
         return stats
 
     # ---- measures ---------------------------------------------------------------------------------------------------
@@ -292,7 +317,7 @@ class Model:
         xe = np.mod(x, 1.0)
         ue = u0(np.mod(x - U * t, 1.0), self.const)
         e = w - ue
-        one = np.ones(len(w))
+        one = np.ones(len(w), dtype=self.dt_)
         mass = float(one @ self.matvec(K, one))
         mom = float(one @ self.q)
         en = float(0.5 * self.q @ w)

@@ -3,6 +3,9 @@ Usage (OMP_NUM_THREADS=1):
   python -m prototypes.transport1d.s2_run tools <out.json>    # the known-answer rows K-1, K-3, K-4, K-4b, K-5, K-7 (data)
   python -m prototypes.transport1d.s2_run body  <out.json>    # N = 32..1024 x r = 1, 10, 1000 x 3 phase pairs, t = 1
   python -m prototypes.transport1d.s2_run dtcheck <out.json>  # N = 128, 256 x r with c1, c2 / 1, 2, 4, 8 (time-error check)
+  python -m prototypes.transport1d.s2_run k3ld <out.json>     # K-3 in longdouble and float64 (E 7735011720)
+  a third argument "ld" runs body / dtcheck in longdouble (np.longdouble: x86 64-bit mantissa); a fourth, e.g. "1000",
+  restricts body / dtcheck to those density ratios (to split the long longdouble body into jobs)
 Measured only: the words are E's reading (#647)."""
 import hashlib, json, math, os, sys, time
 
@@ -22,8 +25,9 @@ def code_sha():
 
 
 def op_sizes(m, t):
+    # (the dense eigenvalues / norms in float64 also for a longdouble model)
     """spectral radius of K^-1 R (in h/U units), ||K_l^-1/2 (Kdot + R) K_l^-1/2||_2, sigma_hat, the heavy cut widths."""
-    Kd, A, R, Kl, *_ = m.dense_ops(t)
+    Kd, A, R, Kl, *_ = (np.asarray(z, dtype=np.float64) if isinstance(z, np.ndarray) else z for z in m.dense_ops(t))
     ev = np.linalg.eigvals(np.linalg.solve(Kd, R))
     D = 1.0 / np.sqrt(Kl)
     nrm = np.linalg.norm(D[:, None] * A * D[None, :], 2)
@@ -31,15 +35,16 @@ def op_sizes(m, t):
             "sigma_hat_h": float(m.sigma_hat(t) * m.h), "theta_heavy": m.theta_heavy(t) if m.iface else None}
 
 
-def one_run(N, r, ph, variant="body", const=False, c1=0.05, c2=1.0, times=TIMES, ops=False, keep_w=False):
-    m = s2.Model(N, r, ph[0], ph[1], variant=variant, const=const, c1=c1, c2=c2)
-    rec = {"N": N, "r": r, "phase": ph, "variant": variant, "const": const, "c1": c1, "c2": c2, "measure": [], "cross": None}
+def one_run(N, r, ph, variant="body", const=False, c1=0.05, c2=1.0, times=TIMES, ops=False, keep_w=False, dtype=np.float64):
+    m = s2.Model(N, r, ph[0], ph[1], variant=variant, const=const, c1=c1, c2=c2, dtype=dtype)
+    rec = {"N": N, "r": r, "phase": ph, "variant": variant, "const": const, "c1": c1, "c2": c2, "measure": [], "cross": None,
+           "dtype": np.dtype(dtype).name}
     s0 = m.snapshot(0.0)
     inv0 = {k: s0[k] for k in ("mass", "momentum", "energy")}
     rec["t0"] = {"err_Linf": float(np.abs(s0["e"]).max()), **inv0}
     if m.iface:
-        X1, W = s2.geometry(N, ph[0], ph[1], variant)
-        f1 = (X1 * N) % 1.0; f2 = ((X1 + W) * N) % 1.0
+        X1, W = s2.geometry(N, ph[0], ph[1], variant, dtype)
+        f1 = float((X1 * N) % 1); f2 = float(((X1 + W) * N) % 1)
         rec["frac"] = [f1, f2]
     cross = {"n": 0, "mom_jump_max": 0.0, "en_jump_max": 0.0, "err_jump_max": 0.0, "err_max": 0.0, "first": None}
 
@@ -66,14 +71,14 @@ def one_run(N, r, ph, variant="body", const=False, c1=0.05, c2=1.0, times=TIMES,
     rec["stats"] = st
     rec["seconds"] = time.time() - t_start
     if keep_w:
-        rec["w_end"] = m.snapshot(m.t)["w"]
+        rec["w_end"] = m.snapshot(m.t)["w"].astype(np.float64)
     if m.iface:
         rec["cross"] = cross
     if ops and m.iface:
         # around the first crossing: just before / just after (a small offset), and at a generic time
         tc = cross["first"]["t"] if cross["first"] else None
         if tc is not None:
-            m2 = s2.Model(N, r, ph[0], ph[1], variant=variant, const=const, c1=c1, c2=c2)
+            m2 = s2.Model(N, r, ph[0], ph[1], variant=variant, const=const, c1=c1, c2=c2, dtype=dtype)
             rec["ops"] = {"before": op_sizes(m2, tc - 1e-9 * m2.h)}
             m2.run(tc, [tc])
             rec["ops"]["after"] = op_sizes(m2, tc + 1e-9 * m2.h)
@@ -123,27 +128,49 @@ def tools(out):
     json.dump(res, open(out, "w"), ensure_ascii=False, separators=(",", ":"), default=float)
 
 
+def k3ld(out):
+    """E 7735011720: K-3 in longdouble, N = 128, 512 x r = 1, 1000, t = 1 (beside the float64 values)."""
+    res = {"code_sha256": code_sha(), "rows": []}
+    for rr in (1, 1000):
+        for N in (128, 512):
+            for dt_ in (np.longdouble, np.float64):
+                x = one_run(N, rr, PHASES[0], const=True, dtype=dt_)
+                res["rows"].append({"N": N, "r": rr, "dtype": np.dtype(dt_).name, "max_w_minus_1": [m["max_w_minus_1"] for m in x["measure"]],
+                                    "steps": x["stats"]["steps"], "seconds": x["seconds"]})
+                json.dump(res, open(out, "w"), ensure_ascii=False, separators=(",", ":"), default=float)
+
+
+DTYPE = np.float64
+
+
+RSEL = RS
+
+
 def body(out):
-    res = {"code_sha256": code_sha(), "runs": []}
-    for rr in RS:
+    res = {"code_sha256": code_sha(), "runs": [], "dtype": np.dtype(DTYPE).name, "rs": list(RSEL)}
+    for rr in RSEL:
         for ph in PHASES:
             for N in NS:
-                res["runs"].append(one_run(N, rr, ph, ops=(ph == PHASES[0])))
+                res["runs"].append(one_run(N, rr, ph, ops=(ph == PHASES[0]), dtype=DTYPE))
                 json.dump(res, open(out, "w"), ensure_ascii=False, separators=(",", ":"), default=float)
         for N in (32, 128, 1024):
-            res["runs"].append(one_run(N, rr, PHASES[0], const=True))
+            res["runs"].append(one_run(N, rr, PHASES[0], const=True, dtype=DTYPE))
     json.dump(res, open(out, "w"), ensure_ascii=False, separators=(",", ":"), default=float)
 
 
 def dtcheck(out):
-    res = {"code_sha256": code_sha(), "runs": []}
-    for rr in RS:
+    res = {"code_sha256": code_sha(), "runs": [], "dtype": np.dtype(DTYPE).name, "rs": list(RSEL)}
+    for rr in RSEL:
         for N in (128, 256):
             for f in (1, 2, 4, 8):                                     # 4 levels: E #647 needs 4 for the extrapolation check
                 c1, c2 = 0.05 / f, 1.0 / f
-                res["runs"].append(one_run(N, rr, PHASES[0], c1=c1, c2=c2))
+                res["runs"].append(one_run(N, rr, PHASES[0], c1=c1, c2=c2, dtype=DTYPE))
     json.dump(res, open(out, "w"), ensure_ascii=False, separators=(",", ":"), default=float)
 
 
 if __name__ == "__main__":
-    {"tools": tools, "body": body, "dtcheck": dtcheck}[sys.argv[1]](sys.argv[2])
+    if len(sys.argv) > 3 and sys.argv[3] == "ld":
+        DTYPE = np.longdouble
+    if len(sys.argv) > 4:
+        RSEL = tuple(int(x) for x in sys.argv[4].split(","))      # a subset of the density ratios (split jobs)
+    {"tools": tools, "body": body, "dtcheck": dtcheck, "k3ld": k3ld}[sys.argv[1]](sys.argv[2])
