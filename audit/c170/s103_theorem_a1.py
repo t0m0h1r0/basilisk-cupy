@@ -31,3 +31,25 @@ for Kn in (3,6):
     d1,d0=delta_T(Kn); print("(T) の行の和：K=%d：0 次の差 = %s｜1 次の差 = %s"%(Kn,sp.factor(d0),sp.factor(d1)))
 # (4) 2 次の比較の模型：相ごとの行の和は ((1+θ)/2, θ/2)（(A) と同じ）→ 差 0
 print("(4) 2 次の比較の模型の行の和 = (A) の重み：(A) の差 (ρ_A−ρ_B)/8 は、同じ式の重みなので、(T) と (A) が同じ → 差 0（(T) の側も同じ重みなので、(T)−(A) = 0）")
+
+# R5 の候補（切られた部分の圧力の代表の点をずらす）：(A) の 1 次のモーメントが (T) と同じになる最小のずらし
+d_A,d_B,r_A,r_B=sp.symbols('delta_A delta_B r_A r_B')
+def deltaA_shift(Kn,dA,dB):
+    S=0
+    for j in range(Kn):
+        sA=-th-j
+        wA=rA*(-th/2+dA+th+sp.Rational(1,2)) if j==0 else rA          # 端の節点：セル n−1 の代表（−θ−½）から切られた部分の代表（−θ/2+δ_A）まで
+        S+=sA*wA
+        sB=(1-th)+j
+        wB=rB*((1-th)/2+sp.Rational(1,2)-dB) if j==0 else rB   # B の端の節点：切られた部分の代表（(1−θ)/2+δ_B）から次のセルの代表（(1−θ)+½）まで
+        S+=sB*wB
+    return S
+# 単純化：窓と 0 次は変えない（代表の点を動かしても 0 次の合計は同じ：下で確かめる）
+lo=lambda Kn:-th-(Kn-1)-sp.Rational(1,2); hi=lambda Kn:(1-th)+(Kn-1)+sp.Rational(1,2)
+Kn=4
+S0=deltaA_shift(Kn,0,0)
+I1=rA*(0-lo(Kn)**2)/2+rB*(hi(Kn)**2-0)/2
+base=sp.simplify(S0-I1); print("代表をずらさない時：1 次の差 =",sp.factor(base)," ← 先の (A) の差 (ρ_A−ρ_B)/8 に一致するはず")
+dd=sp.symbols('delta')
+sh=sp.simplify(deltaA_shift(Kn,dd,dd)-I1); print("両側の代表を同じ量 δ だけ右へずらした時の 1 次の差 =",sp.factor(sh))
+sol=sp.solve(sp.Eq(sh,(rA-rB)/24),dd); print("(T) の (ρ_A−ρ_B)/24 に合わせる δ =",[sp.simplify(s) for s in sol])
