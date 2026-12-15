@@ -114,3 +114,26 @@ def test_ring_beat_dispersion():
     from prototypes.transport1d import s2b_ring_beat
     b = s2b_ring_beat.bloch(N=64, ks=(1,))[1]
     assert abs(b[1] - 1) < 1e-6 and -5.1 < b[0] < -4.9
+
+
+@pytest.mark.parametrize("variant", ["C", "A"])
+@pytest.mark.parametrize("N,r", [(32, 1000), (64, 1), (64, 1000)])
+def test_sigma_hat_bounds_the_spectral_radius(variant, N, r):
+    """C 7746835995: lambda_min(D^-1/2 K_red D^-1/2) >= c_J and sigma_hat >= rho(K_red^-1 (Kdot+R)_red), along a run
+    (including N = 32, r = 1000 through the point where the old row-sum denominator crossed zero, t = 0.06283)."""
+    m = s2b.Model(N, r, 0.37, 0.62, variant=variant)
+    ts = [0.0628, 0.06282, 0.0628281, 0.06284, 0.07]
+    out = []
+
+    def cb(mm, t):
+        Kr, Ar, *_ = mm.dense_ops(t)
+        d = 1 / np.sqrt(np.diag(Kr))
+        lam = np.linalg.eigvalsh(d[:, None] * Kr * d[None, :]).min()
+        rho = np.abs(np.linalg.eigvals(np.linalg.solve(Kr, Ar))).max()
+        out.append((lam, float(mm.sigma_hat(t)) / rho))
+    m.run(ts[-1], ts, on_measure=cb)
+    if variant == "C":
+        assert min(o[0] for o in out) >= s2b.Model.C_J
+    else:                                   # "A" (record only): lambda_min ~ 0.205 < c_J -- the proof's premise fails
+        assert 0.2 < min(o[0] for o in out) < s2b.Model.C_J      # (#640: reported); the bound holds numerically
+    assert all(1 <= o[1] < 10 for o in out)

@@ -20,8 +20,8 @@ Crossing  the point values and the long elements' midpoints are carried by POSIT
           rotates the slots), E0's midpoint follows its (new) constraint: the function changes only on E0 (measure 0).
           "A" (the leading element always constrained): the new leading element is constrained by the projection at the
           crossing.
-Time      "C" (the model) and "A": RK4 with dt = min(c1 h/U, c2/sigma_hat), sigma_hat = 3 max_i sum_j |(T^T (Kdot+R)
-          T)_ij| / (T^T K T 1)_i, cut at every event. "U" (no constraint): 2-stage Gauss (implicit, order 4), dt = c1 h
+Time      "C" (the model) and "A": RK4 with dt = min(c1 h/U, c2/sigma_hat), sigma_hat = (1/c_J) sqrt(||B||_inf ||B||_1),
+          B = D^-1/2 (T^T (Kdot+R) T) D^-1/2, D = diag(T^T K T), c_J = 0.45 (C 7746835995), cut at every event. "U" (no constraint): 2-stage Gauss (implicit, order 4), dt = c1 h
           / U. longdouble: float64 LU + longdouble residual refinement.
 Variants  (E's lines: tool rows that must break) "K4": the points keep their own values at a crossing (no exchange by
           position); "K4a": E0's constraint direction NOT swapped at the crossing (kept until OFF).
@@ -315,16 +315,21 @@ class Model(s2.Model):
         wr, (idx, Kl, KDl, Rl, x, L, rho, lab, T, free, pos) = self._solve_r(t, self.q)
         return self._expand(wr, free), idx, Kl, x, L, rho, lab
 
+    C_J = 0.45                                   # C 7746835995: K_red >= c_J diag(K_red) (P2: 1/2; constrained: >= 0.4996)
+
     def sigma_hat(self, t):
+        """C 7746835995: sigma_hat = (1/c_J) sqrt(||B||_inf ||B||_1), B = D^-1/2 (Kdot+R)_red D^-1/2, D = diag(T^T K T)
+        (always positive). An upper bound of the spectral radius of K_red^-1 (Kdot+R)_red when K_red >= c_J D. The
+        row-sum lumping of stage 2 is not used: for P2 with the constraint it can be zero or negative (#640 7746731671)."""
         idx, Kl, KDl, Rl, x, L, rho, lab = self.elements(t)
         P, ridx, nr = self._lmap()
         Ar = self._red_sparse(self._red_local(KDl + Rl, P), ridx, nr).tocsr()
         Kr = self._red_sparse(self._red_local(Kl, P), ridx, nr).tocsr()
-        rs = np.asarray(abs(Ar).sum(axis=1)).ravel()
-        kl = np.asarray(Kr.sum(axis=1)).ravel()
-        kd = Kr.diagonal()
-        kl = np.where(kl > 0, kl, np.abs(kd))
-        return self.dt_(3.0 * np.max(rs / kl))
+        dm = 1.0 / np.sqrt(Kr.diagonal())
+        Bm = abs(sp.diags(dm) @ Ar @ sp.diags(dm))
+        ninf = float(np.asarray(Bm.sum(axis=1)).max())
+        n1 = float(np.asarray(Bm.sum(axis=0)).max())
+        return self.dt_(math.sqrt(ninf * n1) / self.C_J)
 
     def dense_ops(self, t):
         idx, Kl, KDl, Rl, x, L, rho, lab = self.elements(t)
