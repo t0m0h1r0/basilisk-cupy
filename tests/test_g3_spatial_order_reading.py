@@ -194,3 +194,15 @@ def test_missing_time_gate_is_not_silently_skipped():
     assert S.read_from_es(NS, es)[0] == S.WORD_X
     assert S.read_quantity(NS, good, allow_unchecked=True)[0] == S.WORD_2
     assert S.read_from_es(NS, es, allow_unchecked=True)[0] == S.WORD_2
+
+
+def test_time_gate_does_not_read_status_words_as_truthy():
+    """記録の状態の語を渡す読み方（"OK" だけが通る）：'INVALID'・'確かめられない'・None・1 は門を通さない（G の指摘）。"""
+    good = table(1.0, 3.0, 1.0)
+    es = [(1.0 / N) ** 2 for N in NS]
+    assert S.read_quantity(NS, good, time_ok=["OK"] * 4)[0] == S.WORD_2
+    assert S.read_from_es(NS, es, time_ok=["OK"] * 4)[0] == S.WORD_2
+    for bad in ("INVALID", "確かめられない", None, 1, "ok", "", "OK "):
+        assert S.read_quantity(NS, good, time_ok=["OK", "OK", bad, "OK"])[0] == S.WORD_X, bad
+        assert S.read_from_es(NS, es, time_ok=["OK", "OK", "OK", bad])[0] == S.WORD_X, bad
+    assert S.read_from_es(NS, es, time_ok=["INVALID", "OK", "OK", "OK"])[0] == S.WORD_2      # 使わない最初の N は問わない
