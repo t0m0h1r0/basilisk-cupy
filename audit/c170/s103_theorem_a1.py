@@ -53,3 +53,11 @@ base=sp.simplify(S0-I1); print("代表をずらさない時：1 次の差 =",sp.
 dd=sp.symbols('delta')
 sh=sp.simplify(deltaA_shift(Kn,dd,dd)-I1); print("両側の代表を同じ量 δ だけ右へずらした時の 1 次の差 =",sp.factor(sh))
 sol=sp.solve(sp.Eq(sh,(rA-rB)/24),dd); print("(T) の (ρ_A−ρ_B)/24 に合わせる δ =",[sp.simplify(s) for s in sol])
+
+# V2：行ごとに (T) の相ごとの行の和に合わせる代表のずれ（D-1 の読み）：δ_A=1/(12θ)、δ_B=−1/(12θ')（θ'=1−θ）
+thp=1-th
+mA_T=rA*(sp.Rational(1,2)+th/2+1/(12*th)); mB_T=rB*(sp.Rational(1,2)+thp/2+1/(12*thp)); mtau_T=rA*(th/2-1/(12*th))+rB*(thp/2-1/(12*thp))
+dA=1/(12*th); dB=-1/(12*thp)
+wA=rA*(th/2+sp.Rational(1,2)+dA); wB=rB*((1-th)/2+sp.Rational(1,2)-dB); wtau=rA*(0-(-th/2+dA))+rB*(((1-th)/2+dB)-0)
+print("V2：行ごとの一致（代表を δ_A=1/(12θ)・δ_B=−1/(12(1−θ)) ずらすと (A) の重みが (T) の行の和に）：端の節点 A",sp.simplify(wA-mA_T),"・端の節点 B",sp.simplify(wB-mB_T),"・界面の値",sp.simplify(wtau-mtau_T))
+print("  この時の 1 次のモーメントのずれ（−θρ_Aδ_A −(1−θ)ρ_Bδ_B）=",sp.simplify(-th*rA*dA-(1-th)*rB*dB)," ← −(ρ_A−ρ_B)/12 が要る量")
