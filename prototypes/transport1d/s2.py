@@ -274,6 +274,7 @@ class Model:
         events = [(self.dt_(te), kd, kk) for te, kd, kk in events]
         events.sort(key=lambda e: (e[0], 0 if e[1] == "c" else 1))
         stats = {"steps": 0, "min_dt": float("inf"), "fine_time": 0.0}
+        self.dts, self.msteps = [], []                               # for prototypes.time_alignment (the gate of #647)
         measure = [self.dt_(x) if not isinstance(x, self.dt_) else x for x in measure]
         t_end = self.dt_(t_end)
         h = self.h
@@ -289,6 +290,7 @@ class Model:
                 k1 = f(t, q); k2 = f(t + dt / 2, q + dt / 2 * k1); k3 = f(t + dt / 2, q + dt / 2 * k2); k4 = f(t + dt, q + dt * k3)
                 self.q = q + dt / 6 * (k1 + 2 * k2 + 2 * k3 + k4)
                 t += dt
+                self.dts.append(float(dt))
                 stats["steps"] += 1
                 if not cut and self.iface:                          # K4c: reorder at the end of the step that passed a node
                     for kk in (0, 1):
@@ -304,8 +306,10 @@ class Model:
                 self.do_crossing(k)
                 if on_cross:
                     on_cross(self, t, k, before, self.snapshot(t))
-            elif on_measure:
-                on_measure(self, t)
+            else:
+                self.msteps.append(stats["steps"])
+                if on_measure:
+                    on_measure(self, t)
         stats["min_dt_h"] = stats["min_dt"] / float(h)
         stats["fine_fraction"] = stats["fine_time"] / float(t_end)
         return stats

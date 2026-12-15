@@ -11,6 +11,7 @@ import hashlib, json, math, os, sys, time
 
 import numpy as np
 
+from prototypes import time_alignment as TA
 from prototypes.transport1d import s2
 
 NS = (32, 64, 128, 256, 512, 1024)
@@ -70,6 +71,11 @@ def one_run(N, r, ph, variant="body", const=False, c1=0.05, c2=1.0, times=TIMES,
     st = m.run(max(times), list(times), on_measure=onm, on_cross=onc)
     rec["stats"] = st
     rec["seconds"] = time.time() - t_start
+    # the time gate (#647): the actual step list and the measure step numbers against the target times
+    ta = TA.check_time_alignment([TA.time_dict(st["steps"], None, 0.0, m.msteps, dts=m.dts)],
+                                 {"t_end": float(max(times)), "t_measure": [float(x) for x in times]})
+    rec["time_alignment"] = ta["status"]
+    rec["time_mismatch"] = ta["max_mismatch"]
     if keep_w:
         rec["w_end"] = m.snapshot(m.t)["w"].astype(np.float64)
     if m.iface:
