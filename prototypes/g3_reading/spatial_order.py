@@ -88,39 +88,37 @@ def word(o1, o2):
 
 def read_quantity(ns, series, floor=1e-12, refs=None):
     """1 つの量（領域 × ノルム × 位相 × 時刻）の読み。ns＝[N…]（4 つ以上）、series＝N ごとの Δt 系列の誤差（Δt を半分にしていく
-    リスト。外挿を使う）。refs＝N ごとの参照の差 d_ref（参照解の時）。返す：(語, 理由, o1, o2, e_s)。"""
+    リスト。外挿を使う）。refs＝N ごとの参照の差 d_ref（参照解の時）。**読むのは最後の 2 対＝最後の 3 つの N だけ**：
+    それ以外の N（漸近の前）の外挿・参照の十分性は問わない（仕様 2.2・2.3）。返す：(語, 理由, o1, o2, e_s〔最後の 3 つの N〕)。"""
     if len(ns) < 4:
         return WORD_X, "格子が 4 つ未満", None, None, None
+    use = list(range(len(ns) - 3, len(ns)))
     es = []
-    for N, ser in zip(ns, series):
-        ex = extrapolate_dt(ser)
+    for i in use:
+        ex = extrapolate_dt(series[i])
         if not ex["ok"]:
-            return WORD_X, "N=%s：%s" % (N, ex["reason"]), None, None, None
+            return WORD_X, "N=%s：%s" % (ns[i], ex["reason"]), None, None, None
         es.append(ex["e_s"])
-    if refs is not None:
-        for N, e, d in zip(ns, es, refs):
+    return _read_last3([ns[i] for i in use], es, floor, None if refs is None else [refs[i] for i in use])
+
+
+def _read_last3(ns3, es3, floor, refs3):
+    if refs3 is not None:
+        for N, e, d in zip(ns3, es3, refs3):
             if not ref_ok(e, d):
                 return WORD_X, "N=%s：参照が十分でない" % N, None, None, None
-    if any(e <= floor for e in es):
+    if any(e is None or e <= floor for e in es3):
         return WORD_X, "誤差が丸めの大きさ以下", None, None, None
-    sl = slopes(ns, es)
+    sl = slopes(ns3, es3)
     w, why = word(sl[-2], sl[-1])
-    return w, why, sl[-2], sl[-1], es
+    return w, why, sl[-2], sl[-1], list(es3)
 
 
 def read_from_es(ns, es, floor=1e-12, refs=None):
-    """外挿済みの空間の誤差 e_s(N)（A の土台の `separate` の出力など）を直接読む入口。refs は read_quantity と同じ。"""
+    """外挿済みの空間の誤差 e_s(N)（A の土台の `separate` の出力など）を直接読む入口。最後の 3 つの N だけを使う（read_quantity と同じ）。"""
     if len(ns) < 4:
         return WORD_X, "格子が 4 つ未満", None, None, None
-    if refs is not None:
-        for N, e, d in zip(ns, es, refs):
-            if not ref_ok(e, d):
-                return WORD_X, "N=%s：参照が十分でない" % N, None, None, None
-    if any(e is None or e <= floor for e in es):
-        return WORD_X, "誤差が丸めの大きさ以下", None, None, None
-    sl = slopes(ns, es)
-    w, why = word(sl[-2], sl[-1])
-    return w, why, sl[-2], sl[-1], list(es)
+    return _read_last3(list(ns[-3:]), list(es[-3:]), floor, None if refs is None else list(refs[-3:]))
 
 
 def overall(words):

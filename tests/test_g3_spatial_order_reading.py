@@ -138,3 +138,26 @@ def test_flat_series_needs_no_extrapolation_and_from_es_entry():
     assert S.read_from_es(NS[:3], es[:3])[0] == S.WORD_X
     assert S.read_from_es(NS, [1e-14 * (32.0 / N) ** 2 for N in NS])[0] == S.WORD_X
     assert S.read_from_es(NS, es, refs=[1e-9, 1e-9, 1e-9, 1e-5])[0] == S.WORD_X
+
+
+def test_only_the_last_three_grids_are_checked():
+    """読むのは最後の 2 対＝最後の 3 つの N：最初の N（漸近の前）の参照・外挿の十分性が欠けても、語は変わらない（G の指摘）。"""
+    good = table(1.0, 3.0, 1.0)
+    assert S.read_quantity(NS, good, refs=[1.0, 1e-9, 1e-9, 1e-9])[0] == S.WORD_2          # N=32 だけ参照が粗い
+    first_bad = [[1.0, 2.0, 4.0, 8.0]] + good[1:]                                          # N=32 の Δt 系列が壊れている
+    assert S.read_quantity(NS, first_bad)[0] == S.WORD_2
+    last_bad = good[:3] + [[1.0, 2.0, 4.0, 8.0]]
+    assert S.read_quantity(NS, last_bad)[0] == S.WORD_X                                    # 使う N が壊れていれば読めない
+    es = [(1.0 / N) ** 2 for N in NS]
+    assert S.read_from_es(NS, es, refs=[1.0, 1e-9, 1e-9, 1e-9])[0] == S.WORD_2
+    assert S.read_from_es(NS, es, refs=[1e-9, 1.0, 1e-9, 1e-9])[0] == S.WORD_X
+    assert S.read_from_es(NS, [1e-14 * 0 + 1.0, 1e-14, 1e-14 / 4, 1e-14 / 16])[0] == S.WORD_X     # 使う N が丸めの下
+
+
+def test_read_from_es_reads_the_last_two_pairs_not_the_first():
+    es = [1e-2]
+    for s in (1.3, 1.6, 1.95):
+        es.append(es[-1] / 2 ** s)
+    w, why, o1, o2, used = S.read_from_es(NS, es)
+    assert w == S.WORD_2 and (o1, o2) == (pytest.approx(1.6, abs=1e-6), pytest.approx(1.95, abs=1e-6))
+    assert used == es[-3:]
