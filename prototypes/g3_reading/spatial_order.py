@@ -86,13 +86,17 @@ def word(o1, o2):
     return WORD_X, "o2 = %.2f が 1.3〜1.8 か 0.7 未満" % o2
 
 
-def read_quantity(ns, series, floor=1e-12, refs=None):
+def read_quantity(ns, series, floor=1e-12, refs=None, time_ok=None):
     """1 つの量（領域 × ノルム × 位相 × 時刻）の読み。ns＝[N…]（4 つ以上）、series＝N ごとの Δt 系列の誤差（Δt を半分にしていく
     リスト。外挿を使う）。refs＝N ごとの参照の差 d_ref（参照解の時）。**読むのは最後の 2 対＝最後の 3 つの N だけ**：
     それ以外の N（漸近の前）の外挿・参照の十分性は問わない（仕様 2.2・2.3）。返す：(語, 理由, o1, o2, e_s〔最後の 3 つの N〕)。"""
     if len(ns) < 4:
         return WORD_X, "格子が 4 つ未満", None, None, None
     use = list(range(len(ns) - 3, len(ns)))
+    if time_ok is not None and not all(time_ok[i] for i in use):
+        # 時刻の門：各 Δt の列で、測る時刻が物理の時刻として一致している事（A の土台の check_time_alignment の結果：記録の
+        # time_alignment == "OK"）。1 つでも OK でなければ、次数の見かけを作り得るので読まない。
+        return WORD_X, "時刻の門：測る時刻が一致していない（N=%s）" % [ns[i] for i in use if not time_ok[i]], None, None, None
     es = []
     for i in use:
         ex = extrapolate_dt(series[i])
@@ -114,10 +118,12 @@ def _read_last3(ns3, es3, floor, refs3):
     return w, why, sl[-2], sl[-1], list(es3)
 
 
-def read_from_es(ns, es, floor=1e-12, refs=None):
+def read_from_es(ns, es, floor=1e-12, refs=None, time_ok=None):
     """外挿済みの空間の誤差 e_s(N)（A の土台の `separate` の出力など）を直接読む入口。最後の 3 つの N だけを使う（read_quantity と同じ）。"""
     if len(ns) < 4:
         return WORD_X, "格子が 4 つ未満", None, None, None
+    if time_ok is not None and not all(time_ok[-3:]):
+        return WORD_X, "時刻の門：測る時刻が一致していない", None, None, None
     return _read_last3(list(ns[-3:]), list(es[-3:]), floor, None if refs is None else list(refs[-3:]))
 
 

@@ -161,3 +161,15 @@ def test_read_from_es_reads_the_last_two_pairs_not_the_first():
     w, why, o1, o2, used = S.read_from_es(NS, es)
     assert w == S.WORD_2 and (o1, o2) == (pytest.approx(1.6, abs=1e-6), pytest.approx(1.95, abs=1e-6))
     assert used == es[-3:]
+
+
+def test_time_gate():
+    """時刻の門：測る時刻が一致していない列（check_time_alignment が OK でない）は、次数の見かけを作り得るので「読めない」。"""
+    good = table(1.0, 3.0, 1.0)
+    assert S.read_quantity(NS, good, time_ok=[True] * 4)[0] == S.WORD_2
+    w, why, *_ = S.read_quantity(NS, good, time_ok=[True, True, False, True])
+    assert w == S.WORD_X and "時刻の門" in why
+    assert S.read_quantity(NS, good, time_ok=[False, True, True, True])[0] == S.WORD_2      # 使わない最初の N は問わない
+    es = [(1.0 / N) ** 2 for N in NS]
+    assert S.read_from_es(NS, es, time_ok=[True] * 4)[0] == S.WORD_2
+    assert S.read_from_es(NS, es, time_ok=[True, True, True, False])[0] == S.WORD_X
