@@ -25,3 +25,6 @@ for th in (0.25,0.5,0.75):
         e_L=(C[left]*xe[left]).sum(); e_R=(C[~left]*xe[~left]).sum()
         d=np.dot(We.T,xe)-mu*xe; dL=d[left].sum(); dR=d[~left].sum()
         print("θ=%.2f m=%2d｜(R1)(R3) %.0e %.0e｜端ごとの Σ(μ−vol)ξ：%.5f・%.5f｜(R2′) の欠けの端ごとの和：%.5f・%.5f｜ξᵀCξ=%.4f（長さ/12=%.4f）｜μ_Γ=%.3f"%(th,m,r1,r3,e_L,e_R,dL,dR,(xe*C*xe).sum(),(xe[n-1]-xe[0])/12,mu[n]))
+# 対照：質量の対称性を外す（M_t/ρ = W̃ᵀ）と、(R2)(R2′) が同時に厳密に満たせる
+We,xe,vole=aug(40,0.5,seed=3); N=len(xe); M=We.T.copy()
+print("対照（非対称 M_t/ρ=W̃ᵀ を許す）：(R2) 残り %.1e・(R2′) 残り %.1e｜M の非対称性 %.2e"%(np.abs(np.dot(M,np.ones(N))-np.dot(We.T,np.ones(N))).max(),np.abs(np.dot(M,xe)-np.dot(We.T,xe)).max(),np.abs(M-M.T).max()))
