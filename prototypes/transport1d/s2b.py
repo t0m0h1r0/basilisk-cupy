@@ -67,6 +67,14 @@ ALPHA_TRAIL = (Fr(7, 4), Fr(-3, 4))      # node left, interface right
 ALPHA_LEAD = (Fr(-3, 4), Fr(7, 4))       # interface left, node right
 
 
+def u0pp(x, const=False):
+    """the second derivative of stage 2's initial field u0 = 1 + sin(2 pi x)/2 + cos(4 pi x)/4 (analytic)."""
+    if const:
+        return np.zeros_like(x)
+    pi = s2.PI_LD if x.dtype == np.longdouble else np.pi
+    return -2 * pi ** 2 * np.sin(2 * pi * x) - 4 * pi ** 2 * np.cos(4 * pi * x)
+
+
 def _mat(F, dt_):
     return np.array([[dt_(x.numerator) / dt_(x.denominator) for x in row] for row in F], dtype=dt_)
 
@@ -75,7 +83,7 @@ class Model(s2.Model):
     """inherits the point order, the positions and the crossing times from stage 2's model (s2.Model): the same
     points and the same interface placement; the unknowns, the matrices and the stepping are its own."""
 
-    def __init__(self, N, r, phi, psi, variant="C", const=False, c1=0.05, c2=1.0, dtype=np.float64, delta=None):
+    def __init__(self, N, r, phi, psi, variant="C", const=False, c1=0.05, c2=1.0, dtype=np.float64, delta=None, init="corrected"):
         self.scheme = variant if variant in ("C", "A", "U") else "C"
         self.mut = variant if variant in ("K4", "K4a") else None
         ring = variant == "K1"                                # E's S1: the ring without interface points
@@ -104,6 +112,13 @@ class Model(s2.Model):
         wf = np.empty(2 * M, dtype=dt_)
         wf[0::2] = s2.u0(np.mod(x, 1), const)
         wf[1::2] = s2.u0(xm, const)
+        # C 7745966760 / E 7746011230: the initial midpoint m = u(x_mid) + L^2 u''(x_mid) / 48 (the spurious branch not
+        # excited at O(h^2)); "standard" (the plain interpolation) is the tool row K-7b
+        self.init = init
+        if init == "corrected":
+            wf[1::2] += L * L * u0pp(xm, const) / 48
+        elif init != "standard":
+            raise ValueError(init)
         self._set_constraints(dt_(0), lab)
         self.wf = self._apply_constraints(wf)
         self.q = self._q_from_full(dt_(0), self.wf)
@@ -315,7 +330,10 @@ class Model(s2.Model):
         wr, (idx, Kl, KDl, Rl, x, L, rho, lab, T, free, pos) = self._solve_r(t, self.q)
         return self._expand(wr, free), idx, Kl, x, L, rho, lab
 
-    C_J = 0.45                                   # C 7746835995: K_red >= c_J diag(K_red) (P2: 1/2; constrained: >= 0.4996)
+    # C 7746835995 / 7746900930: K_red >= c_J diag(K_red): the projection set 0.45 (proof + plateau 0.4997..0.5000);
+    # the "always constrained" set (record only) 0.18 (numerical lower bound 0.2045, no proof)
+    C_J = 0.45
+    C_J_A = 0.18
 
     def sigma_hat(self, t):
         """C 7746835995: sigma_hat = (1/c_J) sqrt(||B||_inf ||B||_1), B = D^-1/2 (Kdot+R)_red D^-1/2, D = diag(T^T K T)
@@ -329,7 +347,7 @@ class Model(s2.Model):
         Bm = abs(sp.diags(dm) @ Ar @ sp.diags(dm))
         ninf = float(np.asarray(Bm.sum(axis=1)).max())
         n1 = float(np.asarray(Bm.sum(axis=0)).max())
-        return self.dt_(math.sqrt(ninf * n1) / self.C_J)
+        return self.dt_(math.sqrt(ninf * n1) / (self.C_J_A if self.scheme == "A" else self.C_J))
 
     def dense_ops(self, t):
         idx, Kl, KDl, Rl, x, L, rho, lab = self.elements(t)

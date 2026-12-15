@@ -102,12 +102,23 @@ def test_u_longdouble_conserves():
         assert abs(float((snaps[-1]["raw"][k] - s0["raw"][k]) / s0["raw"][k])) < 1e-17
 
 
-def test_u_ring_order_depends_on_time():
-    """the ring (no interface points): the point error is O(h^2) at t = 1/8 (the spurious branch, phase speed ~ -5,
-    beats with the physical one) and looks O(h^4) at t = 1/2 (a multiple of the beat period ~1/6) -- s2b_ring_beat."""
-    r = [mtrun.one_run("s2b_u", N, 1, (0.0, 0.0), variant="K1", times=(0.125, 0.5))["measure"] for N in (64, 128)]
-    o = [np.log2(r[0][i]["norms"]["all"]["Linf"] / r[1][i]["norms"]["all"]["Linf"]) for i in (0, 1)]
-    assert 1.8 < o[0] < 2.2 and 3.7 < o[1] < 4.3
+def test_ring_order_and_initial_rule():
+    """K-1q / K-7b (E 7746011230): the ring with the corrected initial midpoints (C 7745966760: m = u + L^2 u''/48) is
+    4th order at t = 1/8 and 1/2; the standard interpolation gives 2.00 at t = 1/8 (the beat) and 4 at t = 1/2."""
+    def orders(name):
+        r = [mtrun.one_run(name, N, 1, (0.0, 0.0), variant="K1", times=(0.125, 0.5))["measure"] for N in (64, 128)]
+        return [np.log2(r[0][i]["norms"]["all"]["Linf"] / r[1][i]["norms"]["all"]["Linf"]) for i in (0, 1)]
+    oc, os_ = orders("s2b_c"), orders("s2b_cstd")
+    assert 3.7 < oc[0] < 4.3 and 3.7 < oc[1] < 4.3
+    assert 1.9 < os_[0] < 2.1 and 3.7 < os_[1] < 4.3
+
+
+def test_u0pp_is_the_second_derivative():
+    x = np.linspace(0.01, 0.99, 50)
+    h = 1e-4
+    fd = (s2b.u0(x + h) - 2 * s2b.u0(x) + s2b.u0(x - h)) / h ** 2
+    assert np.abs(fd - s2b.u0pp(x)).max() < 1e-4 * np.abs(s2b.u0pp(x)).max()
+    assert np.all(s2b.u0pp(x, const=True) == 0)
 
 
 def test_ring_beat_dispersion():
@@ -135,5 +146,5 @@ def test_sigma_hat_bounds_the_spectral_radius(variant, N, r):
     if variant == "C":
         assert min(o[0] for o in out) >= s2b.Model.C_J
     else:                                   # "A" (record only): lambda_min ~ 0.205 < c_J -- the proof's premise fails
-        assert 0.2 < min(o[0] for o in out) < s2b.Model.C_J      # (#640: reported); the bound holds numerically
-    assert all(1 <= o[1] < 10 for o in out)
+        assert s2b.Model.C_J_A <= min(o[0] for o in out) < s2b.Model.C_J   # c_J = 0.18 for this set (C 7746900930)
+    assert all(1 <= o[1] < (10 if variant == "C" else 25) for o in out)     # A: 1/c_J = 5.6 (2.5x of C's 2.2)

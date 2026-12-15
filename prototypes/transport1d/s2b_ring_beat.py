@@ -22,23 +22,30 @@ def bloch(N=64, ks=(1, 2, 4)):
     return out
 
 
-def single_mode(Ns=(64, 128, 256, 512), ts=(1 / 12, 1 / 8, 1 / 6, 1 / 4, 1 / 3)):
+def single_mode(Ns=(64, 128, 256, 512), ts=(1 / 12, 1 / 8, 1 / 6, 1 / 4, 1 / 3), init="standard"):
     keep = s2.u0
 
     def u1(x, const=False):
         pi = s2.PI_LD if x.dtype == np.longdouble else np.pi
         return np.ones_like(x) if const else 1 + np.sin(2 * pi * x) / 2
+    keep2 = s2b.u0pp
+
+    def u1pp(x, const=False):
+        pi = s2.PI_LD if x.dtype == np.longdouble else np.pi
+        return np.zeros_like(x) if const else -2 * pi ** 2 * np.sin(2 * pi * x)
     s2.u0 = s2b.u0 = u1
+    s2b.u0pp = u1pp
     try:
         res = {}
         for N in Ns:
-            m = s2b.Model(N, 1, 0.0, 0.0, variant="K1")
+            m = s2b.Model(N, 1, 0.0, 0.0, variant="K1", init=init)
             m.scheme = "U"
             out = []
             m.run(max(ts), list(ts), on_measure=lambda mm, t: out.append(float(np.abs(mm.snapshot(t)["e"]).max())))
             res[N] = out
     finally:
         s2.u0 = s2b.u0 = keep
+        s2b.u0pp = keep2
     return res
 
 

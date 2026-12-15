@@ -45,6 +45,7 @@ NS = (32, 64, 128, 256, 512, 1024)
 RS = (1, 10, 1000)
 PHASES = ((0.13, 0.41), (0.37, 0.62), (0.71, 0.28))
 TIMES = (0.125, 0.5, 1.0)
+RING_TIMES = (1 / 12, 1 / 8, 1 / 6, 1 / 4, 1 / 3, 1 / 2, 1.0)
 DT_NS = (128, 256)                     # the grids of the dt check
 DT_FACTORS = (1, 2, 4, 8)              # c1, c2 divided by these
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -95,6 +96,13 @@ class S2bA(s2b.Model):
         super().__init__(N, r, phi, psi, variant="K1" if variant == "K1" else "A", **kw)
 
 
+class S2bCstd(S2bC):
+    """the tool row K-7b (E 7746011230): the projection set with the STANDARD initial midpoints (no L^2 u''/48)."""
+
+    def __init__(self, N, r, phi, psi, variant="body", **kw):
+        super().__init__(N, r, phi, psi, variant=variant, init="standard", **kw)
+
+
 class S2bU(s2b.Model):
     """stage 2b WITHOUT the constraint ("U": 2-stage Gauss, implicit). The runner's variants map: "body" -> U, "K1"
     (the ring) -> the ring."""
@@ -107,7 +115,8 @@ class S2bU(s2b.Model):
 MODELS = {"s2": (S2Raw, s2.geometry, ("s2.py", "mtrun.py")),
           "s2b_u": (S2bU, s2b.geometry, ("s2.py", "s2b.py", "mtrun.py")),
           "s2b_c": (S2bC, s2b.geometry, ("s2.py", "s2b.py", "mtrun.py")),
-          "s2b_a": (S2bA, s2b.geometry, ("s2.py", "s2b.py", "mtrun.py"))}
+          "s2b_a": (S2bA, s2b.geometry, ("s2.py", "s2b.py", "mtrun.py")),
+          "s2b_cstd": (S2bCstd, s2b.geometry, ("s2.py", "s2b.py", "mtrun.py"))}
 
 
 def check_model(name):
@@ -255,6 +264,9 @@ def job(name, kind, out, dtype=np.float64, rs=RS):
         elif kind == "small2b":                   # E 7745373547: the stage-2b small runs, phase (0.37, 0.62); t = 1/8 and
             for N in (32, 64, 128, 256):          # 1/2 both recorded (the reading time: E 7745844667, B's decision)
                 res["runs"].append(one_run(name, N, rr, PHASES[1], times=(0.125, 0.5), dtype=dtype)); dump()
+        elif kind == "ring2b":                    # E 7746011230 K-1q / K-7b: the ring at all the times
+            for N in ((128, 256, 512) if dtype is np.longdouble else (64, 128, 256)):
+                res["runs"].append(one_run(name, N, rr, (0.0, 0.0), variant="K1", times=RING_TIMES, dtype=dtype)); dump()
         elif kind == "s1w":                       # E 7745373547: the ring, o2 read at N = 128, 256, 512
             for N in (64, 128, 256, 512):
                 res["runs"].append(one_run(name, N, rr, (0.0, 0.0), variant="K1", dtype=dtype)); dump()
