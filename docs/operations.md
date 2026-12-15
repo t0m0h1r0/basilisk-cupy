@@ -324,7 +324,7 @@ B は、研究の全体の成功に責任を持つ。**F からの上申やユ�
 5. マージの後、Issue の本文とラベルを次の段階に進めるか、Issue を閉じる。ノート111 の表を変える場合は、事実の転記だけを行う。
 
 ## 9. 公開の前の漏えいの検査（F、2026-11-29。ユーザーの指示その 7）
-両方のリポジトリ（basilisk-cupy と ai-research-harness）は public である。**push の前と、Issue・PR・コメントの投稿の前に、漏えいの検査を通す**（道具は `ai-research-harness` の `arh/leakcheck.py`。使い方の正本は、そのリポジトリの `docs/adoption-current-host.md`）。
+両方のリポジトリ（ccd-two-phase〔旧い名 basilisk-cupy：2026-12 の名称の変更〕と ai-research-harness）は public である。**push の前と、Issue・PR・コメントの投稿の前に、漏えいの検査を通す**（道具は `ai-research-harness` の `arh/leakcheck.py`。使い方の正本は、そのリポジトリの `docs/adoption-current-host.md`）。
 1. **道具と禁止の値の一覧**：F が、計算機の上の決まった場所に、道具の固定の版（レビューされた main のコミット）と、禁止の値の一覧（リポジトリの外。値は GitHub に書かない）を置く。版を上げるのは F だけ。
 2. **push の前（各セッションが、自分のクローンに 1 回）**：`git config --get core.hooksPath` が空であることを確かめてから、導入の手順の 3 節の 1 行で pre-push のフックを入れる（既にフックがあれば上書きせず F に相談）。元のクローンに入れれば、linked worktree からの push にも効く。**`--no-verify` で通さない。**
 3. **投稿の前**：本文と題名をファイルに書き、検査に通ったときだけ `&&` でつないで投稿する（**パイプで結果を読まない**：終了の状態が消える）。

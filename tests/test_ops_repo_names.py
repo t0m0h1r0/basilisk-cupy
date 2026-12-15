@@ -36,7 +36,7 @@ def test_the_same_two_names_in_every_tool():
 @pytest.mark.parametrize("tool", ["merge_check", "edit_issue_lines"])
 def test_default_old_new_accepted_third_refused(tool):
     m = _load(tool)
-    assert m.research_repo({}) == "repos/" + OLD                       # until stage 2 the old name is the default
+    assert m.research_repo({}) == "repos/" + NEW                       # from stage 2 on the new name is the default
     assert m.research_repo({"RESEARCH_REPO": NEW}) == "repos/" + NEW
     assert m.research_repo({"RESEARCH_REPO": OLD}) == "repos/" + OLD
     for bad in THIRD:
@@ -154,3 +154,11 @@ def test_ok_naming_another_head_is_refused_with_either_name(tmp_path):
     o = _both(tmp_path, [_com(other, "2026-12-14T10:00:00Z"), _com(E_OK, "2026-12-14T10:01:00Z")], "head")
     assert o[OLD][1]["ok"] is False and o[OLD][1]["reasons"] == o[NEW][1]["reasons"]
     assert any("名指していない" in x for x in o[NEW][1]["reasons"]) and o[NEW][0] == 1
+
+
+def test_the_gate_template_posts_to_the_new_name():
+    """E #637 (minor): design/checks/_template.py posts the gate's comment with gh -R to the research repository's new
+    name (stage 2), never to a third name."""
+    src = open(os.path.join(ROOT, "design", "checks", "_template.py"), encoding="utf-8").read()
+    targets = [l for l in src.splitlines() if '"-R"' in l]
+    assert targets and all('"-R", "%s"' % NEW in l for l in targets), targets

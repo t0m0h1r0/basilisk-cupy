@@ -5,7 +5,7 @@
 
 ## This project
 
-basilisk-cupy
+CCD Two-Phase (formerly basilisk-cupy)
 
 Copyright (C) 2026 t0m0h1r0
 

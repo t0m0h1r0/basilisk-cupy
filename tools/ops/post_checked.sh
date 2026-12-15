@@ -6,11 +6,11 @@
 #   tools/ops/post_checked.sh pr        <head の枝> <題> <本文のファイル>     # PR を作る（base は main）
 # 検査の道具は環境変数で渡す（公開のリポジトリに場所を書かない）：
 #   LEAKCHECK       leakcheck.py の場所（必須）     LEAKCHECK_LOCAL  ローカルの禁止の値の設定（必須）
-# 投稿先のリポジトリ（E on #512 7451991614）：POST_REPO（既定 t0m0h1r0/basilisk-cupy）。許すのは下の 3 つだけ
+# 投稿先のリポジトリ（E on #512 7451991614）：POST_REPO（既定 t0m0h1r0/ccd-two-phase：名称の変更の段 2 から）。許すのは下の 3 つだけ
 # （研究のリポジトリの旧い名と新しい名〔#145 7692740596 の 3：名称の変更の段 0 (c)〕、基盤のリポジトリ）。
 set -u
-case "${POST_REPO:-t0m0h1r0/basilisk-cupy}" in
-  t0m0h1r0/basilisk-cupy|t0m0h1r0/ccd-two-phase|t0m0h1r0/ai-research-harness) repo="repos/${POST_REPO:-t0m0h1r0/basilisk-cupy}" ;;
+case "${POST_REPO:-t0m0h1r0/ccd-two-phase}" in
+  t0m0h1r0/basilisk-cupy|t0m0h1r0/ccd-two-phase|t0m0h1r0/ai-research-harness) repo="repos/${POST_REPO:-t0m0h1r0/ccd-two-phase}" ;;
   *) echo "post_checked: 投稿先のリポジトリが許す物でない：${POST_REPO}" >&2; exit 64 ;;
 esac
 mode=${1:?comment | edit-body | pr}

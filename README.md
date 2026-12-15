@@ -1,4 +1,6 @@
-# basilisk-cupy
+# CCD Two-Phase
+
+(GitHub repository `ccd-two-phase`, formerly `basilisk-cupy`; the Python package is still `basilisk_cupy`.)
 
 Python/CuPy port of the [Basilisk](http://basilisk.fr) flow solver, structured so
 that every numerical ingredient (spatial operators, linear solvers, equation
@@ -1543,7 +1545,7 @@ limited D2 fix with the threshold 3 costs at most 7 % in L1 where it cuts.
 
 ## License
 
-basilisk-cupy — Copyright (C) 2026 t0m0h1r0.
+CCD Two-Phase (formerly basilisk-cupy) — Copyright (C) 2026 t0m0h1r0.
 
 The software of this project is licensed under the GNU General Public License, version 3 only
 (`GPL-3.0-only`); see [`LICENSE`](LICENSE). Parts of `basilisk_cupy/` are a port of
