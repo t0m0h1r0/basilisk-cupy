@@ -5,6 +5,7 @@
 import sympy as sp, itertools, sys
 R=sp.Rational
 PIAVG=True
+NIAVG=True
 HVAL={R(1,4):R('0.4981911707'),R(1,2):R('0.1904178113'),R(3,4):R('0.2782211478')}   # S-α2b の法線の閉じ方の枝の値 h(θ)（D の走査の数・10 桁：θ=½ は自前で再現済み 7718886471）
 def build(rho_l,rho_r,th,mode,corr=1,shift=False,n1=False,n2=False,hshift=0):
     rho={'l':R(rho_l),'r':R(rho_r)}; K=12; thw={'l':R(th),'r':1-R(th)}
@@ -109,7 +110,7 @@ def build(rho_l,rho_r,th,mode,corr=1,shift=False,n1=False,n2=False,hshift=0):
     marks.append(('J2J2p',len(eqs)))
     if n1:
         for a in 'lr':
-            vval=lambda c: (R(0) if c==-1 else (thw[a]**2/3 if c==0 else pos(a,c)**2))
+            vval=lambda c: (R(0) if c==-1 else ((thw[a]**2/3 if NIAVG else pos(a,0)**2) if c==0 else pos(a,c)**2))
             ztrue=lambda k,cc: (dr[a]*2*pos(a,k) if cc==1 else R(2))
             integ=lambda j: (thw[a]**3/3 if j==0 else pos(a,j)**2+R(1,12))
             e=0
