@@ -37,3 +37,16 @@ w_s=sp.simplify(sl[a[1]]*vs[0])
 print("偽の枝の点の成分の振幅 a_s v_s[0] の展開：",sp.series(w_s,kap,0,4))
 w_p=sp.simplify(sl[a[0]]*vp[0])
 print("物理の枝の点の成分 a_p v_p[0] の展開：",sp.series(w_p,kap,0,4))
+
+# B 7745871818：初期値の中点を m = u(中点)·(1+ε κ²) に替えた時の、偽の枝の振幅（κ² の係数が 0 になる ε と、残り）
+eps=sp.symbols('epsilon')
+s1=sp.Matrix([1,sp.exp(sp.I*kap/2)*(1+eps*kap**2)])
+sl1=sp.solve(list(a[0]*vp+a[1]*vs-s1),a,dict=True)[0]
+ws1=sp.simplify(sl1[a[1]]*vs[0])
+ser=sp.series(ws1,kap,0,6).removeO()
+print("偽の枝の点の成分（ε つき）の展開：",sp.expand(ser))
+c2=sp.expand(ser).coeff(kap,2); e_sol=sp.solve(c2,eps)
+print("κ² の係数を 0 にする ε =",e_sol)
+ser2=sp.series(ws1.subs(eps,e_sol[0]),kap,0,6)
+print("そのときの偽の枝の振幅の展開：",ser2)
+wp1=sp.simplify(sl1[a[0]]*vp[0]); print("物理の枝の点の成分（その ε）：",sp.series(wp1.subs(eps,e_sol[0]),kap,0,6))
