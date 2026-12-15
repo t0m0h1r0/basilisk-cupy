@@ -8,17 +8,21 @@ Element   basis (xi = (x - a)/L): phi_a = (1-xi)(1-2xi), phi_m = 4xi(1-xi), phi_
           Mh = [[4,2,-1],[2,16,2],[-1,2,4]]/30; R_e = -rho (c_a A + c_b B), A_kj = int phi_k (1-xi) phi_j', B_kj =
           int phi_k xi phi_j' (c = U - v, v = 0 at nodes, U at interface points); Kdot_e = rho (v_b - v_a) Mh.
           d/dt(K w) = (Kdot + R) w; the state is q = K w (reduced: q_r = T^T K T w_r).
-Constraint (Q2c) an element between a node and an interface point of length L < delta h (delta = 0.01, fixed) has its
-          midpoint constrained: m* = 7/4 w_a - 3/4 w_b (node left, interface right: the trailing element) or
-          -3/4 w_a + 7/4 w_b (interface left, node right: the leading element); Galerkin in that subspace (T^T K T,
-          T^T (Kdot + R) T). Switch times are events: constraint ON at s_k = h - delta h (the leading element), the
-          crossing at s_k = h (the zero-length element E0 turns from leading to trailing: its coefficients swap), OFF
-          at s_k = delta h. ON sets m := m* (the energy changes by dE, recorded); OFF keeps the function.
+Constraint (Q2c) an element between a node and an interface point of length L < delta h, delta = h^2 (B 7745729687:
+          a RELATION, asserted in the constructor; the constant delta = 0.01 is not built), has its midpoint constrained:
+          m* = 7/4 w_a - 3/4 w_b (node left, interface right: the trailing element) or -3/4 w_a + 7/4 w_b (interface
+          left, node right: the leading element); Galerkin in that subspace (T^T K T, T^T (Kdot + R) T). Switch times
+          are events: ON at s_k = h - delta h (the leading element), the crossing at s_k = h (the zero-length element
+          E0 turns from leading to trailing), OFF at s_k = delta h. ON is the K-orthogonal PROJECTION onto the new
+          subspace (C 7745709867: u' = u - K^-1 c (c^T u)/(c^T K^-1 c); mass and momentum exact, dE <= 0); OFF keeps
+          the function.
 Crossing  the point values and the long elements' midpoints are carried by POSITION (slots; a crossing of x = 1
           rotates the slots), E0's midpoint follows its (new) constraint: the function changes only on E0 (measure 0).
-Time      "C" (the model) and "A" (leading element always constrained): RK4 with dt = min(c1 h/U, c2/sigma_hat), sigma_hat
-          = 3 max_i sum_j |(T^T (Kdot+R) T)_ij| / (T^T K T 1)_i, cut at every event. "U" (no constraint): 2-stage Gauss
-          (implicit, order 4), dt = c1 h / U, float64 only.
+          "A" (the leading element always constrained): the new leading element is constrained by the projection at the
+          crossing.
+Time      "C" (the model) and "A": RK4 with dt = min(c1 h/U, c2/sigma_hat), sigma_hat = 3 max_i sum_j |(T^T (Kdot+R)
+          T)_ij| / (T^T K T 1)_i, cut at every event. "U" (no constraint): 2-stage Gauss (implicit, order 4), dt = c1 h
+          / U. longdouble: float64 LU + longdouble residual refinement.
 Variants  (E's lines: tool rows that must break) "K4": the points keep their own values at a crossing (no exchange by
           position); "K4a": E0's constraint direction NOT swapped at the crossing (kept until OFF).
 """
@@ -34,7 +38,6 @@ from scipy.sparse.linalg import splu
 from prototypes.transport1d import s2
 
 U = 1.0
-DELTA = 0.01
 u0 = s2.u0
 geometry = s2.geometry
 
@@ -72,14 +75,15 @@ class Model(s2.Model):
     """inherits the point order, the positions and the crossing times from stage 2's model (s2.Model): the same
     points and the same interface placement; the unknowns, the matrices and the stepping are its own."""
 
-    def __init__(self, N, r, phi, psi, variant="C", const=False, c1=0.05, c2=1.0, dtype=np.float64, delta=DELTA):
+    def __init__(self, N, r, phi, psi, variant="C", const=False, c1=0.05, c2=1.0, dtype=np.float64, delta=None):
         self.scheme = variant if variant in ("C", "A", "U") else "C"
         self.mut = variant if variant in ("K4", "K4a") else None
         ring = variant == "K1"                                # E's S1: the ring without interface points
-        self.delta = delta
-        if self.scheme == "U" and dtype is not np.float64:
-            raise ValueError("U (implicit) is float64 only")
         super().__init__(N, r, phi, psi, variant="K1" if ring else "body", const=const, c1=c1, c2=c2, dtype=dtype)
+        # B 7745729687 / 7745789048: delta = h^2 as a RELATION (fixed before any run); the constant delta = 0.01 is not built
+        self.delta = self.h ** 2 if delta is None else dtype(delta)
+        if not abs(self.delta - self.h ** 2) <= 1e-12 * self.h ** 2:
+            raise ValueError("delta must be h^2 (B 7745729687): got %r for h = %r" % (self.delta, self.h))
         self.variant = variant
         dt_ = dtype
         self.Mh, self.Ah, self.Bh = _mat(_MH, dt_), _mat(_A, dt_), _mat(_B, dt_)
@@ -360,32 +364,78 @@ class Model(s2.Model):
         idx, Kl, *_ = self.elements(t)
         return np.ones(len(wf), dtype=self.dt_) @ self.lmatvec(idx, Kl, wf)
 
+    def _project(self, t, wf, new_status):
+        """C 7745709867: the switch free -> constrained is the K-orthogonal projection onto the new subspace, taken in
+        the CURRENT reduced space (the other constraints stay): u' = u - K^-1 c (c^T u) / (c^T K^-1 c) with c the new
+        constraint functional m - (alpha w_a + beta w_b). Then the new status is set (the projected state satisfies it).
+        Returns (wf', info) with c^T u, c^T K^-1 c and the energy change by the formula -1/2 (c^T u)^2 / (c^T K^-1 c)."""
+        n = len(wf)
+        old = list(self._cons)
+        self._cons_lab, self._cons = new_status()
+        new = [e for e in range(len(self._cons)) if self._cons[e] is not None and old[e] is None]
+        changed = [e for e in range(len(self._cons)) if self._cons[e] is not None and old[e] is not None
+                   and (self._cons[e][1], self._cons[e][2]) != (old[e][1], old[e][2])]
+        assert not changed, "a constraint changed its coefficients at a switch"
+        self._cons = old
+        T, free, pos = self._T(n)
+        idx, Kl, *_ = self.elements(t)
+        P, ridx, nr = self._lmap()
+        Kr_l = self._red_local(Kl, P)
+        lu = splu(self._red_sparse(Kr_l, ridx, nr))
+        wr = wf[free]
+        info = []
+        for e in new:
+            c = np.zeros(n, dtype=self.dt_)
+            _, al, be = self._cons_after[e]
+            c[2 * e + 1] = 1; c[2 * e] -= al; c[(2 * e + 2) % n] -= be
+            cr = self._reduce(c, free, pos)
+            y = lu.solve(np.asarray(cr, dtype=np.float64)).astype(self.dt_)
+            if self.dt_ is not np.float64:
+                for _ in range(4):
+                    y = y + lu.solve(np.asarray(cr - self._red_matvec(Kr_l, ridx, nr, y), dtype=np.float64)).astype(self.dt_)
+            cu, cKc = cr @ wr, cr @ y
+            wr = wr - y * (cu / cKc)
+            info.append({"e": e, "cu": cu, "cKc": cKc, "dE_formula": -cu * cu / (2 * cKc)})
+        wf2 = self._expand(wr, free)
+        self._cons_lab, self._cons = new_status()
+        resid = max((abs(float(wf2[2 * e + 1] - self._cons[e][1] * wf2[2 * e] - self._cons[e][2] * wf2[(2 * e + 2) % n]))
+                     for e in new), default=0.0)
+        return self._apply_constraints(wf2), info, resid
+
+    def _status_after(self):
+        """the fixed status computed from the current flags, also kept for _project (the new coefficients)."""
+        lab, cons = self._status_fixed()
+        self._cons_after = cons
+        return lab, cons
+
+    def _switch_record(self, t, kind, k, wf, wf2, info, resid):
+        e_old, e_new = self._energy(t, wf), self._energy(t, wf2)
+        p_old, p_new = self._momentum(t, wf), self._momentum(t, wf2)
+        idx, Kl, KDl, Rl, x, L, rho, lab = self.elements(t)
+        h3 = float(self.h) ** 3
+        dpts = np.abs(np.asarray(wf2[0::2] - wf[0::2], dtype=float))
+        rec = {"t": float(t), "kind": kind, "k": k, "E0": float(e_old), "P0": float(p_old),
+               "dE": float(e_new - e_old), "dE_rel": float((e_new - e_old) / abs(e_old)),
+               "dP": float(p_new - p_old), "dP_rel": float((p_new - p_old) / abs(p_old)),
+               "push_max_over_h3": float(dpts.max() / h3), "constraint_resid": resid, "proj": []}
+        for d in info:
+            e = d["e"]
+            rec["proj"].append({"e": e, "L_over_h": float(L[e] / self.h), "rho": float(rho[e]), "cu": float(d["cu"]),
+                                "cKc": float(d["cKc"]), "dE_formula": float(d["dE_formula"]),
+                                "dm": float(wf2[2 * e + 1] - wf[2 * e + 1])})
+        self.switches.append(rec)
+
     def do_switch(self, t, kind, k):
         wf, *_ = self.full_state(t)
-        e_old = self._energy(t, wf)
-        p_old = self._momentum(t, wf)
         if kind == "on":
             self._lead_on[k] = True
-        else:
+            wf2, info, resid = self._project(t, wf, self._status_after)
+        else:                                                 # OFF: the function is kept (the midpoint becomes free)
             self._trail_on[k] = False
             self.e0_kept.pop(k, None)
-        self._cons_lab, self._cons = self._status_fixed()
-        wf2 = self._apply_constraints(wf)
-        e_new = self._energy(t, wf2)
-        dE = e_new - e_old
-        dP = self._momentum(t, wf2) - p_old
-        # the midpoint value before the switch and its m* (for the momentum check dP = (2/3) rho L (m* - m))
-        e_slot0 = self._cons_lab.index(("i", k)) if kind == "on" else (self._cons_lab.index(("i", k)) - 1) % len(self._cons_lab)
-        dm = wf2[2 * e_slot0 + 1] - wf[2 * e_slot0 + 1]
-        lab = self._cons_lab
-        pi = lab.index(("i", k))
-        M = len(lab)
-        e_slot = pi if kind == "on" else (pi - 1) % M
-        rho_e = float(self.elements(t)[6][e_slot])
-        bound = 3 * rho_e * ((self.delta * float(self.h)) ** 2 * self.max_uup + math.sqrt(self.delta) * float(self.h) ** 3 * self.max_u)
-        Le = float(self.elements(t)[5][e_slot])
-        self.switches.append({"t": float(t), "kind": kind, "k": k, "dE": float(dE), "dP": float(dP), "rho": rho_e,
-                              "bound": bound, "dP_pred": 2.0 / 3.0 * rho_e * Le * float(dm)})
+            self._cons_lab, self._cons = self._status_fixed()
+            wf2, info, resid = self._apply_constraints(wf), [], 0.0
+        self._switch_record(t, kind, k, wf, wf2, info, resid)
         self.wf = wf2
         self.q = self._q_from_full(t, wf2)
 
@@ -409,13 +459,21 @@ class Model(s2.Model):
             new_pts = np.array([pts[lab_old.index(l)] for l in lab_new], dtype=self.dt_)
         # E0: lead -> trail (both constrained: L = 0 < delta h)
         if self.scheme != "U":
-            self._lead_on[k] = self.scheme == "A"
+            self._lead_on[k] = False
             self._trail_on[k] = True
             if self.mut == "K4a":
                 self.e0_kept[k] = self.coef["lead"]
         self._cons_lab, self._cons = self._status_fixed()
         wf2 = np.empty(2 * M, dtype=self.dt_)
         wf2[0::2], wf2[1::2] = new_pts, new_mid
+        if self.scheme == "A":                                 # the new leading element: constrained by the projection
+            wf2 = self._apply_constraints(wf2)                 # (E0's midpoint: length 0, no mass)
+            self.wf = wf2
+            self.q = self._q_from_full(t, wf2)
+            wfa = wf2
+            self._lead_on[k] = True
+            wf2, info, resid = self._project(t, wfa, self._status_after)
+            self._switch_record(t, "on_at_cross", k, wfa, wf2, info, resid)
         if self.scheme == "U":                                 # E0 has no mass: give it the trailing m* (any value works)
             pe = (self._cons_lab.index(("i", k)) - 1) % M
             c = self.coef["trail"]
@@ -476,18 +534,34 @@ class Model(s2.Model):
         s3 = math.sqrt(3.0)
         c = (0.5 - s3 / 6, 0.5 + s3 / 6)
         A = ((0.25, 0.25 - s3 / 6), (0.25 + s3 / 6, 0.25))
-        mats = []
+        mats, loc = [], []
         for ci in c:
-            idx, Kl, KDl, Rl, x, L, rho, lab = self.elements(t + ci * dt)
+            idx, Kl, KDl, Rl, x, L, rho, lab = self.elements(t + self.dt_(ci) * dt if self.dt_ is np.float64 else
+                                                             t + (self.dt_(0.5) + (-1 if ci < 0.5 else 1) * self.dt_(3) ** self.dt_(0.5) / 6) * dt)
             n = 2 * len(lab)
+            loc.append((idx, Kl, KDl, Rl))
             mats.append((self._sparse(idx, Kl, n), self._sparse(idx, KDl, n) + self._sparse(idx, Rl, n)))
         n = mats[0][0].shape[0]
         blocks = [[mats[i][0] * (1.0 if i == j else 0.0) - dt * A[i][j] * mats[j][1] for j in range(2)] for i in range(2)]
-        big = sp.bmat(blocks, format="csc")
-        rhs = np.concatenate([self.q, self.q]).astype(np.float64)
-        W = splu(big).solve(rhs)
-        F = [mats[j][1] @ W[j * n:(j + 1) * n] for j in range(2)]
-        return self.q + dt * 0.5 * (F[0] + F[1])
+        big = sp.bmat(blocks, format="csc").astype(np.float64)
+        lu = splu(big)
+        W = lu.solve(np.concatenate([self.q, self.q]).astype(np.float64)).astype(self.dt_)
+        if self.dt_ is np.float64:
+            F = [mats[j][1] @ W[j * n:(j + 1) * n] for j in range(2)]
+            return self.q + dt * 0.5 * (F[0] + F[1])
+        # longdouble: iterative refinement with the residual in longdouble (element matrices, not the float64 sparse)
+        dt = self.dt_(dt)
+        ops = [(idx, Kl, KDl + Rl) for (idx, Kl, KDl, Rl) in loc]
+        s3 = self.dt_(3) ** self.dt_(0.5)
+        AL = ((self.dt_(0.25), self.dt_(0.25) - s3 / 6), (self.dt_(0.25) + s3 / 6, self.dt_(0.25)))
+        for _ in range(4):
+            Wj = [W[:n], W[n:]]
+            AW = [self.lmatvec(ops[j][0], ops[j][2], Wj[j]) for j in range(2)]
+            res = np.concatenate([self.q - (self.lmatvec(ops[i][0], ops[i][1], Wj[i]) - dt * (AL[i][0] * AW[0] + AL[i][1] * AW[1]))
+                                  for i in range(2)])
+            W = W + lu.solve(np.asarray(res, dtype=np.float64)).astype(self.dt_)
+        AW = [self.lmatvec(ops[j][0], ops[j][2], W[j * n:(j + 1) * n]) for j in range(2)]
+        return self.q + dt / 2 * (AW[0] + AW[1])
 
     # ---- measures (the points: the same places as stage 2; the midpoints apart) -----------------------------------
     def snapshot(self, t):
@@ -550,14 +624,19 @@ class Model(s2.Model):
         return {"coincident_diff": d}
 
     def run_extra(self):
+        """the switch records (B 7745789048 item: per switch the energy decrease, the momentum change, the push of the
+        point values / h^3, the constraint residual c^T P u) and the delta relation."""
         sw = self.switches
-        on = [s for s in sw if s["kind"] == "on"]
-        e0 = None
-        return {"switches": len(sw), "switch_on": len(on),
-                "dE_over_bound_max": max((abs(s["dE"]) / s["bound"] for s in on), default=0.0),
-                "dE_sum_signed": sum(s["dE"] for s in sw), "dE_sum_abs": sum(abs(s["dE"]) for s in sw),
-                "dP_sum_signed": sum(s["dP"] for s in sw), "dP_abs_max": max((abs(s["dP"]) for s in sw), default=0.0),
-                "dE_list": [(s["t"], s["kind"], s["k"], s["dE"], s["bound"], s["dP"], s["dP_pred"]) for s in sw]}
+        on = [s for s in sw if s["kind"].startswith("on")]
+        return {"delta": float(self.delta), "delta_over_h2": float(self.delta / self.h ** 2), "switches": len(sw),
+                "switch_on": len(on),
+                "dP_rel_abs_max": max((abs(s["dP_rel"]) for s in sw), default=0.0),
+                "dE_rel_max": max((s["dE_rel"] for s in sw), default=0.0),
+                "dE_sum": sum(s["dE"] for s in sw),
+                "dE_over_formula": [s["dE"] / s["proj"][0]["dE_formula"] if s["proj"] and s["proj"][0]["dE_formula"] else None for s in on],
+                "push_over_h3_max": max((s["push_max_over_h3"] for s in on), default=0.0),
+                "constraint_resid_max": max((s["constraint_resid"] for s in on), default=0.0),
+                "list": sw}
 
     def theta_heavy(self, t):
         if not self.iface:

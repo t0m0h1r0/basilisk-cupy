@@ -55,9 +55,51 @@ def test_u_conserves_mass_and_momentum_and_constant():
     assert c["measure"][-1]["max_w_minus_1"] < 1e-8
 
 
-def test_u_is_float64_only():
+def test_delta_is_h_squared():
+    """B 7745729687: delta = h^2 as a relation; the constant 0.01 is refused."""
+    assert s2b.Model(64, 1, 0.37, 0.62, variant="C").delta == (1 / 64) ** 2
     with pytest.raises(ValueError):
-        s2b.Model(32, 1, 0.37, 0.62, variant="U", dtype=np.longdouble)
+        s2b.Model(64, 1, 0.37, 0.62, variant="C", delta=0.01)
+
+
+@pytest.mark.parametrize("dtype,tol", [(np.longdouble, 1e-17), (np.float64, 1e-14)])
+@pytest.mark.parametrize("r", [1, 1000])
+def test_projection_switch_known_answers(dtype, tol, r):
+    """E 7745767127 / B 7745789048 known answers of the projection: at every switch the physical momentum is kept to
+    round-off, the energy does not increase and equals -1/2 (c^T u)^2 / (c^T K^-1 c), the new constraint holds
+    (c^T P u = 0); OFF keeps the function (dE = dP = 0 exactly)."""
+    m = s2b.Model(64, r, 0.37, 0.62, variant="C", dtype=dtype)   # N = 32, r = 1000 hits the sigma_hat zero (#640 7746731671)
+    m.run(0.07, [0.07])
+    on = [s for s in m.switches if s["kind"] == "on"]
+    off = [s for s in m.switches if s["kind"] == "off"]
+    assert on and off
+    assert max(abs(s["dP_rel"]) for s in m.switches) < tol
+    assert max(s["dE_rel"] for s in on) <= 1e-12
+    eps = float(np.finfo(dtype).eps)                       # the energy difference agrees with the formula to round-off
+    assert all(abs(s["dE"] - s["proj"][0]["dE_formula"]) <= 50 * eps * s["E0"] for s in on)
+    assert any(abs(s["proj"][0]["dE_formula"]) > 1e-11 * s["E0"] for s in on)   # and the check is not vacuous
+    assert max(s["constraint_resid"] for s in on) < 100 * tol
+    assert all(s["dE"] == 0 and s["dP"] == 0 for s in off)
+
+
+def test_projection_mutant_overwrite_breaks_momentum(monkeypatch):
+    """the tool row must break: the ON switch as the overwrite m := m* (the withdrawn map) changes the momentum."""
+    def overwrite(self, t, wf, new_status):
+        self._cons_lab, self._cons = new_status()
+        return self._apply_constraints(wf), [{"e": 0, "cu": 1.0, "cKc": 1.0, "dE_formula": -0.5}], 0.0
+    monkeypatch.setattr(s2b.Model, "_project", overwrite)
+    m = s2b.Model(64, 1000, 0.37, 0.62, variant="C", dtype=np.longdouble)
+    m.run(0.07, [0.07])
+    assert max(abs(s["dP_rel"]) for s in m.switches) > 1e-12
+
+
+def test_u_longdouble_conserves():
+    m = s2b.Model(32, 1000, 0.37, 0.62, variant="U", dtype=np.longdouble)
+    s0 = m.snapshot(np.longdouble(0))
+    snaps = []
+    m.run(0.07, [0.07], on_measure=lambda mm, t: snaps.append(mm.snapshot(t)))
+    for k in ("mass", "momentum"):
+        assert abs(float((snaps[-1]["raw"][k] - s0["raw"][k]) / s0["raw"][k])) < 1e-17
 
 
 def test_u_ring_order_depends_on_time():

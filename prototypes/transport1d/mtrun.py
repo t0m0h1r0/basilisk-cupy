@@ -31,7 +31,8 @@ Usage: OMP_NUM_THREADS=1 python -m prototypes.transport1d.mtrun <model> <job> <o
         s1 (E's S1: the ring WITHOUT interface points, variant "K1", N = 32..256, t = 1/8, 1/2, 1),
         small (E's S2 / S3: one phase pair, t = 1/8, N = 32..256), small2b (the stage-2b small runs: phase (0.37,
         0.62), t = 1/8, N = 32..256), s1w (the ring at N = 64..512).
-  models: s2 (stage 2), s2b_u (stage 2b without the constraint, float64 only).
+  models: s2 (stage 2), s2b_u (stage 2b without the constraint, implicit), s2b_c (the constraint, the projection,
+  delta = h^2), s2b_a (the leading element always constrained: record only).
 """
 import hashlib, json, os, sys, time
 
@@ -80,9 +81,23 @@ class S2Raw(s2.Model):
         return float(np.abs(interp(b, xq) - interp(a, xq)).max())
 
 
+class S2bC(s2b.Model):
+    """stage 2b WITH the constraint, the switch = the K-orthogonal projection, delta = h^2 (B 7745789048)."""
+
+    def __init__(self, N, r, phi, psi, variant="body", **kw):
+        super().__init__(N, r, phi, psi, variant="K1" if variant == "K1" else "C", **kw)
+
+
+class S2bA(s2b.Model):
+    """stage 2b with the leading element ALWAYS constrained (record only, E 7745373547)."""
+
+    def __init__(self, N, r, phi, psi, variant="body", **kw):
+        super().__init__(N, r, phi, psi, variant="K1" if variant == "K1" else "A", **kw)
+
+
 class S2bU(s2b.Model):
-    """stage 2b WITHOUT the constraint ("U": 2-stage Gauss, implicit; B 7745603026: the only stage-2b set allowed to
-    run now). The runner's variants map: "body" -> U, "K1" (the ring) -> the ring."""
+    """stage 2b WITHOUT the constraint ("U": 2-stage Gauss, implicit). The runner's variants map: "body" -> U, "K1"
+    (the ring) -> the ring."""
 
     def __init__(self, N, r, phi, psi, variant="body", **kw):
         super().__init__(N, r, phi, psi, variant="K1" if variant == "K1" else "U", **kw)
@@ -90,7 +105,9 @@ class S2bU(s2b.Model):
 
 # the registry: name -> (Model class, geometry function, the files whose SHA-256 the records carry)
 MODELS = {"s2": (S2Raw, s2.geometry, ("s2.py", "mtrun.py")),
-          "s2b_u": (S2bU, s2b.geometry, ("s2.py", "s2b.py", "mtrun.py"))}
+          "s2b_u": (S2bU, s2b.geometry, ("s2.py", "s2b.py", "mtrun.py")),
+          "s2b_c": (S2bC, s2b.geometry, ("s2.py", "s2b.py", "mtrun.py")),
+          "s2b_a": (S2bA, s2b.geometry, ("s2.py", "s2b.py", "mtrun.py"))}
 
 
 def check_model(name):
@@ -207,6 +224,13 @@ def job(name, kind, out, dtype=np.float64, rs=RS):
     if missing:
         raise SystemExit("the model %s lacks %s" % (name, missing))
     res = {"model": name, "job": kind, "dtype": np.dtype(dtype).name, "rs": list(rs), "files_sha256": files_sha(name), "runs": []}
+    if name.startswith("s2b"):                   # B 7745789048: delta = h^2 asserted on every grid before any run
+        cls = MODELS[name][0]
+        for N in sorted(set(NS) | {32, 64, 128, 256, 512}):
+            mm = cls(N, rs[0], PHASES[0][0], PHASES[0][1], dtype=dtype)
+            if not abs(mm.delta - mm.h ** 2) <= 1e-12 * mm.h ** 2:
+                raise SystemExit("delta != h^2 at N = %d: nothing runs" % N)
+        res["delta_relation"] = "delta = h^2 checked on N = 32..1024"
 
     def dump():
         json.dump(res, open(out, "w"), ensure_ascii=False, separators=(",", ":"), default=float)
@@ -228,9 +252,9 @@ def job(name, kind, out, dtype=np.float64, rs=RS):
         elif kind == "small":
             for N in (32, 64, 128, 256):
                 res["runs"].append(one_run(name, N, rr, PHASES[0], times=(0.125,), dtype=dtype)); dump()
-        elif kind == "small2b":                   # E 7745373547: the stage-2b small runs, phase (0.37, 0.62), t = 1/8
-            for N in (32, 64, 128, 256):
-                res["runs"].append(one_run(name, N, rr, PHASES[1], times=(0.125,), dtype=dtype)); dump()
+        elif kind == "small2b":                   # E 7745373547: the stage-2b small runs, phase (0.37, 0.62); t = 1/8 and
+            for N in (32, 64, 128, 256):          # 1/2 both recorded (the reading time: E 7745844667, B's decision)
+                res["runs"].append(one_run(name, N, rr, PHASES[1], times=(0.125, 0.5), dtype=dtype)); dump()
         elif kind == "s1w":                       # E 7745373547: the ring, o2 read at N = 128, 256, 512
             for N in (64, 128, 256, 512):
                 res["runs"].append(one_run(name, N, rr, (0.0, 0.0), variant="K1", dtype=dtype)); dump()
