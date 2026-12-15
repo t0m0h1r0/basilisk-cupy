@@ -23,7 +23,7 @@ def sha(path):
 def main(out):
     here = os.path.dirname(os.path.abspath(__file__))
     rec = {"spec": "#640 A-1 (B 7734054305); controls of E 7732213557 sec. 4 (K-a, K-b); measured, not read",
-           "settings": {"N": NS, "CFL": CFL, "dt_factors": [1, 0.5, 0.25], "phases": PHASES, "ratios": RATIOS,
+           "settings": {"N": NS, "CFL": CFL, "dt_factors": [1, 0.5, 0.25, 0.125], "phases": PHASES, "ratios": RATIOS,
                         "t_end": T_END, "measure": MEASURE, "U": B.U},
            "code_sha256": {f: sha(os.path.join(here, f)) for f in ("base.py", "methods.py", "run_controls.py")},
            "smooth": [], "band": []}
@@ -32,8 +32,8 @@ def main(out):
             for phase in PHASES:
                 for N in NS:
                     h = 1.0 / N
-                    runs = [B.run(meth, "smooth", ratio, N, CFL * h * f, phase, T_END, MEASURE) for f in (1, 0.5, 0.25)]
-                    sep = B.separate(runs)
+                    runs = [B.run(meth, "smooth", ratio, N, CFL * h * f, phase, T_END, MEASURE) for f in (1, 0.5, 0.25, 0.125)]
+                    sep = B.separate(runs[-3:])   # the last three; all four runs' errors stay in the record (E #647 needs 4)
                     for r in runs:
                         r.pop("Q_end")
                     rec["smooth"].append({"method": meth.name, "ratio": ratio, "phase": phase, "N": N, "runs": runs, "separate": sep})

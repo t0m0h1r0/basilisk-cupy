@@ -54,3 +54,25 @@ def test_ratio_one_still_carries_a_shape():
 def test_scalar_drift_finite_at_ratio_one():
     rec = B.run(Central2(), "smooth", 1, 32, 0.4 / 32, 0.0, 0.5, (0.5,))
     assert abs(rec["measure"][-1]["drift"]["scalar"]) < 1e-12
+
+
+def _sep(meth, N, ratio=1, phase=0.0):
+    h = 1.0 / N
+    runs = [B.run(meth, "smooth", ratio, N, 0.4 * h * f, phase, 1.0, (1.0,)) for f in (1, 0.5, 0.25)]
+    return B.separate(runs)
+
+
+def test_known_answer_kb_second_order_and_rk4():
+    """K-b (2nd-order central, RK4) at ratio 1: the space error e_s halves twice per grid doubling (ratio 3.6..4.4) and
+    the measured time order is 4 (E #650 7734435918). A wrong flux coefficient / neighbour / RK4 coefficient fails."""
+    a, b = _sep(Central2(), 32), _sep(Central2(), 64)
+    assert 3.6 <= a["e_s"]["Linf"] / b["e_s"]["Linf"] <= 4.4
+    assert abs(a["p_t"] - 4.0) < 0.1 and abs(b["p_t"] - 4.0) < 0.1
+
+
+def test_known_answer_ka_first_order_and_ssprk3():
+    """K-a (1st-order upwind, SSPRK3) at ratio 1 (the 1st-order known answer is read at rho = 1; rho = 1000 is not
+    asymptotic at N <= 256): e_s ratio 1.3..1.8 on 64 -> 128, and the measured time order 3."""
+    a, b = _sep(Upwind1(), 64), _sep(Upwind1(), 128)
+    assert 1.3 <= a["e_s"]["Linf"] / b["e_s"]["Linf"] <= 1.8
+    assert abs(a["p_t"] - 3.0) < 0.1 and abs(b["p_t"] - 3.0) < 0.1
