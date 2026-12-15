@@ -4,6 +4,7 @@
 この台本は輸送を流さない：誤差の表（量ごと・格子ごと・Δt ごと）を受けて、次の事だけをする。
   - 各 N で Δt を 4 通り（Δt, Δt/2, Δt/4, Δt/8）にした誤差から、時間の誤差を外挿で除いた空間の誤差 e_s(N) と、
     時間の次数 p_t を測る（p_t の期待値は使わない：G2 の語に依る〔空欄〕）。外挿の十分性＝最後の 2 つの外挿の差 ≤ 0.1 e_s。
+  - Δt の影響が 0.01 e 以下の系列（K-1・細かい格子）は外挿せず最小 Δt の値を使う（「外挿なし」の枝）。
   - 参照解を使う時の十分性（d_ref ≤ 0.1 e）。
   - 最後の 2 対の傾き (o_2, その前 o_1) から、語（空間 2 次以上／空間 1 次のまま／読めない）。
   - 量（領域 × ノルム × 位相 × 時刻）の全体から、(M2) の線の語（届く／届かない／読めない）。
@@ -15,6 +16,7 @@ WORD_2 = "空間 2 次以上"
 WORD_1 = "空間 1 次のまま"
 WORD_X = "読めない"
 SUFF = 0.1          # 外挿・参照の十分性の線（e に対する比）
+FLAT = 0.01         # 「外挿なし」の線（Δt を半分にした e の変化 ≤ 0.01 e）
 LINE_2 = 1.8        # (M2) の傾きの線
 LINE_1 = (0.7, 1.3)  # 1 次の幅
 STEADY = 0.4        # |o_2 - o_1| の線
@@ -35,6 +37,9 @@ def slopes(ns, errs):
 def extrapolate_dt(errs):
     """errs＝[e(Δt), e(Δt/2), e(Δt/4), (e(Δt/8))]：同じ N の誤差（Δt を半分にしていく）。
     e = e_s + c Δt^p を 3 点ずつで解く。返す：dict(e_s, p, e_s_prev, ok, reason)。4 点が無いと十分性が測れない（ok=False）。"""
+    if len(errs) >= 2 and errs[-1] > 0 and abs(errs[-1] - errs[-2]) <= FLAT * errs[-1]:
+        # 時間の誤差が空間の誤差に比べて効いていない（Δt を半分にして e の変化 ≤ 0.01 e）：外挿しない（仕様 2.1 の「外挿なし」の枝）
+        return {"ok": True, "e_s": errs[-1], "p": None, "reason": "外挿なし（Δt の影響が 0.01 e 以下）", "flat": True}
     if len(errs) < 3:
         return {"ok": False, "reason": "Δt が 3 通り未満"}
 
@@ -101,6 +106,21 @@ def read_quantity(ns, series, floor=1e-12, refs=None):
     sl = slopes(ns, es)
     w, why = word(sl[-2], sl[-1])
     return w, why, sl[-2], sl[-1], es
+
+
+def read_from_es(ns, es, floor=1e-12, refs=None):
+    """外挿済みの空間の誤差 e_s(N)（A の土台の `separate` の出力など）を直接読む入口。refs は read_quantity と同じ。"""
+    if len(ns) < 4:
+        return WORD_X, "格子が 4 つ未満", None, None, None
+    if refs is not None:
+        for N, e, d in zip(ns, es, refs):
+            if not ref_ok(e, d):
+                return WORD_X, "N=%s：参照が十分でない" % N, None, None, None
+    if any(e is None or e <= floor for e in es):
+        return WORD_X, "誤差が丸めの大きさ以下", None, None, None
+    sl = slopes(ns, es)
+    w, why = word(sl[-2], sl[-1])
+    return w, why, sl[-2], sl[-1], list(es)
 
 
 def overall(words):

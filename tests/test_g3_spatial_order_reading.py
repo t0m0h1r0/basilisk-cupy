@@ -120,3 +120,21 @@ def test_floor_is_a_word_not_an_order():
     es = [1e-14 * (32.0 / N) ** 2 for N in NS]
     w, why, *_ = S.read_quantity(NS, _series_from_space_errors(es, b=1e-14))
     assert w == S.WORD_X and "丸め" in why
+
+
+def test_flat_series_needs_no_extrapolation_and_from_es_entry():
+    """時間の誤差が丸めの下（Δt に依らない系列：K-1・細かい格子）：外挿なしで読む。完全に平らでも「読めない」にならない。"""
+    flat = [[(1.0 / N) ** 2] * 4 for N in NS]
+    ex = S.extrapolate_dt(flat[0])
+    assert ex["ok"] and ex["e_s"] == flat[0][0] and ex.get("flat") is True
+    assert S.read_quantity(NS, flat)[0] == S.WORD_2
+    near_flat = [[(1.0 / N) ** 2 * (1 + 0.005 * 2.0 ** -k) for k in range(4)] for N in NS]
+    assert S.extrapolate_dt(near_flat[0]).get("flat") is True            # 変化 ≤ 0.01 e
+    notflat = [[(1.0 / N) ** 2 * (1 + 0.2 * 2.0 ** -k) for k in range(4)] for N in NS]
+    assert S.extrapolate_dt(notflat[0]).get("flat") is None              # 変化が 0.01 e を超える：外挿の枝
+    es = [(1.0 / N) ** 2 for N in NS]
+    assert S.read_from_es(NS, es)[0] == S.WORD_2
+    assert S.read_from_es(NS, [(1.0 / N) for N in NS])[0] == S.WORD_1
+    assert S.read_from_es(NS[:3], es[:3])[0] == S.WORD_X
+    assert S.read_from_es(NS, [1e-14 * (32.0 / N) ** 2 for N in NS])[0] == S.WORD_X
+    assert S.read_from_es(NS, es, refs=[1e-9, 1e-9, 1e-9, 1e-5])[0] == S.WORD_X
