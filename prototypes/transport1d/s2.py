@@ -15,7 +15,7 @@ Time     q' = (Kdot + R) K^-1 q, classical RK4; K, Kdot, R at each stage time fr
          The steps are cut at the node-crossing times (and at the measure times): within a sub-interval the order of
          the points is fixed. At a crossing (interface k on node j_k + 1) the two points swap their places in the
          order and their values (w and q): the values in position order are unchanged; no correction, no projection.
-         (Stored in position-order slots, that swap is no change of the arrays; see do_crossing.)
+         (The arrays are in position-order slots: the values are re-keyed by point across a crossing; see do_crossing.)
          dt = min(c1 h / U, c2 / sigma_hat(t)), sigma_hat = 3 max_i sum_j |(Kdot + R)_ij| / (K_l)_ii, K_l = the lumped
          (row-sum) mass; the step is clipped to reach the sub-interval's end exactly.
 Variants (E's tool rows): "body"; "K1" no interface points, uniform density; "K4" no swap at crossings (positions
@@ -209,35 +209,41 @@ class Model:
         return sorted(out)
 
     def do_crossing(self, k):
-        """interface k reaches node j_k + 1. The arrays q (and w) are stored in POSITION-ORDER slots. The spec's swap
-        (the node's value <-> the interface's value, the two points exchange their places in the order) leaves the
-        values in position order unchanged: in slot storage that is NO change of the array, only the order (j_k) moves.
-        A variant that does NOT swap the values by point (K4, K4b1 for the state q, K4b3 at X_2) keeps each point's own
-        value: in slot storage, the two slots' entries are exchanged."""
-        labels = self.order()
-        p_i = labels.index(("i", k))
+        """interface k reaches node j_k + 1. The values are re-keyed by POINT (label) across the crossing, then laid out
+        in the new position order (an interface passing x = 1 moves from the last slot to the second: a rotation of
+        the slots, not an exchange of two neighbours). The spec: the node's value <-> the interface point's value
+        (both w and q; q is the state), and the two points exchange their places in the order.
+        Variants (E 7734526484): K4 / K4b1 / K4b3 (at X_2): no exchange of the values by point (each point keeps its
+        own q); K4b2p: the values exchanged by point but the order NOT moved (q and K index different points);
+        K4b2pp: exchanged and moved, but the point speeds v not reassigned (the node keeps U, the interface 0)."""
+        labels_old = self.order()
+        qlab = dict(zip(labels_old, self.q))
         jn = (self.j[k] + 1) % self.N
-        p_n = labels.index(("n", jn))
         v = self.variant
         keep_own = v in ("K4", "K4b1") or (v == "K4b3" and k == 1)
+        if not keep_own:
+            qlab[("n", jn)], qlab[("i", k)] = qlab[("i", k)], qlab[("n", jn)]
         if v == "K4b2p":
-            return                                                 # q swapped by point (= no slot change), order NOT moved
+            self.q = np.array([qlab[l] for l in labels_old])      # order not moved
+            return
         if v == "K4b2pp":
             prev = self._vnode.get(k)
             if prev is not None:
                 self.v_over.pop(prev, None)                       # only the latest crossing's assignment is kept wrong
-            self.v_over[("n", jn)] = U                             # the node keeps the interface's speed
-            self.v_over[("i", k)] = 0.0                            # the interface point keeps the node's speed
+            self.v_over[("n", jn)] = U
+            self.v_over[("i", k)] = 0.0
             self._vnode[k] = ("n", jn)
-        # K4b1: w swapped but the state q not -> q keeps its point values (w is recomputed from q at the next stage).
-        # K4b2: q swapped (w recomputed from K^-1 q): identical to the spec's swap (K_new = P K_old P at the crossing).
-        if keep_own:
-            self.q[[p_i, p_n]] = self.q[[p_n, p_i]]
         self.j[k] += 1                                              # the interface now right of node jn
+        self.q = np.array([qlab[l] for l in self.order()])
 
     def do_crossing_plain(self, k):
-        """the spec's swap (no change of the slot arrays, the order moves): used by K4c at the end of a step."""
+        """the spec's exchange (re-keyed by point, then laid out in the new order): K4c at the end of a step."""
+        labels_old = self.order()
+        qlab = dict(zip(labels_old, self.q))
+        jn = (self.j[k] + 1) % self.N
+        qlab[("n", jn)], qlab[("i", k)] = qlab[("i", k)], qlab[("n", jn)]
         self.j[k] += 1
+        self.q = np.array([qlab[l] for l in self.order()])
 
     # ---- the run ----------------------------------------------------------------------------------------------------
     def run(self, t_end, measure, on_measure=None, on_cross=None, on_step=None):

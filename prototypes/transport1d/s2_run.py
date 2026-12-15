@@ -2,7 +2,7 @@
 Usage (OMP_NUM_THREADS=1):
   python -m prototypes.transport1d.s2_run tools <out.json>    # the known-answer rows K-1, K-3, K-4, K-4b, K-5, K-7 (data)
   python -m prototypes.transport1d.s2_run body  <out.json>    # N = 32..1024 x r = 1, 10, 1000 x 3 phase pairs, t = 1
-  python -m prototypes.transport1d.s2_run dtcheck <out.json>  # N = 128, 256 x r with c1, c2 halved (time-error check)
+  python -m prototypes.transport1d.s2_run dtcheck <out.json>  # N = 128, 256 x r with c1, c2 / 1, 2, 4, 8 (time-error check)
 Measured only: the words are E's reading (#647)."""
 import hashlib, json, math, os, sys, time
 
@@ -105,8 +105,11 @@ def tools(out):
     for v in ("body", "K4", "K4b1", "K4b2p", "K4b2pp", "K4b3"):
         res["rows"][v] = [one_run(N, 1000, PHASES[1], variant=v, times=(0.125,)) for N in (32, 64, 128)]
     # K-7: the old phase definition (phi / 32, W = 0.35 + sqrt 2 / 1000): r = 10, 3 phases, N = 32..256, t = 1/8
-    res["rows"]["K7_old_phase"] = [one_run(N, 10, ph, variant="phase32", times=(0.125,)) for ph in PHASES for N in (32, 64, 128, 256)]
-    res["rows"]["K7_new_phase"] = [one_run(N, 10, ph, times=(0.125,)) for ph in PHASES for N in (32, 64, 128, 256)]
+    res["rows"]["K7_old_phase"] = [one_run(N, 10, ph, variant="phase32", times=(0.125,)) for ph in PHASES for N in NS]
+    res["rows"]["K7_new_phase"] = [one_run(N, 10, ph, times=(0.125,)) for ph in PHASES for N in NS]
+    # K-3 growth record: the constant field over N (r = 1, 10, 1000), t = 1/8, 1/2, 1
+    res["rows"]["K3_growth"] = [{"N": N, "r": rr, "max_w_minus_1": [m["max_w_minus_1"] for m in x["measure"]], "steps": x["stats"]["steps"]}
+                                for rr in RS for N in (32, 128, 256, 512) for x in [one_run(N, rr, PHASES[0], const=True)]]
     # K-4c (a record): the steps not cut at the crossings: the time order from c1, c2 halved twice (N = 128, 256;
     # r = 10, phase 1), beside the cut steps
     k4c = []
@@ -136,7 +139,8 @@ def dtcheck(out):
     res = {"code_sha256": code_sha(), "runs": []}
     for rr in RS:
         for N in (128, 256):
-            for c1, c2 in ((0.05, 1.0), (0.025, 0.5)):
+            for f in (1, 2, 4, 8):                                     # 4 levels: E #647 needs 4 for the extrapolation check
+                c1, c2 = 0.05 / f, 1.0 / f
                 res["runs"].append(one_run(N, rr, PHASES[0], c1=c1, c2=c2))
     json.dump(res, open(out, "w"), ensure_ascii=False, separators=(",", ":"), default=float)
 
