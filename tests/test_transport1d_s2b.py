@@ -161,3 +161,28 @@ def test_delta_h3_projection_known_answers():
     on = [s for s in m.switches if s["kind"] == "on"]
     assert on and max(abs(s["dP_rel"]) for s in m.switches) < 1e-17 and max(s["dE_rel"] for s in on) <= 1e-12
     assert all(s["proj"][0]["L_over_h"] <= (1 / 64) ** 3 * (1 + 1e-9) for s in on)
+
+
+def test_dtread_recovers_a_known_time_order(tmp_path):
+    """s2b_dtread: e_f = e_s + C (dt/f)^p with p = 4 gives p_t = 4 and the space error e_s back (known answer); a
+    record whose dt levels sit on different points is refused."""
+    import json
+    from prototypes.transport1d import s2b_dtread
+    rng = np.random.default_rng(1)
+    runs = []
+    for N in (32, 64, 128, 256):
+        x = list(np.linspace(0, 1, N + 2, endpoint=False))
+        es = rng.standard_normal(N + 2) * N ** -2.0
+        c = rng.standard_normal(N + 2)
+        for f in (1, 2, 4, 8):
+            runs.append({"N": N, "phase": [0.37, 0.62], "c1": 0.05 / f, "time_alignment": "OK",
+                         "points": [{"t": 0.125, "e": list(es + c * (0.01 / f) ** 4), "x": x, "wgt": [1.0] * (N + 2)}]})
+    p = tmp_path / "r.json"
+    json.dump({"model": "fake", "dtype": "float64", "files_sha256": {}, "runs": runs}, open(p, "w"))
+    o = s2b_dtread.read(str(p))
+    for g in o["groups"]:
+        assert abs(g["p_t_248"] - 4) < 1e-6 and abs(g["p_t_124"] - 4) < 1e-6 and g["extrap_check"] < 1e-8
+    runs[1]["points"][0]["x"] = [v + 1e-3 for v in runs[1]["points"][0]["x"]]
+    json.dump({"model": "fake", "dtype": "float64", "files_sha256": {}, "runs": runs}, open(p, "w"))
+    with pytest.raises(AssertionError):
+        s2b_dtread.read(str(p))

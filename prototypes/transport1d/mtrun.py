@@ -30,7 +30,8 @@ Usage: OMP_NUM_THREADS=1 python -m prototypes.transport1d.mtrun <model> <job> <o
   jobs: body (N = 32..1024 x 3 phase pairs, t = 1/8, 1/2, 1), dtcheck (N = 128, 256 x c1, c2 / 1, 2, 4, 8), const,
         s1 (E's S1: the ring WITHOUT interface points, variant "K1", N = 32..256, t = 1/8, 1/2, 1),
         small (E's S2 / S3: one phase pair, t = 1/8, N = 32..256), small2b (the stage-2b small runs: phase (0.37,
-        0.62), t = 1/8, N = 32..256), s1w (the ring at N = 64..512).
+        0.62), t = 1/8, N = 32..256), s1w (the ring at N = 64..512), dt2b (the dt column: 3 phases x N = 32..256 x
+        c1, c2 / 1, 2, 4, 8 at t = 1/8, the point errors kept; read by s2b_dtread).
   models: s2 (stage 2), s2b_u (stage 2b without the constraint, implicit), s2b_c (the constraint, the projection,
   delta = h^2), s2b_a (the leading element always constrained: record only).
 """
@@ -169,7 +170,8 @@ def op_sizes(m, t):
             "sigma_hat_h": float(m.sigma_hat(t) * m.h), "theta_heavy": [float(v) for v in m.theta_heavy(t)] if m.iface else None}
 
 
-def one_run(name, N, r, ph, variant="body", const=False, c1=0.05, c2=1.0, times=None, ops=False, dtype=np.float64):
+def one_run(name, N, r, ph, variant="body", const=False, c1=0.05, c2=1.0, times=None, ops=False, dtype=np.float64,
+            keep_e=False):
     times = TIMES if times is None else times                    # the module's TIMES at the call (not at the def)
     cls, geom, _ = MODELS[name]
     m = cls(N, r, ph[0], ph[1], variant=variant, const=const, c1=c1, c2=c2, dtype=dtype)
@@ -201,6 +203,11 @@ def one_run(name, N, r, ph, variant="body", const=False, c1=0.05, c2=1.0, times=
 
     def onm(mm, t):
         s = mm.snapshot(t)
+        if keep_e:                  # E 7773471309: the point errors kept for the dt -> 0 extrapolation (separate)
+            Lp = np.asarray(s["L"], dtype=float)
+            rec.setdefault("points", []).append({"t": float(t), "e": [float(v) for v in s["e"]],
+                                                 "x": [float(v) for v in s["x"]],
+                                                 "wgt": [float(v) for v in 0.5 * (Lp + np.roll(Lp, 1))]})
         rec["measure"].append({"t": float(t), "norms": mm.norms(s), "linf_where": linf_where(mm, s, t),
                                "max_w_minus_1": float(np.abs(s["w"] - 1).max()) if const else None,
                                **{"d_" + k: _rel(s["raw"][k], raw0[k]) for k in ("mass", "momentum", "energy")}})
@@ -274,6 +281,12 @@ def job(name, kind, out, dtype=np.float64, rs=RS):
             for N in (32, 64, 128, 256):          # 1/2 both recorded (the reading time: E 7745844667, B's decision)
                 res["runs"].append(one_run(name, N, rr, PHASES[1], times=(0.125, 0.5), dtype=dtype,
                                            ops=(N <= 64 and name.startswith("s2b")))); dump()   # E 7763744190: sigma_hat/rho sample
+        elif kind == "dt2b":                      # B 7773491469 / E 7773471309: the dt column (c1 and c2 / 1, 2, 4, 8)
+            for ph in PHASES:
+                for N in (32, 64, 128, 256):
+                    for f in DT_FACTORS:
+                        res["runs"].append(one_run(name, N, rr, ph, c1=0.05 / f, c2=1.0 / f, times=(0.125,), dtype=dtype,
+                                                   keep_e=True)); dump()
         elif kind == "ring2b":                    # E 7746011230 K-1q / K-7b: the ring at all the times
             for N in ((128, 256, 512) if dtype is np.longdouble else (64, 128, 256)):
                 res["runs"].append(one_run(name, N, rr, (0.0, 0.0), variant="K1", times=RING_TIMES, dtype=dtype)); dump()
