@@ -162,6 +162,7 @@
 | [167_v5a_p1c_formal_table.md](167_v5a_p1c_formal_table.md) | V-5a の G2 に依らない行（Z1〜Z3・E3〜E5）を、いまの試作の形（P1c）で正式の本の表に固定する案（本は流さない。比べる時刻の確かめ：E5 の T/4・T/2・T は帯が格子に対して初めと同じ位置） |
 | [168_external_survey_part3.md](168_external_survey_part3.md) | #425 外部の既存の研究の調査（第 3 部、ユーザーの指示その 44）：局所線形安定性（Gassner ら）、エネルギーを保つ level set（Valle ら）、整合した運動量の輸送（Mirjalili・Mani）。どれも半離散の保存で、変数密度・表面張力・完全離散を一度に満たす外部の方式は、読んだ範囲に無い。1〜3 は原著を取得できない |
 | [172_external_survey_part4.md](172_external_survey_part4.md) | #640 G-2 外部の既存の研究の調査（第 4 部、要旨の段）：CCD と Hermite 型・コンパクト差分と変分形式、ALE・GCL・保存型の remap、非対角の質量の射影・小さく切られたセル・高密度比の時間の刻み・GPU の求解の費用。採用・凍結の解除ではない |
+| [174_ccd_interface_closure_research_strategy.md](174_ccd_interface_closure_research_strategy.md) | CCD を中心とする鋭い動く界面の数学的な閉包に向けた研究の再構成（ユーザーの研究上の助言・2026-12-16・**採用ではない**）：13 案の反証的な評価・主な研究案 I（跳びを分離した固定の主自由度の CCD）・II（保存と精度の適合の条件から逆に設計）・III（界面の共鳴の誤差）・T1〜T4・研究のゲート。付録 B＝B の照合（式は誤り無し・案 I は凍結した PCCD の P1-a と同じ行の形・既存の結果との対応・計画への組み込み） |
 | [173_interface_mathematical_closure.md](173_interface_mathematical_closure.md) | 界面の扱いの数学的な閉包（ユーザーの外部の考察・2026-12-16・**研究の候補で、採用ではない**）：案 A〜E と仮称 JM-CCD・閉包の候補の恒等式（証明／仮定の下の導出／仮説を区別）・既存の否定の結果との関係（案 C は凍結した PCCD の P1-a と同じ行の形）・K-3 の材料 |
 | [166_t_end_survey.md](166_t_end_survey.md) | 終わりの時刻の不一致の影響の範囲の機械の確認（ユーザーの注意その 28 の 2）：G1 は影響なし、Y5 の系統（T2・T3・D0〜D2）は影響あり |
 | [165_g6_coupling_run_table_draft.md](165_g6_coupling_run_table_draft.md) | #343 G6 の結合の模型（コンパクトな内部を区間に切り、帯は低次）の本の一覧・台本の案（D の仕様 PR #479。A の起草、本は流さない） |
