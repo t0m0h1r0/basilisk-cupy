@@ -83,15 +83,20 @@ class Model(s2.Model):
     """inherits the point order, the positions and the crossing times from stage 2's model (s2.Model): the same
     points and the same interface placement; the unknowns, the matrices and the stepping are its own."""
 
-    def __init__(self, N, r, phi, psi, variant="C", const=False, c1=0.05, c2=1.0, dtype=np.float64, delta=None, init="corrected"):
+    def __init__(self, N, r, phi, psi, variant="C", const=False, c1=0.05, c2=1.0, dtype=np.float64, delta=None, init="corrected", delta_pow=2):
         self.scheme = variant if variant in ("C", "A", "U") else "C"
         self.mut = variant if variant in ("K4", "K4a") else None
         ring = variant == "K1"                                # E's S1: the ring without interface points
         super().__init__(N, r, phi, psi, variant="K1" if ring else "body", const=const, c1=c1, c2=c2, dtype=dtype)
-        # B 7745729687 / 7745789048: delta = h^2 as a RELATION (fixed before any run); the constant delta = 0.01 is not built
-        self.delta = self.h ** 2 if delta is None else dtype(delta)
-        if not abs(self.delta - self.h ** 2) <= 1e-12 * self.h ** 2:
-            raise ValueError("delta must be h^2 (B 7745729687): got %r for h = %r" % (self.delta, self.h))
+        # B 7745729687 / 7745789048: delta = h^2 as a RELATION (fixed before any run); the constant delta = 0.01 is not built.
+        # B 7763720616: delta = h^3 (the one allowed construction fix; the h^2 records are kept apart)
+        if delta_pow not in (2, 3):
+            raise ValueError("delta_pow must be 2 or 3")
+        self.delta_pow = delta_pow
+        want = self.h ** delta_pow
+        self.delta = want if delta is None else dtype(delta)
+        if not abs(self.delta - want) <= 1e-12 * want:
+            raise ValueError("delta must be h^%d (B 7745729687 / 7763720616): got %r for h = %r" % (delta_pow, self.delta, self.h))
         self.variant = variant
         dt_ = dtype
         self.Mh, self.Ah, self.Bh = _mat(_MH, dt_), _mat(_A, dt_), _mat(_B, dt_)
@@ -651,7 +656,8 @@ class Model(s2.Model):
         point values / h^3, the constraint residual c^T P u) and the delta relation."""
         sw = self.switches
         on = [s for s in sw if s["kind"].startswith("on")]
-        return {"delta": float(self.delta), "delta_over_h2": float(self.delta / self.h ** 2), "switches": len(sw),
+        return {"delta": float(self.delta), "delta_pow": self.delta_pow,
+                "delta_over_hpow": float(self.delta / self.h ** self.delta_pow), "switches": len(sw),
                 "switch_on": len(on),
                 "dP_rel_abs_max": max((abs(s["dP_rel"]) for s in sw), default=0.0),
                 "dE_rel_max": max((s["dE_rel"] for s in sw), default=0.0),

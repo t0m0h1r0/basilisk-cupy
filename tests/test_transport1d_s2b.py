@@ -60,6 +60,10 @@ def test_delta_is_h_squared():
     assert s2b.Model(64, 1, 0.37, 0.62, variant="C").delta == (1 / 64) ** 2
     with pytest.raises(ValueError):
         s2b.Model(64, 1, 0.37, 0.62, variant="C", delta=0.01)
+    assert s2b.Model(64, 1, 0.37, 0.62, variant="C", delta_pow=3).delta == (1 / 64) ** 3     # B 7763720616
+    with pytest.raises(ValueError):
+        s2b.Model(64, 1, 0.37, 0.62, variant="C", delta_pow=3, delta=(1 / 64) ** 2)
+    assert mtrun.MODELS["s2b_c3"][0](64, 1, 0.37, 0.62).delta == (1 / 64) ** 3
 
 
 @pytest.mark.parametrize("dtype,tol", [(np.longdouble, 1e-17), (np.float64, 1e-14)])
@@ -148,3 +152,12 @@ def test_sigma_hat_bounds_the_spectral_radius(variant, N, r):
     else:                                   # "A" (record only): lambda_min ~ 0.205 < c_J -- the proof's premise fails
         assert s2b.Model.C_J_A <= min(o[0] for o in out) < s2b.Model.C_J   # c_J = 0.18 for this set (C 7746900930)
     assert all(1 <= o[1] < (10 if variant == "C" else 25) for o in out)     # A: 1/c_J = 5.6 (2.5x of C's 2.2)
+
+
+def test_delta_h3_projection_known_answers():
+    """delta = h^3 (B 7763720616): the switches still conserve the momentum to round-off and do not raise the energy."""
+    m = s2b.Model(64, 1000, 0.37, 0.62, variant="C", dtype=np.longdouble, delta_pow=3)
+    m.run(0.07, [0.07])
+    on = [s for s in m.switches if s["kind"] == "on"]
+    assert on and max(abs(s["dP_rel"]) for s in m.switches) < 1e-17 and max(s["dE_rel"] for s in on) <= 1e-12
+    assert all(s["proj"][0]["L_over_h"] <= (1 / 64) ** 3 * (1 + 1e-9) for s in on)
