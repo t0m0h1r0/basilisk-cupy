@@ -29,19 +29,24 @@ RECORDS (one file per model, job, number type and density ratio):
 Usage: OMP_NUM_THREADS=1 python -m prototypes.transport1d.mtrun <model> <job> <out.json> [ld] [r,...]
   jobs: body (N = 32..1024 x 3 phase pairs, t = 1/8, 1/2, 1), dtcheck (N = 128, 256 x c1, c2 / 1, 2, 4, 8), const,
         s1 (E's S1: the ring WITHOUT interface points, variant "K1", N = 32..256, t = 1/8, 1/2, 1),
-        small (E's S2 / S3: one phase pair, t = 1/8, N = 32..256).
+        small (E's S2 / S3: one phase pair, t = 1/8, N = 32..256), small2b (the stage-2b small runs: phase (0.37,
+        0.62), t = 1/8, N = 32..256), s1w (the ring at N = 64..512), dt2b (the dt column: 3 phases x N = 32..256 x
+        c1, c2 / 1, 2, 4, 8 at t = 1/8, the point errors kept; read by s2b_dtread).
+  models: s2 (stage 2), s2b_u (stage 2b without the constraint, implicit), s2b_c (the constraint, the projection,
+  delta = h^2), s2b_a (the leading element always constrained: record only).
 """
 import hashlib, json, os, sys, time
 
 import numpy as np
 
 from prototypes import time_alignment as TA
-from prototypes.transport1d import s2
+from prototypes.transport1d import s2, s2b
 
 NS = (32, 64, 128, 256, 512, 1024)
 RS = (1, 10, 1000)
 PHASES = ((0.13, 0.41), (0.37, 0.62), (0.71, 0.28))
-TIMES = (0.125, 0.5, 1.0)
+TIMES = (0.125, 0.25, 0.5, 1.0)          # t = 1/4 added (E 7746011230 / 7763744190: a time off the ring beat's zeros)
+RING_TIMES = (1 / 12, 1 / 8, 1 / 6, 1 / 4, 1 / 3, 1 / 2, 1.0)
 DT_NS = (128, 256)                     # the grids of the dt check
 DT_FACTORS = (1, 2, 4, 8)              # c1, c2 divided by these
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -78,8 +83,49 @@ class S2Raw(s2.Model):
         return float(np.abs(interp(b, xq) - interp(a, xq)).max())
 
 
+class S2bC(s2b.Model):
+    """stage 2b WITH the constraint, the switch = the K-orthogonal projection, delta = h^2 (B 7745789048)."""
+
+    def __init__(self, N, r, phi, psi, variant="body", **kw):
+        super().__init__(N, r, phi, psi, variant="K1" if variant == "K1" else "C", **kw)
+
+
+class S2bA(s2b.Model):
+    """stage 2b with the leading element ALWAYS constrained (record only, E 7745373547)."""
+
+    def __init__(self, N, r, phi, psi, variant="body", **kw):
+        super().__init__(N, r, phi, psi, variant="K1" if variant == "K1" else "A", **kw)
+
+
+class S2bC3(s2b.Model):
+    """the projection set with delta = h^3 (B 7763720616); the delta = h^2 records (s2b_c) are kept."""
+
+    def __init__(self, N, r, phi, psi, variant="body", **kw):
+        super().__init__(N, r, phi, psi, variant="K1" if variant == "K1" else "C", delta_pow=3, **kw)
+
+
+class S2bCstd(S2bC):
+    """the tool row K-7b (E 7746011230): the projection set with the STANDARD initial midpoints (no L^2 u''/48)."""
+
+    def __init__(self, N, r, phi, psi, variant="body", **kw):
+        super().__init__(N, r, phi, psi, variant=variant, init="standard", **kw)
+
+
+class S2bU(s2b.Model):
+    """stage 2b WITHOUT the constraint ("U": 2-stage Gauss, implicit). The runner's variants map: "body" -> U, "K1"
+    (the ring) -> the ring."""
+
+    def __init__(self, N, r, phi, psi, variant="body", **kw):
+        super().__init__(N, r, phi, psi, variant="K1" if variant == "K1" else "U", **kw)
+
+
 # the registry: name -> (Model class, geometry function, the files whose SHA-256 the records carry)
-MODELS = {"s2": (S2Raw, s2.geometry, ("s2.py", "mtrun.py"))}
+MODELS = {"s2": (S2Raw, s2.geometry, ("s2.py", "mtrun.py")),
+          "s2b_u": (S2bU, s2b.geometry, ("s2.py", "s2b.py", "mtrun.py")),
+          "s2b_c": (S2bC, s2b.geometry, ("s2.py", "s2b.py", "mtrun.py")),
+          "s2b_a": (S2bA, s2b.geometry, ("s2.py", "s2b.py", "mtrun.py")),
+          "s2b_cstd": (S2bCstd, s2b.geometry, ("s2.py", "s2b.py", "mtrun.py")),
+          "s2b_c3": (S2bC3, s2b.geometry, ("s2.py", "s2b.py", "mtrun.py"))}
 
 
 def check_model(name):
@@ -124,7 +170,8 @@ def op_sizes(m, t):
             "sigma_hat_h": float(m.sigma_hat(t) * m.h), "theta_heavy": [float(v) for v in m.theta_heavy(t)] if m.iface else None}
 
 
-def one_run(name, N, r, ph, variant="body", const=False, c1=0.05, c2=1.0, times=None, ops=False, dtype=np.float64):
+def one_run(name, N, r, ph, variant="body", const=False, c1=0.05, c2=1.0, times=None, ops=False, dtype=np.float64,
+            keep_e=False):
     times = TIMES if times is None else times                    # the module's TIMES at the call (not at the def)
     cls, geom, _ = MODELS[name]
     m = cls(N, r, ph[0], ph[1], variant=variant, const=const, c1=c1, c2=c2, dtype=dtype)
@@ -137,6 +184,8 @@ def one_run(name, N, r, ph, variant="body", const=False, c1=0.05, c2=1.0, times=
         X1, W = geom(N, ph[0], ph[1], variant, dtype)
         rec["frac"] = [float((X1 * N) % 1), float(((X1 + W) * N) % 1)]
     cross = {"n": 0, "mom_jump_max": 0.0, "en_jump_max": 0.0, "err_jump_max": 0.0, "fn_jump_max": 0.0, "first": None}
+    if hasattr(m, "cross_record"):
+        cross["coincident_diff_max"] = 0.0
     rec["ndof"] = int(m.ndof)
 
     def linf_where(mm, s, t):
@@ -154,6 +203,11 @@ def one_run(name, N, r, ph, variant="body", const=False, c1=0.05, c2=1.0, times=
 
     def onm(mm, t):
         s = mm.snapshot(t)
+        if keep_e:                  # E 7773471309: the point errors kept for the dt -> 0 extrapolation (separate)
+            Lp = np.asarray(s["L"], dtype=float)
+            rec.setdefault("points", []).append({"t": float(t), "e": [float(v) for v in s["e"]],
+                                                 "x": [float(v) for v in s["x"]],
+                                                 "wgt": [float(v) for v in 0.5 * (Lp + np.roll(Lp, 1))]})
         rec["measure"].append({"t": float(t), "norms": mm.norms(s), "linf_where": linf_where(mm, s, t),
                                "max_w_minus_1": float(np.abs(s["w"] - 1).max()) if const else None,
                                **{"d_" + k: _rel(s["raw"][k], raw0[k]) for k in ("mass", "momentum", "energy")}})
@@ -165,11 +219,15 @@ def one_run(name, N, r, ph, variant="body", const=False, c1=0.05, c2=1.0, times=
         cross["en_jump_max"] = max(cross["en_jump_max"], abs(_rel(a["raw"]["energy"], b["raw"]["energy"])))
         cross["err_jump_max"] = max(cross["err_jump_max"], abs(ea - eb))
         cross["fn_jump_max"] = max(cross["fn_jump_max"], mm.fn_jump(b, a))
+        if hasattr(mm, "cross_record"):
+            cross["coincident_diff_max"] = max(cross["coincident_diff_max"], mm.cross_record(b, a)["coincident_diff"])
         if cross["first"] is None:
             cross["first"] = {"t": float(t), "k": k, "err_before": eb, "err_after": ea}
     t0 = time.time()
     st = m.run(max(times), list(times), on_measure=onm, on_cross=onc)
     rec["stats"] = st
+    if hasattr(m, "run_extra"):
+        rec["extra"] = m.run_extra()
     rec["seconds"] = time.time() - t0
     ta = TA.check_time_alignment([TA.time_dict(st["steps"], None, 0.0, m.msteps, dts=m.dts)],
                                  {"t_end": float(max(times)), "t_measure": [float(x) for x in times]})
@@ -190,6 +248,14 @@ def job(name, kind, out, dtype=np.float64, rs=RS):
     if missing:
         raise SystemExit("the model %s lacks %s" % (name, missing))
     res = {"model": name, "job": kind, "dtype": np.dtype(dtype).name, "rs": list(rs), "files_sha256": files_sha(name), "runs": []}
+    if name.startswith("s2b"):                   # B 7745789048: delta = h^2 asserted on every grid before any run
+        cls = MODELS[name][0]
+        for N in sorted(set(NS) | {32, 64, 128, 256, 512}):
+            mm = cls(N, rs[0], PHASES[0][0], PHASES[0][1], dtype=dtype)
+            p = mm.delta_pow
+            if not abs(mm.delta - mm.h ** p) <= 1e-12 * mm.h ** p:
+                raise SystemExit("delta != h^%d at N = %d: nothing runs" % (p, N))
+        res["delta_relation"] = "delta = h^%d checked on N = 32..1024" % p
 
     def dump():
         json.dump(res, open(out, "w"), ensure_ascii=False, separators=(",", ":"), default=float)
@@ -211,6 +277,22 @@ def job(name, kind, out, dtype=np.float64, rs=RS):
         elif kind == "small":
             for N in (32, 64, 128, 256):
                 res["runs"].append(one_run(name, N, rr, PHASES[0], times=(0.125,), dtype=dtype)); dump()
+        elif kind == "small2b":                   # E 7745373547: the stage-2b small runs, phase (0.37, 0.62); t = 1/8 and
+            for N in (32, 64, 128, 256):          # 1/2 both recorded (the reading time: E 7745844667, B's decision)
+                res["runs"].append(one_run(name, N, rr, PHASES[1], times=(0.125, 0.5), dtype=dtype,
+                                           ops=(N <= 64 and name.startswith("s2b")))); dump()   # E 7763744190: sigma_hat/rho sample
+        elif kind == "dt2b":                      # B 7773491469 / E 7773471309: the dt column (c1 and c2 / 1, 2, 4, 8)
+            for ph in PHASES:
+                for N in (32, 64, 128, 256):
+                    for f in DT_FACTORS:
+                        res["runs"].append(one_run(name, N, rr, ph, c1=0.05 / f, c2=1.0 / f, times=(0.125,), dtype=dtype,
+                                                   keep_e=True)); dump()
+        elif kind == "ring2b":                    # E 7746011230 K-1q / K-7b: the ring at all the times
+            for N in ((128, 256, 512) if dtype is np.longdouble else (64, 128, 256)):
+                res["runs"].append(one_run(name, N, rr, (0.0, 0.0), variant="K1", times=RING_TIMES, dtype=dtype)); dump()
+        elif kind == "s1w":                       # E 7745373547: the ring, o2 read at N = 128, 256, 512
+            for N in (64, 128, 256, 512):
+                res["runs"].append(one_run(name, N, rr, (0.0, 0.0), variant="K1", dtype=dtype)); dump()
     dump()
 
 
